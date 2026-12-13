@@ -77,8 +77,12 @@ def connection(model=None):
         if exc.code in (401, 403):
             return False, f'AUTH FAILED · server rejected the API key ({exc.code})'
         return False, f'ERROR · llama.cpp at {BASE_URL} returned {exc.code}'
-    except Exception as exc:
+    except urllib.error.URLError as exc:
         return False, f'OFFLINE · cannot reach llama.cpp at {BASE_URL} ({exc})'
+    except json.JSONDecodeError as exc:
+        return False, f'ERROR · llama.cpp at {BASE_URL} returned non-JSON response ({exc})'
+    except Exception as exc:
+        return False, f'ERROR · unexpected error contacting llama.cpp at {BASE_URL} ({exc})'
 
     available = ', '.join(item.get('id', '?') for item in models[:8])
     if available:
