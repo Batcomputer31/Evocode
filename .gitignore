@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.bak
+.env
+*.env
+*.key
+data/
+workspace/lab-ex/
+workspace/audit-test/
+workspace/bug-test/
