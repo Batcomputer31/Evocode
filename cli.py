@@ -28,6 +28,43 @@ from core import Agent, Cancelled, MODEL
 from display import banner, Busy, connection, tint
 
 BASE = Path(__file__).resolve().parent
+CARETAKER_LOG = Path('/mnt/big/EVOCODE_MEMORY/notes/caretaker.log')
+CARETAKER_STATE = Path('/mnt/big/EVOCODE_MEMORY/notes/caretaker_state.txt')
+
+def _build_rotation():
+    """Build rotation list: evocode .py files first, then AI_ME .py files."""
+    evocode_files = sorted(
+        str(f) for f in BASE.rglob('*.py')
+        if '__pycache__' not in str(f) and '/data/' not in str(f) and '.git' not in str(f)
+    )
+    ai_me_files = []
+    ai_me = Path('/mnt/big/AI_ME')
+    if ai_me.is_dir():
+        ai_me_files = sorted(str(f) for f in ai_me.rglob('*.py') if '__pycache__' not in str(f))
+    return evocode_files + ai_me_files
+
+def _next_caretaker_file():
+    """Pick the next file from rotation, track state, log the pass."""
+    rotation = _build_rotation()
+    if not rotation:
+        return None, 'no files in rotation'
+    last_idx = 0
+    if CARETAKER_STATE.is_file():
+        try:
+            last_idx = int(CARETAKER_STATE.read_text().strip())
+        except ValueError:
+            last_idx = 0
+    idx = last_idx % len(rotation)
+    file_path = rotation[idx]
+    CARETAKER_STATE.parent.mkdir(parents=True, exist_ok=True)
+    CARETAKER_STATE.write_text(str((idx + 1) % len(rotation)))
+    # Log with date, file, findings count (0 for now — updated after review)
+    CARETAKER_LOG.parent.mkdir(parents=True, exist_ok=True)
+    import datetime
+    log_line = f"{datetime.datetime.now().isoformat()} | {file_path} (rotation {idx+1}/{len(rotation)}) | findings: 0\n"
+    with open(CARETAKER_LOG, 'a') as f:
+        f.write(log_line)
+    return file_path, f"reviewing {file_path} ({idx+1}/{len(rotation)})"
 
 def safe(text):
     # Untrusted model/tool/file text must not inject terminal escape sequences.
@@ -149,14 +186,28 @@ def main():
         if prompt.startswith('/caretaker'):
             target = prompt[len('/caretaker'):].strip()
             if not target:
-                print('Usage: /caretaker FILE'); continue
-            prompt = (
-                f'Caretaker pass on {target}. Read the file first (in slices if big). '
-                'List every real issue you find with line numbers: bugs, dead code, '
-                'structure, spelling, punctuation, simplification with same output. '
-                'Rank worst first. Do NOT edit anything yet. End by proposing the '
-                'single safest fix and asking me to approve it. If the file is clean, '
-                'say so plainly. Never invent issues.')
+                # Rotation mode: pick next file, review, log
+                file_path, status = _next_caretaker_file()
+                if file_path is None:
+                    print('Caretaker: ' + status); continue
+                print(f'Caretaker rotation: {status}')
+                prompt = (
+                    f'Caretaker pass on {file_path}. Read the file first (in slices if big). '
+                    'List every real issue you find with line numbers: bugs, dead code, '
+                    'structure, spelling, punctuation, simplification with same output. '
+                    'Rank worst first. Do NOT edit anything yet. End by proposing the '
+                    'single safest fix and asking me to approve it. If the file is clean, '
+                    'say so plainly. Never invent issues. '
+                    'After completing the review, update the caretaker log entry for this file '
+                    'with the actual findings count.')
+            else:
+                prompt = (
+                    f'Caretaker pass on {target}. Read the file first (in slices if big). '
+                    'List every real issue you find with line numbers: bugs, dead code, '
+                    'structure, spelling, punctuation, simplification with same output. '
+                    'Rank worst first. Do NOT edit anything yet. End by proposing the '
+                    'single safest fix and asking me to approve it. If the file is clean, '
+                    'say so plainly. Never invent issues.')
         if prompt == '/remember':
             print('Usage: /remember NOTE'); continue
         if not connected and not prompt.startswith('/remember '):
