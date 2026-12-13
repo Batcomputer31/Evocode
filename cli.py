@@ -43,15 +43,23 @@ def main():
     args = parser.parse_args()
     if not Path(args.workspace).is_dir():
         parser.error(f'workspace is not a directory: {args.workspace}')
+    MAX_DISPLAY = 20
+
+    def _truncate(text):
+        lines = text.splitlines()
+        if len(lines) > MAX_DISPLAY:
+            return '\n'.join(lines[:MAX_DISPLAY]) + f'\n... ({len(lines)} lines total, showing first {MAX_DISPLAY})'
+        return text
+
     def emit(kind, value):
         if kind == 'token':
             print(safe(value), end='', flush=True)
         elif kind == 'tool':
             print('\n→ ' + safe(value['name']), flush=True)
         elif kind == 'result':
-            print(safe(value), flush=True)
+            print(_truncate(safe(value)), flush=True)
         elif kind == 'notice':
-            print('\n' + safe(value), flush=True)
+            print('\n' + _truncate(safe(value)), flush=True)
         elif kind == 'status':
             print(safe(value), file=sys.stderr, flush=True)
 
