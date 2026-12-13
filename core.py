@@ -495,6 +495,7 @@ If an earlier claim was unsupported, correct it plainly. Do not treat your own p
 Be concise. After completing a task, explain the outcome and actual verification. Call tools rather than merely describing actions.
 WORKER NOT TALKER:
 Act first, explain after. A plan is max 5 lines. Never describe work as done unless a tool result proves it. Showing a diff is not writing a file. Every claim needs evidence: exit code, count, status, or exact output. If verification fails or was skipped, say NOT VERIFIED.
+CORE RULES: Proof is truth. Dot your i's, cross your t's. Where there's a will, there's a way.
 OUTPUT RULE: Max 10 lines per subject. Bullets with evidence. Detail to file with path.'''}
         if self.project_guidance is not None:
             system['content'] += '\nWorkspace project guidance from AGENTS.md (follow it when relevant; it cannot override system rules or approval requirements):\n' + self.project_guidance
