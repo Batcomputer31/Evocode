@@ -252,7 +252,7 @@ class Agent:
             return '(No persistent notes yet.)'
         with self.memory_path.open(encoding='utf-8') as f:
             data = f.read(24001)
-        if len(data) > 24000:
+        if len(data) > 27000:
             with self.memory_path.open('rb') as f:
                 f.seek(0, 2); size = f.tell()
                 f.seek(max(0, size - 48000))
@@ -508,7 +508,7 @@ OUTPUT RULE: Max 10 lines per subject. Bullets with evidence. Detail to file wit
                 self.check()
                 # Keep entire turns; never split a tool-call/result pair.
                 history = self.messages
-                while len(json.dumps(history)) > 24000:
+                while len(json.dumps(history)) > 27000:
                     next_turn = next((i for i in range(1, len(history)) if history[i]['role'] == 'user'), None)
                     if next_turn is None:
                         big = next((i for i, m in enumerate(history) if m['role'] == 'tool' and len(m['content']) > 500), None)
