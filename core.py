@@ -508,7 +508,7 @@ OUTPUT RULE: Max 10 lines per subject. Bullets with evidence. Detail to file wit
                 self.check()
                 # Keep entire turns; never split a tool-call/result pair.
                 history = self.messages
-                while len(json.dumps(history)) > 48000:
+                while len(json.dumps(history)) > 24000:
                     next_turn = next((i for i in range(1, len(history)) if history[i]['role'] == 'user'), None)
                     if next_turn is None:
                         big = next((i for i, m in enumerate(history) if m['role'] == 'tool' and len(m['content']) > 500), None)
@@ -563,7 +563,7 @@ OUTPUT RULE: Max 10 lines per subject. Bullets with evidence. Detail to file wit
                         raise
                     except Exception as e:
                         result = f'Error: {e}'
-                    self.messages.append({'role': 'tool', 'tool_call_id': call['id'], 'content': result if len(result) <= 16000 else result[:8000] + '\n[trimmed]\n' + result[-8000:]})
+                    self.messages.append({'role': 'tool', 'tool_call_id': call['id'], 'content': result if len(result) <= 4000 else result[:2000] + '\n[trimmed]\n' + result[-2000:]})
                     self.emit('result', result)
                     if isinstance(result, ApprovalDenied):
                         final = 'I stopped because approval was declined or unavailable. I will not retry that action or work around the approval.'
