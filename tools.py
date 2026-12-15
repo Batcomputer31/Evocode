@@ -9,7 +9,8 @@ TOOLS = [
     tool("web_search", "Search the public web without an API key. Returns titles, URLs and snippets; read sources to verify claims. Queries are sent to a public search provider.", {"query": "Public search terms; never include secrets or private file contents"}, ["query"]),
     tool("read_webpage", "Fetch a public webpage and extract text without an API key. Does not execute JavaScript or access logged-in accounts.", {"url": "Public http(s) URL"}, ["url"]),
     tool("system_info", "Inspect the actual host: OS, CPU, memory, disks, failed services and listening ports. Read-only; no workspace restriction.", {}, []),
-    tool("read_memory", "Read persistent MEMORY.md notes.", {}, []),
+    tool("read_memory", "Read persistent MEMORY.md core notes (always-loaded small core).", {}, []),
+    tool("search_memory", "Search all memory: core MEMORY.md plus on-demand notes archive. Use when core memory doesn't cover a topic.", {"query": "Words to search for"}, ["query"]),
     tool("remember", "Append a durable fact or user preference to MEMORY.md. Never store secrets or unverified claims.", {"note": "Fact to remember"}, ["note"]),
     tool('new_workspace', 'Create a scratch workspace under ~/evocode/workspace/<name> and switch to it. Use for tests and experiments.', {'name': 'Short folder name'}, ['name']),
     tool('browser_open', 'Open an http(s) URL in a real headless browser (session persists across calls). localhost works for testing your own apps.', {'url': 'Full URL'}, ['url']),
@@ -37,6 +38,7 @@ TOOLS = [
     tool('add_task', 'Create a new task. Returns the task id and details.', {'title': 'Task title', 'tags': 'Comma-separated tags (optional)'}, ['title']),
     tool('list_tasks', 'List tasks, optionally filtered by status (open, in-progress, done).', {'status': 'Filter by status: open, in-progress, or done (optional)'}, []),
     tool('update_task', 'Update a task status or title. Returns the updated task.', {'task_id': 'Task id to update', 'status': 'New status: open, in-progress, or done', 'title': 'New title (optional)'}, ['task_id', 'status']),
+    tool('spawn_agent', 'Spawn a named child agent (copy of EVO, same tools/memory) to do a focused task and return its result. Depth limit 2, max 4 concurrent. Approval required.', {'task': 'Complete task for the child agent', 'name': 'Optional agent name; default derived from task'}, ['task']),
     tool('log_session', 'Log a session summary with optional follow-up tasks.', {'summary': 'Session summary text', 'follow_ups': 'Comma-separated task ids to link (optional)'}, ['summary']),
 ]
 
@@ -733,6 +735,28 @@ def shed_run(agent, name, args):
             return core.ACTION_DENIED
         agent.check()
         return _connector_reg.tools[name][1](args)
+    if name == 'search_memory':
+        agent.check()
+        q = args['query'].strip().lower()
+        if not q:
+            raise ValueError('query must not be empty')
+        roots = [agent.memory_path]
+        notes = agent.memory_path.parent / 'notes'
+        if notes.is_dir():
+            roots += sorted(notes.glob('*.md'))
+        hits = []
+        for fp in roots:
+            try:
+                lines = fp.read_text(encoding='utf-8', errors='replace').splitlines()
+            except OSError:
+                continue
+            for i, line in enumerate(lines):
+                if q in line.lower():
+                    ctx = ' | '.join(l.strip() for l in lines[max(0, i - 1):i + 2] if l.strip())
+                    hits.append(f'{fp.name}:{i + 1}: {ctx[:300]}')
+                    if len(hits) >= 40:
+                        return '\n'.join(hits + ['[truncated at 40 matches]'])
+        return '\n'.join(hits) if hits else '(no memory matches)'
     if name == 'add_task':
         if not agent.approve(name, dict(args)):
             return core.ACTION_DENIED
