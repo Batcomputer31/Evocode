@@ -431,6 +431,46 @@ aside{background:rgba(4,14,8,.58);backdrop-filter:blur(22px) saturate(1.3);
 
 .composer{position:relative}
 
+/* ---------- tidy chat messages (Muse-like) ---------- */
+#log{padding:28px 20px 20px}
+.thread{max-width:760px;gap:26px}
+.msg-row{gap:10px;position:relative}
+.avatar{width:28px;height:28px;border-radius:9px;font-size:8.5px;letter-spacing:.04em;
+  color:#c9b678;border-color:rgba(154,122,30,.55);margin-top:1px;
+  background:linear-gradient(145deg,#0a2e18,#030d06);box-shadow:none}
+.msg{position:relative;font-size:16px;line-height:1.58;color:#edf2ec;letter-spacing:0}
+.msg-row .msg.evo{flex:1;min-width:0;max-width:none;padding:1px 0 0;background:none;
+  border:0;border-radius:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+.msg-row .msg.me{width:fit-content;max-width:min(78%,560px);padding:9px 15px;
+  border-radius:20px;border:1px solid rgba(154,122,30,.22);
+  background:rgba(18,53,31,.55);box-shadow:none;backdrop-filter:blur(10px);
+  -webkit-backdrop-filter:blur(10px)}
+.msg p{margin:0 0 8px}
+.msg>p:last-of-type{margin-bottom:0}
+.msg strong{font-weight:700;color:#fff}
+.msg h1{font-size:20px}.msg h2{font-size:17.5px}.msg h3{font-size:16px}
+.msg h1,.msg h2,.msg h3,.msg h4{margin:14px 0 6px}
+.msg ul,.msg ol{margin:6px 0 10px}
+.msg li{margin:3px 0}
+.msg .msg-thumbs{margin-bottom:8px}
+.msg-meta{position:absolute;top:calc(100% + 3px);left:0;margin:0;gap:6px;
+  font-size:11px;color:rgba(190,205,192,.55);white-space:nowrap;
+  opacity:0;pointer-events:none;transform:translateY(-2px);
+  transition:opacity .15s ease,transform .15s ease;z-index:2}
+.msg.me .msg-meta{left:auto;right:4px}
+.msg-row:hover .msg-meta,.msg-row:focus-within .msg-meta,
+.msg-row.show-meta .msg-meta{opacity:1;pointer-events:auto;transform:none}
+.copy-btn{padding:1px 4px;font-size:11px;color:rgba(201,182,120,.75);cursor:pointer}
+.copy-btn:hover{color:#e8dcc0;background:rgba(255,255,255,.06)}
+.approve{margin-left:38px}
+@media(max-width:760px){
+  #log{padding:22px 16px 16px}
+  .thread{gap:24px}
+  .msg-row .msg.me{max-width:85%}
+  .msg{font-size:15.5px}
+  .approve{margin-left:0}
+}
+
 /* ---------- attachments + camera ---------- */
 #attach,#camera-btn{border-color:rgba(154,122,30,.65);color:#c9b678;
   background:rgba(4,16,9,.72);box-shadow:0 0 18px rgba(138,109,20,.18)}
@@ -1358,7 +1398,7 @@ function messageEl(msg) {
         `<img src="${t}" alt="Attached photo">`).join('') + '</div>' : '')
     + renderMarkdown(msg.text);
   const meta = document.createElement('div'); meta.className = 'msg-meta';
-  meta.innerHTML = `<span>${esc(msg.role === 'me' ? 'Bat' : 'EVO')} · ${esc(fmtTime(msg.ts))}</span>`;
+  meta.innerHTML = `<span>${esc(fmtTime(msg.ts))}</span>`;
   const copy = document.createElement('button');
   copy.type = 'button'; copy.className = 'copy-btn'; copy.textContent = 'Copy';
   copy.onclick = async () => {
@@ -1366,6 +1406,11 @@ function messageEl(msg) {
     catch { toast('Copy blocked by the browser.'); }
   };
   meta.appendChild(copy); bubble.appendChild(meta); row.appendChild(bubble);
+  row.addEventListener('click', e => {
+    if (e.target.closest('a,button,summary')) return;
+    if (window.getSelection && String(window.getSelection())) return;
+    row.classList.toggle('show-meta');
+  });
   return row;
 }
 function renderThread() {
