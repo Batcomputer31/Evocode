@@ -167,6 +167,94 @@ def make_approve(auto_yes: bool = False):
                 return False
     return approve
 
+
+# ---------- voice: push-to-talk in, optional spoken replies ----------
+_voice_state = {'speak': False, 'whisper': None, 'piper': None}
+
+def _voice_transcribe(path: str) -> str:
+    try:
+        from faster_whisper import WhisperModel
+    except ImportError as e:
+        raise RuntimeError('faster-whisper not installed: pip install faster-whisper') from e
+    if _voice_state['whisper'] is None:
+        model = os.environ.get('EVO_WHISPER_MODEL', 'base')
+        print(f'Loading whisper {model} (first run downloads it)…', flush=True)
+        _voice_state['whisper'] = WhisperModel(model, device='cpu', compute_type='int8')
+    segments, _info = _voice_state['whisper'].transcribe(
+        _read_wav_16k(path), language='en', vad_filter=True)
+    return ' '.join(s.text.strip() for s in segments).strip()
+
+def _read_wav_16k(path: str):
+    """WAV -> float32 mono 16 kHz array (avoids faster-whisper's av decoder)."""
+    import wave
+    import numpy as np
+    with wave.open(path, 'rb') as wav:
+        rate, channels, width = wav.getframerate(), wav.getnchannels(), wav.getsampwidth()
+        frames = wav.readframes(wav.getnframes())
+    if width != 2:
+        raise RuntimeError(f'unsupported WAV sample width {width}; need 16-bit')
+    audio = np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
+    if channels > 1:
+        audio = audio.reshape(-1, channels).mean(axis=1)
+    if rate != 16000:
+        idx = np.linspace(0, len(audio) - 1, int(len(audio) * 16000 / rate))
+        audio = np.interp(idx, np.arange(len(audio)), audio).astype(np.float32)
+    return audio
+
+def _voice_record() -> str:
+    """Record until Enter, transcribe, return text. Clear errors, no crash."""
+    import shutil, subprocess, tempfile
+    if not shutil.which('arecord'):
+        raise RuntimeError('arecord not found (install alsa-utils)')
+    fd, path = tempfile.mkstemp(suffix='.wav', prefix='evo-voice-')
+    os.close(fd)
+    proc = subprocess.Popen(['arecord', '-q', '-f', 'S16_LE', '-r', '16000', '-c', '1', path],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    try:
+        input('🎙 Recording… speak, then press Enter to stop ')
+    except (EOFError, KeyboardInterrupt):
+        pass
+    proc.terminate()
+    try:
+        _out, err = proc.communicate(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill(); _out, err = proc.communicate()
+    if not os.path.exists(path) or os.path.getsize(path) < 1000:
+        raise RuntimeError('no audio captured — check the microphone. ' + (err or '').strip()[:200])
+    try:
+        return _voice_transcribe(path)
+    finally:
+        try: os.unlink(path)
+        except OSError: pass
+
+def _voice_speak(text: str) -> None:
+    import shutil, subprocess, tempfile, wave
+    text = ' '.join(re.sub(r'[*_`#>\[\]]', '', str(text)).split())[:600]
+    if not text:
+        return
+    voice = Path(os.environ.get('EVO_PIPER_VOICE',
+                 str(Path.home() / '.config' / 'evocode' / 'voices' / 'en_US-lessac-medium.onnx')))
+    if not voice.is_file():
+        raise RuntimeError(f'piper voice missing: {voice} '
+                           '(python -m piper.download_voices en_US-lessac-medium)')
+    if not shutil.which('aplay'):
+        raise RuntimeError('aplay not found (install alsa-utils)')
+    try:
+        from piper_tts import PiperVoice
+    except ImportError as e:
+        raise RuntimeError('piper-tts not installed: pip install piper-tts') from e
+    if _voice_state['piper'] is None:
+        _voice_state['piper'] = PiperVoice.load(str(voice))
+    fd, path = tempfile.mkstemp(suffix='.wav', prefix='evo-speak-')
+    os.close(fd)
+    try:
+        with wave.open(path, 'wb') as wav:
+            _voice_state['piper'].synthesize_wav(text, wav)
+        subprocess.run(['aplay', '-q', path], timeout=120)
+    finally:
+        try: os.unlink(path)
+        except OSError: pass
+
 def main():
     parser = argparse.ArgumentParser(description='EVOCODE — your local shell agent')
     parser.add_argument('prompt', nargs='*', help='Optional single task; omit for interactive chat')
@@ -208,11 +296,13 @@ def main():
         return text
 
     reply_started = [False]
+    reply_text: list[str] = []
     def emit(kind, value):
         if kind == 'token':
             if not reply_started[0]:
                 print(chr(10) + 'EVO › ', end='', flush=True)
                 reply_started[0] = True
+            reply_text.append(str(value))
             print(safe(value), end='', flush=True)
         elif kind == 'tool':
             reply_started[0] = False
@@ -295,6 +385,23 @@ def main():
                     'Rank worst first. Do NOT edit anything yet. End by proposing the '
                     'single safest fix and asking me to approve it. If the file is clean, '
                     'say so plainly. Never invent issues.')
+        if prompt in ('/voice on', '/voice off', '/voice status'):
+            if prompt.endswith('status'):
+                print('Voice replies ' + ('ON' if _voice_state['speak'] else 'OFF') +
+                      '. /voice records push-to-talk; /voice on|off toggles spoken replies.')
+            else:
+                _voice_state['speak'] = prompt.endswith('on')
+                print('Voice replies ' + ('ON — EVO will speak its answers.' if _voice_state['speak'] else 'OFF.'))
+            continue
+        if prompt == '/voice':
+            try:
+                heard = _voice_record()
+            except Exception as e:
+                print('Voice error: ' + str(e)[:300]); continue
+            if not heard:
+                print('Heard nothing — try again closer to the mic.'); continue
+            print('Heard: ' + heard)
+            prompt = heard
         if prompt == '/remember':
             print('Usage: /remember NOTE'); continue
         if not connected and not prompt.startswith('/remember '):
@@ -310,7 +417,13 @@ def main():
                 print(safe(agent.execute('remember', {'note': prompt[len('/remember '):]})))
             else:
                 reply_started[0] = False
+                reply_text.clear()
                 agent.run(prompt)
+                if _voice_state['speak'] and reply_text:
+                    try:
+                        _voice_speak(''.join(reply_text))
+                    except Exception as e:
+                        print('\nVoice error: ' + str(e)[:300])
             print()
         except Cancelled:
             print('\nStopped. Completed actions remain in place.')
