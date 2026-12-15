@@ -2,6 +2,7 @@
 """EVOCODE terminal entry point, no third-party dependencies."""
 import argparse
 import difflib
+import json
 import os
 from pathlib import Path
 import re
@@ -352,33 +353,166 @@ def _voice_wake() -> str:
             except OSError: pass
 
 
-def _voice_speak(text: str) -> None:
-    import shutil, subprocess, tempfile, wave
+VOICE_DIR = Path.home() / '.config' / 'evocode' / 'voices'
+VOICE_CONFIG = BASE / 'data' / 'voice.json'
+VOICE_CATALOG = {
+    'alan': ('en_GB-alan-medium', 'British male, clear and professional'),
+    'jenny': ('en_GB-jenny_dioco-medium', 'British female, clear and professional'),
+    'northern': ('en_GB-northern_english_male-medium', 'Northern English male'),
+    'lessac': ('en_US-lessac-medium', 'American female, clear'),
+    'amy': ('en_US-amy-medium', 'American female'),
+    'ryan': ('en_US-ryan-medium', 'American male'),
+}
+VOICE_SAMPLE = "Hello Bat. I'm EVO. I'll keep it clear, plain, and to the point."
+
+def _voice_config() -> dict:
+    cfg = {'profile': 'evo', 'voice': 'alan', 'pitch': 1.0, 'speed': 1.0}
+    try:
+        saved = json.loads(VOICE_CONFIG.read_text(encoding='utf-8'))
+        if isinstance(saved, dict):
+            cfg.update({k: saved[k] for k in cfg if k in saved})
+    except (OSError, ValueError):
+        pass
+    for key, env in (('pitch', 'EVO_VOICE_PITCH'), ('speed', 'EVO_VOICE_SPEED')):
+        try:
+            if os.environ.get(env):
+                cfg[key] = float(os.environ[env])
+        except ValueError:
+            pass
+    cfg['pitch'] = min(2.0, max(0.5, float(cfg['pitch'])))
+    cfg['speed'] = min(2.0, max(0.5, float(cfg['speed'])))
+    return cfg
+
+def _voice_save(cfg: dict) -> None:
+    VOICE_CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    tmp = VOICE_CONFIG.with_suffix('.tmp')
+    tmp.write_text(json.dumps(cfg, indent=2) + '\n', encoding='utf-8')
+    tmp.replace(VOICE_CONFIG)
+
+def _voice_resolve(name: str | None = None) -> tuple[str, Path]:
+    cfg = _voice_config()
+    wanted = (name or cfg['voice']).strip().lower()
+    if wanted in VOICE_CATALOG:
+        return wanted, VOICE_DIR / (VOICE_CATALOG[wanted][0] + '.onnx')
+    for key, (stem, _desc) in VOICE_CATALOG.items():
+        if wanted in (stem.lower(), stem.split('-')[1].lower()):
+            return key, VOICE_DIR / (stem + '.onnx')
+    path = Path(os.environ.get('EVO_PIPER_VOICE', '')) if name is None else Path(wanted)
+    if path.is_file():
+        return path.stem, path
+    raise RuntimeError('unknown voice: ' + wanted + ' — try /voice list')
+
+def _voice_list() -> str:
+    cfg = _voice_config()
+    lines = [f"EVO voice profile: {cfg['voice']}  pitch {cfg['pitch']:.2f}  speed {cfg['speed']:.2f}"]
+    for key, (stem, desc) in VOICE_CATALOG.items():
+        mark = '*' if key == cfg['voice'] else ' '
+        have = 'ready' if (VOICE_DIR / (stem + '.onnx')).is_file() else 'missing'
+        lines.append(f'{mark} {key:9} {desc} ({have})')
+    lines.append('/voice pick <name> · /voice sample [name] · /voice pitch <0.5-2> · /voice speed <0.5-2>')
+    return '\n'.join(lines)
+
+def _pitch_shift(path: str, pitch: float) -> None:
+    """Pitch-shift a 16-bit mono WAV in place (resample + overlap-add stretch)."""
+    import wave
+    import numpy as np
+    with wave.open(path, 'rb') as wav:
+        rate, channels = wav.getframerate(), wav.getnchannels()
+        audio = np.frombuffer(wav.readframes(wav.getnframes()), dtype=np.int16).astype(np.float64)
+    if channels > 1:
+        audio = audio.reshape(-1, channels).mean(axis=1)
+    # Resample: higher pitch = shorter.
+    idx = np.arange(0, len(audio), pitch)
+    shifted = np.interp(idx, np.arange(len(audio)), audio)
+    # Overlap-add time-stretch back to the original length.
+    win, hop = 2048, 512
+    window = np.hanning(win)
+    out = np.zeros(len(audio) + win)
+    norm = np.zeros_like(out)
+    pos_out = 0.0
+    while pos_out < len(audio):
+        pos_in = pos_out / pitch
+        start = int(pos_in)
+        frame = shifted[start:start + win]
+        if len(frame) < win:
+            frame = np.pad(frame, (0, win - len(frame)))
+        o = int(pos_out)
+        out[o:o + win] += frame * window
+        norm[o:o + win] += window
+        pos_out += hop
+    out = out[:len(audio)] / np.maximum(norm[:len(audio)], 1e-6)
+    peak = max(1.0, float(abs(out).max(initial=0)))
+    if peak > 32767:
+        out *= 32767 / peak
+    with wave.open(path, 'wb') as wav:
+        wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(rate)
+        wav.writeframes(out.astype(np.int16).tobytes())
+
+def _voice_synth(text: str, path: str, name: str | None = None) -> str:
+    """Synthesize text to a WAV file with the chosen/profile voice. Returns voice name."""
+    import wave
     text = ' '.join(re.sub(r'[*_`#>\[\]]', '', str(text)).split())[:600]
-    if not text:
-        return
-    voice = Path(os.environ.get('EVO_PIPER_VOICE',
-                 str(Path.home() / '.config' / 'evocode' / 'voices' / 'en_US-lessac-medium.onnx')))
+    cfg = _voice_config()
+    voice_name, voice = _voice_resolve(name)
     if not voice.is_file():
-        raise RuntimeError(f'piper voice missing: {voice} '
-                           '(python -m piper.download_voices en_US-lessac-medium)')
-    if not shutil.which('aplay'):
-        raise RuntimeError('aplay not found (install alsa-utils)')
+        raise RuntimeError(f'piper voice missing: {voice}')
     try:
         from piper_tts import PiperVoice
+        from piper_tts.config import SynthesisConfig
     except ImportError as e:
         raise RuntimeError('piper-tts not installed: pip install piper-tts') from e
-    if _voice_state['piper'] is None:
+    if _voice_state.get('piper_path') != str(voice):
         _voice_state['piper'] = PiperVoice.load(str(voice))
+        _voice_state['piper_path'] = str(voice)
+    with wave.open(path, 'wb') as wav:
+        _voice_state['piper'].synthesize_wav(
+            text, wav, syn_config=SynthesisConfig(length_scale=1.0 / cfg['speed']))
+    if abs(cfg['pitch'] - 1.0) > 0.01:
+        _pitch_shift(path, cfg['pitch'])
+    return voice_name
+
+def _voice_speak(text: str, name: str | None = None) -> None:
+    import shutil, subprocess, tempfile
+    if not str(text).strip():
+        return
+    if not shutil.which('aplay'):
+        raise RuntimeError('aplay not found (install alsa-utils)')
     fd, path = tempfile.mkstemp(suffix='.wav', prefix='evo-speak-')
     os.close(fd)
     try:
-        with wave.open(path, 'wb') as wav:
-            _voice_state['piper'].synthesize_wav(text, wav)
+        _voice_synth(text, path, name)
         subprocess.run(['aplay', '-q', path], timeout=120)
     finally:
         try: os.unlink(path)
         except OSError: pass
+
+def _voice_command(arg: str) -> str | None:
+    """Handle /voice list|pick|sample|pitch|speed. Returns text to print, or None."""
+    parts = arg.split()
+    if not parts:
+        return None
+    cmd, rest = parts[0].lower(), parts[1:]
+    cfg = _voice_config()
+    if cmd == 'list':
+        return _voice_list()
+    if cmd == 'pick' and rest:
+        name, path = _voice_resolve(rest[0])
+        if not path.is_file():
+            raise RuntimeError(f'voice file missing: {path}')
+        cfg['voice'] = name; _voice_save(cfg)
+        return f"EVO voice set to {name} (pitch {cfg['pitch']:.2f}, speed {cfg['speed']:.2f}). /voice sample to hear it."
+    if cmd == 'sample':
+        name = rest[0] if rest else None
+        _voice_speak(VOICE_SAMPLE, name)
+        return 'Sample spoken' + (f' in {name}.' if name else '.')
+    if cmd in ('pitch', 'speed') and rest:
+        try:
+            value = float(rest[0])
+        except ValueError:
+            raise RuntimeError(f'usage: /voice {cmd} <0.5-2.0>')
+        cfg[cmd] = min(2.0, max(0.5, value)); _voice_save(cfg)
+        return f"EVO voice {cmd} set to {cfg[cmd]:.2f} ({cfg['voice']}). /voice sample to hear it."
+    return None
 
 def main():
     parser = argparse.ArgumentParser(description='EVOCODE — your local shell agent')
@@ -402,8 +536,16 @@ def main():
     parser.add_argument('--daemon-once', action='store_true', help='Run queued background tasks + due schedules once and exit')
     parser.add_argument('--install-daemon', action='store_true', help='Install/enable systemd user service for evo --daemon')
     parser.add_argument('--caretaker', action='store_true', help='Run caretaker audit once (dry-run unless --yes fixes safe issues)')
+    parser.add_argument('--voice', nargs='*', metavar='CMD', help='Voice picker: --voice list | pick <name> | sample [name] | pitch <x> | speed <x>')
     parser.add_argument('--doctor', action='store_true', help='Print EVO self-check (model/memory/tools/connectors/disk/GPU/voice/browser) and exit')
     args = parser.parse_args()
+    if args.voice is not None:
+        try:
+            out = _voice_command(' '.join(args.voice) or 'list')
+            print(out or 'Usage: evo --voice list|pick <name>|sample [name]|pitch <x>|speed <x>')
+            return 0 if out else 1
+        except Exception as e:
+            print('Voice error: ' + str(e)[:300], file=sys.stderr); return 1
     if args.connect:
         service = args.connect.strip().lower()
         if service not in ('facebook', 'messenger'):
@@ -741,10 +883,16 @@ def main():
                 verbose[0] = prompt in ('/verbose', '/verbose on')
                 print('Verbose ON — full tool output and code. /quiet to go back.' if verbose[0] else 'Quiet — summaries only. /verbose for full output.')
             continue
+        if prompt.startswith('/voice ') and prompt.split()[1] in ('list', 'pick', 'sample', 'pitch', 'speed'):
+            try:
+                print(_voice_command(prompt[len('/voice '):]))
+            except Exception as e:
+                print('Voice error: ' + str(e)[:300])
+            continue
         if prompt in ('/voice on', '/voice off', '/voice status'):
             if prompt.endswith('status'):
                 print('Voice replies ' + ('ON' if _voice_state['speak'] else 'OFF') +
-                      '. /voice records push-to-talk; /voice on|off toggles spoken replies.')
+                      '. /voice records; /voice list|pick|sample sets EVO voice.')
             else:
                 _voice_state['speak'] = prompt.endswith('on')
                 print('Voice replies ' + ('ON — EVO will speak its answers.' if _voice_state['speak'] else 'OFF.'))
