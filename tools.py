@@ -80,8 +80,56 @@ class _ConnectorRegistry:
     def register(self, name, description, properties, required, handler):
         self.tools[name] = (tool(name, description, properties, required), handler)
 
+_BROWSER_SESSION_SERVICES = ('facebook', 'messenger')
+
+def _browser_sessions_file():
+    return os.path.expanduser(os.environ.get('EVO_BROWSER_SESSIONS_FILE') or
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'browser-sessions.json'))
+
+def _browser_sessions():
+    try:
+        with open(_browser_sessions_file(), encoding='utf-8') as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+def _browser_session_connected(name):
+    entry = _browser_sessions().get(name)
+    return bool(isinstance(entry, dict) and entry.get('connected'))
+
+def _mark_browser_session(name, connected=True):
+    sessions = _browser_sessions()
+    was = _browser_session_connected(name)
+    if connected:
+        sessions[name] = {'connected': True, 'via': 'browser',
+                          'checked_at': datetime.datetime.now().astimezone().isoformat(timespec='seconds')}
+    else:
+        sessions.pop(name, None)
+    path = _browser_sessions_file()
+    os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
+    try: os.chmod(os.path.dirname(path), 0o700)
+    except OSError: pass
+    tmp = path + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(sessions, f, indent=2)
+    try: os.chmod(tmp, 0o600)
+    except OSError: pass
+    os.replace(tmp, path)
+    return was
+
+def _catalog_state(name):
+    token = _catalog_connected(name)
+    browser = name in _BROWSER_SESSION_SERVICES and _browser_session_connected(name)
+    if token and browser: return 'CONNECTED (token + browser session)'
+    if browser: return 'CONNECTED (browser session)'
+    if token: return 'CONNECTED'
+    return 'not connected'
+
 def _connector_status(args):
     lines = ['Connectors loaded: ' + (', '.join(sorted(_connector_reg.tools)) or 'none')]
+    lines.append('Catalog: ' + ', '.join(
+        f'{n} {_catalog_state(n)}' for n in sorted(CONNECTOR_CATALOG)))
     if _connector_reg.errors:
         lines.append('Errors: ' + '; '.join(_connector_reg.errors))
     try:
@@ -338,7 +386,7 @@ def _catalog_register(name: str) -> None:
 def _connector_catalog(args):
     lines = ['Connector catalog (connect by name; tokens stored encrypted, never printed):']
     for name, spec in sorted(CONNECTOR_CATALOG.items()):
-        state = 'CONNECTED' if _catalog_connected(name) else 'not connected'
+        state = _catalog_state(name)
         lines.append(f"- {name}: {state} · auth={spec['auth']} · scopes={', '.join(spec['scopes'])}")
     lines.append('Connect: connector_connect with a name. Disconnect: connector_disconnect.')
     return '\n'.join(lines)
@@ -349,6 +397,10 @@ def _connector_connect(args):
         return 'Unknown connector. Catalog: ' + ', '.join(sorted(CONNECTOR_CATALOG))
     spec = CONNECTOR_CATALOG[name]
     token_name = _catalog_token_name(name)
+    if name in _BROWSER_SESSION_SERVICES and _browser_session_connected(name) \
+            and not _catalog_connected(name):
+        return (f'{name} connected via EVO browser session (no token/password stored). '
+                'Use browser_open/browser_text in EVO browser.')
     if _catalog_connected(name):
         _catalog_register(name)
         tools_now = sorted(t for t in _connector_reg.tools if t.startswith('connector_' + name + '_'))
@@ -363,6 +415,9 @@ def _connector_connect(args):
                 f"{spec['auth_url']}?{params}\n"
                 f'Then run: evo --store-credential {token_name}')
     steps = [f'{name} is not connected yet.']
+    if name in _BROWSER_SESSION_SERVICES:
+        steps.append(f'Guided browser connect: run  evo --connect {name}  at your computer '
+                     'and log in yourself in EVO browser (password/2FA never seen or stored).')
     if spec['auth'] == 'oauth2':
         steps.append('Real OAuth needs your own app credentials '
                      f"({name.upper()}_CLIENT_ID env) — no fake login is offered.")
@@ -386,10 +441,15 @@ def _connector_disconnect(args):
         removed = delete_credential(_catalog_token_name(name))
     except Exception as e:
         return 'Disconnect error: ' + str(e)[:200]
+    had_session = _mark_browser_session(name, connected=False) \
+        if name in _BROWSER_SESSION_SERVICES else False
     for tool_name in [t for t in _connector_reg.tools if t.startswith('connector_' + name + '_')]:
         del _connector_reg.tools[tool_name]
     TOOLS[:] = [t for t in TOOLS if not t['function']['name'].startswith('connector_' + name + '_')]
-    return f'{name} disconnected.' if removed else f'{name} had no stored token.'
+    if removed or had_session:
+        note = ' Browser cookies remain in EVO profile — log out there to end the session.' if had_session else ''
+        return f'{name} disconnected.' + note
+    return f'{name} had no stored token or browser session.'
 
 _connector_reg.register('connector_catalog', 'List known-service connectors (gmail, calendar, drive, facebook, messenger, github, phone) and connection status.', {}, [], _connector_catalog)
 _connector_reg.register('connector_connect', 'Connect a catalog service by name: registers its tools if a token is stored, else prints the honest auth steps. Approval required.', {'name': 'Catalog name, e.g. github'}, ['name'], _connector_connect)
@@ -712,6 +772,100 @@ def browser_signup_gmail(first='EVO', last='Agent', username=''):
                   'and evo --store-credential EVO_EMAIL_PASSWORD (app password), '
                   'then email tools are wired.')
     return _b_call(f, timeout=120)
+
+_CONNECT_URLS = {'facebook': 'https://www.facebook.com/login',
+                 'messenger': 'https://www.messenger.com/login'}
+_CONNECT_SIGNALS_JS = """() => {
+  const checks = {profile: '[aria-label="Your profile"]',
+    notifications: '[aria-label="Notifications"]',
+    messenger: '[aria-label="Messenger"]',
+    search: 'input[placeholder="Search Facebook"]',
+    logout: 'form[action*="/logout"]',
+    chats: '[aria-label="Chats"]',
+    new_message: '[aria-label="New message"]',
+    search_messenger: 'input[placeholder="Search Messenger"]'};
+  return Object.keys(checks).filter(k => document.querySelector(checks[k]));
+}"""
+
+def _service_logged_in(service, url, cookie_names=(), signals=()):
+    """Pure detection: logged-in URL + c_user cookie (name only, never value)
+    or >=2 logged-in DOM signals. Login/checkpoint/2FA pages never count."""
+    u = urllib.parse.urlparse(url or '')
+    host, path = (u.hostname or '').lower(), (u.path or '/').lower()
+    if service == 'facebook':
+        if not (host == 'facebook.com' or host.endswith('.facebook.com')):
+            return False
+        wanted = {'profile', 'notifications', 'search', 'logout'}
+    elif service == 'messenger':
+        if not (host == 'messenger.com' or host.endswith('.messenger.com')
+                or host == 'facebook.com' or host.endswith('.facebook.com')):
+            return False
+        wanted = {'chats', 'new_message', 'search_messenger', 'profile', 'logout'}
+    else:
+        return False
+    if any(seg in path for seg in ('/login', '/checkpoint', '/recover',
+                                    '/two_step', '/two-factor', '/authentication')):
+        return False
+    if 'c_user' in {str(c).lower() for c in cookie_names}:
+        return True
+    return len(wanted & {str(x) for x in signals}) >= 2
+
+def _facebook_logged_in(url, cookie_names=(), signals=()):
+    return _service_logged_in('facebook', url, cookie_names, signals)
+
+def _messenger_logged_in(url, cookie_names=(), signals=()):
+    return _service_logged_in('messenger', url, cookie_names, signals)
+
+def browser_connect(service, announce=None, timeout_s=None):
+    """Guided connect in EVO headed persistent browser. Bat logs in himself;
+    EVO only watches URL, cookie names and DOM signals — password/2FA are
+    never read, typed or stored. Session stays in the browser profile."""
+    service = str(service).strip().lower()
+    if service not in _CONNECT_URLS:
+        raise ValueError('Guided connect: facebook or messenger.')
+    if timeout_s is None:
+        try: timeout_s = int(os.environ.get('EVO_CONNECT_TIMEOUT') or 600)
+        except ValueError: timeout_s = 600
+    timeout_s = max(30, min(int(timeout_s), 1800))
+    label = service.capitalize()
+    url = os.environ.get(f'EVO_{service.upper()}_CONNECT_URL') or _CONNECT_URLS[service]
+    _b_check_url(url)
+    def f(page):
+        p = page()
+        p.goto(url, wait_until='domcontentloaded', timeout=60000)
+        if announce:
+            announce(f'{label} login open in EVO browser — log in yourself there '
+                     '(password/2FA stay yours). Waiting…')
+        deadline = time.time() + timeout_s
+        while time.time() < deadline:
+            if p.is_closed():
+                return f'✗ {label} not connected — browser was closed before login.'
+            try:
+                names = [c.get('name', '') for c in p.context.cookies(
+                    ['https://www.facebook.com', 'https://www.messenger.com'])]
+            except Exception:
+                names = []
+            try:
+                signals = p.evaluate(_CONNECT_SIGNALS_JS)
+            except Exception:
+                signals = []
+            if _service_logged_in(service, p.url, names, signals):
+                _mark_browser_session(service)
+                return (f'✓ {label} connected — session saved in EVO browser '
+                        'profile (no password stored).')
+            try:
+                p.wait_for_timeout(2000)
+            except Exception:
+                return f'✗ {label} not connected — browser was closed before login.'
+        return (f'✗ {label} not connected — login not detected within '
+                f'{timeout_s // 60} min. Run: evo --connect {service}')
+    return _b_call(f, timeout=timeout_s + 90)
+
+def browser_connect_facebook(announce=None, timeout_s=None):
+    return browser_connect('facebook', announce=announce, timeout_s=timeout_s)
+
+def browser_connect_messenger(announce=None, timeout_s=None):
+    return browser_connect('messenger', announce=announce, timeout_s=timeout_s)
 
 def browser_run(name, args, ws):
     _b_workspace[0] = ws

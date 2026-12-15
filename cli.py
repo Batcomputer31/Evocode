@@ -389,6 +389,7 @@ def main():
     parser.add_argument('--base-url', default=None, help='OpenAI-compatible base URL (default: $EVO_BASE_URL)')
     parser.add_argument('--api-key-env', default=None, help='Env var holding the API key (default: EVO_API_KEY)')
     parser.add_argument('--system', action='store_true', help='Print a live system overview without using the model')
+    parser.add_argument('--connect', metavar='SERVICE', help='Guided connect in EVO headed browser: --connect facebook|messenger. You log in yourself; password/2FA never seen or stored.')
     parser.add_argument('--signup', metavar='SERVICE', help='Guided account creation in EVO headed browser (e.g. --signup gmail [--username name]). Pauses for you to enter password/phone.')
     parser.add_argument('--username', default='', help='Username for --signup')
     parser.add_argument('--verbose', action='store_true', help='Show full tool output and code (default: quiet summaries; EVO_VERBOSE=1 also works)')
@@ -403,6 +404,22 @@ def main():
     parser.add_argument('--caretaker', action='store_true', help='Run caretaker audit once (dry-run unless --yes fixes safe issues)')
     parser.add_argument('--doctor', action='store_true', help='Print EVO self-check (model/memory/tools/connectors/disk/GPU/voice/browser) and exit')
     args = parser.parse_args()
+    if args.connect:
+        service = args.connect.strip().lower()
+        if service not in ('facebook', 'messenger'):
+            print('Guided connect: evo --connect facebook  or  evo --connect messenger'); return 1
+        os.environ['EVO_BROWSER_HEADED'] = '1'
+        import tools as _tools
+        try:
+            result = _tools.browser_connect(service, announce=print)
+            print(result)
+            return 0 if result.startswith('✓') else 1
+        except KeyboardInterrupt:
+            print('Connect cancelled.'); return 130
+        except Exception as e:
+            print('Connect error: ' + ' '.join(str(e).split())[:300], file=sys.stderr); return 1
+        finally:
+            _tools.browser_close()
     if args.signup:
         if args.signup.lower() != 'gmail':
             print('Only gmail signup is guided right now.'); return 1
@@ -711,6 +728,9 @@ def main():
                     'Rank worst first. Do NOT edit anything yet. End by proposing the '
                     'single safest fix and asking me to approve it. If the file is clean, '
                     'say so plainly. Never invent issues.')
+        if prompt.startswith('/connect'):
+            print('Run from shell: evo --connect facebook  (or messenger) — opens EVO headed browser, you log in yourself')
+            continue
         if prompt.startswith('/signup'):
             print('Run from shell: evo --signup gmail --username <name>  (opens EVO headed browser, pauses for your password/phone)')
             continue
