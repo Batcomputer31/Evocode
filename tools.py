@@ -829,6 +829,17 @@ def browser_connect(service, announce=None, timeout_s=None):
     timeout_s = max(30, min(int(timeout_s), 1800))
     label = service.capitalize()
     os.environ["EVO_BROWSER_HEADED"] = "1"
+    if not os.environ.get("XAUTHORITY"):
+        try:
+            import subprocess as _sp
+            _out = _sp.run(["systemctl", "--user", "show-environment"],
+                           capture_output=True, text=True, timeout=5).stdout
+            for _line in _out.splitlines():
+                _k, _, _v = _line.partition("=")
+                if _k in ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY") and _v:
+                    os.environ.setdefault(_k, _v.strip("'\""))
+        except Exception:
+            pass
     os.environ.setdefault("DISPLAY", ":0")
     url = os.environ.get(f'EVO_{service.upper()}_CONNECT_URL') or _CONNECT_URLS[service]
     _b_check_url(url)
