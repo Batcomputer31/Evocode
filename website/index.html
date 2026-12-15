@@ -90,7 +90,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 /* ---------- app frame ---------- */
 #app{height:100dvh;display:grid;grid-template-columns:var(--side) minmax(0,1fr)}
 aside{
-  min-height:0;display:flex;flex-direction:column;gap:12px;padding:18px 14px 14px;
+  min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:18px 14px 14px;
   background:color-mix(in srgb,var(--panel) 92%,transparent);
   border-right:1px solid var(--line);backdrop-filter:blur(16px);z-index:30;
 }
@@ -165,8 +165,6 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 .top-title{min-width:0;margin-right:auto}
 .top-title strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .top-title small{display:block;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.quick-actions{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;padding:2px}
-.quick-actions::-webkit-scrollbar{display:none}
 .action-btn{
   display:inline-flex;align-items:center;gap:7px;white-space:nowrap;padding:9px 12px;border-radius:11px;
   background:var(--panel);border:1px solid var(--line);color:var(--muted);font-weight:750;
@@ -336,24 +334,23 @@ aside{background:rgba(4,14,8,.58);backdrop-filter:blur(22px) saturate(1.3);
 @keyframes dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
 .composer-wrap{padding:10px max(18px,env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
 .composer{
-  max-width:860px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;
-  column-gap:8px;row-gap:6px;padding:10px 12px 11px;
+  max-width:860px;margin:0 auto;display:flex;align-items:flex-end;
+  gap:8px;padding:10px 10px 10px 16px;
   background:var(--panel);border:1px solid var(--line2);border-radius:22px;box-shadow:var(--shadow);
   transition:border-color .18s,box-shadow .18s;
 }
 .composer:focus-within{border-color:var(--gold);box-shadow:0 0 0 4px rgba(122,95,16,.16),var(--shadow)}
 .composer textarea{
-  order:-1;flex:1 1 100%;width:100%;min-width:0;min-height:50px;max-height:170px;resize:none;
+  flex:1;min-width:0;min-height:50px;max-height:170px;resize:none;
   border:0;outline:none;background:transparent;padding:9px 6px 5px;line-height:1.45;font-size:16px;
 }
 .composer textarea::placeholder{color:var(--faint)}
 .composer .icon-btn{width:44px;height:44px;border-radius:13px}
-.composer #mic{margin-left:0}
-.composer .quick-actions{display:flex;gap:6px;margin:0 auto}
-.composer .action-btn{width:44px;height:44px;padding:0;display:grid;place-items:center;border-radius:13px}
-.composer .action-btn span{display:none}
-.composer .quick-actions .action-btn:last-child{display:grid}
-@media(max-width:560px){.composer{gap:5px}.composer .icon-btn,.composer .action-btn,.composer .send-btn{width:38px;height:38px}.composer .quick-actions{gap:5px}}
+.composer-below{max-width:860px;margin:9px auto 0;display:flex;align-items:center;gap:8px}
+.composer-below .icon-btn{width:44px;height:44px;border-radius:13px}
+.side-tools{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.side-tools .action-btn{justify-content:flex-start;padding:10px 11px}
+@media(max-width:560px){.composer .send-btn{width:40px;height:40px}.composer-below .icon-btn{width:40px;height:40px}}
 .send-btn{width:44px;height:44px;flex:0 0 auto;display:grid;place-items:center;border-radius:14px;
   border:1px solid var(--gold);background:linear-gradient(180deg,#0a2e18,#061f10);color:#e8dcc0;
   box-shadow:0 6px 16px rgba(0,0,0,.35);transition:all .16s}
@@ -661,8 +658,6 @@ input[type="range"]{width:100%;accent-color:var(--green)}
   body.drawer-open #scrim{opacity:1;pointer-events:auto}
   #menu-btn{display:grid}
   .topbar{padding:9px 12px}
-  .quick-actions .action-btn span{display:none}
-  .quick-actions .action-btn{padding:9px}
   #log{padding:18px 12px 12px}
   .composer-wrap{padding:8px max(12px,env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
   .composer{padding:9px 10px 10px;border-radius:20px}
@@ -677,8 +672,6 @@ input[type="range"]{width:100%;accent-color:var(--green)}
 }
 @media (max-width:480px){
   .top-title small{display:none}
-  .quick-actions .action-btn:last-child{display:none}
-  .quick-actions{gap:5px}
   .welcome{padding-top:4vh}
   .list-item{align-items:flex-start;flex-wrap:wrap}
   .list-item .btn{padding:7px 9px}
@@ -734,6 +727,13 @@ input[type="range"]{width:100%;accent-color:var(--green)}
       <button class="nav-btn" data-view="connectors" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg>Connectors</button>
       <button class="nav-btn" data-view="settings" type="button"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>Settings</button>
     </nav>
+    <div class="side-label">AI tools</div>
+    <div class="side-tools" aria-label="AI tools">
+      <button class="action-btn" data-action="doctor" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6h5"/></svg><span>Doctor</span></button>
+      <button class="action-btn" id="browser-watch" type="button" title="Watch EVO browse"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/></svg><span>Browser</span></button>
+      <button class="action-btn" data-action="vpn_status" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 5 5.8v5.4c0 4.6 2.9 7.8 7 9.8 4.1-2 7-5.2 7-9.8V5.8z"/></svg><span>VPN</span></button>
+      <button class="action-btn" data-action="markets" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-8M22 19H2"/></svg><span>Markets</span></button>
+    </div>
     <div class="side-foot">
       <div class="status-line"><span class="dot"></span><span id="login-pill">Signed in</span></div>
       <button class="logout" id="logout" type="button">Sign out</button>
@@ -754,24 +754,20 @@ input[type="range"]{width:100%;accent-color:var(--green)}
       <div class="composer-wrap">
         <div id="attach-tray" aria-label="Attachments ready to send"></div>
         <div class="composer">
+          <textarea id="prompt" rows="1" placeholder="Ask EVO…" autocomplete="off"></textarea>
+          <button class="send-btn" id="send" type="button" aria-label="Send">
+            <svg class="ico" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+          </button>
+        </div>
+        <div class="composer-below">
           <button class="icon-btn" id="camera-btn" type="button" aria-label="Camera" title="Camera">
             <svg class="ico" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg>
           </button>
           <button class="icon-btn" id="attach" type="button" aria-label="Attach file or photo" title="Attach">
             <svg class="ico" viewBox="0 0 24 24"><path d="m20 12.5-8.2 8.2a5.5 5.5 0 0 1-7.8-7.8L12 5a3.7 3.7 0 0 1 5.2 5.2l-7.7 7.7a1.8 1.8 0 0 1-2.6-2.6L14 8.2"/></svg>
           </button>
-          <div class="quick-actions" aria-label="AI tools">
-  <button class="action-btn" data-action="doctor" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6h5"/></svg><span>Doctor</span></button>
-  <button class="action-btn" id="browser-watch" type="button" title="Watch EVO browse"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/></svg><span>Browser</span></button>
-  <button class="action-btn" data-action="vpn_status" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 5 5.8v5.4c0 4.6 2.9 7.8 7 9.8 4.1-2 7-5.2 7-9.8V5.8z"/></svg><span>VPN</span></button>
-  <button class="action-btn" data-action="markets" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-8M22 19H2"/></svg><span>Markets</span></button>
-          </div>
-          <textarea id="prompt" rows="1" placeholder="Ask EVO…" autocomplete="off"></textarea>
           <button class="icon-btn" id="mic" type="button" aria-label="Voice input" title="Voice">
             <svg class="ico" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-          </button>
-          <button class="send-btn" id="send" type="button" aria-label="Send">
-            <svg class="ico" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
           </button>
         </div>
         <div class="composer-hint">Enter to send · camera or paperclip to attach · uploads go to quarantine</div>
