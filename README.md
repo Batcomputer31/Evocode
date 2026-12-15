@@ -69,3 +69,5 @@ secret paths blocked, audit log, encrypted credential store.
 ## License
 
 MIT — see LICENSE.
+
+Created by Bat Certified.
