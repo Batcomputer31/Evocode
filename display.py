@@ -27,11 +27,11 @@ def banner():
     print()
     if shutil.get_terminal_size((80, 24)).columns >= 47:
         for row in range(5):
-            print(tint('  ' + ' '.join(GLYPHS[c][row] for c in 'EVOCODE'), '1;36'))
-        print(tint('  ' + '─' * 41, '90'))
+            print(tint('  ' + ' '.join(GLYPHS[c][row] for c in 'EVOCODE'), '1;32'))
+        print(tint('  ' + '─' * 41, '33'))
     else:
-        print(tint('  EVOCODE', '1;36'))
-    print(tint('  EVO AI · Local intelligence. One agent.\n', '37'))
+        print(tint('  EVOCODE', '1;32'))
+    print()
 
 
 class Busy:
