@@ -34,11 +34,226 @@ TOOLS = [
     tool('run_check', 'Run a project test, lint, build, or syntax check after a code change. User approval required. Its exit result is recorded to prevent unverified completion claims.', {'command': 'Exact project check command'}, ['command']),
     tool('run_python', 'Execute Python code using the current Python interpreter, with the selected workspace as the working directory. User approval required. Can access host files and installed modules with your account permissions; not sandboxed.', {'code': 'Complete Python source code to execute'}, ['code']),
     tool('find_files', 'Search for files matching a name/glob substring under a root directory (read-only). Caps output to avoid huge trees.', {'root': 'Starting directory path (e.g. . or /home/maxb7777)', 'pattern': 'Case-insensitive substring or glob pattern (use * for all)'}, ['root', 'pattern']),
+    tool('add_task', 'Create a new task. Returns the task id and details.', {'title': 'Task title', 'tags': 'Comma-separated tags (optional)'}, ['title']),
+    tool('list_tasks', 'List tasks, optionally filtered by status (open, in-progress, done).', {'status': 'Filter by status: open, in-progress, or done (optional)'}, []),
+    tool('update_task', 'Update a task status or title. Returns the updated task.', {'task_id': 'Task id to update', 'status': 'New status: open, in-progress, or done', 'title': 'New title (optional)'}, ['task_id', 'status']),
+    tool('log_session', 'Log a session summary with optional follow-up tasks.', {'summary': 'Session summary text', 'follow_ups': 'Comma-separated task ids to link (optional)'}, ['summary']),
 ]
 
 # ===== SHED CODE: everything behind the tools above =====
 import atexit, collections, datetime, html, ipaddress, json, os, queue, re, signal, socket, subprocess, threading, time, types
 import urllib.error, urllib.parse, urllib.request
+import tracker
+
+# ===== CONNECTORS (inline): registry + builtins + MCP stdio =====
+class _ConnectorRegistry:
+    def __init__(self):
+        self.tools = {}; self.errors = []
+    def register(self, name, description, properties, required, handler):
+        self.tools[name] = (tool(name, description, properties, required), handler)
+
+def _connector_status(args):
+    lines = ['Connectors loaded: ' + (', '.join(sorted(_connector_reg.tools)) or 'none')]
+    if _connector_reg.errors:
+        lines.append('Errors: ' + '; '.join(_connector_reg.errors))
+    try:
+        from encryption import list_credentials
+        names = list_credentials()
+        lines.append('Stored credentials (names only): ' + (', '.join(names) or 'none'))
+    except Exception as e:
+        lines.append('Credential store error: ' + str(e)[:200])
+    return '\n'.join(lines)
+
+
+def _guard_url(url):
+    """SSRF guard for connector HTTP: public addresses only, unless
+    EVO_CONNECTOR_ALLOW_PRIVATE=1 (for Bat's own local services)."""
+    u = urllib.parse.urlparse(url.strip())
+    if u.scheme not in ('http', 'https') or not u.hostname:
+        raise ValueError('Only http(s) URLs.')
+    if os.environ.get('EVO_CONNECTOR_ALLOW_PRIVATE') == '1':
+        return
+    try:
+        infos = socket.getaddrinfo(u.hostname, u.port or (443 if u.scheme == 'https' else 80),
+                                   proto=socket.IPPROTO_TCP)
+    except socket.gaierror:
+        raise ValueError('Could not resolve host: ' + u.hostname)
+    for info in infos:
+        if not ipaddress.ip_address(info[4][0].split('%')[0]).is_global:
+            raise ValueError('Blocked private/internal address: ' + u.hostname +
+                             ' (set EVO_CONNECTOR_ALLOW_PRIVATE=1 to allow)')
+
+class _GuardedRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _guard_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+import ssl as _ssl
+_connector_opener = urllib.request.build_opener(
+    _GuardedRedirect,
+    urllib.request.HTTPSHandler(context=_ssl.create_default_context()))  # TLS verified
+
+def _connector_http_fetch(args):
+    return _http_call('GET', args['url'].strip())
+
+def _connector_system(args):
+    import platform as _pf
+    disk = shutil.disk_usage(os.path.expanduser('~'))
+    return json.dumps({'platform': _pf.platform(), 'python': _pf.python_version(),
+                       'cpus': os.cpu_count(), 'load': [round(x, 2) for x in os.getloadavg()],
+                       'disk_free_gb': round(disk.free / 1e9, 1)}, indent=2)
+
+def _mcp_rpc(proc, method, params, req_id):
+    proc.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': req_id, 'method': method, 'params': params}) + '\n')
+    proc.stdin.flush()
+    import select
+    while True:
+        ready, _, _ = select.select([proc.stdout], [], [], 10)
+        if not ready:
+            proc.kill()
+            raise RuntimeError('MCP server timed out')
+        line = proc.stdout.readline()
+        if not line:
+            raise RuntimeError('MCP server closed connection')
+        msg = json.loads(line)
+        if msg.get('id') == req_id:
+            if 'error' in msg:
+                raise RuntimeError(str(msg['error'])[:300])
+            return msg.get('result') or {}
+
+def _mcp_open(spec):
+    proc = subprocess.Popen([spec['command']] + list(spec.get('args') or []),
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    _mcp_rpc(proc, 'initialize', {'protocolVersion': '2024-11-05', 'capabilities': {},
+                                  'clientInfo': {'name': 'evo', 'version': '1.0'}}, 1)
+    proc.stdin.write(json.dumps({'jsonrpc': '2.0', 'method': 'notifications/initialized'}) + '\n')
+    proc.stdin.flush()
+    return proc
+
+def _register_mcp_server(reg, server, spec):
+    proc = _mcp_open(spec)
+    try:
+        mcp_tools = _mcp_rpc(proc, 'tools/list', {}, 2).get('tools') or []
+    finally:
+        proc.kill()
+    for t in mcp_tools:
+        def handler(args, _spec=spec, _tool=t['name']):
+            p = _mcp_open(_spec)
+            try:
+                result = _mcp_rpc(p, 'tools/call',
+                                  {'name': _tool, 'arguments': json.loads(args.get('args_json') or '{}')}, 3)
+                parts = [x.get('text', '') for x in result.get('content') or [] if isinstance(x, dict)]
+                return ('\n'.join(parts) or json.dumps(result))[:8000]
+            finally:
+                p.kill()
+        reg.register(f"mcp_{server}_{t['name']}",
+                     f"MCP tool {t['name']} from server {server}. " + str(t.get('description') or '')[:200],
+                     {'args_json': 'JSON object of tool arguments'}, [], handler)
+
+import shutil
+from pathlib import Path
+_connector_reg = _ConnectorRegistry()
+_connector_reg.register('connector_status', 'List loaded connectors (builtins + MCP servers) and any load errors.', {}, [], _connector_status)
+_connector_reg.register('connector_http_fetch', 'Fetch an http(s) URL via the connector layer (GET, capped). Approval required.', {'url': 'http(s) URL'}, ['url'], _connector_http_fetch)
+_connector_reg.register('connector_system', 'System snapshot via connector: platform, CPU load, disk free.', {}, [], _connector_system)
+
+def _redact(text):
+    out = str(text)
+    for k, v in os.environ.items():
+        if v and len(v) >= 8 and any(s in k.upper() for s in ('KEY', 'TOKEN', 'SECRET', 'PASSWORD')):
+            out = out.replace(v, '[redacted]')
+    return re.sub(r'(?i)(authorization|api[-_]?key|token)(["\' ]*[:=]["\' ]*)[^"\' ,}]+', r'\1\2[redacted]', out)
+
+def _http_call(method, url, body=None, headers=None, timeout=15):
+    data = json.dumps(body).encode() if body is not None else None
+    hdrs = {'User-Agent': 'EVO-connector/1.0'}
+    if data:
+        hdrs['Content-Type'] = 'application/json'
+    hdrs.update(headers or {})
+    timeout = max(1, min(60, timeout))
+    attempts = 3 if method.upper() in ('GET', 'HEAD') else 1  # retry idempotent only
+    for attempt in range(attempts):
+        req = urllib.request.Request(url, data=data, headers=hdrs, method=method.upper())
+        try:
+            _guard_url(url)
+            with _connector_opener.open(req, timeout=timeout) as resp:
+                return _redact(f'HTTP {resp.status} {url}\n' + resp.read(8001).decode('utf-8', 'replace')[:8000])
+        except urllib.error.HTTPError as e:
+            body = e.read(4000).decode('utf-8', 'replace')
+            if e.code in (502, 503, 504) and attempt + 1 < attempts:
+                time.sleep(0.5 * (2 ** attempt)); continue
+            return _redact(f'HTTP {e.code} {url}\n' + body)
+        except ValueError as e:  # SSRF/scheme block: no retry
+            return f'ERROR {e}'
+        except Exception as e:
+            if attempt + 1 < attempts:
+                time.sleep(0.5 * (2 ** attempt)); continue
+            return f'ERROR {type(e).__name__}: {_redact(str(e))[:300]}'
+
+def _connector_http(args):
+    body = json.loads(args['body_json']) if args.get('body_json') else None
+    headers = json.loads(args['headers_json']) if args.get('headers_json') else None
+    return _http_call(args.get('method') or 'GET', args['url'].strip(), body, headers)
+
+def register_connector(name, base_url, auth_env_var=None, endpoints=None):
+    """Register any HTTP app/service. endpoints: {tool_suffix: (method, path)}.
+    Auth token is read from the named env var at call time, never stored/printed."""
+    base = base_url.rstrip('/')
+    for suffix, (method, path) in (endpoints or {'call': ('GET', '/')}).items():
+        def handler(args, _method=method, _path=path):
+            payload = json.loads(args.get('args_json') or '{}')
+            url = base + _path
+            for k, v in list(payload.items()):
+                if '{' + k + '}' in url:
+                    url = url.replace('{' + k + '}', urllib.parse.quote(str(v), safe=''))
+                    payload.pop(k)
+            headers = {}
+            token = os.environ.get(auth_env_var) if auth_env_var else None
+            if not token and auth_env_var:
+                try:
+                    from encryption import get_credential
+                    token = get_credential(auth_env_var)
+                except Exception:
+                    token = None
+            if token:
+                headers['Authorization'] = 'Bearer ' + token
+            if _method.upper() == 'GET':
+                if payload:
+                    url += '?' + urllib.parse.urlencode(payload)
+                return _http_call('GET', url, None, headers)
+            return _http_call(_method, url, payload or None, headers)
+        _connector_reg.register(f'connector_{name}_{suffix}',
+                                f'{name} connector: {method} {path} on {base}. Approval required.',
+                                {'args_json': 'JSON object: path params + query/body fields'}, [], handler)
+    TOOLS[:] = [t for t in TOOLS if t['function']['name'] not in _connector_reg.tools] + \
+        [schema for schema, _ in _connector_reg.tools.values()]
+
+_connector_reg.register('connector_http', 'Generic HTTP connector: any method, JSON body/headers, capped, secrets redacted. Approval required.',
+                        {'method': 'GET/POST/PUT/PATCH/DELETE', 'url': 'http(s) URL',
+                         'body_json': 'Optional JSON body', 'headers_json': 'Optional JSON headers'}, ['url'], _connector_http)
+# connectors from env JSON (no config file needed):
+# EVO_CONNECTORS_JSON={"name":{"base_url":"https://...","auth_env_var":"MY_KEY","endpoints":{"list":["GET","/items"]}}}
+try:
+    for _name, _spec in json.loads(os.environ.get('EVO_CONNECTORS_JSON') or '{}').items():
+        register_connector(_name, _spec['base_url'], _spec.get('auth_env_var'),
+                           {k: tuple(v) for k, v in (_spec.get('endpoints') or {}).items()} or None)
+except Exception as _e:
+    _connector_reg.errors.append(f'EVO_CONNECTORS_JSON: {type(_e).__name__}: {_e}')
+TOOLS[:] = [t for t in TOOLS if t['function']['name'] not in _connector_reg.tools] + \
+    [schema for schema, _ in _connector_reg.tools.values()]
+
+_cfg = Path(__file__).resolve().parent / 'connectors.json'
+if _cfg.is_file():
+    try:
+        for _server, _spec in (json.loads(_cfg.read_text(encoding='utf-8')).get('mcp_servers') or {}).items():
+            try:
+                _register_mcp_server(_connector_reg, _server, _spec)
+            except Exception as _e:
+                _connector_reg.errors.append(f'mcp {_server}: {type(_e).__name__}: {_e}')
+    except Exception as _e:
+        _connector_reg.errors.append(f'connectors.json: {type(_e).__name__}: {_e}')
+TOOLS[:] = [t for t in TOOLS if t['function']['name'] not in _connector_reg.tools] + [schema for schema, _ in _connector_reg.tools.values()]
+
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from pathlib import Path
@@ -485,6 +700,8 @@ def shed_run(agent, name, args):
         return '\n'.join(hits) if hits else '(no matches)'
     if name == 'tor_mode':
         mode = args['mode'].strip().lower()
+        if mode in ('on', 'off') and not agent.approve(name, dict(args)):
+            return core.ACTION_DENIED
         if mode == 'status':
             return 'Tor mode is %s. Tor service %s.' % ('ON' if _TOR[0] else 'OFF', 'is running' if _tor_up() else 'is NOT running')
         if mode == 'on':
@@ -502,7 +719,7 @@ def shed_run(agent, name, args):
             return 'Tor mode OFF. Browser restarted with a direct connection.'
         raise ValueError('mode must be on, off or status.')
     if name in ('start_process', 'process_output', 'stop_process'):
-        if name == 'start_process' and not agent.approve(name, dict(args)):
+        if name in ('start_process', 'stop_process') and not agent.approve(name, dict(args)):
             return core.ACTION_DENIED
         agent.check()
         return process_run(name, args, agent.workspace)
@@ -511,6 +728,54 @@ def shed_run(agent, name, args):
             return core.ACTION_DENIED
         agent.check()
         return http_request(args)
+    if name in _connector_reg.tools:
+        if name != 'connector_status' and not agent.approve(name, dict(args)):
+            return core.ACTION_DENIED
+        agent.check()
+        return _connector_reg.tools[name][1](args)
+    if name == 'add_task':
+        if not agent.approve(name, dict(args)):
+            return core.ACTION_DENIED
+        agent.check()
+        title = args['title'].strip()
+        if not title:
+            raise ValueError('Title is required.')
+        tags = [t.strip() for t in args.get('tags', '').split(',') if t.strip()]
+        t = tracker.add_task(title, tags=tags)
+        return 'Task created: %s — %s\nStatus: %s | Tags: %s' % (t['id'], t['title'], t['status'], ', '.join(t.get('tags', [])))
+    if name == 'list_tasks':
+        agent.check()
+        status = args.get('status', '').strip().lower() or None
+        if status and status not in ('open', 'in-progress', 'done'):
+            raise ValueError('Status must be open, in-progress, or done.')
+        tasks = tracker.list_tasks(status) if status else tracker.list_tasks()
+        if not tasks:
+            return '(no tasks)'
+        lines = []
+        for t in tasks:
+            lines.append('%s | %s | %s | %s' % (t['id'], t['status'], t['title'], ', '.join(t.get('tags', []))))
+        return '\n'.join(lines)
+    if name == 'update_task':
+        if not agent.approve(name, dict(args)):
+            return core.ACTION_DENIED
+        agent.check()
+        task_id = args['task_id'].strip()
+        status = args['status'].strip().lower()
+        if status not in ('open', 'in-progress', 'done'):
+            raise ValueError('Status must be open, in-progress, or done.')
+        title = args.get('title', '').strip() or None
+        t = tracker.update_task(task_id, status=status, title=title)
+        return 'Updated %s — %s\nStatus: %s | Tags: %s' % (t['id'], t['title'], t['status'], ', '.join(t.get('tags', [])))
+    if name == 'log_session':
+        if not agent.approve(name, dict(args)):
+            return core.ACTION_DENIED
+        agent.check()
+        summary = args['summary'].strip()
+        if not summary:
+            raise ValueError('Summary is required.')
+        follow_ups = [f.strip() for f in args.get('follow_ups', '').split(',') if f.strip()]
+        tracker.log_session(summary, follow_ups=follow_ups)
+        return 'Session logged: %s' % summary
     return None
 
 # names core.py imports

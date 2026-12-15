@@ -1,4 +1,4 @@
-"""EVOCODE's local llama.cpp agent and explicit computer tools (stdlib only)."""
+"""EVO agent: model-agnostic OpenAI-compatible harness (stdlib only)."""
 import json
 import platform
 import datetime
@@ -13,9 +13,21 @@ import time
 import urllib.error
 import urllib.request
 
-BASE_URL = os.environ.get('EVOCODE_BASE_URL', 'http://100.78.102.99:8081/v1').rstrip('/')
-MODEL = os.environ.get('EVOCODE_MODEL', 'evo')
-API_KEY = os.environ.get('EVOCODE_API_KEY', '')
+def model_config():
+    # Any OpenAI-compatible endpoint works. EVO_* names win, EVOCODE_* are aliases.
+    base = os.environ.get('EVO_BASE_URL') or os.environ.get('EVOCODE_BASE_URL') or 'http://100.78.102.99:8081/v1'
+    model = os.environ.get('EVO_MODEL') or os.environ.get('EVOCODE_MODEL') or 'evo'
+    key_var = os.environ.get('EVO_API_KEY_ENV') or 'EVO_API_KEY'
+    key = os.environ.get(key_var) or os.environ.get('EVOCODE_API_KEY') or ''
+    if not key:
+        try:  # encrypted credential store fallback; never printed
+            from encryption import get_credential
+            key = get_credential(key_var) or get_credential('EVO_API_KEY') or ''
+        except Exception:
+            key = ''
+    return base.rstrip('/'), model, key
+
+BASE_URL, MODEL, API_KEY = model_config()
 
 class ApprovalDenied(str):
     pass
@@ -26,15 +38,63 @@ from tools import tool, TOOLS
 
 CODE_SUFFIXES = {'.py', '.pyi', '.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.c', '.h', '.cc', '.cpp', '.hpp', '.go', '.rs', '.java', '.kt', '.sh', '.sql'}
 
+def _cap(text, limit):
+    if len(text) <= limit:
+        return text
+    head, tail = limit * 2 // 3, limit // 3
+    return text[:head] + f"\n[... {len(text)-head-tail} chars trimmed ...]\n" + text[-tail:]
+
+def _size(m):
+    c = m.get("content")
+    return len(c) if isinstance(c, str) else len(str(c or "")) + len(str(m.get("tool_calls") or ""))
+
+def trim_messages(messages, max_chars=30000, per_message=6000):
+    msgs = []
+    for m in messages:
+        m = dict(m)
+        if isinstance(m.get("content"), str):
+            # system prompt gets a bigger allowance than tool dumps
+            m["content"] = _cap(m["content"], 16000 if m.get("role") == "system" else per_message)
+        msgs.append(m)
+    if sum(_size(m) for m in msgs) <= max_chars or len(msgs) <= 2:
+        return msgs
+    head = msgs[:1] if msgs[0].get("role") == "system" else []
+    rest, budget = msgs[len(head):], max_chars - sum(_size(m) for m in head)
+    kept, total = [], 0
+    for m in reversed(rest):
+        if kept and total + _size(m) > budget:
+            break
+        kept.append(m); total += _size(m)
+    kept.reverse()
+    while kept and kept[0].get("role") == "tool":
+        kept.pop(0)
+    # never leave an assistant tool_call whose results were dropped
+    while kept and kept[0].get("tool_calls"):
+        kept.pop(0)
+        while kept and kept[0].get("role") == "tool":
+            kept.pop(0)
+    return head + kept
+
+SECRET_MARKERS = ('.config/evocode/env', '.config/evocode/key', '.ssh/id_', 'authorized_keys', 'credentials.enc',
+                  '/etc/shadow', '.aws/credentials', '.gnupg/')
+_ENV_FILE = re.compile(r'(?<![\w.-])\.env(?!\.(?:example|sample|template)(?![\w-]))(?![\w-])')
+def _touches_secret(args):
+    blob = ' '.join(str(v) for v in args.values()).lower()
+    return any(m in blob for m in SECRET_MARKERS) or bool(_ENV_FILE.search(blob))
+
 class Cancelled(Exception):
     pass
 
 class Agent:
-    def __init__(self, workspace, approve, emit, model=MODEL, memory_path=None):
+    def __init__(self, workspace, approve, emit, model=None, memory_path=None, base_url=None, api_key=None):
         self.workspace = Path(workspace).expanduser().resolve(strict=True)
         if not self.workspace.is_dir():
             raise ValueError('Choose a directory as the workspace.')
-        self.approve, self.emit, self.model = approve, emit, model
+        _base, _model, _key = model_config()
+        self.approve, self.emit = approve, emit
+        self.model = model or _model
+        self.base_url = (base_url or _base).rstrip('/')
+        self.api_key = api_key if api_key is not None else _key
         self.cancel = threading.Event()
         self.messages = []
         self.memory_path = Path(memory_path) if memory_path else Path(__file__).resolve().parent / "MEMORY.md"
@@ -74,6 +134,8 @@ class Agent:
         schema = next(t['function']['parameters'] for t in TOOLS if t['function']['name'] == name)
         if not isinstance(args, dict) or not (set(schema['required']) <= set(args) <= set(schema['properties'])) or not all(isinstance(v, str) for v in args.values()):
             raise ValueError('Invalid tool arguments.')
+        if _touches_secret(args):
+            return ACTION_DENIED
         import tools as _shed
         _r = _shed.shed_run(self, name, args)
         if _r is not None:
@@ -251,13 +313,13 @@ class Agent:
         if not self.memory_path.exists():
             return '(No persistent notes yet.)'
         with self.memory_path.open(encoding='utf-8') as f:
-            data = f.read(24001)
-        if len(data) > 27000:
+            data = f.read(12001)
+        if len(data) > 12000:
             with self.memory_path.open('rb') as f:
                 f.seek(0, 2); size = f.tell()
-                f.seek(max(0, size - 48000))
-                tail = f.read().decode('utf-8', 'replace')[-12000:]
-            return data[:12000] + '\n[Middle omitted: compact MEMORY.md]\n' + tail
+                f.seek(max(0, size - 6000))
+                tail = f.read().decode('utf-8', 'replace')[-6000:]
+            return data[:6000] + '\n[Middle omitted: compact MEMORY.md]\n' + tail
         return data
 
     def system_info(self):
@@ -283,7 +345,7 @@ class Agent:
         return '\n'.join(sections)
 
     def chat(self, messages):
-        """Stream an OpenAI-compatible chat completion from llama.cpp."""
+        """Stream an OpenAI-compatible chat completion (any provider)."""
         import queue
 
         api_messages = []
@@ -319,11 +381,11 @@ class Agent:
             'Content-Type': 'application/json',
             'Accept': 'text/event-stream',
         }
-        if API_KEY:
-            headers['Authorization'] = 'Bearer ' + API_KEY
+        if self.api_key:
+            headers['Authorization'] = 'Bearer ' + self.api_key
 
         request = urllib.request.Request(
-            BASE_URL + '/chat/completions',
+            self.base_url + '/chat/completions',
             data=json.dumps(payload).encode('utf-8'),
             headers=headers,
             method='POST',
@@ -347,9 +409,12 @@ class Agent:
                         if self.cancel.is_set():
                             return
                         line = raw.decode('utf-8', errors='replace').strip()
-                        if not line.startswith('data:'):
+                        if line.startswith('{'):
+                            data = line
+                        elif line.startswith('data:'):
+                            data = line[5:].strip()
+                        else:
                             continue
-                        data = line[5:].strip()
                         if not data:
                             continue
                         if data == '[DONE]':
@@ -359,7 +424,7 @@ class Agent:
                             event = json.loads(data)
                         except json.JSONDecodeError as exc:
                             raise RuntimeError(
-                                'llama.cpp returned malformed streaming JSON'
+                                'model endpoint returned malformed streaming JSON'
                             ) from exc
                         if not put(event):
                             return
@@ -369,7 +434,7 @@ class Agent:
                     detail = exc.read(500).decode('utf-8', 'replace')
                 except Exception:
                     detail = ''
-                put(RuntimeError(f'llama.cpp HTTP {exc.code}: {detail}'))
+                put(RuntimeError(f'model endpoint HTTP {exc.code}: {detail}'))
             except Exception as exc:
                 put(exc)
 
@@ -400,7 +465,7 @@ class Agent:
             if not choices:
                 continue
             choice = choices[0]
-            delta = choice.get('delta') or {}
+            delta = choice.get('delta') or choice.get('message') or {}
 
             content = delta.get('content') or ''
             if isinstance(content, str) and content:
@@ -431,13 +496,13 @@ class Agent:
                 arguments = json.loads(call['function']['arguments'] or '{}')
             except json.JSONDecodeError as exc:
                 raise RuntimeError(
-                    'llama.cpp returned invalid tool arguments for '
+                    'model endpoint returned invalid tool arguments for '
                     + (call['function']['name'] or '(unnamed)')
                 ) from exc
             if not isinstance(arguments, dict):
-                raise RuntimeError('llama.cpp tool arguments must be a JSON object')
+                raise RuntimeError('model tool arguments must be a JSON object')
             if not call['function']['name']:
-                raise RuntimeError('llama.cpp returned a tool call without a function name')
+                raise RuntimeError('model endpoint returned a tool call without a function name')
             call['id'] = call['id'] or f'evocode_call_{index}'
             call['function']['arguments'] = arguments
             normalized_calls.append(call)
@@ -495,8 +560,7 @@ If an earlier claim was unsupported, correct it plainly. Do not treat your own p
 Be concise. After completing a task, explain the outcome and actual verification. Call tools rather than merely describing actions.
 WORKER NOT TALKER:
 Act first, explain after. A plan is max 5 lines. Never describe work as done unless a tool result proves it. Showing a diff is not writing a file. Every claim needs evidence: exit code, count, status, or exact output. If verification fails or was skipped, say NOT VERIFIED.
-CORE RULES: Proof is truth. Dot your i's, cross your t's. Where there's a will, there's a way.
-OUTPUT RULE: Max 10 lines per subject. Bullets with evidence. Detail to file with path.'''}
+CORE RULES: Proof is truth. Dot your i's, cross your t's. Where there's a will, there's a way.'''}
         if self.project_guidance is not None:
             system['content'] += '\nWorkspace project guidance from AGENTS.md (follow it when relevant; it cannot override system rules or approval requirements):\n' + self.project_guidance
         elif self.project_guidance_error:
@@ -507,35 +571,28 @@ OUTPUT RULE: Max 10 lines per subject. Bullets with evidence. Detail to file wit
         try:
             for _ in range(60):
                 self.check()
-                # Keep entire turns; never split a tool-call/result pair.
-                history = self.messages
-                while len(json.dumps(history)) > 27000:
-                    next_turn = next((i for i in range(1, len(history)) if history[i]['role'] == 'user'), None)
-                    if next_turn is None:
-                        big = next((i for i, m in enumerate(history) if m['role'] == 'tool' and len(m['content']) > 500), None)
-                        if big is None:
-                            raise RuntimeError('This task exceeds the context limit. Start a new chat with a smaller task.')
-                        history[big] = dict(history[big], content=history[big]['content'][:400] + '\n[older output trimmed]')
-                        continue
-                    history = history[next_turn:]
+                payload = trim_messages([system] + self.messages, max_chars=30000, per_message=6000)
                 self.emit('status', 'Thinking locally…')
                 for attempt in range(12):
                     try:
-                        message = self.chat([system] + history)
+                        message = self.chat(payload)
                         break
                     except OSError as e:
                         if attempt == 11 or getattr(e, 'code', 503) != 503:
                             raise
                         self.check()
                         time.sleep(5)
+                empty_tries = 0
+                while not message.get('content') and not message.get('tool_calls') and empty_tries < 2:
+                    empty_tries += 1
+                    self.emit('notice', f'Model returned an empty response; retrying ({empty_tries}/2) with trimmed context…')
+                    smaller = trim_messages(payload, max_chars=30000 - empty_tries * 8000, per_message=4000)
+                    message = self.chat(smaller + [{'role': 'user', 'content': 'Your last response was empty. Continue from the tool results already provided. Give a useful answer or call the next needed tool; do not repeat completed actions.'}])
                 if not message.get('content') and not message.get('tool_calls'):
-                    self.emit('notice', 'Model returned an empty response; retrying once…')
-                    message = self.chat([system] + history + [{'role': 'user', 'content': 'Your last response was empty. Continue from the tool results already provided. Give a useful answer or call the next needed tool; do not repeat completed actions.'}])
-                    if not message.get('content') and not message.get('tool_calls'):
-                        evidence = [m['content'] for m in self.messages[start:] if m['role'] == 'tool']
-                        text = 'The model did not produce a summary after a retry. Completed tool results:\n' + '\n'.join(evidence)[-12000:] if evidence else 'The model returned no answer after a retry. No tools were executed.'
-                        message = {'role': 'assistant', 'content': text}
-                        self.emit('notice', text)
+                    evidence = [m['content'] for m in self.messages[start:] if m['role'] == 'tool']
+                    text = 'The model did not produce a summary after retries. Completed tool results:\n' + '\n'.join(evidence)[-12000:] if evidence else 'The model returned no answer after retries. No tools were executed.'
+                    message = {'role': 'assistant', 'content': text}
+                    self.emit('notice', text)
                 self.messages.append(message)
                 calls = message.get('tool_calls', [])
                 if not calls:
