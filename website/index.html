@@ -44,47 +44,50 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 ::-webkit-scrollbar-track{background:transparent}
 
 /* ---------- sign in ---------- */
-#signin{min-height:100dvh;display:grid;place-items:center;padding:22px}
-.signin-card{
-  width:min(420px,100%);text-align:center;padding:42px 34px 30px;
-  background:color-mix(in srgb,var(--panel) 88%,transparent);
-  border:1px solid var(--line);border-radius:24px;box-shadow:var(--shadow);
-  animation:rise .55s cubic-bezier(.2,.8,.25,1) both;backdrop-filter:blur(14px);
-}
-@keyframes rise{from{opacity:0;transform:translateY(16px) scale(.985)}to{opacity:1;transform:none}}
-.logo{
-  font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:900;letter-spacing:.07em;
-  font-size:clamp(40px,11vw,58px);line-height:1;color:#0a4d24;
-  -webkit-text-stroke:1.5px #fff;text-shadow:0 2px 0 #063d1e;
-}
+#signin{position:fixed;inset:0;min-height:100dvh;overflow:hidden;
+  background:
+    radial-gradient(1px 1px at 12% 18%,rgba(255,255,255,.8),transparent 60%),
+    radial-gradient(1.5px 1.5px at 82% 12%,rgba(255,255,255,.65),transparent 60%),
+    radial-gradient(1px 1px at 64% 30%,rgba(255,255,255,.55),transparent 60%),
+    radial-gradient(1px 1px at 28% 42%,rgba(255,255,255,.5),transparent 60%),
+    radial-gradient(1.5px 1.5px at 92% 44%,rgba(255,255,255,.6),transparent 60%),
+    radial-gradient(1px 1px at 6% 58%,rgba(255,255,255,.45),transparent 60%),
+    radial-gradient(1px 1px at 44% 10%,rgba(255,255,255,.7),transparent 60%),
+    radial-gradient(1px 1px at 74% 62%,rgba(255,255,255,.4),transparent 60%),
+    radial-gradient(900px 560px at 50% 38%,rgba(20,83,45,.55),transparent 65%),
+    radial-gradient(700px 420px at 50% 115%,rgba(138,109,20,.16),transparent 60%),
+    linear-gradient(180deg,#03100a,#04150b 55%,#020a05);}
+.signin-banner{position:absolute;left:0;right:0;top:34%;transform:translateY(-50%);
+  text-align:center;padding:0 16px;animation:rise .7s cubic-bezier(.2,.8,.25,1) both}
+@keyframes rise{from{opacity:0;transform:translateY(calc(-50% + 18px))}to{opacity:1;transform:translateY(-50%)}}
+.logo{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:900;letter-spacing:.06em;
+  font-size:clamp(52px,15vw,120px);line-height:1;color:#1e7a42;white-space:nowrap;
+  -webkit-text-stroke:1.5px rgba(255,255,255,.92);
+  text-shadow:0 0 34px rgba(46,158,91,.45),0 3px 0 #063d1e}
 .logo .dash{color:var(--gold);-webkit-text-stroke:0}
-.goldline{height:4px;width:86%;margin:18px auto 6px;border-radius:99px;position:relative;overflow:hidden;
+.goldline{height:5px;width:min(620px,88%);margin:26px auto 7px;border-radius:99px;position:relative;overflow:hidden;
   background:linear-gradient(90deg,transparent,var(--gold),var(--gold2),var(--gold),transparent)}
 .goldline:after{content:"";position:absolute;inset:0;width:38%;
-  background:linear-gradient(90deg,transparent,rgba(255,255,255,.9),transparent);
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.85),transparent);
   animation:flow 2.8s linear infinite}
 @keyframes flow{from{transform:translateX(-130%)}to{transform:translateX(340%)}}
-.gold2{height:3px;width:64%;margin:5px auto;border-radius:99px;background:var(--gold);opacity:.72}
-.gold3{height:2px;width:44%;margin:5px auto;border-radius:99px;background:var(--gold);opacity:.45}
-.online{color:var(--bright);letter-spacing:.34em;font-size:11px;font-weight:700;margin:12px 0 30px}
-.signin-card label{display:block;text-align:left;font-size:13px;font-weight:700;color:var(--muted);margin:0 2px 7px}
-.field{
-  width:100%;background:var(--bg);border:1px solid var(--line);border-radius:13px;
-  padding:13px 15px;transition:border-color .18s,box-shadow .18s;
-}
-.field:focus{border-color:var(--bright);box-shadow:0 0 0 4px rgba(46,158,91,.13);outline:none}
-.primary{
-  width:100%;margin-top:14px;padding:13px 18px;border-radius:13px;border:1px solid var(--bright);
-  background:linear-gradient(180deg,#1c6b3a,var(--green));color:#fff;font-weight:800;
-  box-shadow:0 10px 26px rgba(20,83,45,.28);transition:transform .15s,filter .15s;
-}
-.primary:hover{filter:brightness(1.07)} .primary:active{transform:translateY(1px) scale(.995)}
+.gold2{height:4px;width:min(440px,64%);margin:6px auto;border-radius:99px;background:var(--gold);opacity:.72}
+.gold3{height:3px;width:min(300px,44%);margin:6px auto;border-radius:99px;background:var(--gold);opacity:.45}
+.signin-bottom{position:absolute;left:0;right:0;bottom:0;
+  padding:0 22px calc(26px + env(safe-area-inset-bottom));
+  display:flex;flex-direction:column;align-items:center;gap:12px}
+.signin-bottom .field,.signin-bottom .primary{width:min(420px,100%)}
+.field{width:100%;background:rgba(3,16,10,.82);border:1px solid var(--line2);border-radius:14px;
+  padding:15px 17px;text-align:center;transition:border-color .18s,box-shadow .18s}
+.field::placeholder{color:var(--faint);letter-spacing:.08em}
+.field:focus{border-color:var(--gold);box-shadow:0 0 0 4px rgba(138,109,20,.18);outline:none}
+.primary{padding:15px 18px;border-radius:14px;border:1px solid var(--gold);
+  background:linear-gradient(180deg,#1c6b3a,var(--green));color:#fff;font-weight:800;letter-spacing:.06em;
+  box-shadow:0 12px 30px rgba(0,0,0,.45);transition:transform .15s,filter .15s}
+.primary:hover{filter:brightness(1.08)} .primary:active{transform:translateY(1px) scale(.995)}
 .primary:disabled{opacity:.55;cursor:wait}
-#loginstate{min-height:24px;margin-top:14px;color:var(--muted);font-size:14px}
+#loginstate{min-height:20px;color:var(--muted);font-size:14px;text-align:center}
 #loginstate.error{color:var(--danger)}
-.signin-card details{margin-top:8px;text-align:left;color:var(--faint);font-size:13px}
-.signin-card details .field{margin-top:8px;padding:10px 12px;font-size:14px}
-.signin-card summary{cursor:pointer;text-align:center}
 .mini-btn{margin-top:9px;width:100%;padding:9px;border-radius:10px;background:transparent;
   border:1px solid var(--line);color:var(--muted);font-weight:700}
 
@@ -356,7 +359,6 @@ body[data-theme="paper"] .result-box{background:#102417}
   .panel-head h2{font-size:24px}
 }
 @media (max-width:480px){
-  .signin-card{padding:34px 22px 24px}
   .top-title small{display:none}
   .quick-actions .action-btn:last-child{display:none}
   .quick-actions{gap:5px}
@@ -372,23 +374,20 @@ body[data-theme="paper"] .result-box{background:#102417}
 </head>
 <body data-theme="evo">
 
-<!-- First screen: sign in only -->
+<!-- First screen: banner + password at the bottom, nothing else -->
 <section id="signin" aria-label="Sign in">
-  <form class="signin-card" id="login-form">
+  <div class="signin-banner" aria-hidden="true">
     <div class="logo">EVO<span class="dash">-</span>CODE</div>
     <div class="goldline"></div><div class="gold2"></div><div class="gold3"></div>
-    <div class="online">● SYSTEM ONLINE</div>
-    <label for="password">Password</label>
-    <input class="field" type="password" id="password" placeholder="Your EVO password"
-           autocomplete="current-password" autofocus>
+  </div>
+  <form class="signin-bottom" id="login-form">
+    <div id="loginstate" role="status"></div>
+    <input class="field" type="password" id="password" placeholder="Password"
+           aria-label="Password" autocomplete="current-password" autofocus>
     <button class="primary" id="login-btn" type="submit">Sign in</button>
-    <div id="loginstate" role="status">Checking…</div>
-    <details>
-      <summary>Connection</summary>
-      <input class="field" type="text" id="base" placeholder="EVO address (blank = this site)" autocomplete="off">
-      <input class="field" type="password" id="token" placeholder="Token (optional)" autocomplete="off">
-      <button class="mini-btn" id="save-connection" type="button">Save connection</button>
-    </details>
+    <input type="hidden" id="base" value="">
+    <input type="hidden" id="token" value="">
+    <button id="save-connection" type="button" hidden></button>
   </form>
 </section>
 
@@ -688,7 +687,7 @@ async function checkLogin() {
       'No password set yet — run evo --web-password at home.');
     return false;
   } catch {
-    showSignin('EVO is not reachable yet. Check the connection below.');
+    showSignin('Not reachable yet.');
     return false;
   }
 }
