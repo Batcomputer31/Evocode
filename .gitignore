@@ -5,6 +5,11 @@ __pycache__/
 *.env
 *.key
 data/
-workspace/lab-ex/
-workspace/audit-test/
-workspace/bug-test/
+notes/*
+!notes/creator.example.md
+MEMORY.md
+workspace/
+quarantine/
+browser-profile/
+credentials.enc
+*.log

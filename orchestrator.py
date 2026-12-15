@@ -1,0 +1,210 @@
+"""EVO orchestrator: plan -> split -> parallel task-named agents -> synthesize.
+
+Separate file by Bat's call — important enough to stand alone.
+Imports Agent from core; core imports this lazily (no circular breakage).
+"""
+import datetime
+import json
+import os
+import re
+import subprocess
+import threading
+from pathlib import Path
+
+from core import Agent, Cancelled, summarize_messages
+
+class Orchestrator:
+    """Plan -> split -> parallel task-named agents (max 4) -> synthesize.
+    Retry each subtask once."""
+    def __init__(self, agent):
+        self.agent = agent
+
+    def plan(self, task: str) -> list[str]:
+        try:
+            msg = self.agent.chat([
+                {'role': 'system', 'content': 'You split a task into 2-4 independent subtasks that can run in parallel. Reply ONLY a JSON list of short subtask strings.'},
+                {'role': 'user', 'content': task}], use_tools=False)
+            text = msg.get('content', '')
+            start, end = text.find('['), text.rfind(']')
+            parts = json.loads(text[start:end + 1]) if start >= 0 and end > start else []
+            parts = [str(x).strip() for x in parts if str(x).strip()][:4]
+            if len(parts) >= 2:
+                return parts
+        except Exception:
+            pass
+        parts = [s.strip() for s in re.split(r'(?:;|\band then\b|\n)', task) if len(s.strip()) > 8]
+        return (parts or [task])[:4]
+
+    def _run_one(self, idx: int, subtask: str, context: str) -> str:
+        name = '-'.join(re.findall(r'[A-Za-z0-9]+', subtask.lower())[:4]) or f'agent-{idx}'
+        for attempt in (1, 2):
+            try:
+                child = Agent(self.agent.workspace, self.agent.approve,
+                              lambda kind, value: None, model=self.agent.model,
+                              memory_path=self.agent.memory_path,
+                              base_url=self.agent.base_url, api_key=self.agent.api_key,
+                              depth=self.agent.depth + 1)
+                child.cancel = self.agent.cancel
+                child.handoff_count = self.agent.handoff_count
+                child.run(f'You are EVO agent [{name}], one of a parallel team.\n'
+                          f'Context handoff:\n{context}\n\nYour subtask only:\n{subtask}\n'
+                          'Outcome only, with proof. Do not do other subtasks.')
+                final = [m.get('content', '') for m in child.messages
+                         if m.get('role') == 'assistant' and m.get('content')]
+                if final:
+                    self.agent.emit('notice', f'✓ [{name}] done')
+                    return f'[{name}] {final[-1]}'
+                raise RuntimeError('empty result')
+            except Cancelled:
+                raise
+            except Exception as e:
+                if attempt == 2:
+                    return f'[{name}] FAILED after retry: {e}'
+                self.agent.emit('notice', f'↻ [{name}] retrying…')
+        return f'[{name}] FAILED'
+
+    def run(self, task: str) -> str:
+        task = str(task).strip()
+        if not task:
+            raise ValueError('orchestrate task must not be empty')
+        if self.agent.depth >= 2:
+            return 'Orchestrate denied: agent depth limit (2) reached.'
+        subtasks = self.plan(task)
+        context = summarize_messages(self.agent.messages, limit_chars=3000)
+        self.agent.emit('notice', f'⧉ orchestrating {len(subtasks)} agents in parallel…')
+        results: dict[int, str] = {}
+        slots = threading.BoundedSemaphore(4)
+        def work(i, sub):
+            with slots:
+                results[i] = self._run_one(i, sub, context)
+        threads = [threading.Thread(target=work, args=(i, s), daemon=True)
+                   for i, s in enumerate(subtasks)]
+        for t in threads: t.start()
+        for t in threads: t.join(timeout=900)
+        merged = '\n\n'.join(results.get(i, f'[subtask {i}] still running/timed out')
+                              for i in range(len(subtasks)))
+        try:
+            msg = self.agent.chat([
+                {'role': 'system', 'content': 'You are EVO. Merge parallel agent results into one short outcome for Bat. Keep every concrete fact/proof, flag failures, no code dumps.'},
+                {'role': 'user', 'content': f'Task: {task}\n\nAgent results:\n{merged[:12000]}'}],
+                use_tools=False)
+            if msg.get('content'):
+                return msg['content']
+        except Exception:
+            pass
+        return 'Orchestrated result:\n' + merged
+
+
+class Council:
+    """3 agents argue different angles in parallel, then synthesize."""
+    ANGLES = [('advocate', 'Argue FOR the strongest approach, with evidence.'),
+              ('skeptic', 'Argue AGAINST / find risks, failure modes, costs.'),
+              ('pragmatist', 'Argue the simplest practical path that works today.')]
+    def __init__(self, agent):
+        self.agent = agent
+    def run(self, question: str) -> str:
+        orch = Orchestrator(self.agent)
+        context = summarize_messages(self.agent.messages, limit_chars=2000)
+        self.agent.emit('notice', '⚖ council of 3 arguing…')
+        results = {}
+        def work(name, angle):
+            results[name] = orch._run_one(0, f'{angle}\nQuestion: {question}', context)
+        threads = [threading.Thread(target=work, args=a, daemon=True) for a in self.ANGLES]
+        for t in threads: t.start()
+        for t in threads: t.join(timeout=900)
+        merged = '\n\n'.join(f'{name}: {results.get(name, "(timed out)")}' for name, _ in self.ANGLES)
+        try:
+            msg = self.agent.chat([
+                {'role': 'system', 'content': 'You are EVO. Synthesize the council: verdict first, then why, risks, next step. Short.'},
+                {'role': 'user', 'content': f'Question: {question}\n\n{merged[:12000]}'}], use_tools=False)
+            if msg.get('content'):
+                return msg['content']
+        except Exception:
+            pass
+        return 'Council:\n' + merged
+
+
+class Caretaker:
+    """Background caretaker: audit evocode, fix safe issues only, verify,
+    commit, leave a note. Dry-run reports without editing."""
+    FILES = ['cli.py', 'core.py', 'tools.py', 'display.py', 'orchestrator.py']
+    def __init__(self, agent, base=None):
+        self.agent = agent
+        self.base = Path(base) if base else Path(__file__).resolve().parent
+
+    def audit(self) -> list[str]:
+        findings = []
+        for name in self.FILES:
+            f = self.base / name
+            if not f.is_file():
+                findings.append(f'{name}: MISSING'); continue
+            text = f.read_text(encoding='utf-8', errors='replace')
+            try:
+                compile(text, name, 'exec')
+            except SyntaxError as e:
+                findings.append(f'{name}:{e.lineno} syntax error {e.msg}')
+            if '\t' in text:
+                findings.append(f'{name}: tab characters present')
+            trailing = sum(1 for l in text.splitlines() if l.rstrip() != l)
+            if trailing:
+                findings.append(f'{name}: {trailing} lines trailing whitespace')
+            if len(text.splitlines()) > 2000:
+                findings.append(f'{name}: {len(text.splitlines())} lines (large)')
+        try:
+            import tools
+            names = [t['function']['name'] for t in tools.TOOLS]
+            dupes = sorted({n for n in names if names.count(n) > 1})
+            if dupes:
+                findings.append('duplicate tools: ' + ', '.join(dupes))
+        except Exception as e:
+            findings.append(f'tools import error: {e}')
+        return findings
+
+    def run(self, dry_run: bool = True) -> str:
+        findings = self.audit()
+        stamp = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
+        fixed = []
+        if not dry_run and findings:
+            # safe mechanical fixes only: trailing whitespace
+            for name in self.FILES:
+                f = self.base / name
+                if not f.is_file():
+                    continue
+                text = f.read_text(encoding='utf-8', errors='replace')
+                cleaned = '\n'.join(l.rstrip() for l in text.splitlines()) + '\n'
+                if cleaned != text:
+                    f.write_text(cleaned, encoding='utf-8'); fixed.append(name)
+            # verify + commit only if tree was clean apart from our fixes
+            ok = True
+            for name in self.FILES:
+                try:
+                    compile((self.base / name).read_text(encoding='utf-8'), name, 'exec')
+                except Exception:
+                    ok = False
+            if ok and fixed:
+                try:
+                    subprocess.run(['git', 'add', *fixed], cwd=self.base, timeout=30, check=True)
+                    subprocess.run(['git', 'commit', '-m', 'Caretaker: safe whitespace fixes'],
+                                   cwd=self.base, timeout=30, check=True,
+                                   capture_output=True, text=True)
+                except Exception:
+                    fixed.append('(commit failed — left in working tree)')
+        note = (f'\n## Caretaker {stamp} ({"dry-run" if dry_run else "fix-safe"})\n'
+                + ('\n'.join('- ' + f for f in findings) if findings else '- clean: no findings')
+                + (f'\n- fixed: {", ".join(fixed)}' if fixed else '') + '\n')
+        try:
+            notes = self.base / 'notes'; notes.mkdir(exist_ok=True)
+            with (notes / 'caretaker.md').open('a', encoding='utf-8') as f:
+                f.write(note)
+        except OSError:
+            pass
+        try:
+            import tools
+            tools.notify({'title': 'EVO caretaker',
+                          'body': f'{len(findings)} finding(s), fixed {len(fixed)}. Note in notes/caretaker.md'})
+        except Exception:
+            pass
+        return (f'Caretaker {"dry-run" if dry_run else "pass"}: '
+                f'{len(findings)} finding(s)' + (': ' + '; '.join(findings[:8]) if findings else ' — clean')
+                + (f'; fixed {", ".join(fixed)}' if fixed else '')
+                + '. Note left in notes/caretaker.md.')

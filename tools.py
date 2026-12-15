@@ -37,13 +37,13 @@ TOOLS = [
     tool('run_command', 'Run a general Bash command on this computer, starting in the workspace. User approval required. This is NOT sandboxed. For code verification, use run_check.', {'command': 'Exact bash command'}, ['command']),
     tool('run_check', 'Run a project test, lint, build, or syntax check after a code change. User approval required. Its exit result is recorded to prevent unverified completion claims.', {'command': 'Exact project check command'}, ['command']),
     tool('run_python', 'Execute Python code using the current Python interpreter, with the selected workspace as the working directory. User approval required. Can access host files and installed modules with your account permissions; not sandboxed.', {'code': 'Complete Python source code to execute'}, ['code']),
-    tool('find_files', 'Search for files matching a name/glob substring under a root directory (read-only). Caps output to avoid huge trees.', {'root': 'Starting directory path (e.g. . or /home/maxb7777)', 'pattern': 'Case-insensitive substring or glob pattern (use * for all)'}, ['root', 'pattern']),
+    tool('find_files', 'Search for files matching a name/glob substring under a root directory (read-only). Caps output to avoid huge trees.', {'root': 'Starting directory path (e.g. . or /home/you)', 'pattern': 'Case-insensitive substring or glob pattern (use * for all)'}, ['root', 'pattern']),
     tool('add_task', 'Create a new task. Returns the task id and details.', {'title': 'Task title', 'tags': 'Comma-separated tags (optional)'}, ['title']),
     tool('list_tasks', 'List tasks, optionally filtered by status (open, in-progress, done).', {'status': 'Filter by status: open, in-progress, or done (optional)'}, []),
     tool('update_task', 'Update a task status or title. Returns the updated task.', {'task_id': 'Task id to update', 'status': 'New status: open, in-progress, or done', 'title': 'New title (optional)'}, ['task_id', 'status']),
     tool('spawn_agent', 'Spawn a named child agent (copy of EVO, same tools/memory) to do a focused task and return its result. Depth limit 2, max 4 concurrent. Approval required.', {'task': 'Complete task for the child agent', 'name': 'Optional agent name; default derived from task'}, ['task']),
     tool('quarantine_save', 'Save untrusted content (downloads, fetched payloads) into workspace/quarantine for inspection. Never executed automatically. Approval required.', {'name': 'File name', 'content': 'Content to quarantine'}, ['name', 'content']),
-    tool('schedule_task', 'Schedule a prompt to run later/repeatedly while EVO is open, or via evo --run-due (cron/systemd). Give every (30s, 15m, 2h, 1d) and/or at (HH:MM daily, or ISO datetime once). Approval required.', {'prompt': 'Prompt EVO runs when due', 'every': 'Optional interval: 30s, 15m, 2h, 1d (plain number = minutes)', 'at': 'Optional HH:MM daily or ISO datetime once', 'name': 'Optional short name'}, ['prompt']),
+    tool('schedule_task', 'Schedule a prompt to run later/repeatedly while EVO is open, or via evo --run-due (cron/systemd). Give every (30s, 15m, 2h, 1d) and/or at (HH:MM daily, or ISO datetime once). Approval required.', {'prompt': 'Prompt EVO runs when due', 'every': 'Optional interval: 30s, 15m, 2h, 1d (plain number = minutes)', 'at': 'Optional HH:MM daily or ISO datetime once', 'name': 'Optional short name', 'watch': 'Optional file path: run when it changes'}, ['prompt']),
     tool('list_schedules', 'List scheduled tasks with next run times. Read-only.', {}, []),
     tool('cancel_schedule', 'Cancel a scheduled task by id (or all). Approval required.', {'id': 'Schedule id from list_schedules, or all'}, ['id']),
     tool('goal_add', 'Add a persistent goal EVO keeps in context. Approval required.', {'title': 'Goal title', 'detail': 'Optional detail / success criteria'}, ['title']),
@@ -58,6 +58,14 @@ TOOLS = [
     tool('clipboard_set', 'Set the desktop clipboard text. Approval required.', {'text': 'Text to copy'}, ['text']),
     tool('desktop_screenshot', 'Screenshot the whole desktop to a PNG in the workspace. Approval required. Graceful if no screenshot tool.', {'path': 'Optional file path, default screenshot.png'}, []),
     tool('doctor', 'Self-check: model, memory, tools, connectors, disk, GPU, voice, browser, schedules, goals. One screen, read-only.', {}, []),
+    tool('orchestrate', 'Plan a multi-part task, split into subtasks, spawn task-named agents in parallel (max 4), collect and synthesize results. Approval required.', {'task': 'Complete multi-part task to orchestrate'}, ['task']),
+    tool('council', 'Spawn 3 agents (advocate, skeptic, pragmatist) to argue a question in parallel, then synthesize a verdict. Approval required.', {'question': 'Question or decision to debate'}, ['question']),
+    tool('caretaker_run', 'Caretaker audit of evocode files: syntax, duplicates, clutter. dry_run=1 (default) reports only; dry_run=0 applies safe fixes, verifies, commits, leaves notes/caretaker.md. Approval required.', {'dry_run': 'Optional: 1 report only (default), 0 fix safe issues'}, []),
+    tool('memory_dream', 'Dream consolidation: dedupe memory lines, summarize archive into notes/dream.md, nothing lost (archive kept). Approval required.', {}, []),
+    tool('background_task', 'Queue a task for the EVO daemon (evo --daemon) to run in the background. Approval required. yes=1 pre-approves writes/commands in that task; without it daemon denies writes. Returns task id.', {'prompt': 'Task for daemon EVO to run', 'yes': 'Optional: 1 to pre-approve writes for this task', 'name': 'Optional short name'}, ['prompt']),
+    tool('background_list', 'List background daemon tasks and statuses. Read-only.', {}, []),
+    tool('background_status', 'Status/result of one background task by id. Read-only.', {'id': 'Background task id'}, ['id']),
+    tool('background_cancel', 'Cancel a queued background task by id (or all queued). Approval required.', {'id': 'Background task id, or all'}, ['id']),
     tool('log_session', 'Log a session summary with optional follow-up tasks.', {'summary': 'Session summary text', 'follow_ups': 'Comma-separated task ids to link (optional)'}, ['summary']),
 ]
 
@@ -807,6 +815,14 @@ def email_send(args):
     to = args['to'].strip()
     if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', to):
         raise ValueError('Invalid recipient address: ' + to)
+    if args.get('dry_run') == '1' or os.environ.get('EVO_EMAIL_DRY_RUN') == '1':
+        try:
+            addr, pw, host, port, _ih, _ip = _email_config()
+            src = f'from {addr} via {host}:{port}'
+        except Exception:
+            src = 'from (not configured yet — store EVO_EMAIL/EVO_EMAIL_PASSWORD to send for real)'
+        return (f"DRY RUN ok: would send {src} to {to} "
+                f"subject={' '.join(args['subject'].split())[:200]!r} ({len(args['body'])} chars). Nothing sent.")
     addr, pw, host, port, _ih, _ip = _email_config()
     msg = EmailMessage()
     msg['From'] = addr
@@ -1145,14 +1161,15 @@ def schedule_add(args):
         raise ValueError('prompt must not be empty')
     every = _parse_every(args['every']) if args.get('every', '').strip() else None
     at = args.get('at', '').strip() or None
-    if not every and not at:
-        raise ValueError('give every (e.g. 2h) and/or at (e.g. 09:00)')
+    if not every and not at and not (args.get('watch') or '').strip():
+        raise ValueError('give every (e.g. 2h), at (e.g. 09:00), and/or watch (file path)')
     now = _now()
-    nxt = _next_at(at, now) if at else now + datetime.timedelta(seconds=every)
+    nxt = _next_at(at, now) if at else (now + datetime.timedelta(seconds=every) if every else now + datetime.timedelta(days=3650))
     item = {'id': _uuid.uuid4().hex[:8], 'name': (args.get('name') or prompt[:40]).strip(),
             'prompt': prompt, 'every_seconds': every, 'at': at,
             'next_run': nxt.isoformat(timespec='seconds'), 'last_run': None,
-            'last_result': '', 'enabled': True, 'created': now.isoformat(timespec='seconds')}
+            'last_result': '', 'enabled': True, 'created': now.isoformat(timespec='seconds'),
+            'watch': (args.get('watch') or '').strip(), 'watch_mtime': None}
     with _store_lock:
         items = _json_load(_sched_file()); items.append(item); _json_save(_sched_file(), items)
     return f"Scheduled {item['id']} '{item['name']}' next {item['next_run']}" + (f" every {every}s" if every else '')
@@ -1181,6 +1198,16 @@ def run_due_schedules(run_prompt, emit=None):
         items = _json_load(_sched_file())
         due = [i for i in items if i.get('enabled') and i.get('next_run')
                and datetime.datetime.fromisoformat(i['next_run']) <= now]
+        for i in items:
+            if i.get('enabled') and i.get('watch') and i not in due:
+                try:
+                    mtime = Path(i['watch']).expanduser().stat().st_mtime
+                except OSError:
+                    continue
+                if i.get('watch_mtime') is None:
+                    i['watch_mtime'] = mtime; _json_save(_sched_file(), items)
+                elif mtime != i['watch_mtime']:
+                    i['watch_mtime'] = mtime; _json_save(_sched_file(), items); due.append(i)
     for item in due:
         try:
             result = str(run_prompt(item['prompt']) or '(no result)')
@@ -1217,6 +1244,128 @@ def run_due_schedules(run_prompt, emit=None):
         except Exception:
             pass
     return lines
+
+# ---------- background daemon queue ----------
+def _bg_file(): return _store('EVO_BACKGROUND_FILE', _EVO_BASE / 'data' / 'background.json')
+def _bg_log_file(): return _store('EVO_BACKGROUND_LOG', _EVO_BASE / 'data' / 'background.log')
+
+def bg_enqueue(args, workspace=''):
+    prompt = str(args.get('prompt', '')).strip()
+    if not prompt:
+        raise ValueError('prompt must not be empty')
+    item = {'id': _uuid.uuid4().hex[:8], 'name': (args.get('name') or prompt[:40]).strip(),
+            'prompt': prompt, 'yes': str(args.get('yes', '')).strip() in ('1', 'true', 'yes'),
+            'workspace': str(workspace or ''), 'status': 'queued',
+            'created': _now().isoformat(timespec='seconds'), 'started': None,
+            'finished': None, 'result': ''}
+    with _store_lock:
+        items = _json_load(_bg_file()); items.append(item); _json_save(_bg_file(), items)
+    return f"Queued background task {item['id']} '{item['name']}' (writes {'pre-approved' if item['yes'] else 'denied'}; daemon: evo --daemon)"
+
+def bg_list():
+    items = _json_load(_bg_file())
+    if not items:
+        return '(no background tasks)'
+    return '\n'.join(f"{i['id']} | {i.get('status')} | {i.get('created')} | {i.get('name','')} :: {i.get('prompt','')[:80]}"
+                     for i in items[-20:])
+
+def bg_status(bid):
+    for i in _json_load(_bg_file()):
+        if i.get('id') == bid:
+            return (f"{i['id']} {i.get('status')} created {i.get('created')} "
+                    f"started {i.get('started')} finished {i.get('finished')}\n"
+                    f"task: {i.get('prompt','')[:200]}\nresult: {i.get('result','')[:2000]}")
+    return f'No background task {bid}.'
+
+def bg_cancel(bid):
+    n = 0
+    with _store_lock:
+        items = _json_load(_bg_file())
+        for i in items:
+            if i.get('status') == 'queued' and (bid == 'all' or i.get('id') == bid):
+                i['status'] = 'cancelled'; i['finished'] = _now().isoformat(timespec='seconds'); n += 1
+        _json_save(_bg_file(), items)
+    return f'Cancelled {n} queued background task(s).'
+
+def bg_reset_running():
+    """Restart-safe: tasks left 'running' by a dead daemon re-queue."""
+    with _store_lock:
+        items = _json_load(_bg_file()); changed = False
+        for i in items:
+            if i.get('status') == 'running':
+                i['status'] = 'queued'; i['started'] = None; changed = True
+        if changed:
+            _json_save(_bg_file(), items)
+
+def run_background_queue(run_task, emit=None):
+    """Run every queued task once via run_task(item)->text. Log + notify."""
+    lines = []
+    while True:
+        with _store_lock:
+            items = _json_load(_bg_file())
+            item = next((i for i in items if i.get('status') == 'queued'), None)
+            if item is None:
+                return lines
+            item['status'] = 'running'; item['started'] = _now().isoformat(timespec='seconds')
+            _json_save(_bg_file(), items)
+        try:
+            result, ok = str(run_task(item) or '(no result)'), True
+        except Exception as e:
+            result, ok = f'Error: {e}', False
+        stamp = _now()
+        with _store_lock:
+            items = _json_load(_bg_file())
+            for i in items:
+                if i.get('id') == item['id']:
+                    i['status'] = 'done' if ok else 'failed'
+                    i['finished'] = stamp.isoformat(timespec='seconds')
+                    i['result'] = result[:4000]
+            _json_save(_bg_file(), items)
+        line = f"[background {item['id']} {item.get('name','')}] {'✓' if ok else '✗'} {result.splitlines()[0][:160] if result else ''}"
+        lines.append(line)
+        try:
+            log = _bg_log_file(); log.parent.mkdir(parents=True, exist_ok=True)
+            with log.open('a', encoding='utf-8') as f:
+                f.write(f"{stamp.isoformat(timespec='seconds')} {line}\n{result[:4000]}\n---\n")
+        except OSError:
+            pass
+        if emit:
+            emit(line)
+        try:
+            notify({'title': 'EVO background done', 'body': line[:200]})
+        except Exception:
+            pass
+
+
+
+def memory_dream(agent):
+    """Dedupe memory, summarize archive into notes/dream.md. Nothing lost."""
+    base = _EVO_BASE
+    removed = 0
+    for f in [base / 'MEMORY.md', base / 'notes' / 'memory-archive.md']:
+        if not f.is_file():
+            continue
+        seen, out = set(), []
+        for line in f.read_text(encoding='utf-8', errors='replace').splitlines():
+            key = line.strip().lower()
+            if key.startswith('- ') and key in seen:
+                removed += 1; continue
+            seen.add(key); out.append(line)
+        f.write_text('\n'.join(out) + '\n', encoding='utf-8')
+    archive = base / 'notes' / 'memory-archive.md'
+    bullets = []
+    if archive.is_file():
+        for line in archive.read_text(encoding='utf-8', errors='replace').splitlines():
+            if line.strip().startswith('- '):
+                bullets.append(line.strip()[:200])
+    dream = base / 'notes' / 'dream.md'
+    dream.parent.mkdir(exist_ok=True)
+    dream.write_text('# Dream consolidation ' + _now().isoformat(timespec='seconds') +
+                     f'\n\n{len(bullets)} archived notes, deduped {removed} duplicate lines. '
+                     'Archive kept verbatim in memory-archive.md.\n\n' +
+                     '\n'.join(bullets[-100:]) + '\n', encoding='utf-8')
+    return f'Dream done: deduped {removed} lines, {len(bullets)} archived notes summarized in notes/dream.md (nothing lost).'
+
 
 def goal_add(args):
     title = args['title'].strip()
@@ -1588,12 +1737,15 @@ def shed_run(agent, name, args):
         log_session(summary, follow_ups=follow_ups)
         return 'Session logged: %s' % summary
     if name in ('schedule_task', 'cancel_schedule', 'goal_add', 'goal_update', 'goal_done',
-                'skill_save', 'clipboard_get', 'clipboard_set', 'desktop_screenshot'):
+                'skill_save', 'clipboard_get', 'clipboard_set', 'desktop_screenshot',
+                'background_task', 'background_cancel'):
         shown = {k: (f"({len(str(v))} chars)" if k in ('instructions', 'text', 'prompt') else v)
                  for k, v in args.items()}
         if not agent.approve(name, shown):
             return core.ACTION_DENIED
         agent.check()
+        if name == 'background_task': return bg_enqueue(args, agent.workspace)
+        if name == 'background_cancel': return bg_cancel(args['id'].strip())
         if name == 'schedule_task': return schedule_add(args)
         if name == 'cancel_schedule': return schedule_cancel(args['id'].strip())
         if name == 'goal_add': return goal_add(args)
@@ -1603,6 +1755,14 @@ def shed_run(agent, name, args):
         if name == 'clipboard_get': return clipboard_get()
         if name == 'clipboard_set': return clipboard_set(args['text'])
         return desktop_screenshot(args, agent.workspace)
+    if name == 'memory_dream':
+        if not agent.approve(name, dict(args)):
+            return core.ACTION_DENIED
+        agent.check(); return memory_dream(agent)
+    if name == 'background_list':
+        agent.check(); return bg_list()
+    if name == 'background_status':
+        agent.check(); return bg_status(args['id'].strip())
     if name == 'list_schedules':
         agent.check(); return schedule_list()
     if name == 'goal_list':
