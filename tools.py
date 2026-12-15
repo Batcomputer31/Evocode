@@ -43,6 +43,21 @@ TOOLS = [
     tool('update_task', 'Update a task status or title. Returns the updated task.', {'task_id': 'Task id to update', 'status': 'New status: open, in-progress, or done', 'title': 'New title (optional)'}, ['task_id', 'status']),
     tool('spawn_agent', 'Spawn a named child agent (copy of EVO, same tools/memory) to do a focused task and return its result. Depth limit 2, max 4 concurrent. Approval required.', {'task': 'Complete task for the child agent', 'name': 'Optional agent name; default derived from task'}, ['task']),
     tool('quarantine_save', 'Save untrusted content (downloads, fetched payloads) into workspace/quarantine for inspection. Never executed automatically. Approval required.', {'name': 'File name', 'content': 'Content to quarantine'}, ['name', 'content']),
+    tool('schedule_task', 'Schedule a prompt to run later/repeatedly while EVO is open, or via evo --run-due (cron/systemd). Give every (30s, 15m, 2h, 1d) and/or at (HH:MM daily, or ISO datetime once). Approval required.', {'prompt': 'Prompt EVO runs when due', 'every': 'Optional interval: 30s, 15m, 2h, 1d (plain number = minutes)', 'at': 'Optional HH:MM daily or ISO datetime once', 'name': 'Optional short name'}, ['prompt']),
+    tool('list_schedules', 'List scheduled tasks with next run times. Read-only.', {}, []),
+    tool('cancel_schedule', 'Cancel a scheduled task by id (or all). Approval required.', {'id': 'Schedule id from list_schedules, or all'}, ['id']),
+    tool('goal_add', 'Add a persistent goal EVO keeps in context. Approval required.', {'title': 'Goal title', 'detail': 'Optional detail / success criteria'}, ['title']),
+    tool('goal_list', 'List goals, optionally by status (active, done, paused). Read-only.', {'status': 'Optional status filter'}, []),
+    tool('goal_update', 'Update a goal status/detail. Approval required.', {'id': 'Goal id', 'status': 'active, done or paused', 'detail': 'Optional new detail'}, ['id', 'status']),
+    tool('goal_done', 'Mark a goal done. Approval required.', {'id': 'Goal id'}, ['id']),
+    tool('skill_save', 'Save a named playbook/skill (instruction set) in notes/skills for reuse. Approval required.', {'name': 'Skill name', 'instructions': 'Step-by-step instructions EVO follows when run'}, ['name', 'instructions']),
+    tool('skill_list', 'List saved skills/playbooks. Read-only.', {}, []),
+    tool('skill_run', 'Load a saved skill on demand and follow it for the task. Returns the playbook; subsequent tool actions still need approval.', {'name': 'Skill name', 'task': 'Optional task to apply it to'}, ['name']),
+    tool('notify', 'Show a desktop notification to Bat (notify-send). Graceful if unavailable.', {'title': 'Notification title', 'body': 'Optional body text'}, ['title']),
+    tool('clipboard_get', 'Read the desktop clipboard text. Approval required.', {}, []),
+    tool('clipboard_set', 'Set the desktop clipboard text. Approval required.', {'text': 'Text to copy'}, ['text']),
+    tool('desktop_screenshot', 'Screenshot the whole desktop to a PNG in the workspace. Approval required. Graceful if no screenshot tool.', {'path': 'Optional file path, default screenshot.png'}, []),
+    tool('doctor', 'Self-check: model, memory, tools, connectors, disk, GPU, voice, browser, schedules, goals. One screen, read-only.', {}, []),
     tool('log_session', 'Log a session summary with optional follow-up tasks.', {'summary': 'Session summary text', 'follow_ups': 'Comma-separated task ids to link (optional)'}, ['summary']),
 ]
 
@@ -986,6 +1001,330 @@ def http_request(args):
     return 'HTTP %s\n%s\n\n%s%s' % (status, '\n'.join(keep), raw[:20000].decode('utf-8', 'replace'), more)
 
 # ---------- the part core.py calls for the newer tools ----------
+# ===== SCHEDULER + GOALS + SKILLS + SYSTEM + DOCTOR (own code, stdlib) =====
+import shutil as _shutil, tempfile, uuid as _uuid
+_EVO_BASE = Path(__file__).resolve().parent
+_store_lock = threading.Lock()
+
+def _store(env, default):
+    return Path(os.environ.get(env) or default).expanduser()
+
+def _json_load(path):
+    try:
+        data = json.loads(Path(path).read_text(encoding='utf-8'))
+        return data if isinstance(data, list) else []
+    except (OSError, ValueError):
+        return []
+
+def _json_save(path, data):
+    path = Path(path); path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, suffix='.tmp')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            json.dump(data, f, indent=2, ensure_ascii=False); f.flush(); os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try: os.unlink(tmp)
+        except OSError: pass
+        raise
+
+def _sched_file(): return _store('EVO_SCHEDULE_FILE', _EVO_BASE / 'data' / 'schedule.json')
+def _goals_file(): return _store('EVO_GOALS_FILE', _EVO_BASE / 'data' / 'goals.json')
+def _skills_dir(): return _store('EVO_SKILLS_DIR', _EVO_BASE / 'notes' / 'skills')
+def _now(): return datetime.datetime.now().astimezone()
+
+def _parse_every(s):
+    m = re.fullmatch(r'\s*(\d+)\s*(s|sec|secs|m|min|mins|h|hr|hrs|d|day|days)?\s*', str(s or ''), re.I)
+    if not m:
+        raise ValueError('every must look like 30s, 15m, 2h or 1d')
+    n, unit = int(m.group(1)), (m.group(2) or 'm').lower()
+    secs = n * {'s': 1, 'sec': 1, 'secs': 1, 'm': 60, 'min': 60, 'mins': 60,
+                'h': 3600, 'hr': 3600, 'hrs': 3600, 'd': 86400, 'day': 86400, 'days': 86400}[unit]
+    if secs < 10:
+        raise ValueError('interval must be at least 10 seconds')
+    return secs
+
+def _next_at(at, now):
+    at = str(at).strip()
+    m = re.fullmatch(r'(\d{1,2}):(\d{2})', at)
+    if m:
+        nxt = now.replace(hour=int(m.group(1)), minute=int(m.group(2)), second=0, microsecond=0)
+        return nxt if nxt > now else nxt + datetime.timedelta(days=1)
+    try:
+        nxt = datetime.datetime.fromisoformat(at)
+    except ValueError:
+        raise ValueError('at must be HH:MM or an ISO datetime')
+    return nxt.replace(tzinfo=now.tzinfo) if nxt.tzinfo is None else nxt
+
+def schedule_add(args):
+    prompt = args['prompt'].strip()
+    if not prompt:
+        raise ValueError('prompt must not be empty')
+    every = _parse_every(args['every']) if args.get('every', '').strip() else None
+    at = args.get('at', '').strip() or None
+    if not every and not at:
+        raise ValueError('give every (e.g. 2h) and/or at (e.g. 09:00)')
+    now = _now()
+    nxt = _next_at(at, now) if at else now + datetime.timedelta(seconds=every)
+    item = {'id': _uuid.uuid4().hex[:8], 'name': (args.get('name') or prompt[:40]).strip(),
+            'prompt': prompt, 'every_seconds': every, 'at': at,
+            'next_run': nxt.isoformat(timespec='seconds'), 'last_run': None,
+            'last_result': '', 'enabled': True, 'created': now.isoformat(timespec='seconds')}
+    with _store_lock:
+        items = _json_load(_sched_file()); items.append(item); _json_save(_sched_file(), items)
+    return f"Scheduled {item['id']} '{item['name']}' next {item['next_run']}" + (f" every {every}s" if every else '')
+
+def schedule_list():
+    items = _json_load(_sched_file())
+    if not items:
+        return '(no schedules)'
+    return '\n'.join(f"{i['id']} | {'on' if i.get('enabled') else 'off'} | next {i.get('next_run')} | "
+                      f"{('every ' + str(i['every_seconds']) + 's ') if i.get('every_seconds') else ''}{i.get('name','')} :: {i.get('prompt','')[:80]}"
+                      for i in items)
+
+def schedule_cancel(sid):
+    with _store_lock:
+        items = _json_load(_sched_file())
+        keep = [] if sid == 'all' else [i for i in items if i.get('id') != sid]
+        if len(keep) == len(items):
+            return f'No schedule {sid}.'
+        _json_save(_sched_file(), keep)
+    return f'Cancelled {len(items) - len(keep)} schedule(s).'
+
+def run_due_schedules(run_prompt, emit=None):
+    """Run every due schedule once via run_prompt(prompt)->text. Logs + reschedules."""
+    now, lines = _now(), []
+    with _store_lock:
+        items = _json_load(_sched_file())
+        due = [i for i in items if i.get('enabled') and i.get('next_run')
+               and datetime.datetime.fromisoformat(i['next_run']) <= now]
+    for item in due:
+        try:
+            result = str(run_prompt(item['prompt']) or '(no result)')
+            ok = True
+        except Exception as e:
+            result, ok = f'Error: {e}', False
+        stamp = _now()
+        with _store_lock:
+            items = _json_load(_sched_file())
+            for i in items:
+                if i.get('id') == item['id']:
+                    i['last_run'] = stamp.isoformat(timespec='seconds')
+                    i['last_result'] = result[:500]
+                    if i.get('every_seconds'):
+                        i['next_run'] = (stamp + datetime.timedelta(seconds=i['every_seconds'])).isoformat(timespec='seconds')
+                    elif i.get('at') and re.fullmatch(r'\d{1,2}:\d{2}', i['at']):
+                        i['next_run'] = _next_at(i['at'], stamp).isoformat(timespec='seconds')
+                    else:
+                        i['enabled'] = False
+            _json_save(_sched_file(), items)
+        line = f"[schedule {item['id']} {item.get('name','')}] {'✓' if ok else '✗'} {result.splitlines()[0][:160] if result else ''}"
+        lines.append(line)
+        try:
+            log = _store('EVO_SCHEDULE_LOG', _EVO_BASE / 'data' / 'schedule.log')
+            log.parent.mkdir(parents=True, exist_ok=True)
+            with log.open('a', encoding='utf-8') as f:
+                f.write(f"{stamp.isoformat(timespec='seconds')} {line}\n{result[:2000]}\n---\n")
+        except OSError:
+            pass
+        if emit:
+            emit(line)
+        try:
+            notify({'title': 'EVO schedule done', 'body': line[:200]})
+        except Exception:
+            pass
+    return lines
+
+def goal_add(args):
+    title = args['title'].strip()
+    if not title:
+        raise ValueError('title must not be empty')
+    item = {'id': _uuid.uuid4().hex[:8], 'title': title, 'detail': args.get('detail', '').strip(),
+            'status': 'active', 'created': _now().isoformat(timespec='seconds'),
+            'updated': _now().isoformat(timespec='seconds')}
+    with _store_lock:
+        items = _json_load(_goals_file()); items.append(item); _json_save(_goals_file(), items)
+    return f"Goal {item['id']}: {title} (active)"
+
+def goal_list(status=''):
+    items = _json_load(_goals_file())
+    if status:
+        items = [i for i in items if i.get('status') == status]
+    if not items:
+        return '(no goals)'
+    return '\n'.join(f"{i['id']} | {i.get('status')} | {i.get('title')}" + (f" — {i['detail']}" if i.get('detail') else '') for i in items)
+
+def goal_update(args):
+    status = args['status'].strip().lower()
+    if status not in ('active', 'done', 'paused'):
+        raise ValueError('status must be active, done or paused')
+    with _store_lock:
+        items = _json_load(_goals_file())
+        for i in items:
+            if i.get('id') == args['id'].strip():
+                i['status'] = status
+                if args.get('detail', '').strip():
+                    i['detail'] = args['detail'].strip()
+                i['updated'] = _now().isoformat(timespec='seconds')
+                _json_save(_goals_file(), items)
+                return f"Goal {i['id']}: {i['title']} ({status})"
+    return f"No goal {args['id']}."
+
+def goals_summary():
+    active = [i for i in _json_load(_goals_file()) if i.get('status') == 'active']
+    if not active:
+        return ''
+    return '\nActive goals (keep in mind, update with goal_update/goal_done):\n' + '\n'.join(
+        f"- [{i['id']}] {i['title']}" + (f" — {i['detail']}" if i.get('detail') else '') for i in active[:20])
+
+def _skill_slug(name):
+    slug = re.sub(r'[^a-z0-9_-]+', '-', str(name).strip().lower()).strip('-')
+    if not slug:
+        raise ValueError('skill name must contain letters or numbers')
+    return slug
+
+def skill_save(args):
+    slug = _skill_slug(args['name'])
+    body = args['instructions'].strip()
+    if not body:
+        raise ValueError('instructions must not be empty')
+    d = _skills_dir(); d.mkdir(parents=True, exist_ok=True)
+    (d / f'{slug}.md').write_text(f"# {args['name'].strip()}\n\n{body}\n", encoding='utf-8')
+    return f'Skill saved: {slug} ({len(body)} chars). Run with skill_run.'
+
+def skill_list():
+    d = _skills_dir()
+    names = sorted(p.stem for p in d.glob('*.md')) if d.is_dir() else []
+    return '\n'.join(names) if names else '(no skills yet — save one with skill_save)'
+
+def skill_run(args):
+    slug = _skill_slug(args['name'])
+    path = _skills_dir() / f'{slug}.md'
+    if not path.is_file():
+        return f'No skill {slug}. Available: ' + skill_list().replace(chr(10), ', ')
+    text = path.read_text(encoding='utf-8')[:12000]
+    task = args.get('task', '').strip()
+    return (f'Follow this playbook now{" for: " + task if task else ""}. '
+            'Tool actions still need approval; report proof at the end.\n\n' + text)
+
+def notify(args):
+    title = str(args.get('title') or 'EVO')[:120]
+    body = str(args.get('body') or '')[:300]
+    exe = _shutil.which('notify-send')
+    if not exe:
+        return 'Desktop notifications unavailable (notify-send not installed).'
+    try:
+        r = subprocess.run([exe, title, body], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return f'Notification failed: {e}'
+    return 'Notification sent.' if r.returncode == 0 else f'Notification failed (exit {r.returncode}): {(r.stderr or "").strip()[:160]}'
+
+_CLIP_GET = [('wl-paste', ['--no-newline']), ('xclip', ['-selection', 'clipboard', '-o']),
+             ('xsel', ['--clipboard', '--output']), ('pbpaste', [])]
+_CLIP_SET = [('wl-copy', []), ('xclip', ['-selection', 'clipboard']),
+             ('xsel', ['--clipboard', '--input']), ('pbcopy', [])]
+
+def clipboard_get():
+    for exe, argv in _CLIP_GET:
+        path = _shutil.which(exe)
+        if path:
+            try:
+                r = subprocess.run([path, *argv], capture_output=True, text=True, timeout=5)
+                return r.stdout[:20000] if r.returncode == 0 else f'Clipboard read failed (exit {r.returncode}).'
+            except (OSError, subprocess.TimeoutExpired) as e:
+                return f'Clipboard read failed: {e}'
+    return 'Clipboard unavailable (install wl-clipboard, xclip or xsel).'
+
+def clipboard_set(text):
+    for exe, argv in _CLIP_SET:
+        path = _shutil.which(exe)
+        if path:
+            try:
+                r = subprocess.run([path, *argv], input=text, capture_output=True, text=True, timeout=5)
+                return f'Copied {len(text)} chars to clipboard.' if r.returncode == 0 else f'Clipboard write failed (exit {r.returncode}).'
+            except (OSError, subprocess.TimeoutExpired) as e:
+                return f'Clipboard write failed: {e}'
+    return 'Clipboard unavailable (install wl-clipboard, xclip or xsel).'
+
+def desktop_screenshot(args, workspace):
+    rel = (args.get('path') or 'screenshot.png').strip() or 'screenshot.png'
+    target = Path(rel).expanduser()
+    if not target.is_absolute():
+        target = Path(workspace) / target
+    target.parent.mkdir(parents=True, exist_ok=True)
+    attempts = [('grim', [str(target)]), ('gnome-screenshot', ['-f', str(target)]),
+                ('scrot', [str(target)]), ('spectacle', ['-b', '-n', '-o', str(target)]),
+                ('flameshot', ['full', '-p', str(target)]), ('import', ['-window', 'root', str(target)])]
+    tried = []
+    for exe, argv in attempts:
+        path = _shutil.which(exe)
+        if not path:
+            continue
+        tried.append(exe)
+        try:
+            r = subprocess.run([path, *argv], capture_output=True, text=True, timeout=15)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if r.returncode == 0 and target.is_file() and target.stat().st_size > 0:
+            return f'Desktop screenshot saved: {target} ({target.stat().st_size} bytes, via {exe})'
+    if not tried:
+        return 'Desktop screenshot unavailable (install grim, gnome-screenshot or scrot).'
+    return 'Desktop screenshot failed via ' + ', '.join(tried) + ' (no display session?).'
+
+def doctor(agent=None):
+    import importlib.util, platform as _pf, sys as _sys
+    lines = ['EVO doctor']
+    try:
+        import core
+        base, model, _key = core.model_config()
+        try:
+            from display import connection
+            ok, status = connection(model)
+        except Exception as e:
+            ok, status = False, str(e)[:120]
+        lines.append(f"{'✓' if ok else '✗'} model {model} @ {base} — {status}")
+    except Exception as e:
+        lines.append(f'✗ model config error: {e}')
+    mem = (agent.memory_path if agent else _EVO_BASE / 'MEMORY.md')
+    lines.append(f"✓ memory {mem.stat().st_size if Path(mem).exists() else 0} bytes core"
+                 f" + {len(list((_EVO_BASE / 'notes').glob('*.md'))) if (_EVO_BASE / 'notes').is_dir() else 0} notes")
+    lines.append(f'✓ tools {len(TOOLS)} registered, no duplicates: '
+                 f"{len(TOOLS) == len({t['function']['name'] for t in TOOLS})}")
+    try:
+        conn = _connector_status({}).splitlines()
+        lines.append('✓ ' + conn[0][:140])
+        if len(conn) > 1:
+            lines.append('  ' + conn[1][:140])
+    except Exception as e:
+        lines.append(f'✗ connectors error: {str(e)[:120]}')
+    disk = _shutil.disk_usage(str(Path.home()))
+    lines.append(f'✓ disk {disk.free // 2**30} GiB free / {disk.total // 2**30} GiB')
+    gpu = 'not detected'
+    exe = _shutil.which('nvidia-smi')
+    if exe:
+        try:
+            r = subprocess.run([exe, '--query-gpu=name,temperature.gpu,utilization.gpu,memory.used,memory.total',
+                                '--format=csv,noheader'], capture_output=True, text=True, timeout=5)
+            gpu = (r.stdout.strip().splitlines() or ['unknown'])[0] if r.returncode == 0 else 'nvidia-smi error'
+        except (OSError, subprocess.TimeoutExpired):
+            gpu = 'nvidia-smi timeout'
+    lines.append(f'{"✓" if gpu != "not detected" else "–"} GPU {gpu}')
+    voice = [n for n, mod in (('whisper', 'faster_whisper'), ('piper', 'piper'))
+             if importlib.util.find_spec(mod)]
+    lines.append(f"{'✓' if voice else '–'} voice {', '.join(voice) or 'not installed'}"
+                 f", mic {'arecord' if _shutil.which('arecord') else 'missing'}")
+    browser = bool(importlib.util.find_spec('playwright'))
+    profile = _EVO_BASE / 'data' / 'browser-profile'
+    lines.append(f"{'✓' if browser else '–'} browser playwright {'ready' if browser else 'missing'}"
+                 f", profile {'exists' if profile.is_dir() else 'new'}")
+    sched = [i for i in _json_load(_sched_file()) if i.get('enabled')]
+    goals = [i for i in _json_load(_goals_file()) if i.get('status') == 'active']
+    lines.append(f'✓ schedules {len(sched)} active, goals {len(goals)} active, skills '
+                 f"{len(list(_skills_dir().glob('*.md'))) if _skills_dir().is_dir() else 0}")
+    lines.append(f'✓ python {_sys.version.split()[0]} on {_pf.system()} { _pf.machine()}')
+    return '\n'.join(lines)
+
+
 def shed_run(agent, name, args):
     """Returns None for tools that core.py handles itself."""
     import core
@@ -1165,6 +1504,34 @@ def shed_run(agent, name, args):
         follow_ups = [f.strip() for f in args.get('follow_ups', '').split(',') if f.strip()]
         tracker.log_session(summary, follow_ups=follow_ups)
         return 'Session logged: %s' % summary
+    if name in ('schedule_task', 'cancel_schedule', 'goal_add', 'goal_update', 'goal_done',
+                'skill_save', 'clipboard_get', 'clipboard_set', 'desktop_screenshot'):
+        shown = {k: (f"({len(str(v))} chars)" if k in ('instructions', 'text', 'prompt') else v)
+                 for k, v in args.items()}
+        if not agent.approve(name, shown):
+            return core.ACTION_DENIED
+        agent.check()
+        if name == 'schedule_task': return schedule_add(args)
+        if name == 'cancel_schedule': return schedule_cancel(args['id'].strip())
+        if name == 'goal_add': return goal_add(args)
+        if name == 'goal_update': return goal_update(args)
+        if name == 'goal_done': return goal_update({'id': args['id'], 'status': 'done'})
+        if name == 'skill_save': return skill_save(args)
+        if name == 'clipboard_get': return clipboard_get()
+        if name == 'clipboard_set': return clipboard_set(args['text'])
+        return desktop_screenshot(args, agent.workspace)
+    if name == 'list_schedules':
+        agent.check(); return schedule_list()
+    if name == 'goal_list':
+        agent.check(); return goal_list(args.get('status', '').strip().lower())
+    if name == 'skill_list':
+        agent.check(); return skill_list()
+    if name == 'skill_run':
+        agent.check(); return skill_run(args)
+    if name == 'notify':
+        agent.check(); return notify(args)
+    if name == 'doctor':
+        agent.check(); return doctor(agent)
     return None
 
 # names core.py imports

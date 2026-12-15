@@ -161,7 +161,8 @@ READ_ONLY_TOOLS = {
     'read_file', 'find_files', 'search_in_files', 'browser_open', 'browser_text',
     'browser_back', 'browser_close', 'process_output', 'list_tasks',
     'connector_status', 'connector_system', 'search_memory', 'connector_catalog',
-    'email_inbox', 'email_read', 'browser_screenshot',
+    'email_inbox', 'email_read', 'browser_screenshot', 'list_schedules',
+    'goal_list', 'skill_list', 'skill_run', 'doctor', 'notify',
 }
 
 _SECRET_PATH = (r"\.config/evocode/env|\.ssh/(id_|authorized_keys)|authorized_keys|"
@@ -357,6 +358,8 @@ def main():
     parser.add_argument('--store-credential', metavar='NAME', help='Store a connector credential encrypted (value read hidden, never printed)')
     parser.add_argument('--list-credentials', action='store_true', help='List stored credential names (never values)')
     parser.add_argument('--delete-credential', metavar='NAME', help='Delete a stored credential')
+    parser.add_argument('--run-due', action='store_true', help='Run due scheduled tasks once and exit (for cron/systemd)')
+    parser.add_argument('--doctor', action='store_true', help='Print EVO self-check (model/memory/tools/connectors/disk/GPU/voice/browser) and exit')
     args = parser.parse_args()
     if args.signup:
         if args.signup.lower() != 'gmail':
@@ -477,6 +480,39 @@ def main():
         os.environ['EVO_API_KEY_ENV'] = args.api_key_env
     agent = Agent(args.workspace, approve, emit, model=args.model, memory_path=args.memory,
                   base_url=args.base_url)
+    if args.doctor:
+        import tools as _tools
+        print(safe(_tools.doctor(agent)))
+        return 0
+    def _run_scheduled(prompt):
+        # Scheduled work: own agent, writes denied unless --yes/EVO_AUTO_APPROVE.
+        child = Agent(args.workspace, make_approve(args.yes), lambda kind, value: None,
+                      model=args.model, memory_path=args.memory, base_url=args.base_url)
+        child.run(prompt)
+        final = [m.get('content', '') for m in child.messages
+                 if m.get('role') == 'assistant' and m.get('content')]
+        return final[-1] if final else '(no result)'
+    if args.run_due:
+        import tools as _tools
+        lines = _tools.run_due_schedules(_run_scheduled)
+        print('\n'.join(lines) if lines else 'No schedules due.')
+        return 0
+    _busy = [False]
+    if not args.prompt:
+        import threading as _threading
+        def _scheduler_loop():
+            import tools as _tools
+            while True:
+                _threading.Event().wait(15)
+                if _busy[0]:
+                    continue
+                try:
+                    _tools.run_due_schedules(
+                        _run_scheduled,
+                        emit=lambda line: print('\n' + safe(line) + '\nBat › ', end='', flush=True))
+                except Exception:
+                    pass  # scheduler must never crash the shell
+        _threading.Thread(target=_scheduler_loop, daemon=True, name='evo-scheduler').start()
     if args.system:
         print(safe(agent.system_info()))
         return 0
@@ -507,6 +543,27 @@ def main():
             continue
         if prompt in ('/exit', '/quit'):
             return 0
+        if prompt == '/doctor':
+            import tools as _tools
+            print(safe(_tools.doctor(agent))); continue
+        if prompt.startswith('/verify'):
+            arg = prompt[len('/verify'):].strip()
+            if arg == 'off':
+                agent.verify_enabled = False; print('Auto-verify OFF.')
+            elif arg == 'on':
+                agent.verify_enabled = True; print('Auto-verify ON (syntax' + (f" + `{agent.verify_cmd}`" if agent.verify_cmd else '') + ').')
+            elif arg:
+                agent.verify_cmd = arg; agent.verify_enabled = True
+                print(f'Verify command set: `{arg}` (approval-gated after code edits).')
+            else:
+                print('Auto-verify ' + ('ON' if agent.verify_enabled else 'OFF') +
+                      (f", command `{agent.verify_cmd}`" if agent.verify_cmd else ', syntax only') +
+                      '. /verify <cmd> | on | off')
+            continue
+        if prompt in ('/goals', '/schedules', '/skills'):
+            import tools as _tools
+            print(safe({'/goals': _tools.goal_list, '/schedules': _tools.schedule_list,
+                        '/skills': _tools.skill_list}[prompt]())); continue
         if prompt == '/system':
             print(safe(agent.system_info())); continue
         if prompt == '/memory':
@@ -583,7 +640,11 @@ def main():
                 reply_text.clear()
                 show_code[0] = _asked_for_code(prompt)
                 collapser[0] = _CodeCollapser(show=show_code[0])
-                agent.run(prompt)
+                _busy[0] = True
+                try:
+                    agent.run(prompt)
+                finally:
+                    _busy[0] = False
                 _spin_stop()
                 _flush_reply()
                 if _voice_state['speak'] and reply_text:
