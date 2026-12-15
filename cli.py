@@ -80,7 +80,7 @@ def main():
     args = parser.parse_args()
     if not Path(args.workspace).is_dir():
         parser.error(f'workspace is not a directory: {args.workspace}')
-    MAX_DISPLAY = 20
+    MAX_DISPLAY = 5
 
     def _truncate(text):
         lines = text.splitlines()
@@ -98,10 +98,56 @@ def main():
         elif kind == 'notice':
             print('\n' + _truncate(safe(value)), flush=True)
         elif kind == 'status':
-            print(safe(value), file=sys.stderr, flush=True)
+            pass  # quiet: thinking hidden
 
     def approve(name, values):
-        print('\nReview: ' + name)
+        """Approve an action with tiered risk assessment.
+        
+        Green (auto-approve): read-only, safe operations
+        Yellow (ask user): file writes, memory, code execution
+        Red (ask with caution): shell commands, browser actions
+        """
+        # Tier definitions
+        GREEN = {'read_file', 'list_files', 'system_info', 'find_files', 'search_in_files', 'process_output',
+                 'web_search', 'read_webpage', 'read_memory', 'browser_open',
+                 'browser_text', 'browser_back', 'browser_close'}
+        YELLOW = {'write_file', 'edit_file', 'remember', 'run_python', 'run_check', 'http_request', 'tor_mode', 'start_process', 'stop_process', 'new_workspace',
+                  'browser_click', 'browser_type', 'browser_key'}
+        RED = {'run_command', 'browser_screenshot'}
+        
+        # Judge shell commands by what they do
+        if name == 'run_command':
+            cmd = str(values.get('command', ''))
+            hard = r'(^|[;&|]\s*)(sudo|rm|rmdir|shred|dd|mkfs|shutdown|reboot)\b|ps\s+aux|/proc/[^\s]*/cmdline|\.config/evocode/env|api[-_ ]?key|password|secret'
+            safe_cmd = r'^\s*(cd\s+[^;&|]+&&\s*)?(grep|ls|cat|head|tail|wc|ss|git\s+(status|log|diff|show)|curl\s+-s[^;&|]*/health|echo|pwd|find\s+[^;&|]*-name|sed\s+-n)\b[^;&|]*$'
+            if re.search(hard, cmd, re.I):
+                print(f'\n[RED HARD STOP] {name}: {cmd[:120]}')
+                return False
+            if re.search(safe_cmd, cmd):
+                return True  # green: auto-yes, no prompt, no story
+
+        # Determine tier
+        if name in GREEN:
+            tier = 'GREEN'
+            auto = True
+        elif name in YELLOW:
+            tier = 'YELLOW'
+            auto = False
+        elif name in RED:
+            tier = 'RED'
+            auto = False
+        else:
+            tier = 'YELLOW'  # default to cautious
+            auto = False
+        
+        if auto:
+            return True  # green: just do it, report at the end
+
+        # Print tier and action
+        color = {'GREEN': '32', 'YELLOW': '33', 'RED': '31'}[tier]
+        print(f'\n[{tier}] {name}')
+        
+        # Show details based on action type
         if name == 'write_file':
             p = agent.path(values['path'])
             try:
@@ -110,9 +156,9 @@ def main():
                 old = ''
                 print(safe(f'(could not read existing file: {exc})'))
             diff = list(difflib.unified_diff(old.splitlines(True), values['content'].splitlines(True), fromfile=str(p), tofile=str(p)+' (new)'))
-            print(safe(''.join(diff[:100])))
-            if len(diff) > 100:
-                print(f'... diff truncated: showing 100 of {len(diff)} lines')
+            print(safe(''.join(diff[:30])))
+            if len(diff) > 30:
+                print(f'... diff truncated: showing 30 of {len(diff)} lines')
         elif name == 'remember':
             print('Memory file: ' + str(agent.memory_path))
             print(safe(values['note']))
@@ -128,15 +174,22 @@ def main():
             print('Working directory: ' + str(agent.workspace))
             for key, value in values.items():
                 print(safe(f'{key}: {value}'))
-        # Piped input can never accidentally grant permission.
+        
+        # Auto-approve green tier
+        if auto:
+            print(safe(f'✓ Auto-approved (green tier)'))
+            return True
+        
+        # Ask user for yellow/red tier
+        prompt = 'Approve? [y/N] ' if tier == 'YELLOW' else '⚠ Approve? [y/N] '
         try:
             with open('/dev/tty', 'r+') as tty:
-                tty.write('Approve once? [y/N] '); tty.flush()
+                tty.write(prompt); tty.flush()
                 return tty.readline().strip().lower() in ('y', 'yes')
         except OSError:
             if sys.stdin.isatty():
                 try:
-                    return input('Approve once? [y/N] ').strip().lower() in ('y', 'yes')
+                    return input(prompt).strip().lower() in ('y', 'yes')
                 except (EOFError, KeyboardInterrupt):
                     pass
             print('No interactive terminal available; action denied.')
