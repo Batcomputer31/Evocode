@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EVO — your own AI agent</title>
+<meta name="description" content="EVO is a local-first, model-agnostic AI agent. Your code, your machine, your rules. Created by Bat Certified.">
+<style>
+:root{--bg:#04120a;--panel:#0a1f12;--green:#1f9d55;--bright:#35d07f;--gold:#c9a227;--text:#eef6f0;--muted:#9db8a6;--line:#1c3a26}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:radial-gradient(900px 500px at 50% -100px,#0d2f1a,var(--bg));color:var(--text);font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:0 18px}
+header{position:sticky;top:0;background:rgba(4,18,10,.92);backdrop-filter:blur(6px);border-bottom:1px solid var(--line);z-index:5}
+nav{display:flex;gap:16px;align-items:center;padding:12px 0}nav a{color:var(--muted);text-decoration:none;font-size:14px}nav a:hover{color:var(--text)}
+nav .brand{color:var(--text);font-weight:800;letter-spacing:.12em;margin-right:auto}nav .brand b{color:var(--gold)}
+.hero{text-align:center;padding:64px 0 36px}
+.banner{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:900;letter-spacing:.08em;font-size:clamp(44px,11vw,96px);line-height:1;
+ color:#0e5c2e;-webkit-text-stroke:2px #fff;text-shadow:0 2px 0 #063d1e,0 0 26px rgba(53,208,127,.45)}
+.banner .dash{color:var(--gold);-webkit-text-stroke:2px var(--gold)}
+.goldline{height:4px;width:min(560px,86%);margin:18px auto 6px;background:linear-gradient(90deg,transparent,var(--gold),#ffe9a3,var(--gold),transparent);border-radius:2px;position:relative;overflow:hidden}
+.goldline:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.85),transparent);width:40%;animation:flow 2.6s linear infinite}
+@keyframes flow{from{transform:translateX(-120%)}to{transform:translateX(320%)}}
+.gold2{height:3px;width:min(420px,66%);margin:5px auto;background:var(--gold);opacity:.75;border-radius:2px}
+.gold3{height:2px;width:min(280px,46%);margin:5px auto;background:var(--gold);opacity:.5;border-radius:2px}
+.online{color:var(--bright);letter-spacing:.35em;font-size:12px;margin-top:10px}
+h1{font-size:clamp(26px,5vw,42px);margin:26px 0 8px}h2{font-size:26px;margin:44px 0 12px}
+.sub{color:var(--muted);max-width:640px;margin:0 auto}
+.btn{display:inline-block;margin:18px 6px 0;padding:12px 22px;border-radius:10px;background:var(--green);color:#fff;text-decoration:none;font-weight:700;border:1px solid var(--bright)}
+.btn.ghost{background:transparent;color:var(--gold);border-color:var(--gold)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:18px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.card h3{margin:0 0 6px;color:var(--bright);font-size:17px}.card p{margin:0;color:var(--muted);font-size:14.5px}
+pre{background:#020a05;border:1px solid var(--line);border-radius:12px;padding:16px;overflow:auto;font-size:14px}
+code{color:#ffe9a3}
+.chat{background:var(--panel);border:1px solid var(--gold);border-radius:16px;padding:16px;margin:18px 0}
+.chat .row{display:flex;gap:8px;flex-wrap:wrap}.chat input[type=text],.chat input[type=password]{flex:1;min-width:180px;background:#020a05;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:11px}
+.chat button{background:var(--green);color:#fff;border:1px solid var(--bright);border-radius:10px;padding:11px 16px;font-weight:700;cursor:pointer}
+.chat button.ghost{background:transparent;color:var(--gold);border-color:var(--gold)}
+#log{display:flex;flex-direction:column;gap:10px;margin:14px 0;max-height:46vh;overflow:auto}
+.msg{padding:10px 13px;border-radius:12px;max-width:92%;white-space:pre-wrap;word-break:break-word}
+.me{align-self:flex-end;background:#123d22}.evo{align-self:flex-start;background:#020a05;border:1px solid var(--line)}
+.approve{align-self:flex-start;background:#241a02;border:1px solid var(--gold);border-radius:12px;padding:12px}
+.approve button{margin:8px 6px 0 0;padding:8px 13px}
+.spin{display:none;color:var(--gold);font-weight:700}.spin.on{display:block}
+.spin i{display:inline-block;animation:rot 1s linear infinite;font-style:normal}
+@keyframes rot{to{transform:rotate(360deg)}}
+small{color:var(--muted)}footer{border-top:1px solid var(--line);margin-top:56px;padding:22px 0 34px;color:var(--muted);font-size:14px;text-align:center}
+</style>
+</head>
+<body>
+<header><div class="wrap"><nav>
+<span class="brand">EVO<b>-</b>CODE</span>
+<a href="#features">Features</a><a href="#chat">Talk to EVO</a><a href="#download">Download</a>
+</nav></div></header>
+
+<div class="wrap">
+<section class="hero">
+<div class="banner">EVO<span class="dash">-</span>CODE</div>
+<div class="goldline"></div><div class="gold2"></div><div class="gold3"></div>
+<div class="online">● SYSTEM ONLINE</div>
+<h1>Your own AI agent. Your machine. Your rules.</h1>
+<p class="sub">EVO is a local-first, model-agnostic agent harness in plain Python.
+Plug in any model — local or hosted — and keep the same tools, memory,
+browser, voice and personality. No outside services unless you choose them.</p>
+<a class="btn" href="#chat">Talk to EVO</a><a class="btn ghost" href="#download">Get EVO</a>
+</section>
+
+<h2 id="features">What EVO does</h2>
+<div class="grid">
+<div class="card"><h3>Local-first, own code</h3><p>Plain-named Python modules, own pip packages, runs on your hardware. Quiet by default: outcome + proof, no code flood.</p></div>
+<div class="card"><h3>Any model, always EVO</h3><p>Swap the engine underneath — llama.cpp, Ollama, or a hosted endpoint. The name, tools and memory stay EVO.</p></div>
+<div class="card"><h3>Own browser + VPN</h3><p>Persistent tabs, search, reader, form-fill, watch-for-changes. Free VPN routes: Tailscale exits, Tor on demand, your own proxies.</p></div>
+<div class="card"><h3>Voice</h3><p>Push-to-talk, wake word, spoken replies, and a voice picker. Professional, well-spoken, plain words.</p></div>
+<div class="card"><h3>Spawning + orchestrator</h3><p>Fresh task-named agents in parallel, a council that argues, a caretaker that audits while you sleep, and handoff before context chokes.</p></div>
+<div class="card"><h3>Memory that learns</h3><p>Small always-loaded core, searchable archive, dream consolidation, and lessons recorded from wins and failures.</p></div>
+<div class="card"><h3>Markets</h3><p>Watchlist, price history, pattern reading — trend, breakouts, repeated highs and lows. Tracking only, never trading.</p></div>
+<div class="card"><h3>Security first</h3><p>One-key approvals, hard stops for destructive actions, encrypted credential vault, quarantine for downloads, SSRF guards, audit log.</p></div>
+<div class="card"><h3>Connectors, your call</h3><p>Email, calendar, drive, social, phone, generic HTTP and MCP — only when you connect them, tokens encrypted.</p></div>
+</div>
+
+<h2 id="chat">Talk to EVO from your phone</h2>
+<p class="sub" style="margin:0">Your EVO runs at home. Log in with the password
+you set there — chat stays locked until you do, and write actions pause
+here for your approval.</p>
+<div class="chat">
+<div class="row">
+<input type="password" id="password" placeholder="Your EVO password" autocomplete="current-password">
+<button id="login">Log in</button>
+<button class="ghost" id="logout">Log out</button>
+<span id="loginstate"><small>Checking login…</small></span>
+</div>
+<details><summary><small>Advanced: direct tailnet address / token</small></summary>
+<div class="row" style="margin-top:8px">
+<input type="text" id="base" placeholder="EVO address, e.g. http://100.x.x.x:8765" autocomplete="off">
+<input type="password" id="token" placeholder="Your EVO token (optional)" autocomplete="off">
+<button class="ghost" id="save">Save</button>
+</div></details>
+<small>Set your password at home with <code>evo --web-password</code>, then
+<code>evo --install-api</code>. Password is stored only as a salted hash.</small>
+<div id="log"></div>
+<div class="spin" id="spin"><i>⠋</i> Working…</div>
+<div class="row">
+<input type="text" id="prompt" placeholder="Ask EVO…" autocomplete="off">
+<button id="mic" class="ghost" title="Voice">🎙</button>
+<button id="send">Send</button>
+</div>
+</div>
+
+<h2 id="download">Download</h2>
+<p class="sub" style="margin:0">EVO is open source (MIT). Clone it, point it at a model, run the doctor.</p>
+<pre><code>git clone https://github.com/Batcomputer31/Evocode.git evocode
+cd evocode
+python3 -m venv evo_env &amp;&amp; source evo_env/bin/activate
+pip install -r requirements.txt
+export EVO_BASE_URL=http://127.0.0.1:8081/v1
+export EVO_MODEL=evo
+python3 shell.py --doctor
+python3 shell.py</code></pre>
+<p><a class="btn ghost" href="https://github.com/Batcomputer31/Evocode">EVO on GitHub</a></p>
+
+<footer>EVO — created by <b>Bat Certified</b>. Bulletproof, clean, smooth, production ready.<br>evonation.net</footer>
+</div>
+
+<script>
+const $=id=>document.getElementById(id), log=$('log');
+const savedBase=localStorage.getItem('evo_api_base'), savedTok=localStorage.getItem('evo_token');
+$('base').value=savedBase||(location.protocol.startsWith('http')&&location.port?location.origin:'');
+$('token').value=savedTok||'';
+$('save').onclick=()=>{localStorage.setItem('evo_api_base',$('base').value.trim().replace(/\/$/,''));
+ localStorage.setItem('evo_token',$('token').value.trim());add('evo','Saved. Ask away.');checkLogin();};
+async function checkLogin(){try{const r=await fetch(base()+'/me',{headers:headers()});
+ const d=await r.json();$('loginstate').innerHTML='<small>'+(d.logged_in?'● Logged in':
+ (d.password_set?'Locked — log in to chat':'No password set yet — run evo --web-password at home'))+'</small>';
+ return d.logged_in;}catch(e){$('loginstate').innerHTML='<small>EVO not reachable yet</small>';return false;}}
+$('login').onclick=async()=>{try{const r=await fetch(base()+'/login',{method:'POST',
+ headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('password').value})});
+ const d=await r.json();if(!r.ok)throw new Error(d.error||r.status);
+ $('password').value='';add('evo','Logged in. Ask away.');checkLogin();}
+ catch(e){add('evo','Login failed: '+e.message);}};
+$('password').addEventListener('keydown',e=>{if(e.key==='Enter')$('login').click();});
+$('logout').onclick=async()=>{await fetch(base()+'/logout',{method:'POST',headers:headers()});
+ add('evo','Logged out.');checkLogin();};
+checkLogin();
+function add(cls,text){const d=document.createElement('div');d.className='msg '+cls;d.textContent=text;
+ log.appendChild(d);log.scrollTop=log.scrollHeight;return d;}
+function base(){return ($('base').value.trim().replace(/\/$/,''))||location.origin;}
+function headers(){return {'Content-Type':'application/json','Authorization':'Bearer '+$('token').value.trim()};}
+async function api(path,opts){const r=await fetch(base()+path,Object.assign({headers:headers()},opts||{}));
+ if(r.status===401)throw new Error('Token rejected — check your EVO token.');
+ if(!r.ok)throw new Error('EVO said '+r.status);return r.json();}
+async function ask(){
+ const prompt=$('prompt').value.trim();if(!prompt)return;
+ if(!await checkLogin()){add('evo','Log in first — chat is locked.');return;}
+ $('prompt').value='';add('me',prompt);$('spin').className='spin on';
+ try{
+  const {job}=await api('/chat',{method:'POST',body:JSON.stringify({prompt})});
+  while(true){
+   await new Promise(r=>setTimeout(r,1500));
+   const s=await api('/chat/'+job);
+   if(s.status==='done'){$('spin').className='spin';add('evo',s.reply||'(no reply)');break;}
+   if(s.status==='error'){$('spin').className='spin';add('evo','Error: '+s.error);break;}
+   if(s.status==='approval'&&s.approval&&!document.getElementById('ap-'+s.approval.id)){
+    const box=document.createElement('div');box.className='approve';box.id='ap-'+s.approval.id;
+    box.textContent='Approve '+s.approval.name+': '+s.approval.summary;
+    [['Allow',true],['Always this chat','always'],['Deny',false]].forEach(([label,val])=>{
+     const b=document.createElement('button');b.textContent=label;
+     b.onclick=async()=>{box.remove();await api('/approve',{method:'POST',
+       body:JSON.stringify({job,approval:s.approval.id,allow:val})});};
+     box.appendChild(b);});
+    log.appendChild(box);log.scrollTop=log.scrollHeight;
+   }
+  }
+ }catch(e){$('spin').className='spin';
+  add('evo','Could not reach EVO ('+e.message+'). Check you are logged in and evo --api is running at home.');}
+}
+$('send').onclick=ask;
+$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter')ask();});
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(SR){$('mic').onclick=()=>{const r=new SR();r.lang='en-NZ';
+ r.onresult=e=>{$('prompt').value=e.results[0][0].transcript;ask();};r.start();};}
+else{$('mic').style.display='none';}
+</script>
+</body>
+</html>

@@ -20,6 +20,8 @@ READ_ONLY_TOOLS = {
     'goal_list', 'skill_list', 'skill_run', 'doctor', 'notify',
     'market_check', 'market_patterns',
     'background_list', 'background_status',
+    'learn_lessons', 'eval_history', 'vision_describe', 'plugin_list',
+    'cache_stats', 'bluetooth_status', 'wifi_status',
 }
 
 _SECRET_PATH = (r"\.config/evocode/env|\.ssh/(id_|authorized_keys)|authorized_keys|"

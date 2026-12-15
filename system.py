@@ -86,6 +86,11 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def http_request(args):
     url = args['url'].strip()
+    from security import _guard_url
+    try:
+        _guard_url(url)
+    except ValueError as e:
+        return 'ERROR: ' + str(e)
     if not re.match(r'^https?://', url, re.I):
         raise ValueError('Only http and https URLs are allowed.')
     method = (args.get('method') or 'GET').upper()
@@ -227,5 +232,20 @@ def doctor(agent=None):
     goals = [i for i in _json_load(_goals_file()) if i.get('status') == 'active']
     lines.append(f'✓ schedules {len(sched)} active, goals {len(goals)} active, skills '
                  f"{len(list(_skills_dir().glob('*.md'))) if _skills_dir().is_dir() else 0}")
+    try:
+        import plugins as _pl, cache as _cache
+        _bt = ('bluetoothctl ready' if _shutil.which('bluetoothctl') else 'no bluetoothctl') + ', ' + ('nmcli wifi ready' if _shutil.which('nmcli') else 'no nmcli')
+        _ocr = 'tesseract OCR' if _shutil.which('tesseract') else 'no OCR'
+        _tok = bool(os.environ.get('EVO_API_TOKEN'))
+        if not _tok:
+            try:
+                from memory import get_credential as _gc
+                _tok = bool(_gc('EVO_API_TOKEN'))
+            except Exception:
+                _tok = False
+        lines.append(f"✓ learn/evals/vision/cache ready, {_pl.listing().splitlines()[0]}, "
+                     f"{_cache.stats()} {_bt}, {_ocr}, web login {'ready' if (_tok or (_EVO_BASE / 'data' / 'web-auth.json').is_file()) else 'not set (evo --web-password)'}")
+    except Exception as e:
+        lines.append(f'– learn/evals/vision/cache/plugins: {str(e)[:100]}')
     lines.append(f'✓ python {_sys.version.split()[0]} on {_pf.system()} { _pf.machine()}')
     return '\n'.join(lines)

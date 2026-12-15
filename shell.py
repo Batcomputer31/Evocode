@@ -39,6 +39,9 @@ def main():
     parser.add_argument('--caretaker', action='store_true', help='Run caretaker audit once (dry-run unless --yes fixes safe issues)')
     parser.add_argument('--voice', nargs='*', metavar='CMD', help='Voice picker: --voice list | pick <name> | sample [name] | pitch <x> | speed <x>')
     parser.add_argument('--doctor', action='store_true', help='Print EVO self-check (model/memory/tools/connectors/disk/GPU/voice/browser) and exit')
+    parser.add_argument('--api', nargs='?', const=8765, type=int, metavar='PORT', help='Serve EVO web chat + API for your phone (token auth, tailnet/local only; default port 8765)')
+    parser.add_argument('--web-password', action='store_true', help='Set your EVO web login password (prompted hidden, stored only as salted hash)')
+    parser.add_argument('--install-api', action='store_true', help='Install systemd user service for evo --api (for nginx/evonation.net)')
     args = parser.parse_args()
     if args.voice is not None:
         try:
@@ -102,6 +105,41 @@ def main():
         return 0
     if not Path(args.workspace).is_dir():
         parser.error(f'workspace is not a directory: {args.workspace}')
+    if args.web_password:
+        import getpass
+        import api as _api
+        first = getpass.getpass('New EVO web password (hidden): ')
+        if first != getpass.getpass('Again: '):
+            print('Passwords did not match.'); return 1
+        print(_api.set_password(first))
+        return 0
+    if args.install_api:
+        import api as _api
+        unit_dir = Path.home() / '.config' / 'systemd' / 'user'
+        unit_dir.mkdir(parents=True, exist_ok=True)
+        unit = unit_dir / 'evo-api.service'
+        unit.write_text('[Unit]\nDescription=EVO web chat API\nAfter=network.target\n\n'
+                        '[Service]\nWorkingDirectory=' + str(BASE) + '\n'
+                        'Environment=EVO_API_BIND=127.0.0.1\n'
+                        'ExecStart=' + sys.executable + ' ' + str(BASE / 'shell.py') + ' --api 8765\n'
+                        'Restart=on-failure\nRestartSec=30\n\n'
+                        '[Install]\nWantedBy=default.target\n', encoding='utf-8')
+        import subprocess as _sp
+        _sp.run(['systemctl', '--user', 'daemon-reload'], check=False)
+        _sp.run(['systemctl', '--user', 'enable', 'evo-api.service'], check=False)
+        if _api.has_password() or os.environ.get('EVO_API_TOKEN'):
+            _sp.run(['systemctl', '--user', 'restart', 'evo-api.service'], check=False)
+            print('EVO API service installed and started on 127.0.0.1:8765.')
+        else:
+            print('EVO API service installed (not started: set evo --web-password first, then systemctl --user start evo-api).')
+        return 0
+    if args.api is not None:
+        import api as _api
+        def _api_factory(approve, emit):
+            return Agent(args.workspace, approve, emit, model=args.model,
+                         memory_path=args.memory, base_url=args.base_url)
+        print(_api.serve(_api_factory, port=args.api))
+        return 0
     MAX_DISPLAY = 60
 
     def _truncate(text):
@@ -153,25 +191,33 @@ def main():
             text = safe(value) if verbose[0] else safe(collapser[0].feed(str(value)))
             if text:
                 if not reply_started[0]:
-                    print(chr(10) + 'EVO › ', end='', flush=True)
+                    print(('\r\033[2K' if sys.stdout.isatty() and not verbose[0] else '')
+                          + chr(10) + 'EVO › ', end='', flush=True)
                     reply_started[0] = True
                 print(text, end='', flush=True)
         elif kind == 'tool':
             _flush_reply()
             reply_started[0] = False
             last_tool[0] = (value['name'], value.get('arguments') or {})
-            print('\n→ ' + safe(value['name']) + safe(_tool_summary(*last_tool[0])), flush=True)
+            if verbose[0]:
+                print('\n→ ' + safe(value['name']) + safe(_tool_summary(*last_tool[0])), flush=True)
+            elif sys.stdout.isatty():
+                _spin_start('Working')
         elif kind == 'result':
             if verbose[0]:
                 print(_truncate(safe(value)), flush=True)
             else:
-                print(_summarize_result(last_tool[0][0], last_tool[0][1], str(value)), flush=True)
+                _sum = _summarize_result(last_tool[0][0], last_tool[0][1], str(value))
+                if _sum.strip().startswith('✗'):
+                    print('\r\033[2K' + _sum if sys.stdout.isatty() else _sum, flush=True)
+                elif sys.stdout.isatty():
+                    _spin_start('Working')
         elif kind == 'notice':
             _flush_reply()
             text = _truncate(safe(value)) if verbose[0] else _collapse_code(safe(value), show_code[0])
             print('\n' + text, flush=True)
         elif kind == 'status':
-            _spin_start('thinking')
+            _spin_start('Working')
 
     approve = make_approve(args.yes)
 
@@ -246,14 +292,12 @@ def main():
     initial = list(agent.messages)
     def interrupt(signum, frame):
         agent.cancel.set()
-    # Pasted multi-line input must run line-by-line, never merged:
-    # bracketed paste flattens newlines into one input() string, so
-    # turn it off (paste then arrives as separate lines, buffered by
-    # the tty during the banner and run in order at the prompt) and
-    # split/queue anything that still arrives merged.
+    # Bracketed paste ON: pasted chat text arrives as one message.
+    # split_pasted queues slash-command lines separately; queued
+    # inputs run only after EVO finishes answering the current one.
     try:
         import readline
-        readline.parse_and_bind('set enable-bracketed-paste off')
+        readline.parse_and_bind('set enable-bracketed-paste on')
     except Exception:
         pass
     pending: list = []
@@ -263,12 +307,15 @@ def main():
                 prompt = ' '.join(args.prompt)
             elif pending:
                 prompt = pending.pop(0)
-                print('\nBat › ' + prompt, flush=True)
+                print('\nBat › ' + prompt.splitlines()[0][:80]
+                      + (f'  [{len(pending)} queued]' if pending else ''), flush=True)
             else:
                 parts = split_pasted(input('\nBat › '))
                 if not parts:
                     continue
                 prompt, pending = parts[0], parts[1:] + pending
+                if pending:
+                    print(f'  [{len(pending)} queued — runs after this answer]', flush=True)
         except (EOFError, KeyboardInterrupt):
             print(); return 0
         if not prompt:

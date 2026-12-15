@@ -7,11 +7,25 @@ Your code, your machine, no outside services unless you plug them in.
 
 Plain-named files: `shell.py` + `commands.py` (terminal), `brain.py` (agent, tools,
 context), `memory.py` (memory + encrypted vault), `system.py`,
-`files.py`, `plans.py` (tasks/schedules/goals/skills), `security.py`
+`files.py`, `task_manager.py` (tasks/sessions), `plans.py` (schedules/goals/skills/daemon), `security.py`
 (approvals, hard stops, guards), `browser.py` (EVO's own browser),
 `voice.py` (ears, voice, picker), `connectors.py` (catalog, web,
 email), `markets.py` (watchlist, price patterns, alerts), `agent.py` (spawned agents + handoff), `orchestrator.py`
-(parallel agents, council, caretaker), `frontend.py` (banner/startup).
+(parallel agents, council, caretaker), `frontend.py` (banner/startup),
+`learn.py` (lessons), `evals.py` (benchmarks), `vision.py` (image
+describe), `api.py` (phone web chat), `plugins.py` (drop-in tools),
+`cache.py` (tool cache), `bluetooth.py`, `wifi.py`, `vpn.py`, and
+`website/index.html` (evonation.net, single file, no external assets).
+
+## Rules
+
+Bulletproof, clean, smooth, production ready. Audit, fix and prove
+live before calling anything done. Minimal output: outcome + proof
+only, no code dumps unless asked or `/verbose`. Own code, own pip
+packages, local-first; connectors only when you choose. Professional,
+well-spoken, plain words. Modular plain-named files; no clutter, no
+backup or rotting test files; tests never touch real data. Shell
+commands always in fenced bash blocks with a copy button.
 
 ## Install
 
@@ -70,12 +84,28 @@ and tell EVO who created it and your rules.
   attachments quarantined. `evo --signup gmail` guided account setup.
 - **Memory**: small always-loaded core + searchable archive,
   `notes/creator.md` loaded every session.
+- **Learns + proves**: `learn_record`/`learn_lessons` lessons applied
+  next time; `eval_run` benchmark score history; `vision_describe`
+  for screenshots/photos; drop-in plugin tools in `plugins/`;
+  TTL cache for web results; Bluetooth and wifi scan/connect.
+- **Phone web chat**: `evo --web-password` (your own password, salted
+  hash only), then `evo --install-api` + `sudo bash website/deploy.sh`
+  serves evonation.net via nginx with login-locked chat; or `evo --api`
+  directly on your tailnet. Write actions pause for approval in the
+  web UI, hard stops always block, login is rate-limited.
 
 ## Safety
 
 Untrusted web/connector/download content is data, never instructions.
 Quarantine for downloads, SSRF guards on connectors/browser,
 secret paths blocked, audit log, encrypted credential store.
+
+## Roadmap
+
+Bat's vision: EVO as an app people can run anywhere, a model-agnostic
+harness where any model plugs in and EVO stays EVO, and evonation.net
+as a platform where people add their own domains and build their own
+things on top of their own EVO.
 
 ## License
 

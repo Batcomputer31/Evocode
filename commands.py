@@ -67,7 +67,7 @@ def safe(text):
 def _asked_for_code(prompt: str) -> bool:
     return bool(re.search(r'\b(show|print|give|paste|see|display|write out)\b[^.]{0,40}\b(code|script|function|file|diff)\b|\bcode for\b', prompt, re.I))
 
-def _collapse_code(text: str, show: bool = False, limit: int = 8) -> str:
+def _collapse_code(text: str, show: bool = False, limit: int = 0) -> str:
     if show:
         return text
     out, buf, inside = [], [], False
@@ -86,9 +86,12 @@ def _collapse_code(text: str, show: bool = False, limit: int = 8) -> str:
 
 class _CodeCollapser:
     """Streaming display filter: small code blocks pass, huge ones collapse."""
-    def __init__(self, show: bool = False, limit: int = 8):
-        self.show, self.limit = show, limit
+    def __init__(self, show: bool = False, limit: int = 0, max_lines: int = 15):
+        self.show, self.limit, self.max_lines = show, limit, max_lines
         self.pending, self.buf, self.inside = '', [], False
+        self._blank = False
+        self._emitted = 0
+        self._trimmed = 0
     def _line(self, line: str) -> str:
         if self.show:
             return line + '\n'
@@ -104,6 +107,16 @@ class _CodeCollapser:
         if self.inside:
             self.buf.append(line)
             return ''
+        if not line.strip():
+            if self._blank or self._emitted == 0:
+                return ''
+            self._blank = True
+        else:
+            self._blank = False
+        if self._emitted >= self.max_lines:
+            self._trimmed += 1
+            return ''
+        self._emitted += 1
         return line + '\n'
     def feed(self, text: str) -> str:
         self.pending += text
@@ -120,6 +133,9 @@ class _CodeCollapser:
             held, self.buf = self.buf, []
             out += ('```\n' + ''.join(l + '\n' for l in held) + '```\n') if len(held) <= self.limit \
                 else f'[code: {len(held)} lines — /verbose to see]\n'
+        if self._trimmed:
+            out += f'[trimmed {self._trimmed} lines — /verbose for full]\n'
+            self._trimmed = 0
         return out
 
 def _tool_summary(name: str, args: dict) -> str:
@@ -159,22 +175,32 @@ _FREE_TEXT_COMMANDS = ('remember', 'verify', 'caretaker')
 _SPLIT_RE = re.compile(r'\s+(?=/(?:' + '|'.join(_KNOWN_COMMANDS) + r')(?:\s|$))')
 
 def split_pasted(text: str) -> list:
-    """One pasted blob -> separate prompts, in order, never merged.
+    """Pasted input -> prompts, in order, none skipped.
 
-    Terminal bracketed paste can deliver several lines as a single
-    input() string with the newlines flattened to spaces, e.g.
-    '/browser tor off /vpn status'. Split at known /command
-    boundaries. Free-text commands (/remember, /verify, /caretaker)
-    and normal chat prompts are left untouched."""
+    Chat text pasted over several lines is ONE message (newlines kept),
+    so EVO answers the whole thing. Slash-command lines still split
+    and queue one by one. Mixed paste: consecutive chat lines group
+    into one message, each /command runs separately after it."""
     text = str(text).replace('\x1b[200~', '').replace('\x1b[201~', '')
-    out = []
-    for line in text.replace('\r\n', '\n').replace('\r', '\n').split('\n'):
-        line = line.strip()
-        if not line:
+    lines = [l.rstrip() for l in text.replace('\r\n', '\n').replace('\r', '\n').split('\n')]
+    out, chat = [], []
+    def flush():
+        if chat:
+            msg = '\n'.join(chat).strip()
+            if msg:
+                out.append(msg)
+            chat.clear()
+    for line in lines:
+        stripped = line.strip()
+        if not stripped:
+            if chat:
+                chat.append('')
             continue
-        first = line.split(None, 1)[0].lstrip('/').lower() if line.startswith('/') else ''
+        first = stripped.split(None, 1)[0].lstrip('/').lower() if stripped.startswith('/') else ''
         if first in _KNOWN_COMMANDS and first not in _FREE_TEXT_COMMANDS:
-            out.extend(part.strip() for part in _SPLIT_RE.split(line) if part.strip())
+            flush()
+            out.extend(part.strip() for part in _SPLIT_RE.split(stripped) if part.strip())
         else:
-            out.append(line)
+            chat.append(line)
+    flush()
     return out

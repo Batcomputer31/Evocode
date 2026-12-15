@@ -549,7 +549,10 @@ def email_inbox(args):
         limit = max(1, min(50, int(args.get('limit') or 10)))
     except ValueError:
         limit = 10
-    box = _imap_connect()
+    try:
+        box = _imap_connect()
+    except Exception as e:
+        return 'Email not ready: ' + str(e)[:300]
     try:
         box.select('INBOX', readonly=True)
         _typ, data = box.search(None, 'ALL')
@@ -572,7 +575,10 @@ def email_read(args, ws):
     mid = str(args['id']).strip()
     if not mid.isdigit():
         raise ValueError('id must be the numeric id from email_inbox.')
-    box = _imap_connect()
+    try:
+        box = _imap_connect()
+    except Exception as e:
+        return 'Email not ready: ' + str(e)[:300]
     try:
         box.select('INBOX', readonly=True)
         _typ, raw = box.fetch(mid.encode(), '(BODY.PEEK[])')
