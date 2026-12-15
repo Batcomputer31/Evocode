@@ -1,5 +1,6 @@
 """Terminal presentation with honest live connection status."""
 import json
+import re
 import os
 import shutil
 import sys
@@ -15,6 +16,25 @@ COLOR = sys.stdout.isatty() and 'NO_COLOR' not in os.environ
 
 def tint(text, code='36'):
     return f'\033[{code}m{text}\033[0m' if COLOR else text
+
+def render_markdown(text):
+    """Terminal-clean markdown: bold styled, no raw ** or # showing."""
+    out, in_code = [], False
+    for line in str(text).splitlines():
+        if line.strip().startswith("```"):
+            in_code = not in_code
+            continue
+        if in_code:
+            out.append(line); continue
+        line = re.sub(r"^\s{0,3}#{1,6}\s+", "", line)
+        line = re.sub(r"^\s*[-*+]\s+", "  \u2022 ", line)
+        line = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r"\1 (\2)", line)
+        line = re.sub(r"\*\*([^*]+)\*\*", lambda m: tint(m.group(1), "1"), line)
+        line = re.sub(r"__([^_]+)__", lambda m: tint(m.group(1), "1"), line)
+        line = re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)", r"\1", line)
+        line = re.sub(r"`([^`]+)`", r"\1", line)
+        out.append(line)
+    return "\n".join(out)
 
 
 def banner():
@@ -221,20 +241,8 @@ def banner():
             check('GPU', chk_gpu)
             check('DISK', chk_disk)
             check('SYSTEM', chk_python)
-            try:
-                base, model_name, api_key = model_config()
-                payload = json.dumps({'model': model_name, 'temperature': 0.3, 'max_tokens': 80, 'messages': [
-                    {'role': 'system', 'content': 'You are EVO doing your startup system check. '
-                     'Think about these real results. Reply one short line: is the system okay, and anything wrong?'},
-                    {'role': 'user', 'content': json.dumps(results)}]}).encode()
-                req = urllib.request.Request(base + '/chat/completions', data=payload,
-                                             headers={'Content-Type': 'application/json'})
-                if api_key:
-                    req.add_header('Authorization', 'Bearer ' + api_key)
-                with urllib.request.urlopen(req, timeout=30) as resp:
-                    json.load(resp)
-            except Exception:
-                pass
+            # No model call here: it evicted the prompt cache, making the
+            # first real reply re-process ~9k tool tokens (~25s). Real checks above decide ONLINE/PROBLEM.
             stop_spin.set(); spinner.join(timeout=1)
             if sys.stdout.isatty():
                 print('\r\033[2K', end='', flush=True)

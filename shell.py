@@ -11,7 +11,7 @@ from commands import (BASE, load_env, safe, split_pasted, _asked_for_code, _Code
 load_env()
 
 from brain import Agent, Cancelled
-from frontend import banner, connection, tint
+from frontend import banner, connection, render_markdown, tint
 import voice as _voice
 from security import make_approve
 
@@ -154,6 +154,7 @@ def main():
     reply_text: list[str] = []
     last_tool: list = [('', {})]
     collapser = [_CodeCollapser()]
+    flushed = [0]
     _spin = {'stop': None, 'thread': None}
     def _spin_stop():
         if _spin['stop'] is not None:
@@ -178,17 +179,26 @@ def main():
         _spin['thread'].start()
     def _flush_reply():
         tail = collapser[0].flush()
-        if tail:
-            if not reply_started[0]:
-                print(chr(10) + 'EVO › ', end='', flush=True)
-                reply_started[0] = True
-            print(safe(tail), end='', flush=True)
+        if verbose[0]:
+            if tail:
+                if not reply_started[0]:
+                    print(chr(10) + 'EVO › ', end='', flush=True)
+                    reply_started[0] = True
+                print(safe(tail), end='', flush=True)
+            return
+        text = ''.join(reply_text[flushed[0]:])
+        flushed[0] = len(reply_text)
+        if text.strip():
+            print(chr(10) + 'EVO › ' + render_markdown(safe(_collapse_code(text, show_code[0]))), flush=True)
+        reply_started[0] = False
     def emit(kind, value):
         if kind != 'status':
             _spin_stop()
         if kind == 'token':
             reply_text.append(str(value))
-            text = safe(value) if verbose[0] else safe(collapser[0].feed(str(value)))
+            if not verbose[0]:
+                return  # quiet: Working spinner only, rendered reply at the end
+            text = safe(value)
             if text:
                 if not reply_started[0]:
                     print(('\r\033[2K' if sys.stdout.isatty() and not verbose[0] else '')
@@ -214,7 +224,7 @@ def main():
                     _spin_start('Working')
         elif kind == 'notice':
             _flush_reply()
-            text = _truncate(safe(value)) if verbose[0] else _collapse_code(safe(value), show_code[0])
+            text = _truncate(safe(value)) if verbose[0] else render_markdown(_collapse_code(safe(value), show_code[0]))
             print('\n' + text, flush=True)
         elif kind == 'status':
             _spin_start('Working')
@@ -457,7 +467,7 @@ def main():
                 print(_summarize_result('remember', {}, str(agent.execute('remember', {'note': prompt[len('/remember '):]}))) if not verbose[0] else safe(agent.execute('remember', {'note': prompt[len('/remember '):]})))
             else:
                 reply_started[0] = False
-                reply_text.clear()
+                reply_text.clear(); flushed[0] = 0
                 show_code[0] = _asked_for_code(prompt)
                 collapser[0] = _CodeCollapser(show=show_code[0])
                 _busy[0] = True

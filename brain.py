@@ -155,6 +155,27 @@ CODE_SUFFIXES = {'.py', '.pyi', '.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.
 
 
 
+
+_WIRE_TOOLS = None
+def _wire_tools():
+    """Schemas sent to model: first-sentence descriptions, no param blurbs.
+    103 full schemas were ~9.5k prompt tokens (~22s cold on CPU-MoE)."""
+    global _WIRE_TOOLS
+    if _WIRE_TOOLS is None:
+        wire = []
+        for t in TOOLS:
+            f = t['function']
+            wire.append({'type': 'function', 'function': {
+                'name': f['name'],
+                'description': f['description'].split('. ')[0].rstrip('.') + '.',
+                'parameters': {'type': 'object',
+                               'properties': {k: {'type': 'string'} for k in f['parameters']['properties']},
+                               'required': f['parameters']['required'],
+                               'additionalProperties': False}}})
+        _WIRE_TOOLS = wire
+    return _WIRE_TOOLS
+
+
 class Cancelled(Exception):
     pass
 
@@ -546,7 +567,11 @@ class Agent(MemoryMixin, SpawnMixin):
         payload = {
             'model': self.model,
             'messages': api_messages,
-            **({'tools': TOOLS, 'tool_choice': 'auto'} if use_tools else {}),
+            **({'tools': _wire_tools(), 'tool_choice': 'auto'} if use_tools else {}),
+            # Local Qwen thinking adds seconds per round; off unless EVO_THINKING=1.
+            **({} if os.environ.get('EVO_THINKING') == '1'
+               else {'chat_template_kwargs': {'enable_thinking': False}}),
+            'cache_prompt': True,
             'stream': True,
             'temperature': 0.2,
             'top_p': 0.9,
