@@ -348,7 +348,12 @@ aside{background:rgba(4,14,8,.58);backdrop-filter:blur(22px) saturate(1.3);
 }
 .composer textarea::placeholder{color:var(--faint)}
 .composer .icon-btn{width:44px;height:44px;border-radius:13px}
-.composer #mic{margin-left:auto}
+.composer #mic{margin-left:0}
+.composer .quick-actions{display:flex;gap:6px;margin:0 auto}
+.composer .action-btn{width:44px;height:44px;padding:0;display:grid;place-items:center;border-radius:13px}
+.composer .action-btn span{display:none}
+.composer .quick-actions .action-btn:last-child{display:grid}
+@media(max-width:560px){.composer{gap:5px}.composer .icon-btn,.composer .action-btn,.composer .send-btn{width:38px;height:38px}.composer .quick-actions{gap:5px}}
 .send-btn{width:44px;height:44px;flex:0 0 auto;display:grid;place-items:center;border-radius:14px;
   border:1px solid var(--gold);background:linear-gradient(180deg,#0a2e18,#061f10);color:#e8dcc0;
   box-shadow:0 6px 16px rgba(0,0,0,.35);transition:all .16s}
@@ -400,16 +405,6 @@ aside{background:rgba(4,14,8,.58);backdrop-filter:blur(22px) saturate(1.3);
 
 
 .composer{position:relative}
-#plus-btn{border-color:rgba(133,106,36,.65);color:#c9b678;background:rgba(4,16,9,.72);font-size:26px;font-weight:300;line-height:1}
-#plus-btn:hover{border-color:var(--gold);color:#fff}
-#plus-menu{position:absolute;left:10px;bottom:calc(100% + 8px);z-index:40;display:none;flex-direction:column;gap:4px;
-  min-width:190px;padding:6px;border-radius:15px;border:1px solid var(--line2);background:rgba(4,14,8,.97);
-  box-shadow:0 18px 44px rgba(0,0,0,.6)}
-#plus-menu.open{display:flex}
-#plus-menu button{display:flex;align-items:center;gap:11px;width:100%;padding:11px 12px;border-radius:10px;
-  border:0;background:transparent;color:var(--text);font-weight:700;text-align:left}
-#plus-menu button:hover{background:var(--panel2)}
-#plus-menu .ico{width:20px;height:20px;flex:0 0 auto;color:#c9b678}
 
 /* ---------- attachments + camera ---------- */
 #attach,#camera-btn{border-color:rgba(154,122,30,.65);color:#c9b678;
@@ -751,12 +746,6 @@ input[type="range"]{width:100%;accent-color:var(--green)}
         <svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
       <div class="top-title"><strong id="view-title">EVO</strong><small id="view-subtitle">Quiet. Outcome + proof.</small></div>
-      <div class="quick-actions">
-        <button class="action-btn" data-action="doctor" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6h5"/></svg><span>Doctor</span></button>
-        <button class="action-btn" id="browser-watch" type="button" title="Watch EVO browse"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/></svg><span>Browser</span></button>
-        <button class="action-btn" data-action="vpn_status" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 5 5.8v5.4c0 4.6 2.9 7.8 7 9.8 4.1-2 7-5.2 7-9.8V5.8z"/></svg><span>VPN</span></button>
-        <button class="action-btn" data-action="markets" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-8M22 19H2"/></svg><span>Markets</span></button>
-      </div>
     </header>
 
     <section class="view active" id="view-chat" aria-label="Chat">
@@ -765,20 +754,17 @@ input[type="range"]{width:100%;accent-color:var(--green)}
       <div class="composer-wrap">
         <div id="attach-tray" aria-label="Attachments ready to send"></div>
         <div class="composer">
-          <button class="icon-btn" id="plus-btn" type="button" aria-label="Add file or photo" aria-haspopup="menu" aria-expanded="false" title="Add">+</button>
-          <div id="plus-menu" role="menu" aria-label="Add">
-            <button id="photos-btn" type="button" role="menuitem">
-              <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m5 17 5-5 3 3 3-3 3 3"/></svg>
-              Photos
-            </button>
-            <button id="attach" type="button" role="menuitem">
-              <svg class="ico" viewBox="0 0 24 24"><path d="m20 12.5-8.2 8.2a5.5 5.5 0 0 1-7.8-7.8L12 5a3.7 3.7 0 0 1 5.2 5.2l-7.7 7.7a1.8 1.8 0 0 1-2.6-2.6L14 8.2"/></svg>
-              Files
-            </button>
-            <button id="camera-btn" type="button" role="menuitem">
-              <svg class="ico" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg>
-              Camera
-            </button>
+          <button class="icon-btn" id="camera-btn" type="button" aria-label="Camera" title="Camera">
+            <svg class="ico" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg>
+          </button>
+          <button class="icon-btn" id="attach" type="button" aria-label="Attach file or photo" title="Attach">
+            <svg class="ico" viewBox="0 0 24 24"><path d="m20 12.5-8.2 8.2a5.5 5.5 0 0 1-7.8-7.8L12 5a3.7 3.7 0 0 1 5.2 5.2l-7.7 7.7a1.8 1.8 0 0 1-2.6-2.6L14 8.2"/></svg>
+          </button>
+          <div class="quick-actions" aria-label="AI tools">
+  <button class="action-btn" data-action="doctor" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6h5"/></svg><span>Doctor</span></button>
+  <button class="action-btn" id="browser-watch" type="button" title="Watch EVO browse"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/></svg><span>Browser</span></button>
+  <button class="action-btn" data-action="vpn_status" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 5 5.8v5.4c0 4.6 2.9 7.8 7 9.8 4.1-2 7-5.2 7-9.8V5.8z"/></svg><span>VPN</span></button>
+  <button class="action-btn" data-action="markets" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-8M22 19H2"/></svg><span>Markets</span></button>
           </div>
           <textarea id="prompt" rows="1" placeholder="Ask EVO…" autocomplete="off"></textarea>
           <button class="icon-btn" id="mic" type="button" aria-label="Voice input" title="Voice">
@@ -788,7 +774,7 @@ input[type="range"]{width:100%;accent-color:var(--green)}
             <svg class="ico" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
           </button>
         </div>
-        <div class="composer-hint">Enter to send · + for file or camera · uploads go to quarantine</div>
+        <div class="composer-hint">Enter to send · camera or paperclip to attach · uploads go to quarantine</div>
       </div>
     </section>
 
@@ -1876,17 +1862,7 @@ function pickUpload(fromChat) {
   uploadFromChat = fromChat;
   $('file-input').click();
 }
-const plusMenu = $('plus-menu');
-function closePlus() { plusMenu.classList.remove('open'); $('plus-btn').setAttribute('aria-expanded','false'); }
-$('plus-btn').onclick = e => {
-  e.stopPropagation();
-  const open = plusMenu.classList.toggle('open');
-  $('plus-btn').setAttribute('aria-expanded', String(open));
-};
-plusMenu.addEventListener('click', closePlus);
-document.addEventListener('click', e => { if (!plusMenu.contains(e.target)) closePlus(); });
 $('attach').onclick = () => pickUpload(true);
-$('photos-btn').onclick = () => $('photos-input').click();
 $('photos-input').addEventListener('change', async e => {
   const files = [...e.target.files]; e.target.value = '';
   if (files.length) await addAttachments(files);
