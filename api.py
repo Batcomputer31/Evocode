@@ -14,6 +14,8 @@ POST /upload          -> base64 file into workspace/quarantine (auth)
 POST /tasks,/goals    -> add/update tasks and goals (auth)
 POST /settings        -> voice/model/quiet/theme (auth)
 POST /action          -> doctor/browser/vpn/markets/voice sample (auth)
+GET  /browser-state   -> live browser panel state (auth)
+GET  /browser-shot    -> live browser frame jpeg + meta headers (auth)
 Password: evo --web-password stores only a salted PBKDF2 hash in
 data/web-auth.json (0600, git-ignored), never plaintext. Login is
 rate-limited per address. Token alternative: EVO_API_TOKEN env/vault.
@@ -540,6 +542,24 @@ def _action(data):
                 pass
         return {'title': 'Voice sample', 'text': f'EVO voice: {name}',
                 'audio_b64': audio}
+    if action == 'voice_speak':
+        import tempfile
+        import voice as _voice
+        text = ' '.join(str(data.get('value') or '').split())[:600]
+        if not text:
+            raise ValueError('nothing to speak')
+        fd, path = tempfile.mkstemp(suffix='.wav', prefix='evo-voice-')
+        os.close(fd)
+        try:
+            name = _voice._voice_synth(text, path)
+            audio = base64.b64encode(Path(path).read_bytes()).decode()
+        finally:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+        return {'title': 'EVO voice', 'text': f'EVO voice: {name}',
+                'audio_b64': audio}
     if action in ('browser_open', 'browser_search'):
         import browser
         value = str(data.get('value') or '').strip()
@@ -616,6 +636,16 @@ def serve(agent_factory, port=8765):
             self.end_headers()
             self.wfile.write(body)
 
+        def _send_bytes(self, code, body, ctype, extra=None):
+            self.send_response(code)
+            self.send_header('Content-Type', ctype)
+            self.send_header('Content-Length', str(len(body)))
+            self.send_header('Cache-Control', 'no-store')
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+
         def _session(self):
             for part in self.headers.get('Cookie', '').split(';'):
                 if part.strip().startswith('evo_session='):
@@ -665,6 +695,24 @@ def serve(agent_factory, port=8765):
             if not self._authed():
                 return self._send(401, {'error': 'unauthorized'})
             try:
+                if path == '/browser-state':
+                    import browser
+                    return self._send(200, browser.browser_live_state())
+                if path == '/browser-shot':
+                    import browser
+                    meta, shot = browser.browser_live_shot()
+                    if not shot:
+                        return self._send(404, {'error': 'no browser frame yet',
+                                                'state': meta})
+                    q = urllib.parse.quote
+                    return self._send_bytes(200, shot, 'image/jpeg', {
+                        'X-Evo-Url': q(str(meta.get('url') or ''), safe=''),
+                        'X-Evo-Title': q(str(meta.get('title') or ''), safe=''),
+                        'X-Evo-Route': str(meta.get('route') or 'Direct'),
+                        'X-Evo-Active': '1' if meta.get('active') else '0',
+                        'X-Evo-Tool': str(meta.get('tool') or ''),
+                        'X-Evo-Activity': str(meta.get('activity') or 0),
+                        'X-Evo-Shot-Ts': str(meta.get('shot_ts') or 0)})
                 if path == '/dashboard':
                     return self._send(200, _dashboard())
                 if path == '/files':

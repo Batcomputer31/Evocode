@@ -74,6 +74,131 @@ def _saved_tabs():
     except Exception:
         return []
 
+
+# ---- live view: web panel watches EVO browse (auth-only via api.py) ----
+_LIVE = {'active': False, 'activity': 0.0, 'tool': '', 'url': '', 'title': '',
+         'tabs': [], 'shot_ts': 0.0, 'shot': None}
+
+def _live_meta_file():
+    return Path(__file__).resolve().parent / 'data' / 'browser-live.json'
+
+def _live_shot_file():
+    return Path(__file__).resolve().parent / 'data' / 'browser-live.jpg'
+
+def _route_label():
+    if _TOR[0]:
+        return 'Tor'
+    try:
+        import vpn as _vpn
+        proxy = _vpn.chosen_proxy()
+    except Exception:
+        proxy = os.environ.get('EVO_BROWSER_PROXY', '').strip()
+    return 'VPN' if proxy else 'Direct'
+
+def _live_public():
+    out = {k: _LIVE[k] for k in
+           ('active', 'activity', 'tool', 'url', 'title', 'tabs', 'shot_ts')}
+    out.update(route=_route_label(), tor=bool(_TOR[0]),
+               has_shot=bool(_LIVE.get('shot')) or _live_shot_file().is_file())
+    return out
+
+def _write_live(shot=None):
+    try:
+        f = _live_meta_file()
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_suffix('.tmp')
+        tmp.write_text(json.dumps(_live_public()), encoding='utf-8')
+        tmp.chmod(0o600)
+        tmp.replace(f)
+        if shot:
+            sf = _live_shot_file()
+            stmp = sf.with_suffix('.tmp')
+            stmp.write_bytes(shot)
+            stmp.chmod(0o600)
+            stmp.replace(sf)
+    except OSError:
+        pass
+
+def _live_activity(tool, active):
+    _LIVE.update(active=active, activity=time.time())
+    if active:
+        _LIVE['tool'] = tool
+    _write_live()
+
+def _capture_live(st):
+    """Snapshot current page for the web panel. Runs on browser thread."""
+    pg = st.get('page')
+    if pg is None or pg.is_closed():
+        return
+    try:
+        tabs = []
+        for t in [p for p in st['ctx'].pages if not p.is_closed()][:12]:
+            try:
+                tt = t.title()
+            except Exception:
+                tt = ''
+            tabs.append({'title': tt[:80], 'url': t.url, 'active': t is pg})
+        try:
+            title = pg.title()
+        except Exception:
+            title = ''
+        shot = None
+        try:
+            shot = pg.screenshot(type='jpeg', quality=55)
+        except Exception:
+            pass
+        _LIVE.update(url=pg.url, title=title[:160], tabs=tabs)
+        if shot:
+            _LIVE.update(shot=shot, shot_ts=time.time())
+        _write_live(shot)
+    except Exception:
+        pass
+
+def browser_live_state():
+    """Panel state; merges fresher state written by another EVO process."""
+    state = _live_public()
+    try:
+        f = _live_meta_file()
+        if f.is_file():
+            disk = json.loads(f.read_text(encoding='utf-8'))
+            if isinstance(disk, dict) and float(disk.get('activity') or 0) > \
+                    float(state.get('activity') or 0):
+                state = {**state, **{k: disk[k] for k in disk if k in state}}
+    except Exception:
+        pass
+    state['has_shot'] = bool(_LIVE.get('shot')) or _live_shot_file().is_file()
+    return state
+
+def browser_live_shot():
+    """(meta, jpeg|None): capture on demand, cached/file frame as fallback."""
+    alive = _b_thread is not None and _b_thread.is_alive()
+    disk_fresh = False
+    try:
+        disk_fresh = (time.time() - _live_meta_file().stat().st_mtime < 120
+                      and _live_shot_file().is_file())
+    except OSError:
+        pass
+    # Another EVO process owns the profile: serve its frame, don't fight it.
+    if alive or not disk_fresh:
+        def f(page):
+            p = page()
+            _capture_live({'page': p, 'ctx': p.context})
+            return True
+        try:
+            _b_call(f, timeout=6)
+        except Exception:
+            pass
+    meta = browser_live_state()
+    if _LIVE.get('shot') and _LIVE.get('shot_ts', 0) >= (meta.get('shot_ts') or 0):
+        return meta, _LIVE['shot']
+    try:
+        sf = _live_shot_file()
+        if sf.is_file():
+            return meta, sf.read_bytes()
+    except OSError:
+        pass
+    return meta, _LIVE.get('shot')
+
 SNAP_JS = r"""() => {
   document.querySelectorAll('[data-evo-ref]').forEach(e => e.removeAttribute('data-evo-ref'));
   const sel = 'a[href],button,input,textarea,select,summary,[role=button],[role=link],[role=tab],[role=checkbox],[onclick],[contenteditable=true]';
@@ -228,6 +353,8 @@ def _b_worker():
             box['ok'] = None if box.get('cancelled') else fn(page)
         except BaseException as e:
             box['err'] = e
+        if st.get('ctx') and not box.get('cancelled'):
+            _capture_live(st)
         if st.get('ctx'):
             try: _save_tabs([p.url for p in st['ctx'].pages if not p.is_closed()])
             except Exception: pass
@@ -436,6 +563,7 @@ def browser_connect(service, announce=None, timeout_s=None):
     _ensure_display()
     url = os.environ.get(f'EVO_{service.upper()}_CONNECT_URL') or _CONNECT_URLS[service]
     _b_check_url(url)
+    _live_activity('browser_connect_' + service, True)
     def f(page):
         p = page()
         p.goto(url, wait_until='domcontentloaded', timeout=60000)
@@ -465,7 +593,10 @@ def browser_connect(service, announce=None, timeout_s=None):
                 return f'✗ {label} not connected — browser was closed before login.'
         return (f'✗ {label} not connected — login not detected within '
                 f'{timeout_s // 60} min. Run: evo --connect {service}')
-    return _b_call(f, timeout=timeout_s + 90)
+    try:
+        return _b_call(f, timeout=timeout_s + 90)
+    finally:
+        _live_activity('browser_connect_' + service, False)
 
 def browser_connect_facebook(announce=None, timeout_s=None):
     return browser_connect('facebook', announce=announce, timeout_s=timeout_s)
@@ -475,6 +606,7 @@ def browser_connect_messenger(announce=None, timeout_s=None):
 
 def browser_run(name, args, ws):
     _b_workspace[0] = ws
+    _live_activity(name, True)
     try:
         if name == 'browser_open':
             u = _norm_url(args['url'])
@@ -778,14 +910,19 @@ def browser_run(name, args, ws):
                 return 'Exit IP %s%s%s · via %s · %.1fs' % (
                     ip, (' · ' + where) if where else '', tor, route, time.time() - t0)
         elif name == 'browser_privacy':
+            _live_activity(name, False)
             return browser_privacy(args.get('mode'))
         elif name == 'browser_close':
             browser_close()
+            _live_activity(name, False)
             return 'Browser closed. EVO profile, cookies and logins persist for next time.'
         else:
             raise ValueError('Unknown browser tool: ' + name)
-        return _b_call(f)
+        result = _b_call(f)
+        _live_activity(name, False)
+        return result
     except Exception as e:
+        _live_activity(name, False)
         msg = ' '.join(str(e).split('\n')[:2])[:400]
         hint = ' Run browser_text again for fresh element numbers.' if 'imeout' in type(e).__name__ + msg else ''
         return 'ERROR: %s: %s%s' % (type(e).__name__, msg, hint)
