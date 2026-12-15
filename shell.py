@@ -307,6 +307,28 @@ def main():
                     'Rank worst first. Do NOT edit anything yet. End by proposing the '
                     'single safest fix and asking me to approve it. If the file is clean, '
                     'say so plainly. Never invent issues.')
+        if prompt == '/vpn' or prompt.startswith('/vpn '):
+            import vpn as _vpn
+            try:
+                print(_vpn.command(prompt[len('/vpn'):].strip()))
+            except Exception as e:
+                print('VPN error: ' + str(e)[:300])
+            continue
+        if prompt == '/browser' or prompt.startswith('/browser '):
+            import browser as _browser
+            arg = prompt[len('/browser'):].strip().lower() or 'status'
+            try:
+                if arg.startswith('tor'):
+                    print(_browser.browser_privacy(arg))
+                elif arg == 'whereami':
+                    print(_browser.browser_run('browser_whereami', {}, args.workspace))
+                elif arg == 'tabs':
+                    print(_browser.browser_run('browser_tabs', {}, args.workspace))
+                else:
+                    print(_browser.browser_mode(arg))
+            except Exception as e:
+                print('Browser error: ' + str(e)[:300])
+            continue
         if prompt.startswith('/connect'):
             print('Run from shell: evo --connect facebook  (or messenger) — opens EVO headed browser, you log in yourself')
             continue

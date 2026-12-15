@@ -10,7 +10,11 @@ import urllib.request
 READ_ONLY_TOOLS = {
     'web_search', 'read_webpage', 'system_info', 'read_memory', 'list_files',
     'read_file', 'find_files', 'search_in_files', 'browser_open', 'browser_text',
-    'browser_back', 'browser_close', 'process_output', 'list_tasks',
+    'browser_back', 'browser_close', 'browser_tabs', 'browser_search',
+    'browser_tab_open', 'browser_tab_switch', 'browser_block_ads', 'browser_reader',
+    'browser_summarize', 'browser_watch_check', 'browser_screenshot_diff',
+    'browser_whereami', 'vpn_status',
+    'process_output', 'list_tasks',
     'connector_status', 'connector_system', 'search_memory', 'connector_catalog',
     'email_inbox', 'email_read', 'browser_screenshot', 'list_schedules',
     'goal_list', 'skill_list', 'skill_run', 'doctor', 'notify',

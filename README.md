@@ -49,8 +49,15 @@ and tell EVO who created it and your rules.
 - **Connectors**: Gmail, Calendar, Drive, Facebook, Messenger,
   GitHub, phone, generic HTTP + MCP servers. Credentials encrypted
   (`evo --store-credential NAME`), never printed.
-- **Own browser**: persistent profile/logins, click/type/screenshot,
-  downloads quarantined, approval before acting.
+- **Own browser**: multi-tab, web search with numbered results, reader mode,
+  page summarize, ad/tracker blocking, watch-page-for-changes, form-fill
+  from your profile (never passwords), session restore, screenshot + diff,
+  downloads quarantined, `/browser headed|headless`, approval before acting.
+  Privacy: fast direct/VPN proxy by default (`EVO_BROWSER_PROXY=socks5://host:port`),
+  Tor on demand (`/browser tor on`, slower, images/fonts blocked), `/browser whereami`
+  shows exit IP/country. Locale/TZ/geo via `EVO_BROWSER_LOCALE/TZ/GEO`.
+  Free VPN (`vpn.py`, `/vpn`): Tailscale exit nodes, Tor, own proxies with
+  health check + failover. No paid services, no scraped proxies.
 - **Voice**: `/voice` push-to-talk, `/voice on` spoken replies,
   `/voice wake` listen for "evo". Local faster-whisper + piper.
 - **Agents**: `spawn_agent`, `orchestrate` (parallel subtasks),
