@@ -150,6 +150,8 @@ class Caretaker:
                 findings.append(f'{name}: {trailing} lines trailing whitespace')
             if len(text.splitlines()) > 2000:
                 findings.append(f'{name}: {len(text.splitlines())} lines (large)')
+        if self.base != Path(__file__).resolve().parent:
+            return findings  # duplicate-tool check only valid for real evocode
         try:
             import tools
             names = [t['function']['name'] for t in tools.TOOLS]
@@ -160,31 +162,68 @@ class Caretaker:
             findings.append(f'tools import error: {e}')
         return findings
 
+    @staticmethod
+    def _safe_fix(text: str) -> str:
+        """Deterministic safe repairs only. A syntax repair is accepted
+        only if the whole file then compiles; otherwise text is returned
+        unchanged apart from whitespace cleanup on compiling files."""
+        lines = []
+        for line in text.splitlines():
+            stripped = line.lstrip('\t')
+            lines.append('    ' * (len(line) - len(stripped)) + stripped.rstrip())
+        cleaned = '\n'.join(lines) + '\n'
+        try:
+            compile(cleaned, 'x', 'exec'); return cleaned
+        except SyntaxError:
+            pass
+        candidate = cleaned.translate(str.maketrans(
+            {'\u201c': '"', '\u201d': '"', '\u2018': "'", '\u2019': "'"}))
+        for _ in range(8):  # add missing ':' to block headers, one at a time
+            try:
+                compile(candidate, 'x', 'exec'); return candidate
+            except SyntaxError as e:
+                ls = candidate.splitlines()
+                if not e.lineno or e.lineno > len(ls):
+                    break
+                line = ls[e.lineno - 1]
+                if (re.match(r'\s*(def|class|if|elif|else|for|while|try|except|finally|with)\b', line)
+                        and not line.rstrip().endswith((':', '\\', ',', '('))):
+                    ls[e.lineno - 1] = line.rstrip() + ':'
+                    candidate = '\n'.join(ls) + '\n'
+                else:
+                    break
+        try:
+            compile(candidate, 'x', 'exec'); return candidate
+        except SyntaxError:
+            return text  # cannot safely fix: leave the file untouched
+
     def run(self, dry_run: bool = True) -> str:
         findings = self.audit()
         stamp = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
         fixed = []
         if not dry_run and findings:
-            # safe mechanical fixes only: trailing whitespace
             for name in self.FILES:
                 f = self.base / name
                 if not f.is_file():
                     continue
                 text = f.read_text(encoding='utf-8', errors='replace')
-                cleaned = '\n'.join(l.rstrip() for l in text.splitlines()) + '\n'
+                cleaned = self._safe_fix(text)
                 if cleaned != text:
                     f.write_text(cleaned, encoding='utf-8'); fixed.append(name)
-            # verify + commit only if tree was clean apart from our fixes
+            # verify everything compiles before committing anything
             ok = True
             for name in self.FILES:
+                f = self.base / name
+                if not f.is_file():
+                    continue
                 try:
-                    compile((self.base / name).read_text(encoding='utf-8'), name, 'exec')
+                    compile(f.read_text(encoding='utf-8'), name, 'exec')
                 except Exception:
                     ok = False
-            if ok and fixed:
+            if ok and fixed and (self.base / '.git').exists():
                 try:
-                    subprocess.run(['git', 'add', *fixed], cwd=self.base, timeout=30, check=True)
-                    subprocess.run(['git', 'commit', '-m', 'Caretaker: safe whitespace fixes'],
+                    subprocess.run(['git', 'add', '--', *fixed], cwd=self.base, timeout=30, check=True)
+                    subprocess.run(['git', 'commit', '-m', 'Caretaker: safe fixes', '--', *fixed],
                                    cwd=self.base, timeout=30, check=True,
                                    capture_output=True, text=True)
                 except Exception:

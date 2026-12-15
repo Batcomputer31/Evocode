@@ -1225,6 +1225,9 @@ def run_due_schedules(run_prompt, emit=None):
                         i['next_run'] = (stamp + datetime.timedelta(seconds=i['every_seconds'])).isoformat(timespec='seconds')
                     elif i.get('at') and re.fullmatch(r'\d{1,2}:\d{2}', i['at']):
                         i['next_run'] = _next_at(i['at'], stamp).isoformat(timespec='seconds')
+                    elif i.get('watch'):
+                        i['enabled'] = True  # file-watch keeps watching
+                        i['next_run'] = (stamp + datetime.timedelta(days=3650)).isoformat(timespec='seconds')
                     else:
                         i['enabled'] = False
             _json_save(_sched_file(), items)
@@ -1338,9 +1341,11 @@ def run_background_queue(run_task, emit=None):
 
 
 
-def memory_dream(agent):
+def memory_dream(agent, base=None):
     """Dedupe memory, summarize archive into notes/dream.md. Nothing lost."""
-    base = _EVO_BASE
+    if base is None:
+        base = Path(agent.memory_path).parent if getattr(agent, 'memory_path', None) else _EVO_BASE
+    base = Path(base)
     removed = 0
     for f in [base / 'MEMORY.md', base / 'notes' / 'memory-archive.md']:
         if not f.is_file():
@@ -1541,8 +1546,8 @@ def doctor(agent=None):
         except (OSError, subprocess.TimeoutExpired):
             gpu = 'nvidia-smi timeout'
     lines.append(f'{"✓" if gpu != "not detected" else "–"} GPU {gpu}')
-    voice = [n for n, mod in (('whisper', 'faster_whisper'), ('piper', 'piper'))
-             if importlib.util.find_spec(mod)]
+    voice = [n for n, mods in (('whisper', ('faster_whisper',)), ('piper', ('piper_tts', 'piper')))
+             if any(importlib.util.find_spec(m) for m in mods)]
     lines.append(f"{'✓' if voice else '–'} voice {', '.join(voice) or 'not installed'}"
                  f", mic {'arecord' if _shutil.which('arecord') else 'missing'}")
     browser = bool(importlib.util.find_spec('playwright'))

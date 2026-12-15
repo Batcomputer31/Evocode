@@ -1,2 +1,9 @@
 #!/bin/sh
-exec python3 "$(dirname "$(readlink -f "$0")")/cli.py" "$@"
+# EVO launcher: prefer the venv with voice/browser deps, else system python3.
+DIR="$(dirname "$(readlink -f "$0")")"
+for py in "$EVO_PYTHON" "$DIR/evo_env/bin/python" "$HOME/evo_env/bin/python" python3; do
+  if [ -n "$py" ] && command -v "$py" >/dev/null 2>&1; then
+    exec "$py" "$DIR/cli.py" "$@"
+  fi
+done
+echo "EVO: no python3 found" >&2; exit 127

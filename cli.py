@@ -28,20 +28,21 @@ from core import Agent, Cancelled, MODEL
 from display import banner, Busy, connection, tint
 
 BASE = Path(__file__).resolve().parent
-CARETAKER_LOG = Path('/mnt/big/EVOCODE_MEMORY/notes/caretaker.log')
-CARETAKER_STATE = Path('/mnt/big/EVOCODE_MEMORY/notes/caretaker_state.txt')
+CARETAKER_LOG = Path(os.environ.get('EVO_CARETAKER_LOG', BASE / 'notes' / 'caretaker-rotation.log'))
+CARETAKER_STATE = Path(os.environ.get('EVO_CARETAKER_STATE', BASE / 'data' / 'caretaker-rotation.state'))
 
 def _build_rotation():
-    """Build rotation list: evocode .py files first, then AI_ME .py files."""
+    """Build rotation list: evocode .py files, plus any EVO_CARETAKER_DIRS."""
     evocode_files = sorted(
         str(f) for f in BASE.rglob('*.py')
         if '__pycache__' not in str(f) and '/data/' not in str(f) and '.git' not in str(f)
     )
-    ai_me_files = []
-    ai_me = Path('/mnt/big/AI_ME')
-    if ai_me.is_dir():
-        ai_me_files = sorted(str(f) for f in ai_me.rglob('*.py') if '__pycache__' not in str(f))
-    return evocode_files + ai_me_files
+    extra = []
+    for d in os.environ.get('EVO_CARETAKER_DIRS', '').split(os.pathsep):
+        if d and Path(d).is_dir():
+            extra += sorted(str(f) for f in Path(d).rglob('*.py')
+                            if '__pycache__' not in str(f))
+    return evocode_files + extra
 
 def _next_caretaker_file():
     """Pick the next file from rotation, track state, log the pass."""
@@ -262,7 +263,7 @@ def make_approve(auto_yes: bool = False):
 # ---------- voice: push-to-talk in, optional spoken replies ----------
 _voice_state = {'speak': False, 'whisper': None, 'piper': None}
 
-def _voice_transcribe(path: str) -> str:
+def _voice_transcribe(path: str, prompt: str | None = None) -> str:
     try:
         from faster_whisper import WhisperModel
     except ImportError as e:
@@ -271,8 +272,9 @@ def _voice_transcribe(path: str) -> str:
         model = os.environ.get('EVO_WHISPER_MODEL', 'base')
         print(f'Loading whisper {model} (first run downloads it)…', flush=True)
         _voice_state['whisper'] = WhisperModel(model, device='cpu', compute_type='int8')
+    kw = {'initial_prompt': prompt} if prompt else {}
     segments, _info = _voice_state['whisper'].transcribe(
-        _read_wav_16k(path), language='en', vad_filter=True)
+        _read_wav_16k(path), language='en', vad_filter=True, **kw)
     return ' '.join(s.text.strip() for s in segments).strip()
 
 def _read_wav_16k(path: str):
@@ -318,6 +320,12 @@ def _voice_record() -> str:
         try: os.unlink(path)
         except OSError: pass
 
+def _wake_detected(heard: str) -> bool:
+    """Wake word as a whole word (not 'evolution'); tolerate whisper
+    mishearing a lone 'evo' as 'evil'/'ivo'."""
+    words = re.findall(r'[a-z]+', heard.lower())
+    return 'evo' in words or words in (['evil'], ['ivo'], ['hey', 'evil'])
+
 def _voice_wake() -> str:
     """Listen in 2s chunks for wake word 'evo', then push-to-talk record.
     VAD-ish: skip near-silent chunks before transcribing. Ctrl+C exits."""
@@ -335,8 +343,8 @@ def _voice_wake() -> str:
             audio = _read_wav_16k(path)
             if len(audio) == 0 or float(abs(audio).max(initial=0)) < 0.02:
                 continue  # silence: don't waste whisper on it
-            heard = _voice_transcribe(path).lower()
-            if 'evo' in heard:
+            heard = _voice_transcribe(path, prompt='Evo')
+            if _wake_detected(heard):
                 print('Wake word heard — speak your task.', flush=True)
                 return _voice_record()
         finally:
@@ -597,7 +605,7 @@ def main():
                     _every = float(os.environ.get('EVO_CARETAKER_HOURS', '24')) * 3600
                     if _t.time() - float(_state.get('last', 0)) >= _every:
                         from orchestrator import Caretaker as _Caretaker
-                        print(safe(_Caretaker(agent).run(dry_run=not args.yes)), flush=True)
+                        print(safe(_Caretaker(agent).run(dry_run=False)), flush=True)  # daemon caretaker fixes safe issues
                         _state_f.write_text(_json.dumps({'last': _t.time()}))
                 except Exception:
                     pass  # caretaker must never kill the daemon

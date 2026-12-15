@@ -361,6 +361,7 @@ class Agent:
         _base, _model, _key = model_config()
         self.approve, self.emit = approve, emit
         self.model = model or _model
+        self.base_model = self.model  # router falls back here, never sticks
         self.base_url = (base_url or _base).rstrip('/')
         self.api_key = api_key if api_key is not None else _key
         self.cancel = threading.Event()
@@ -1004,7 +1005,9 @@ class Agent:
         if _small or _big:
             _hard = len(prompt) > 600 or any(w in prompt.lower() for w in
                     ('code', 'fix', 'audit', 'debug', 'build', 'refactor', 'orchestrate', 'council'))
-            self.model = (_big or self.model) if _hard else (_small or self.model)
+            self.model = (_big or self.base_model) if _hard else (_small or self.base_model)
+        else:
+            self.model = self.base_model
         self.code_revision = 0
         self.check_revision = None
         self.last_check_result = None
