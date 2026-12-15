@@ -556,8 +556,10 @@ input[type="range"]{width:100%;accent-color:var(--green)}
 
 /* ---------- live browser panel ---------- */
 #browser-panel{
-  position:fixed;top:12px;right:12px;z-index:60;
-  width:min(75vw,1180px);height:calc(100dvh - 24px);
+  position:fixed;top:14px;right:14px;z-index:60;
+  width:min(75vw,1180px);height:min(75dvh,860px);
+  min-width:min(300px,calc(100vw - 20px));min-height:320px;
+  max-width:calc(100vw - 20px);max-height:calc(100dvh - 20px);
   display:flex;flex-direction:column;overflow:hidden;border-radius:22px;
   color:var(--text);
   background:
@@ -571,7 +573,7 @@ input[type="range"]{width:100%;accent-color:var(--green)}
   background-color:rgba(5,16,10,.88);
   background-size:auto,20px 20px,20px 20px,20px 20px,20px 20px,20px 20px,20px 20px;
   border:1px solid rgba(154,122,30,.65);
-  box-shadow:0 34px 90px rgba(0,0,0,.68),0 0 0 1px rgba(255,255,255,.05) inset,
+  box-shadow:0 38px 100px rgba(0,0,0,.78),0 14px 38px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.06) inset,
     0 0 44px rgba(20,83,45,.07);
   backdrop-filter:blur(20px) saturate(1.25);
   -webkit-backdrop-filter:blur(20px) saturate(1.25);
@@ -585,7 +587,15 @@ input[type="range"]{width:100%;accent-color:var(--green)}
 @keyframes goldflow{from{background-position:130% 0}to{background-position:-90% 0}}
 #browser-panel.min{height:auto;width:min(380px,calc(100vw - 24px))}
 #browser-panel.min .bp-body{display:none}
-.bp-bar{display:flex;align-items:center;gap:9px;padding:13px 14px 11px;
+#browser-panel.dragging{transition:none;cursor:grabbing}
+#browser-panel.dragging .bp-bar{cursor:grabbing}
+.bp-resize{position:absolute;right:2px;bottom:2px;width:26px;height:26px;z-index:5;
+  cursor:nwse-resize;touch-action:none;border-radius:0 0 20px 0}
+.bp-resize:after{content:"";position:absolute;right:7px;bottom:7px;width:11px;height:11px;
+  border-right:2px solid rgba(201,182,120,.75);border-bottom:2px solid rgba(201,182,120,.75);
+  border-bottom-right-radius:5px}
+#browser-panel.min .bp-resize{display:none}
+.bp-bar{display:flex;align-items:center;gap:9px;padding:13px 14px 11px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
   border-bottom:1px solid rgba(154,122,30,.30);
   background:linear-gradient(180deg,rgba(18,53,31,.55),rgba(4,18,10,.25))}
 .bp-live{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto;
@@ -638,10 +648,10 @@ input[type="range"]{width:100%;accent-color:var(--green)}
 .bp-foot{display:flex;align-items:center;gap:9px;color:var(--faint);font-size:12px}
 .bp-foot .grow{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:900px){
-  #browser-panel{left:10px;right:10px;top:10px;width:auto;height:min(74dvh,calc(100dvh - 20px));
-    transform:translateY(-14px) scale(.985)}
+  #browser-panel{left:auto;right:10px;top:10px;width:85vw;height:min(72dvh,calc(100dvh - 20px));
+    border-radius:20px;transform:translateY(-14px) scale(.985)}
   #browser-panel.open{transform:none}
-  #browser-panel.min{width:auto}
+  #browser-panel.min{width:min(85vw,380px)}
   .bp-route{display:none}
 }
 
@@ -986,6 +996,7 @@ input[type="range"]{width:100%;accent-color:var(--green)}
     </div>
     <div class="bp-foot"><span class="grow" id="bp-foot">Live from EVO's own browser at home.</span><span id="bp-age"></span></div>
   </div>
+  <div class="bp-resize" id="bp-resize" aria-hidden="true" title="Drag to resize"></div>
 </section>
 
 
@@ -2158,11 +2169,66 @@ function closeBrowserPanel() {
   clearTimeout(bpShotTimer);
 }
 $('bp-close').onclick = closeBrowserPanel;
+let bpSavedHeight = '';
 $('bp-min').onclick = () => {
   bpMin = !bpMin;
-  $('browser-panel').classList.toggle('min', bpMin);
+  const panel = $('browser-panel');
+  if (bpMin) { bpSavedHeight = panel.style.height; panel.style.height = 'auto'; }
+  else if (bpSavedHeight) panel.style.height = bpSavedHeight;
+  panel.classList.toggle('min', bpMin);
   if (!bpMin) bpScheduleShot(); else clearTimeout(bpShotTimer);
 };
+/* Floating window: drag by the top bar, resize from the bottom-right corner.
+   Position/size reset to the top-right card on reload. */
+(function bpFloat() {
+  const panel = $('browser-panel'), bar = panel.querySelector('.bp-bar');
+  const grip = $('bp-resize');
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  function place(left, top) {
+    const r = panel.getBoundingClientRect();
+    panel.style.left = clamp(left, 4, Math.max(4, innerWidth - r.width - 4)) + 'px';
+    panel.style.top = clamp(top, 4, Math.max(4, innerHeight - 64)) + 'px';
+    panel.style.right = 'auto';
+  }
+  bar.addEventListener('pointerdown', e => {
+    if (e.button > 0 || e.target.closest('button')) return;
+    const r = panel.getBoundingClientRect();
+    const dx = e.clientX - r.left, dy = e.clientY - r.top;
+    panel.classList.add('dragging'); bar.setPointerCapture(e.pointerId);
+    const move = ev => place(ev.clientX - dx, ev.clientY - dy);
+    const up = () => { panel.classList.remove('dragging');
+      bar.removeEventListener('pointermove', move);
+      bar.removeEventListener('pointerup', up);
+      bar.removeEventListener('pointercancel', up); };
+    bar.addEventListener('pointermove', move);
+    bar.addEventListener('pointerup', up);
+    bar.addEventListener('pointercancel', up);
+  });
+  grip.addEventListener('pointerdown', e => {
+    if (e.button > 0) return;
+    e.preventDefault();
+    const r = panel.getBoundingClientRect();
+    const x0 = e.clientX, y0 = e.clientY, w0 = r.width, h0 = r.height;
+    panel.classList.add('dragging'); grip.setPointerCapture(e.pointerId);
+    if (!panel.style.left) place(r.left, r.top);
+    const move = ev => {
+      panel.style.width = clamp(w0 + ev.clientX - x0, 300, innerWidth - 16) + 'px';
+      panel.style.height = clamp(h0 + ev.clientY - y0, 300, innerHeight - 16) + 'px';
+    };
+    const up = () => { panel.classList.remove('dragging');
+      grip.removeEventListener('pointermove', move);
+      grip.removeEventListener('pointerup', up);
+      grip.removeEventListener('pointercancel', up); };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', up);
+    grip.addEventListener('pointercancel', up);
+  });
+  addEventListener('resize', () => {
+    if (!panel.style.left) return;
+    const r = panel.getBoundingClientRect();
+    place(r.left, r.top);
+  });
+})();
 $('browser-watch').onclick = () => bpOpen ? closeBrowserPanel() : openBrowserPanel();
 
 async function bpPollState() {
