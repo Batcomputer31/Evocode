@@ -60,11 +60,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .signin-banner{position:absolute;left:0;right:0;top:34%;transform:translateY(-50%);
   text-align:center;padding:0 16px;animation:rise .7s cubic-bezier(.2,.8,.25,1) both}
 @keyframes rise{from{opacity:0;transform:translateY(calc(-50% + 18px))}to{opacity:1;transform:translateY(-50%)}}
-.logo{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:900;letter-spacing:.06em;
-  font-size:clamp(52px,15vw,120px);line-height:1;color:#083d1e;-webkit-text-fill-color:#083d1e;white-space:nowrap;
-  -webkit-text-stroke:1px rgba(255,255,255,.95);
-  text-shadow:0 0 34px rgba(29,92,52,.45),0 3px 0 #063d1e}
-.logo .dash{color:var(--gold);-webkit-text-fill-color:var(--gold);-webkit-text-stroke:0}
+.logo{line-height:0;text-align:center}
+.logo svg{width:min(88vw,620px);height:auto;display:block;margin:0 auto;filter:drop-shadow(0 0 18px rgba(29,92,52,.45))}
 .goldline{height:5px;width:min(620px,88%);margin:26px auto 7px;border-radius:99px;position:relative;overflow:hidden;
   background:linear-gradient(90deg,transparent,var(--gold),var(--gold2),var(--gold),transparent)}
 .goldline:after{content:"";position:absolute;inset:0;width:38%;
@@ -195,7 +192,7 @@ svg.ico{width:18px;height:18px;flex:0 0 auto;stroke:currentColor;fill:none;strok
 .thread{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
 .welcome{min-height:62vh;display:grid;place-items:center;animation:rise .5s ease both}
 .welcome .mark{text-align:center;opacity:.9}
-.welcome .mark .logo{font-size:22px;letter-spacing:.14em}
+.welcome .mark .logo svg{width:190px}
 .welcome .mark .goldline{width:72px;margin:10px auto 0}
 .msg-row{display:flex;gap:11px;align-items:flex-start;animation:msgin .3s cubic-bezier(.2,.8,.25,1) both}
 @keyframes msgin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
@@ -378,7 +375,7 @@ input[type="range"]{width:100%;accent-color:var(--green)}
 <!-- First screen: banner + password at the bottom, nothing else -->
 <section id="signin" aria-label="Sign in">
   <div class="signin-banner" aria-hidden="true">
-    <div class="logo">EVO<span class="dash">-</span>CODE</div>
+    <div class="logo" role="img" aria-label="EVO-CODE"><svg viewBox="0 0 640 110" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><text x="320" y="84" text-anchor="middle" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="94" font-weight="900" letter-spacing="3" fill="#083d1e" stroke="#ffffff" stroke-width="2" paint-order="stroke" stroke-linejoin="round">EVO<tspan fill="#8a6d14" stroke="none">-</tspan>CODE</text></svg></div>
     <div class="goldline"></div><div class="gold2"></div><div class="gold3"></div>
   </div>
   <form class="signin-bottom" id="login-form">
@@ -867,7 +864,7 @@ function renderThread() {
   const chat = activeChat();
   if (!chat || !chat.messages.length) {
     thread.innerHTML = `<div class="welcome"><div class="mark">
-      <div class="logo">EVO<span class="dash">-</span>CODE</div>
+      <div class="logo" role="img" aria-label="EVO-CODE"><svg viewBox="0 0 640 110" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><text x="320" y="84" text-anchor="middle" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="94" font-weight="900" letter-spacing="3" fill="#083d1e" stroke="#ffffff" stroke-width="2" paint-order="stroke" stroke-linejoin="round">EVO<tspan fill="#8a6d14" stroke="none">-</tspan>CODE</text></svg></div>
       <div class="goldline"></div></div></div>`;
     return;
   }
