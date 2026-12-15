@@ -64,7 +64,6 @@ TOOLS = [
 # ===== SHED CODE: everything behind the tools above =====
 import atexit, collections, datetime, html, ipaddress, json, os, queue, re, signal, socket, subprocess, threading, time, types
 import urllib.error, urllib.parse, urllib.request
-import tracker
 
 # ===== CONNECTORS (inline): registry + builtins + MCP stdio =====
 class _ConnectorRegistry:
@@ -78,7 +77,7 @@ def _connector_status(args):
     if _connector_reg.errors:
         lines.append('Errors: ' + '; '.join(_connector_reg.errors))
     try:
-        from encryption import list_credentials
+        from core import list_credentials
         names = list_credentials()
         lines.append('Stored credentials (names only): ' + (', '.join(names) or 'none'))
     except Exception as e:
@@ -232,7 +231,7 @@ def register_connector(name, base_url, auth_env_var=None, endpoints=None):
             token = os.environ.get(auth_env_var) if auth_env_var else None
             if not token and auth_env_var:
                 try:
-                    from encryption import get_credential
+                    from core import get_credential
                     token = get_credential(auth_env_var)
                 except Exception:
                     token = None
@@ -317,7 +316,7 @@ def _catalog_connected(name: str) -> bool:
     if os.environ.get(_catalog_token_name(name)):
         return True
     try:
-        from encryption import get_credential
+        from core import get_credential
         return bool(get_credential(_catalog_token_name(name)))
     except Exception:
         return False
@@ -375,7 +374,7 @@ def _connector_disconnect(args):
     if name not in CONNECTOR_CATALOG:
         return 'Unknown connector. Catalog: ' + ', '.join(sorted(CONNECTOR_CATALOG))
     try:
-        from encryption import delete_credential
+        from core import delete_credential
         removed = delete_credential(_catalog_token_name(name))
     except Exception as e:
         return 'Disconnect error: ' + str(e)[:200]
@@ -783,7 +782,7 @@ def _email_config():
     pw = os.environ.get('EVO_EMAIL_PASSWORD')
     if not addr or not pw:
         try:
-            import encryption
+            import core as encryption
             addr = addr or encryption.get_credential('EVO_EMAIL')
             pw = pw or encryption.get_credential('EVO_EMAIL_PASSWORD')
         except Exception:
@@ -1001,6 +1000,90 @@ def http_request(args):
     return 'HTTP %s\n%s\n\n%s%s' % (status, '\n'.join(keep), raw[:20000].decode('utf-8', 'replace'), more)
 
 # ---------- the part core.py calls for the newer tools ----------
+# ===== TRACKER (folded in): tasks + sessions, atomic JSON, corrupt-file backup =====
+import uuid as _tracker_uuid
+
+_TRACKER_BASE = Path(__file__).parent / 'data'
+_TASKS = _TRACKER_BASE / 'tasks.json'
+_SESSIONS = _TRACKER_BASE / 'sessions.json'
+_tracker_lock = threading.Lock()
+_TASK_STATUSES = ('open', 'in-progress', 'done')
+
+def _tracker_load(path, default):
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+        if isinstance(data, dict):
+            data = data.get('tasks', data.get('sessions', []))
+        if not isinstance(data, list):
+            return []
+        return [d for d in data if isinstance(d, dict)]
+    except FileNotFoundError:
+        return default
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        backup = path.with_suffix(f'.corrupt-{int(time.time())}.json')
+        os.replace(path, backup)
+        print(f'WARNING: {path.name} was corrupt, backed up to {backup.name}')
+        return default
+
+def _tracker_save(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, suffix='.tmp')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+            f.flush(); os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try: os.unlink(tmp)
+        except OSError: pass
+        raise
+
+def _tracker_now():
+    return time.strftime('%Y-%m-%d %H:%M:%S')
+
+def add_task(title, tags=None):
+    title = str(title).strip()
+    if not title:
+        raise ValueError('task title is empty')
+    with _tracker_lock:
+        tasks = _tracker_load(_TASKS, [])
+        task = {'id': _tracker_uuid.uuid4().hex[:8], 'title': title, 'status': 'open',
+                'created': _tracker_now(), 'updated': _tracker_now(), 'tags': list(tags or [])}
+        tasks.append(task); _tracker_save(_TASKS, tasks)
+        return task
+
+def list_tasks(status=None):
+    tasks = [t for t in _tracker_load(_TASKS, []) if t.get('id') and t.get('status')]
+    return [t for t in tasks if status is None or t.get('status') == status]
+
+def update_task(task_id, status=None, title=None):
+    if status is not None and status not in _TASK_STATUSES:
+        raise ValueError(f'status must be one of {_TASK_STATUSES}')
+    with _tracker_lock:
+        tasks = _tracker_load(_TASKS, [])
+        for t in tasks:
+            if t.get('id') == task_id:
+                if status: t['status'] = status
+                if title: t['title'] = str(title).strip()
+                t['updated'] = _tracker_now()
+                _tracker_save(_TASKS, tasks)
+                return t
+    raise KeyError(f'no task {task_id}')
+
+def log_session(summary, follow_ups=None):
+    summary = str(summary).strip()
+    if not summary:
+        raise ValueError('session summary is empty')
+    with _tracker_lock:
+        sessions = _tracker_load(_SESSIONS, [])
+        entry = {'date': _tracker_now(), 'summary': summary, 'follow_ups': list(follow_ups or [])}
+        sessions.append(entry); _tracker_save(_SESSIONS, sessions)
+        return entry
+
+def pending():
+    return [t for t in list_tasks() if t.get('status') != 'done']
+
+
 # ===== SCHEDULER + GOALS + SKILLS + SYSTEM + DOCTOR (own code, stdlib) =====
 import shutil as _shutil, tempfile, uuid as _uuid
 _EVO_BASE = Path(__file__).resolve().parent
@@ -1469,14 +1552,14 @@ def shed_run(agent, name, args):
         if not title:
             raise ValueError('Title is required.')
         tags = [t.strip() for t in args.get('tags', '').split(',') if t.strip()]
-        t = tracker.add_task(title, tags=tags)
+        t = add_task(title, tags=tags)
         return 'Task created: %s — %s\nStatus: %s | Tags: %s' % (t['id'], t['title'], t['status'], ', '.join(t.get('tags', [])))
     if name == 'list_tasks':
         agent.check()
         status = args.get('status', '').strip().lower() or None
         if status and status not in ('open', 'in-progress', 'done'):
             raise ValueError('Status must be open, in-progress, or done.')
-        tasks = tracker.list_tasks(status) if status else tracker.list_tasks()
+        tasks = list_tasks(status) if status else list_tasks()
         if not tasks:
             return '(no tasks)'
         lines = []
@@ -1492,7 +1575,7 @@ def shed_run(agent, name, args):
         if status not in ('open', 'in-progress', 'done'):
             raise ValueError('Status must be open, in-progress, or done.')
         title = args.get('title', '').strip() or None
-        t = tracker.update_task(task_id, status=status, title=title)
+        t = update_task(task_id, status=status, title=title)
         return 'Updated %s — %s\nStatus: %s | Tags: %s' % (t['id'], t['title'], t['status'], ', '.join(t.get('tags', [])))
     if name == 'log_session':
         if not agent.approve(name, dict(args)):
@@ -1502,7 +1585,7 @@ def shed_run(agent, name, args):
         if not summary:
             raise ValueError('Summary is required.')
         follow_ups = [f.strip() for f in args.get('follow_ups', '').split(',') if f.strip()]
-        tracker.log_session(summary, follow_ups=follow_ups)
+        log_session(summary, follow_ups=follow_ups)
         return 'Session logged: %s' % summary
     if name in ('schedule_task', 'cancel_schedule', 'goal_add', 'goal_update', 'goal_done',
                 'skill_save', 'clipboard_get', 'clipboard_set', 'desktop_screenshot'):

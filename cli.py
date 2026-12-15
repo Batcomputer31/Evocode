@@ -369,7 +369,8 @@ def main():
         try:
             print(_tools.browser_signup_gmail(username=args.username))
             input('Press Enter here when signup is finished (browser stays open until then)… ')
-            import getpass, encryption
+            import getpass
+            import core as encryption
             addr = input('EVO email address created (blank to skip wiring): ').strip()
             if addr:
                 encryption.store_credential('EVO_EMAIL', addr)
@@ -382,7 +383,7 @@ def main():
             print('Signup error: ' + ' '.join(str(e).split())[:300], file=sys.stderr); return 1
         return 0
     if args.store_credential or args.list_credentials or args.delete_credential:
-        import encryption
+        import core as encryption
         try:
             if args.list_credentials:
                 names = encryption.list_credentials()

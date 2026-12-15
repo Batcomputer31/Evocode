@@ -13,6 +13,168 @@ import time
 import urllib.error
 import urllib.request
 
+# ===== VAULT (folded in): encrypted credential store, Fernet, secrets never printed =====
+import stat as _stat
+
+_CONFIG_DIR = Path(os.path.expanduser("~/.config/evocode"))
+_KEY_PATH = _CONFIG_DIR / "key"
+_STORE_PATH = _CONFIG_DIR / "credentials.enc"
+
+
+def _ensure_dir() -> None:
+    _CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        _CONFIG_DIR.chmod(0o700)
+    except OSError:
+        pass
+
+
+def _write_secure(path: Path, data: bytes) -> None:
+    """Atomic write with mode 0600 (tightens existing files too)."""
+    _ensure_dir()
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".evo-")
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+        path.chmod(0o600)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def _fernet(create: bool = False):
+    """Key from env, else key file. Creates key file only when asked."""
+    from cryptography.fernet import Fernet
+    env_key = os.environ.get("EVO_ENCRYPTION_KEY", "").strip()
+    if env_key:
+        try:
+            return Fernet(env_key.encode())
+        except Exception as e:
+            raise ValueError("EVO_ENCRYPTION_KEY is not a valid Fernet key") from e
+    if _KEY_PATH.exists():
+        try:
+            _KEY_PATH.chmod(0o600)
+        except OSError:
+            pass
+        try:
+            return Fernet(_KEY_PATH.read_bytes().strip())
+        except Exception as e:
+            raise ValueError("credential key file is corrupt; refusing to continue") from e
+    if not create:
+        return None
+    _ensure_dir()
+    key = Fernet.generate_key()
+    _write_secure(_KEY_PATH, key)
+    return Fernet(key)
+
+
+def _load_store(f) -> dict:
+    if not _STORE_PATH.exists():
+        return {}
+    raw = _STORE_PATH.read_bytes()
+    if not raw.strip():
+        return {}
+    from cryptography.fernet import InvalidToken
+    try:
+        data = json.loads(f.decrypt(raw).decode())
+    except InvalidToken as e:
+        raise ValueError(
+            "credential store cannot be decrypted (wrong key or tampered); "
+            "nothing was changed") from e
+    except (ValueError, UnicodeDecodeError) as e:
+        raise ValueError("credential store is corrupt; nothing was changed") from e
+    if not isinstance(data, dict) or not all(
+            isinstance(k, str) and isinstance(v, str) for k, v in data.items()):
+        raise ValueError("credential store has unexpected structure; nothing was changed")
+    return data
+
+
+def init_store() -> None:
+    """Create key + empty encrypted store if needed. Idempotent."""
+    f = _fernet(create=True)
+    if not _STORE_PATH.exists():
+        _write_secure(_STORE_PATH, f.encrypt(b"{}"))
+
+
+def store_credential(name: str, value: str) -> None:
+    name = str(name).strip()
+    if not name or any(ch.isspace() for ch in name):
+        raise ValueError("credential name must be one word, e.g. github_token")
+    if not isinstance(value, str) or not value:
+        raise ValueError("credential value must be a non-empty string")
+    f = _fernet(create=True)
+    store = _load_store(f)
+    store[name] = value
+    _write_secure(_STORE_PATH, f.encrypt(json.dumps(store).encode()))
+
+
+def get_credential(name: str) -> str | None:
+    f = _fernet()
+    if f is None:
+        return None
+    return _load_store(f).get(str(name).strip())
+
+
+def delete_credential(name: str) -> bool:
+    f = _fernet()
+    if f is None:
+        return False
+    store = _load_store(f)
+    if str(name).strip() not in store:
+        return False
+    del store[str(name).strip()]
+    _write_secure(_STORE_PATH, f.encrypt(json.dumps(store).encode()))
+    return True
+
+
+def list_credentials() -> list[str]:
+    """Names only — values are never listed or printed."""
+    f = _fernet()
+    if f is None:
+        return []
+    return sorted(_load_store(f).keys())
+
+
+def _vault_selftest() -> None:
+    """Roundtrip on a temp store; never touches the real one."""
+    import shutil
+    global _CONFIG_DIR, _KEY_PATH, _STORE_PATH
+    tmp = Path(tempfile.mkdtemp(prefix="evo_enc_test_"))
+    saved = (_CONFIG_DIR, _KEY_PATH, _STORE_PATH)
+    _CONFIG_DIR, _KEY_PATH, _STORE_PATH = tmp, tmp / "key", tmp / "credentials.enc"
+    try:
+        init_store(); init_store()  # idempotent
+        store_credential("my_secret", "supersecret-value")
+        assert get_credential("my_secret") == "supersecret-value"
+        assert get_credential("missing") is None
+        assert list_credentials() == ["my_secret"]
+        assert b"supersecret" not in _STORE_PATH.read_bytes()
+        for p in (_KEY_PATH, _STORE_PATH):
+            assert _stat.S_IMODE(p.stat().st_mode) == 0o600, p
+        assert _stat.S_IMODE(tmp.stat().st_mode) == 0o700
+        raw = _STORE_PATH.read_bytes()
+        _STORE_PATH.write_bytes(raw + b"garbage")
+        try:
+            get_credential("my_secret")
+            raise AssertionError("tampered store not rejected")
+        except ValueError:
+            pass
+        _STORE_PATH.write_bytes(raw)
+        assert delete_credential("my_secret") and list_credentials() == []
+        print("vault selftest PASS")
+    finally:
+        _CONFIG_DIR, _KEY_PATH, _STORE_PATH = saved
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+
 def model_config():
     # Any OpenAI-compatible endpoint works. EVO_* names win, EVOCODE_* are aliases.
     base = os.environ.get('EVO_BASE_URL') or os.environ.get('EVOCODE_BASE_URL') or 'http://100.78.102.99:8081/v1'
@@ -21,7 +183,6 @@ def model_config():
     key = os.environ.get(key_var) or os.environ.get('EVOCODE_API_KEY') or ''
     if not key:
         try:  # encrypted credential store fallback; never printed
-            from encryption import get_credential
             key = get_credential(key_var) or get_credential('EVO_API_KEY') or ''
         except Exception:
             key = ''
