@@ -2,183 +2,1465 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EVO — your own AI agent</title>
-<meta name="description" content="EVO is a local-first, model-agnostic AI agent. Your code, your machine, your rules. Created by Bat Certified.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>EVO</title>
+<meta name="description" content="EVO — your own AI agent. Created by Bat Certified.">
+<meta name="theme-color" content="#04120a">
 <style>
-:root{--bg:#04120a;--panel:#0a1f12;--green:#1f9d55;--bright:#35d07f;--gold:#c9a227;--text:#eef6f0;--muted:#9db8a6;--line:#1c3a26}
-*{box-sizing:border-box}html{scroll-behavior:smooth}
-body{margin:0;background:radial-gradient(900px 500px at 50% -100px,#0d2f1a,var(--bg));color:var(--text);font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-.wrap{max-width:980px;margin:0 auto;padding:0 18px}
-header{position:sticky;top:0;background:rgba(4,18,10,.92);backdrop-filter:blur(6px);border-bottom:1px solid var(--line);z-index:5}
-nav{display:flex;gap:16px;align-items:center;padding:12px 0}nav a{color:var(--muted);text-decoration:none;font-size:14px}nav a:hover{color:var(--text)}
-nav .brand{color:var(--text);font-weight:800;letter-spacing:.12em;margin-right:auto}nav .brand b{color:var(--gold)}
-.hero{text-align:center;padding:64px 0 36px}
-.banner{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:900;letter-spacing:.08em;font-size:clamp(44px,11vw,96px);line-height:1;
- color:#0e5c2e;-webkit-text-stroke:2px #fff;text-shadow:0 2px 0 #063d1e,0 0 26px rgba(53,208,127,.45)}
-.banner .dash{color:var(--gold);-webkit-text-stroke:2px var(--gold)}
-.goldline{height:4px;width:min(560px,86%);margin:18px auto 6px;background:linear-gradient(90deg,transparent,var(--gold),#ffe9a3,var(--gold),transparent);border-radius:2px;position:relative;overflow:hidden}
-.goldline:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.85),transparent);width:40%;animation:flow 2.6s linear infinite}
-@keyframes flow{from{transform:translateX(-120%)}to{transform:translateX(320%)}}
-.gold2{height:3px;width:min(420px,66%);margin:5px auto;background:var(--gold);opacity:.75;border-radius:2px}
-.gold3{height:2px;width:min(280px,46%);margin:5px auto;background:var(--gold);opacity:.5;border-radius:2px}
-.online{color:var(--bright);letter-spacing:.35em;font-size:12px;margin-top:10px}
-h1{font-size:clamp(26px,5vw,42px);margin:26px 0 8px}h2{font-size:26px;margin:44px 0 12px}
-.sub{color:var(--muted);max-width:640px;margin:0 auto}
-.btn{display:inline-block;margin:18px 6px 0;padding:12px 22px;border-radius:10px;background:var(--green);color:#fff;text-decoration:none;font-weight:700;border:1px solid var(--bright)}
-.btn.ghost{background:transparent;color:var(--gold);border-color:var(--gold)}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:18px 0}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
-.card h3{margin:0 0 6px;color:var(--bright);font-size:17px}.card p{margin:0;color:var(--muted);font-size:14.5px}
-pre{background:#020a05;border:1px solid var(--line);border-radius:12px;padding:16px;overflow:auto;font-size:14px}
-code{color:#ffe9a3}
-.chat{background:var(--panel);border:1px solid var(--gold);border-radius:16px;padding:16px;margin:18px 0}
-.chat .row{display:flex;gap:8px;flex-wrap:wrap}.chat input[type=text],.chat input[type=password]{flex:1;min-width:180px;background:#020a05;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:11px}
-.chat button{background:var(--green);color:#fff;border:1px solid var(--bright);border-radius:10px;padding:11px 16px;font-weight:700;cursor:pointer}
-.chat button.ghost{background:transparent;color:var(--gold);border-color:var(--gold)}
-#log{display:flex;flex-direction:column;gap:10px;margin:14px 0;max-height:46vh;overflow:auto}
-.msg{padding:10px 13px;border-radius:12px;max-width:92%;white-space:pre-wrap;word-break:break-word}
-.me{align-self:flex-end;background:#123d22}.evo{align-self:flex-start;background:#020a05;border:1px solid var(--line)}
-.approve{align-self:flex-start;background:#241a02;border:1px solid var(--gold);border-radius:12px;padding:12px}
-.approve button{margin:8px 6px 0 0;padding:8px 13px}
-.spin{display:none;color:var(--gold);font-weight:700}.spin.on{display:block}
-.spin i{display:inline-block;animation:rot 1s linear infinite;font-style:normal}
-@keyframes rot{to{transform:rotate(360deg)}}
-small{color:var(--muted)}footer{border-top:1px solid var(--line);margin-top:56px;padding:22px 0 34px;color:var(--muted);font-size:14px;text-align:center}
+:root{
+  --bg:#04120a;--bg2:#071a0f;--panel:#0a2114;--panel2:#0d2a19;--raise:#12351f;
+  --line:#1d4029;--line2:#2a5a3a;--text:#eef7f0;--muted:#9db8a6;--faint:#6f8f7b;
+  --green:#1f9d55;--bright:#3ddc84;--gold:#c9a227;--gold2:#ffe9a3;
+  --me:#14532d;--danger:#ff7a6b;--shadow:0 24px 70px rgba(0,0,0,.5);
+  --radius:16px;--side:292px;
+}
+body[data-theme="midnight"]{
+  --bg:#030806;--bg2:#06100b;--panel:#081711;--panel2:#0b2016;--raise:#102b1d;
+  --line:#173626;--line2:#24513a;--me:#0f3d24;
+}
+body[data-theme="paper"]{
+  --bg:#eef3ec;--bg2:#e3ecdf;--panel:#ffffff;--panel2:#f4f8f1;--raise:#e7f0e2;
+  --line:#c9d8c4;--line2:#9dbb94;--text:#122417;--muted:#4d6653;--faint:#718a76;
+  --me:#cde8d2;--shadow:0 24px 60px rgba(20,60,35,.18);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;color:var(--text);overflow:hidden;
+  background:
+    radial-gradient(900px 520px at 75% -180px,rgba(61,220,132,.16),transparent 62%),
+    radial-gradient(700px 460px at -160px 110%,rgba(201,162,39,.10),transparent 60%),
+    linear-gradient(160deg,var(--bg2),var(--bg));
+  font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{
+  outline:2px solid var(--gold);outline-offset:2px}
+[hidden]{display:none!important}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:var(--line2);border-radius:99px;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-track{background:transparent}
+
+/* ---------- sign in ---------- */
+#signin{min-height:100dvh;display:grid;place-items:center;padding:22px}
+.signin-card{
+  width:min(420px,100%);text-align:center;padding:42px 34px 30px;
+  background:color-mix(in srgb,var(--panel) 88%,transparent);
+  border:1px solid var(--line);border-radius:24px;box-shadow:var(--shadow);
+  animation:rise .55s cubic-bezier(.2,.8,.25,1) both;backdrop-filter:blur(14px);
+}
+@keyframes rise{from{opacity:0;transform:translateY(16px) scale(.985)}to{opacity:1;transform:none}}
+.logo{
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:900;letter-spacing:.07em;
+  font-size:clamp(40px,11vw,58px);line-height:1;color:#0e6b34;
+  -webkit-text-stroke:2px #fff;text-shadow:0 2px 0 #063d1e,0 0 28px rgba(61,220,132,.45);
+}
+.logo .dash{color:var(--gold);-webkit-text-stroke:2px var(--gold)}
+.goldline{height:4px;width:86%;margin:18px auto 6px;border-radius:99px;position:relative;overflow:hidden;
+  background:linear-gradient(90deg,transparent,var(--gold),var(--gold2),var(--gold),transparent)}
+.goldline:after{content:"";position:absolute;inset:0;width:38%;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.9),transparent);
+  animation:flow 2.8s linear infinite}
+@keyframes flow{from{transform:translateX(-130%)}to{transform:translateX(340%)}}
+.gold2{height:3px;width:64%;margin:5px auto;border-radius:99px;background:var(--gold);opacity:.72}
+.gold3{height:2px;width:44%;margin:5px auto;border-radius:99px;background:var(--gold);opacity:.45}
+.online{color:var(--bright);letter-spacing:.34em;font-size:11px;font-weight:700;margin:12px 0 30px}
+.signin-card label{display:block;text-align:left;font-size:13px;font-weight:700;color:var(--muted);margin:0 2px 7px}
+.field{
+  width:100%;background:var(--bg);border:1px solid var(--line);border-radius:13px;
+  padding:13px 15px;transition:border-color .18s,box-shadow .18s;
+}
+.field:focus{border-color:var(--bright);box-shadow:0 0 0 4px rgba(61,220,132,.13);outline:none}
+.primary{
+  width:100%;margin-top:14px;padding:13px 18px;border-radius:13px;border:1px solid var(--bright);
+  background:linear-gradient(180deg,#27b563,var(--green));color:#fff;font-weight:800;
+  box-shadow:0 10px 26px rgba(31,157,85,.28);transition:transform .15s,filter .15s;
+}
+.primary:hover{filter:brightness(1.07)} .primary:active{transform:translateY(1px) scale(.995)}
+.primary:disabled{opacity:.55;cursor:wait}
+#loginstate{min-height:24px;margin-top:14px;color:var(--muted);font-size:14px}
+#loginstate.error{color:var(--danger)}
+.signin-card details{margin-top:8px;text-align:left;color:var(--faint);font-size:13px}
+.signin-card details .field{margin-top:8px;padding:10px 12px;font-size:14px}
+.signin-card summary{cursor:pointer;text-align:center}
+.mini-btn{margin-top:9px;width:100%;padding:9px;border-radius:10px;background:transparent;
+  border:1px solid var(--line);color:var(--muted);font-weight:700}
+
+/* ---------- app frame ---------- */
+#app{height:100dvh;display:grid;grid-template-columns:var(--side) minmax(0,1fr)}
+aside{
+  min-height:0;display:flex;flex-direction:column;gap:12px;padding:18px 14px 14px;
+  background:color-mix(in srgb,var(--panel) 92%,transparent);
+  border-right:1px solid var(--line);backdrop-filter:blur(16px);z-index:30;
+}
+.brand{display:flex;align-items:center;gap:11px;padding:2px 6px 8px}
+.brand-mark{
+  width:42px;height:42px;display:grid;place-items:center;border-radius:13px;flex:0 0 auto;
+  background:linear-gradient(145deg,#0d3d20,#04150a);border:1px solid var(--gold);
+  color:var(--bright);font-family:ui-monospace,monospace;font-weight:900;letter-spacing:.04em;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 8px 22px rgba(0,0,0,.3);
+}
+.brand strong{display:block;letter-spacing:.13em;line-height:1.1}
+.brand strong b{color:var(--gold)}
+.brand small{color:var(--muted);font-size:12px}
+.new-chat{
+  display:flex;align-items:center;justify-content:center;gap:9px;padding:12px;border-radius:13px;
+  border:1px solid var(--bright);background:linear-gradient(180deg,#27b563,var(--green));
+  color:#fff;font-weight:800;box-shadow:0 10px 24px rgba(31,157,85,.22);
+  transition:transform .15s,filter .15s;
+}
+.new-chat:hover{filter:brightness(1.07)} .new-chat:active{transform:scale(.985)}
+.search{display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);
+  border-radius:12px;padding:0 11px;color:var(--faint)}
+.search input{width:100%;min-width:0;background:transparent;border:0;padding:10px 0;outline:none}
+.search input::placeholder{color:var(--faint)}
+.side-label{color:var(--faint);font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;
+  padding:4px 8px 0}
+#chat-list{min-height:70px;overflow:auto;display:flex;flex-direction:column;gap:3px;padding-right:2px}
+.chat-item{
+  display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:10px 11px;border-radius:11px;
+  background:transparent;border:1px solid transparent;color:var(--muted);
+  transition:background .16s,color .16s,border-color .16s;
+}
+.chat-item:hover{background:var(--panel2);color:var(--text)}
+.chat-item.active{background:var(--raise);border-color:var(--line);color:var(--text)}
+.chat-item .grow{flex:1;min-width:0}
+.chat-item .title{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:650}
+.chat-item .when{display:block;font-size:11px;color:var(--faint)}
+.chat-item .del{opacity:0;border:0;background:transparent;color:var(--faint);padding:3px 5px;border-radius:7px}
+.chat-item:hover .del,.chat-item.active .del{opacity:1}
+.chat-item .del:hover{color:var(--danger);background:rgba(255,122,107,.12)}
+.empty-note{color:var(--faint);font-size:13px;padding:8px}
+.side-nav{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.nav-btn{
+  display:flex;align-items:center;gap:8px;padding:10px 11px;border-radius:11px;
+  background:transparent;border:1px solid var(--line);color:var(--muted);font-weight:700;
+  transition:all .16s;
+}
+.nav-btn:hover{color:var(--text);border-color:var(--line2);background:var(--panel2)}
+.nav-btn.active{color:var(--text);background:var(--raise);border-color:var(--gold)}
+.nav-btn .count{margin-left:auto;background:var(--gold);color:#171106;border-radius:99px;
+  min-width:21px;padding:0 6px;text-align:center;font-size:11px;line-height:19px}
+.side-foot{margin-top:auto;border-top:1px solid var(--line);padding-top:12px}
+.status-line{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;padding:0 6px 9px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--bright);box-shadow:0 0 12px var(--bright);flex:0 0 auto}
+.logout{width:100%;padding:9px;border-radius:10px;background:transparent;border:1px solid var(--line);
+  color:var(--muted);font-weight:700}
+.logout:hover{color:var(--text);border-color:var(--line2)}
+#scrim{display:none}
+main{min-width:0;min-height:0;display:flex;flex-direction:column}
+.topbar{
+  min-height:64px;display:flex;align-items:center;gap:10px;padding:10px 18px;
+  border-bottom:1px solid var(--line);
+  background:color-mix(in srgb,var(--bg) 72%,transparent);backdrop-filter:blur(16px);z-index:10;
+}
+.icon-btn{
+  width:40px;height:40px;flex:0 0 auto;display:grid;place-items:center;border-radius:11px;
+  background:transparent;border:1px solid var(--line);color:var(--muted);transition:all .16s;
+}
+.icon-btn:hover{color:var(--text);border-color:var(--gold);background:var(--panel2)}
+#menu-btn{display:none}
+.top-title{min-width:0;margin-right:auto}
+.top-title strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top-title small{display:block;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.quick-actions{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;padding:2px}
+.quick-actions::-webkit-scrollbar{display:none}
+.action-btn{
+  display:inline-flex;align-items:center;gap:7px;white-space:nowrap;padding:9px 12px;border-radius:11px;
+  background:var(--panel);border:1px solid var(--line);color:var(--muted);font-weight:750;
+  transition:all .16s;
+}
+.action-btn:hover{color:var(--text);border-color:var(--gold);transform:translateY(-1px)}
+.action-btn:disabled{opacity:.5;cursor:wait;transform:none}
+svg.ico{width:18px;height:18px;flex:0 0 auto;stroke:currentColor;fill:none;stroke-width:1.9;
+  stroke-linecap:round;stroke-linejoin:round}
+.view{display:none;min-height:0;flex:1}
+.view.active{display:flex;flex-direction:column;animation:viewin .28s cubic-bezier(.2,.8,.25,1) both}
+@keyframes viewin{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
 </style>
 </head>
-<body>
-<header><div class="wrap"><nav>
-<span class="brand">EVO<b>-</b>CODE</span>
-<a href="#features">Features</a><a href="#chat">Talk to EVO</a><a href="#download">Download</a>
-</nav></div></header>
+<body data-theme="evo">
+<style>
+/* ---------- chat ---------- */
+#log{flex:1;min-height:0;overflow:auto;padding:26px 18px 18px;scroll-behavior:smooth}
+.thread{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.welcome{text-align:center;padding:7vh 12px 2vh;animation:rise .5s ease both}
+.welcome .logo{font-size:clamp(38px,8vw,64px)}
+.welcome h1{font-size:clamp(25px,4vw,36px);margin:24px 0 6px;letter-spacing:-.02em}
+.welcome p{color:var(--muted);margin:0 auto;max-width:560px}
+.chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:24px}
+.chip{padding:9px 13px;border-radius:99px;background:var(--panel);border:1px solid var(--line);
+  color:var(--muted);font-weight:650;transition:all .16s}
+.chip:hover{color:var(--text);border-color:var(--gold);transform:translateY(-1px)}
+.msg-row{display:flex;gap:11px;align-items:flex-start;animation:msgin .3s cubic-bezier(.2,.8,.25,1) both}
+@keyframes msgin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.msg-row.me{justify-content:flex-end}
+.avatar{width:34px;height:34px;flex:0 0 auto;display:grid;place-items:center;border-radius:11px;
+  background:linear-gradient(145deg,#0d3d20,#04150a);border:1px solid var(--gold);
+  color:var(--bright);font-size:11px;font-weight:900;letter-spacing:.05em}
+.msg{max-width:min(760px,88%);padding:13px 16px;border-radius:18px;white-space:normal;
+  overflow-wrap:anywhere;box-shadow:0 8px 28px rgba(0,0,0,.16)}
+.msg.me{background:var(--me);border:1px solid var(--line2);border-bottom-right-radius:6px}
+.msg.evo{background:var(--panel);border:1px solid var(--line);border-bottom-left-radius:6px}
+.msg p{margin:0 0 9px}.msg p:last-child{margin-bottom:0}
+.msg code{background:rgba(0,0,0,.32);border:1px solid var(--line);border-radius:6px;padding:1px 5px;
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em;color:var(--gold2)}
+body[data-theme="paper"] .msg code{background:#eef3ec;color:#6b5200}
+.msg pre{overflow:auto;background:#020a05;color:#dff5e5;border:1px solid var(--line);
+  border-radius:12px;padding:13px;margin:10px 0;font-size:13.5px;line-height:1.5}
+.msg pre code{background:transparent;border:0;padding:0;color:inherit}
+.msg details{margin:10px 0}.msg summary{cursor:pointer;color:var(--gold);font-weight:750}
+.msg ul{margin:6px 0;padding-left:22px}
+.msg-meta{display:flex;align-items:center;gap:8px;margin-top:9px;color:var(--faint);font-size:11px}
+.copy-btn{border:0;background:transparent;color:var(--faint);padding:2px 5px;border-radius:6px;font-size:11px}
+.copy-btn:hover{color:var(--text);background:var(--raise)}
+.approve{max-width:min(760px,92%);margin-left:45px;padding:15px;border-radius:16px;
+  background:linear-gradient(180deg,rgba(201,162,39,.16),rgba(201,162,39,.07));
+  border:1px solid var(--gold);animation:msgin .3s ease both}
+.approve strong{color:var(--gold2)} body[data-theme="paper"] .approve strong{color:#6b5200}
+.approve .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 14px;
+  border-radius:11px;border:1px solid var(--line);background:var(--panel2);color:var(--text);
+  font-weight:750;transition:all .16s;text-decoration:none}
+.btn:hover{border-color:var(--gold);transform:translateY(-1px)}
+.btn:disabled{opacity:.5;cursor:wait;transform:none}
+.btn.green{background:linear-gradient(180deg,#27b563,var(--green));border-color:var(--bright);color:#fff}
+.btn.gold{background:transparent;border-color:var(--gold);color:var(--gold)}
+.btn.danger{color:var(--danger)} .btn.small{padding:7px 10px;font-size:13px}
+#working{display:none;max-width:860px;width:calc(100% - 36px);margin:0 auto 8px;color:var(--gold);
+  font-weight:800;align-items:center;gap:10px}
+#working.on{display:flex}
+.spinner{width:19px;height:19px;border-radius:50%;border:3px solid var(--line);
+  border-top-color:var(--gold);animation:rot .75s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
+.working-dots:after{content:"";animation:dots 1.2s steps(4) infinite}
+@keyframes dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
+.composer-wrap{padding:8px 18px calc(16px + env(safe-area-inset-bottom))}
+.composer{
+  max-width:860px;margin:0 auto;display:flex;align-items:center;gap:8px;padding:9px;
+  background:var(--panel);border:1px solid var(--line2);border-radius:20px;box-shadow:var(--shadow);
+  transition:border-color .18s,box-shadow .18s;
+}
+.composer:focus-within{border-color:var(--bright);box-shadow:0 0 0 4px rgba(61,220,132,.12),var(--shadow)}
+.composer textarea{
+  flex:1;min-width:0;min-height:44px;max-height:170px;resize:none;border:0;outline:none;background:transparent;
+  padding:11px 6px;line-height:1.4;
+}
+.composer textarea::placeholder{color:var(--faint)}
+.send-btn{width:44px;height:44px;flex:0 0 auto;display:grid;place-items:center;border-radius:14px;
+  border:1px solid var(--bright);background:linear-gradient(180deg,#27b563,var(--green));color:#fff;
+  box-shadow:0 9px 22px rgba(31,157,85,.25);transition:all .16s}
+.send-btn:hover{filter:brightness(1.08)} .send-btn:active{transform:scale(.96)}
+.send-btn:disabled{opacity:.45;cursor:wait}
+.composer-hint{max-width:860px;margin:7px auto 0;text-align:center;color:var(--faint);font-size:12px}
 
-<div class="wrap">
-<section class="hero">
-<div class="banner">EVO<span class="dash">-</span>CODE</div>
-<div class="goldline"></div><div class="gold2"></div><div class="gold3"></div>
-<div class="online">● SYSTEM ONLINE</div>
-<h1>Your own AI agent. Your machine. Your rules.</h1>
-<p class="sub">EVO is a local-first, model-agnostic agent harness in plain Python.
-Plug in any model — local or hosted — and keep the same tools, memory,
-browser, voice and personality. No outside services unless you choose them.</p>
-<a class="btn" href="#chat">Talk to EVO</a><a class="btn ghost" href="#download">Get EVO</a>
+/* ---------- panels ---------- */
+.panel-scroll{flex:1;min-height:0;overflow:auto;padding:24px 18px 34px}
+.panel{max-width:980px;margin:0 auto;animation:viewin .28s ease both}
+.panel-head{display:flex;align-items:flex-start;gap:14px;margin-bottom:18px}
+.panel-head h2{margin:0;font-size:28px;letter-spacing:-.02em}
+.panel-head p{margin:3px 0 0;color:var(--muted)}
+.panel-head .spacer{flex:1}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:13px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+  padding:17px;box-shadow:0 10px 30px rgba(0,0,0,.14);transition:border-color .16s,transform .16s}
+.card:hover{border-color:var(--line2)}
+.card h3{margin:0 0 5px;font-size:16px}
+.card p{margin:0;color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+.card .row,.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.card .row{margin-top:14px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:99px;
+  border:1px solid var(--line);color:var(--muted);font-size:12px;font-weight:750}
+.pill.ok{color:var(--bright);border-color:var(--green)}
+.pill.warn{color:var(--gold);border-color:var(--gold)}
+.pill.bad{color:var(--danger);border-color:var(--danger)}
+.toolbar{display:flex;flex-wrap:wrap;gap:9px;margin-bottom:15px}
+.toolbar .field{flex:1;min-width:190px;width:auto}
+.toolbar select.field{flex:0 1 190px}
+.list{display:flex;flex-direction:column;gap:9px}
+.list-item{display:flex;align-items:center;gap:12px;padding:14px 15px;background:var(--panel);
+  border:1px solid var(--line);border-radius:14px;transition:border-color .16s}
+.list-item:hover{border-color:var(--line2)}
+.list-item .grow{flex:1;min-width:0}
+.list-item strong{display:block;overflow-wrap:anywhere}
+.list-item small{display:block;color:var(--muted);overflow-wrap:anywhere}
+.file-icon{width:40px;height:40px;flex:0 0 auto;display:grid;place-items:center;border-radius:12px;
+  background:var(--raise);border:1px solid var(--line);color:var(--gold)}
+.breadcrumbs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;color:var(--muted);margin-bottom:12px}
+.breadcrumbs button{border:0;background:transparent;color:var(--muted);font-weight:750;padding:4px}
+.breadcrumbs button:hover{color:var(--bright)}
+.settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:13px}
+.setting label{display:block;font-weight:800;margin-bottom:5px}
+.setting small{display:block;color:var(--muted);margin-bottom:12px}
+.setting select,.setting input[type="text"],.setting input[type="password"]{width:100%}
+input[type="range"]{width:100%;accent-color:var(--green)}
+.range-row{display:grid;grid-template-columns:74px 1fr 42px;gap:10px;align-items:center;margin-top:10px}
+.range-row output{text-align:right;color:var(--gold);font-weight:800}
+.switch-row{display:flex;align-items:center;gap:12px}
+.switch-row .grow{flex:1}
+.switch{position:relative;width:52px;height:30px;flex:0 0 auto}
+.switch input{opacity:0;width:100%;height:100%;position:absolute;margin:0;cursor:pointer;z-index:2}
+.switch i{position:absolute;inset:0;border-radius:99px;background:var(--raise);
+  border:1px solid var(--line2);transition:all .2s}
+.switch i:after{content:"";position:absolute;width:22px;height:22px;left:3px;top:3px;border-radius:50%;
+  background:var(--muted);transition:all .2s}
+.switch input:checked + i{background:var(--green);border-color:var(--bright)}
+.switch input:checked + i:after{transform:translateX(22px);background:#fff}
+.theme-row{display:flex;gap:9px;flex-wrap:wrap}
+.swatch{width:74px;padding:9px;border-radius:13px;border:1px solid var(--line);background:var(--panel2);
+  color:var(--muted);font-weight:750}
+.swatch i{display:block;height:28px;border-radius:8px;margin-bottom:7px;border:1px solid var(--line)}
+.swatch.active{border-color:var(--gold);color:var(--text)}
+.result-box{white-space:pre-wrap;overflow-wrap:anywhere;background:#020a05;color:#dff5e5;
+  border:1px solid var(--line);border-radius:14px;padding:15px;margin-top:14px;
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13.5px;line-height:1.55}
+.result-box img{max-width:100%;border-radius:10px;display:block;margin-top:12px}
+body[data-theme="paper"] .result-box{background:#102417}
+#toast{
+  position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translate(-50%,18px);
+  max-width:min(520px,calc(100vw - 32px));padding:12px 16px;border-radius:13px;z-index:80;
+  background:var(--raise);border:1px solid var(--gold);box-shadow:var(--shadow);
+  opacity:0;pointer-events:none;transition:all .25s;text-align:center;font-weight:700;
+}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+.modal{position:fixed;inset:0;z-index:70;display:grid;place-items:center;padding:18px;
+  background:rgba(0,0,0,.62);backdrop-filter:blur(6px)}
+.modal-card{width:min(820px,100%);max-height:min(82dvh,900px);display:flex;flex-direction:column;
+  background:var(--panel);border:1px solid var(--line2);border-radius:20px;box-shadow:var(--shadow);
+  animation:rise .3s ease both;overflow:hidden}
+.modal-head{display:flex;align-items:center;gap:12px;padding:16px 18px;border-bottom:1px solid var(--line)}
+.modal-head strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.modal-body{overflow:auto;padding:18px}
+.modal-body pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13.5px;line-height:1.55}
+.modal-foot{display:flex;flex-wrap:wrap;gap:9px;padding:14px 18px;border-top:1px solid var(--line)}
+
+/* ---------- responsive ---------- */
+@media (max-width:900px){
+  #app{grid-template-columns:minmax(0,1fr)}
+  aside{position:fixed;inset:0 auto 0 0;width:min(320px,88vw);transform:translateX(-105%);
+    transition:transform .3s cubic-bezier(.2,.8,.25,1);box-shadow:var(--shadow)}
+  body.drawer-open aside{transform:none}
+  #scrim{display:block;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:25;
+    opacity:0;pointer-events:none;transition:opacity .25s}
+  body.drawer-open #scrim{opacity:1;pointer-events:auto}
+  #menu-btn{display:grid}
+  .topbar{padding:9px 12px}
+  .quick-actions .action-btn span{display:none}
+  .quick-actions .action-btn{padding:9px}
+  #log{padding:18px 12px 12px}
+  .composer-wrap{padding:7px 10px calc(10px + env(safe-area-inset-bottom))}
+  .composer-hint{display:none}
+  .msg{max-width:92%}
+  .approve{margin-left:0}
+  .panel-scroll{padding:18px 12px 28px}
+  .panel-head h2{font-size:24px}
+}
+@media (max-width:480px){
+  .signin-card{padding:34px 22px 24px}
+  .top-title small{display:none}
+  .quick-actions .action-btn:last-child{display:none}
+  .quick-actions{gap:5px}
+  .welcome{padding-top:4vh}
+  .list-item{align-items:flex-start;flex-wrap:wrap}
+  .list-item .btn{padding:7px 9px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*:before,*:after{animation-duration:.001s!important;transition-duration:.001s!important;
+    scroll-behavior:auto!important}
+}
+</style>
+</head>
+<body data-theme="evo">
+
+<!-- First screen: sign in only -->
+<section id="signin" aria-label="Sign in">
+  <form class="signin-card" id="login-form">
+    <div class="logo">EVO<span class="dash">-</span>CODE</div>
+    <div class="goldline"></div><div class="gold2"></div><div class="gold3"></div>
+    <div class="online">● SYSTEM ONLINE</div>
+    <label for="password">Password</label>
+    <input class="field" type="password" id="password" placeholder="Your EVO password"
+           autocomplete="current-password" autofocus>
+    <button class="primary" id="login-btn" type="submit">Sign in</button>
+    <div id="loginstate" role="status">Checking…</div>
+    <details>
+      <summary>Connection</summary>
+      <input class="field" type="text" id="base" placeholder="EVO address (blank = this site)" autocomplete="off">
+      <input class="field" type="password" id="token" placeholder="Token (optional)" autocomplete="off">
+      <button class="mini-btn" id="save-connection" type="button">Save connection</button>
+    </details>
+  </form>
 </section>
 
-<h2 id="features">What EVO does</h2>
-<div class="grid">
-<div class="card"><h3>Local-first, own code</h3><p>Plain-named Python modules, own pip packages, runs on your hardware. Quiet by default: outcome + proof, no code flood.</p></div>
-<div class="card"><h3>Any model, always EVO</h3><p>Swap the engine underneath — llama.cpp, Ollama, or a hosted endpoint. The name, tools and memory stay EVO.</p></div>
-<div class="card"><h3>Own browser + VPN</h3><p>Persistent tabs, search, reader, form-fill, watch-for-changes. Free VPN routes: Tailscale exits, Tor on demand, your own proxies.</p></div>
-<div class="card"><h3>Voice</h3><p>Push-to-talk, wake word, spoken replies, and a voice picker. Professional, well-spoken, plain words.</p></div>
-<div class="card"><h3>Spawning + orchestrator</h3><p>Fresh task-named agents in parallel, a council that argues, a caretaker that audits while you sleep, and handoff before context chokes.</p></div>
-<div class="card"><h3>Memory that learns</h3><p>Small always-loaded core, searchable archive, dream consolidation, and lessons recorded from wins and failures.</p></div>
-<div class="card"><h3>Markets</h3><p>Watchlist, price history, pattern reading — trend, breakouts, repeated highs and lows. Tracking only, never trading.</p></div>
-<div class="card"><h3>Security first</h3><p>One-key approvals, hard stops for destructive actions, encrypted credential vault, quarantine for downloads, SSRF guards, audit log.</p></div>
-<div class="card"><h3>Connectors, your call</h3><p>Email, calendar, drive, social, phone, generic HTTP and MCP — only when you connect them, tokens encrypted.</p></div>
+<!-- After login: normal chat interface -->
+<div id="app" hidden>
+  <div id="scrim"></div>
+  <aside aria-label="EVO menu">
+    <div class="brand">
+      <div class="brand-mark">EVO</div>
+      <div><strong>EVO<b>-</b>CODE</strong><small id="side-status">Your agent</small></div>
+    </div>
+    <button class="new-chat" id="new-chat" type="button">
+      <svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New chat
+    </button>
+    <label class="search">
+      <svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="chat-search" type="search" placeholder="Search chats" autocomplete="off">
+    </label>
+    <div class="side-label">Chats</div>
+    <div id="chat-list"></div>
+    <div class="side-label">Menu</div>
+    <nav class="side-nav" id="side-nav" style="grid-template-columns:1fr">
+      <button class="nav-btn active" data-view="chat" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/></svg>Chat</button>
+      <button class="nav-btn" data-view="tasks" type="button"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="m8 13 2.5 2.5L16 10"/></svg>Tasks<span class="count" id="task-count" hidden>0</span></button>
+      <button class="nav-btn" data-view="workspace" type="button"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M8 4v5"/></svg>Workspace</button>
+      <button class="nav-btn" data-view="library" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a2 2 0 0 0-2-2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>Library</button>
+      <button class="nav-btn" data-view="connectors" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg>Connectors</button>
+      <button class="nav-btn" data-view="settings" type="button"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>Settings</button>
+    </nav>
+    <div class="side-foot">
+      <div class="status-line"><span class="dot"></span><span id="login-pill">Signed in</span></div>
+      <button class="logout" id="logout" type="button">Sign out</button>
+    </div>
+  </aside>
+
+  <main>
+    <header class="topbar">
+      <button class="icon-btn" id="menu-btn" type="button" aria-label="Open menu">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <div class="top-title"><strong id="view-title">EVO</strong><small id="view-subtitle">Quiet. Outcome + proof.</small></div>
+      <div class="quick-actions">
+        <button class="action-btn" data-action="doctor" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6h5"/></svg><span>Doctor</span></button>
+        <button class="action-btn" data-action="browser_tabs" type="button"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/></svg><span>Browser</span></button>
+        <button class="action-btn" data-action="vpn_status" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 5 5.8v5.4c0 4.6 2.9 7.8 7 9.8 4.1-2 7-5.2 7-9.8V5.8z"/></svg><span>VPN</span></button>
+        <button class="action-btn" data-action="markets" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-8M22 19H2"/></svg><span>Markets</span></button>
+      </div>
+    </header>
+
+    <section class="view active" id="view-chat" aria-label="Chat">
+      <div id="log"><div class="thread" id="thread"></div></div>
+      <div id="working"><span class="spinner"></span><span>Working<span class="working-dots"></span></span><small id="working-time"></small></div>
+      <div class="composer-wrap">
+        <div class="composer">
+          <button class="icon-btn" id="attach" type="button" aria-label="Upload a file to quarantine" title="Upload to quarantine">
+            <svg class="ico" viewBox="0 0 24 24"><path d="m20 12.5-8.2 8.2a5.5 5.5 0 0 1-7.8-7.8L12 5a3.7 3.7 0 0 1 5.2 5.2l-7.7 7.7a1.8 1.8 0 0 1-2.6-2.6L14 8.2"/></svg>
+          </button>
+          <textarea id="prompt" rows="1" placeholder="Ask EVO…" autocomplete="off"></textarea>
+          <button class="icon-btn" id="mic" type="button" aria-label="Voice input" title="Voice">
+            <svg class="ico" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+          </button>
+          <button class="send-btn" id="send" type="button" aria-label="Send">
+            <svg class="ico" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+          </button>
+        </div>
+        <div class="composer-hint">Enter to send · Shift+Enter for a new line · uploads go to quarantine</div>
+      </div>
+    </section>
+
+
+
+
+
+
+
+    <section class="view" id="view-connectors"><div class="panel-scroll"><div class="panel">
+      <div class="panel-head"><div><h2>Connectors</h2><p>Only what you connect. Tokens encrypted, logins stay in EVO's browser.</p></div>
+      <div class="spacer"></div><button class="btn" data-refresh type="button">Refresh</button></div>
+      <div class="grid" id="connectors-grid"></div>
+      <div class="panel-head" style="margin-top:30px"><div><h2 style="font-size:22px">Browser</h2><p>EVO's own persistent browser — tabs, logins and downloads stay at home.</p></div></div>
+      <div class="grid">
+        <div class="card"><h3>Status</h3><p id="browser-status">Checking…</p>
+          <div class="row">
+            <button class="btn small" data-action="browser_tabs" data-target="browser-result" type="button">Tabs</button>
+            <button class="btn small" data-action="browser_whereami" data-target="browser-result" type="button">Where am I?</button>
+            <button class="btn small" data-action="browser_screenshot" data-target="browser-result" type="button">Screenshot</button>
+            <button class="btn small" data-action="browser_headed" data-target="browser-result" type="button">Headed</button>
+            <button class="btn small" data-action="browser_headless" data-target="browser-result" type="button">Headless</button>
+          </div></div>
+        <div class="card"><h3>Open or search</h3><p>Results show here. Downloads go to quarantine.</p>
+          <form class="toolbar" id="browser-form" style="margin:12px 0 0">
+            <input class="field" id="browser-value" placeholder="URL or search…" autocomplete="off" required>
+            <button class="btn green" type="submit" name="mode" value="open">Open</button>
+            <button class="btn" type="submit" name="mode" value="search">Search</button>
+          </form></div>
+      </div>
+      <div class="result-box" id="browser-result" hidden></div>
+      <div class="panel-head" style="margin-top:30px"><div><h2 style="font-size:22px">Tor / VPN</h2><p>Free routes only: your tailnet, Tor on demand, your own proxies. Fast by default.</p></div></div>
+      <div class="grid">
+        <div class="card"><h3>Route</h3><p id="vpn-status" style="white-space:pre-wrap">Checking…</p>
+          <div class="row">
+            <button class="btn small" data-action="browser_whereami" data-target="vpn-result" type="button">Where am I?</button>
+            <button class="btn small" data-action="vpn_proxy" data-target="vpn-result" type="button">Best proxy</button>
+            <button class="btn small danger" data-action="vpn_off" data-target="vpn-result" type="button">Route off</button>
+          </div></div>
+        <div class="card"><h3>Tor</h3><p>Private, slower. Images and fonts blocked for speed.</p>
+          <div class="row">
+            <button class="btn small gold" data-action="tor_on" data-target="vpn-result" type="button">Tor on</button>
+            <button class="btn small" data-action="tor_off" data-target="vpn-result" type="button">Tor off</button>
+          </div></div>
+        <div class="card"><h3>Tailscale exit nodes</h3><p>Send traffic out through one of your own machines.</p>
+          <div class="row" id="exit-nodes"></div></div>
+      </div>
+      <div class="result-box" id="vpn-result" hidden></div>
+    </div></div></section>
+
+    <section class="view" id="view-tasks"><div class="panel-scroll"><div class="panel">
+      <div class="panel-head"><div><h2>Tasks</h2><p>Unfinished work lives here until an agent finishes it.</p></div>
+      <div class="spacer"></div><button class="btn" data-refresh type="button">Refresh</button></div>
+      <form class="toolbar" id="task-form">
+        <input class="field" id="task-title" placeholder="New task for EVO…" maxlength="300" required>
+        <button class="btn green" type="submit">Add task</button>
+        <button class="btn gold" id="dispatch-tasks" type="button">Assign agents</button>
+      </form>
+      <div class="list" id="tasks-list"></div>
+      <div class="panel-head" style="margin-top:30px"><div><h2 style="font-size:22px">Goals</h2><p>Active goals stay in EVO's context.</p></div></div>
+      <form class="toolbar" id="goal-form">
+        <input class="field" id="goal-title" placeholder="New goal…" maxlength="300" required>
+        <input class="field" id="goal-detail" placeholder="Done looks like…" maxlength="1000">
+        <button class="btn green" type="submit">Add goal</button>
+      </form>
+      <div class="list" id="goals-list"></div>
+    </div></div></section>
+
+
+
+    <section class="view" id="view-workspace"><div class="panel-scroll"><div class="panel">
+      <div class="panel-head"><div><h2>Workspace</h2><p id="workspace-subtitle">Where EVO does the work.</p></div>
+      <div class="spacer"></div><button class="btn" data-refresh type="button">Refresh</button></div>
+      <div class="grid" id="workspace-cards"></div>
+      <div class="panel-head" style="margin-top:28px"><div><h2 style="font-size:22px">Recent files</h2><p>Newest first, straight from the workspace.</p></div>
+      <div class="spacer"></div><button class="btn green" id="workspace-library" type="button">Open Library</button></div>
+      <div class="list" id="workspace-recent"></div>
+    </div></div></section>
+
+    <section class="view" id="view-library"><div class="panel-scroll"><div class="panel">
+      <div class="panel-head"><div><h2>Library</h2><p>Files, notes and skills. Uploads land in quarantine and never run by themselves.</p></div>
+      <div class="spacer"></div>
+      <button class="btn green" id="upload-btn" type="button">Upload</button>
+      <button class="btn" id="files-refresh" type="button">Refresh</button></div>
+      <div class="toolbar">
+        <select class="field" id="file-root" aria-label="File root">
+          <option value="workspace">Workspace</option>
+          <option value="quarantine">Quarantine</option>
+          <option value="code">EVO code</option>
+        </select>
+        <input class="field" id="file-filter" type="search" placeholder="Filter this folder">
+      </div>
+      <div class="breadcrumbs" id="breadcrumbs"></div>
+      <div class="list" id="files-list"></div>
+      <div class="panel-head" style="margin-top:30px"><div><h2 style="font-size:22px">Notes</h2><p>From EVO at home. Private creator notes stay private.</p></div></div>
+      <div class="grid" id="notes-grid"></div>
+      <div class="panel-head" style="margin-top:30px"><div><h2 style="font-size:22px">Skills</h2><p>Playbooks EVO loads on demand.</p></div></div>
+      <div class="grid" id="skills-grid"></div>
+    </div></div></section>
+
+    <section class="view" id="view-settings"><div class="panel-scroll"><div class="panel">
+      <div class="panel-head"><div><h2>Settings</h2><p>Voice, model, quiet output and theme. Saved at home.</p></div></div>
+      <div class="settings-grid">
+        <div class="card setting"><label for="set-voice">EVO voice</label>
+          <small>Professional, well-spoken, plain words.</small>
+          <select class="field" id="set-voice"></select>
+          <div class="range-row"><span>Pitch</span><input id="set-pitch" type="range" min="0.5" max="2" step="0.05"><output id="pitch-out">1.00</output></div>
+          <div class="range-row"><span>Speed</span><input id="set-speed" type="range" min="0.5" max="2" step="0.05"><output id="speed-out">1.00</output></div>
+          <div class="row"><button class="btn small" id="voice-sample" type="button">Play sample</button></div>
+        </div>
+        <div class="card setting"><label for="set-model">Model</label>
+          <small>Any model plugged into the harness. The agent stays EVO.</small>
+          <input class="field" id="set-model" type="text" autocomplete="off" placeholder="evo">
+          <div class="row"><span class="pill ok" id="model-pill">model: evo</span></div>
+        </div>
+        <div class="card setting"><label>Output</label>
+          <small>Quiet shows the outcome and proof. Code stays folded unless you ask.</small>
+          <div class="switch-row"><div class="grow"><strong>Quiet mode</strong><small style="margin:0">Working spinner, then the result.</small></div>
+          <label class="switch"><input id="set-quiet" type="checkbox"><i></i></label></div>
+        </div>
+        <div class="card setting"><label>Theme</label>
+          <small>EVO colors, your way.</small>
+          <div class="theme-row" id="theme-row">
+            <button class="swatch" data-theme="evo" type="button"><i style="background:linear-gradient(135deg,#0a2114,#1f9d55 65%,#c9a227)"></i>EVO</button>
+            <button class="swatch" data-theme="midnight" type="button"><i style="background:linear-gradient(135deg,#030806,#0f3d24 65%,#c9a227)"></i>Midnight</button>
+            <button class="swatch" data-theme="paper" type="button"><i style="background:linear-gradient(135deg,#ffffff,#cde8d2 65%,#c9a227)"></i>Paper</button>
+          </div>
+        </div>
+        <div class="card setting"><label>Connection</label>
+          <small>Blank address uses this site. Token is optional when signed in.</small>
+          <input class="field" id="set-base" type="text" placeholder="EVO address" autocomplete="off">
+          <input class="field" id="set-token" type="password" placeholder="Token (optional)" autocomplete="off" style="margin-top:9px">
+        </div>
+        <div class="card setting"><label>System</label>
+          <small id="settings-status">Doctor checks model, tools, voice, browser and security.</small>
+          <div class="row">
+            <button class="btn small" data-action="doctor" data-target="settings-result" type="button">Run doctor</button>
+            <button class="btn small" data-action="markets" data-target="settings-result" type="button">Markets</button>
+            <button class="btn small" data-action="market_patterns" data-target="settings-result" type="button">Patterns</button>
+          </div>
+          <div class="result-box" id="settings-result" hidden></div>
+        </div>
+      </div>
+      <div class="row" style="margin-top:16px">
+        <button class="btn green" id="save-settings" type="button">Save settings</button>
+        <span id="settings-note" style="color:var(--muted)"></span>
+      </div>
+    </div></div></section>
+  </main>
 </div>
 
-<h2 id="chat">Talk to EVO from your phone</h2>
-<p class="sub" style="margin:0">Your EVO runs at home. Log in with the password
-you set there — chat stays locked until you do, and write actions pause
-here for your approval.</p>
-<div class="chat">
-<div class="row">
-<input type="password" id="password" placeholder="Your EVO password" autocomplete="current-password">
-<button id="login">Log in</button>
-<button class="ghost" id="logout">Log out</button>
-<span id="loginstate"><small>Checking login…</small></span>
+<input type="file" id="file-input" hidden>
+<div class="modal" id="preview-modal" hidden role="dialog" aria-modal="true" aria-label="File preview">
+  <div class="modal-card">
+    <div class="modal-head"><strong id="preview-title">File</strong>
+      <button class="icon-btn" id="preview-close" type="button" aria-label="Close preview">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="modal-body"><pre id="preview-body"></pre></div>
+    <div class="modal-foot">
+      <button class="btn green" id="preview-ask" type="button">Ask EVO about this file</button>
+      <button class="btn" id="preview-copy" type="button">Copy text</button>
+    </div>
+  </div>
 </div>
-<details><summary><small>Advanced: direct tailnet address / token</small></summary>
-<div class="row" style="margin-top:8px">
-<input type="text" id="base" placeholder="EVO address, e.g. http://100.x.x.x:8765" autocomplete="off">
-<input type="password" id="token" placeholder="Your EVO token (optional)" autocomplete="off">
-<button class="ghost" id="save">Save</button>
-</div></details>
-<small>Set your password at home with <code>evo --web-password</code>, then
-<code>evo --install-api</code>. Password is stored only as a salted hash.</small>
-<div id="log"></div>
-<div class="spin" id="spin"><i>⠋</i> Working…</div>
-<div class="row">
-<input type="text" id="prompt" placeholder="Ask EVO…" autocomplete="off">
-<button id="mic" class="ghost" title="Voice">🎙</button>
-<button id="send">Send</button>
-</div>
-</div>
-
-<h2 id="download">Download</h2>
-<p class="sub" style="margin:0">EVO is open source (MIT). Clone it, point it at a model, run the doctor.</p>
-<pre><code>git clone https://github.com/Batcomputer31/Evocode.git evocode
-cd evocode
-python3 -m venv evo_env &amp;&amp; source evo_env/bin/activate
-pip install -r requirements.txt
-export EVO_BASE_URL=http://127.0.0.1:8081/v1
-export EVO_MODEL=evo
-python3 shell.py --doctor
-python3 shell.py</code></pre>
-<p><a class="btn ghost" href="https://github.com/Batcomputer31/Evocode">EVO on GitHub</a></p>
-
-<footer>EVO — created by <b>Bat Certified</b>. Bulletproof, clean, smooth, production ready.<br>evonation.net</footer>
-</div>
-
+<div id="toast" role="status"></div>
 <script>
-const $=id=>document.getElementById(id), log=$('log');
-const savedBase=localStorage.getItem('evo_api_base'), savedTok=localStorage.getItem('evo_token');
-$('base').value=savedBase||(location.protocol.startsWith('http')&&location.port?location.origin:'');
-$('token').value=savedTok||'';
-$('save').onclick=()=>{localStorage.setItem('evo_api_base',$('base').value.trim().replace(/\/$/,''));
- localStorage.setItem('evo_token',$('token').value.trim());add('evo','Saved. Ask away.');checkLogin();};
-async function checkLogin(){try{const r=await fetch(base()+'/me',{headers:headers()});
- const d=await r.json();$('loginstate').innerHTML='<small>'+(d.logged_in?'● Logged in':
- (d.password_set?'Locked — log in to chat':'No password set yet — run evo --web-password at home'))+'</small>';
- return d.logged_in;}catch(e){$('loginstate').innerHTML='<small>EVO not reachable yet</small>';return false;}}
-$('login').onclick=async()=>{try{const r=await fetch(base()+'/login',{method:'POST',
- headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('password').value})});
- const d=await r.json();if(!r.ok)throw new Error(d.error||r.status);
- $('password').value='';add('evo','Logged in. Ask away.');checkLogin();}
- catch(e){add('evo','Login failed: '+e.message);}};
-$('password').addEventListener('keydown',e=>{if(e.key==='Enter')$('login').click();});
-$('logout').onclick=async()=>{await fetch(base()+'/logout',{method:'POST',headers:headers()});
- add('evo','Logged out.');checkLogin();};
-checkLogin();
-function add(cls,text){const d=document.createElement('div');d.className='msg '+cls;d.textContent=text;
- log.appendChild(d);log.scrollTop=log.scrollHeight;return d;}
-function base(){return ($('base').value.trim().replace(/\/$/,''))||location.origin;}
-function headers(){return {'Content-Type':'application/json','Authorization':'Bearer '+$('token').value.trim()};}
-async function api(path,opts){const r=await fetch(base()+path,Object.assign({headers:headers()},opts||{}));
- if(r.status===401)throw new Error('Token rejected — check your EVO token.');
- if(!r.ok)throw new Error('EVO said '+r.status);return r.json();}
-async function ask(){
- const prompt=$('prompt').value.trim();if(!prompt)return;
- if(!await checkLogin()){add('evo','Log in first — chat is locked.');return;}
- $('prompt').value='';add('me',prompt);$('spin').className='spin on';
- try{
-  const {job}=await api('/chat',{method:'POST',body:JSON.stringify({prompt})});
-  while(true){
-   await new Promise(r=>setTimeout(r,1500));
-   const s=await api('/chat/'+job);
-   if(s.status==='done'){$('spin').className='spin';add('evo',s.reply||'(no reply)');break;}
-   if(s.status==='error'){$('spin').className='spin';add('evo','Error: '+s.error);break;}
-   if(s.status==='approval'&&s.approval&&!document.getElementById('ap-'+s.approval.id)){
-    const box=document.createElement('div');box.className='approve';box.id='ap-'+s.approval.id;
-    box.textContent='Approve '+s.approval.name+': '+s.approval.summary;
-    [['Allow',true],['Always this chat','always'],['Deny',false]].forEach(([label,val])=>{
-     const b=document.createElement('button');b.textContent=label;
-     b.onclick=async()=>{box.remove();await api('/approve',{method:'POST',
-       body:JSON.stringify({job,approval:s.approval.id,allow:val})});};
-     box.appendChild(b);});
-    log.appendChild(box);log.scrollTop=log.scrollHeight;
-   }
-  }
- }catch(e){$('spin').className='spin';
-  add('evo','Could not reach EVO ('+e.message+'). Check you are logged in and evo --api is running at home.');}
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }
+              catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+let chats = store.get('evo_chats_v2', []);
+let activeId = store.get('evo_active_chat', '');
+let dashboard = null;
+let settings = {quiet:true, theme:'evo', model:'evo', voice:'alan', pitch:1, speed:1, voices:[]};
+let currentView = 'chat';
+let fileState = {root:'workspace', path:'', parent:'', items:[]};
+let previewState = null;
+let busy = false;
+
+$('base').value = localStorage.getItem('evo_api_base') || '';
+$('token').value = localStorage.getItem('evo_token') || '';
+document.body.dataset.theme = store.get('evo_theme', 'evo');
+
+function base() {
+  return ($('base').value.trim().replace(/\/$/, '')) || location.origin;
 }
-$('send').onclick=ask;
-$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter')ask();});
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-if(SR){$('mic').onclick=()=>{const r=new SR();r.lang='en-NZ';
- r.onresult=e=>{$('prompt').value=e.results[0][0].transcript;ask();};r.start();};}
-else{$('mic').style.display='none';}
+function headers(json=true) {
+  const h = {};
+  if (json) h['Content-Type'] = 'application/json';
+  const tok = $('token').value.trim();
+  if (tok) h.Authorization = 'Bearer ' + tok;
+  return h;
+}
+async function api(path, opts={}) {
+  const r = await fetch(base() + path, {...opts, headers:{...headers(), ...(opts.headers || {})}});
+  let data = {};
+  try { data = await r.json(); } catch {}
+  if (!r.ok) throw new Error(data.error || ('EVO said ' + r.status));
+  return data;
+}
+let toastTimer = 0;
+function toast(text) {
+  const el = $('toast'); el.textContent = text; el.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('on'), 3400);
+}
+function fmtTime(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  return d.toLocaleDateString([], {day:'numeric', month:'short'}) + ' ' +
+         d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+}
+function fmtSize(n) {
+  if (!n) return '0 B';
+  const u = ['B','KB','MB','GB']; let i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return (i ? n.toFixed(1) : n) + ' ' + u[i];
+}
+
+/* ---------- sign in / out ---------- */
+async function checkLogin() {
+  try {
+    const d = await api('/me');
+    if (d.logged_in) { await enterApp(); return true; }
+    showSignin(d.password_set ? '' :
+      'No password set yet — run evo --web-password at home.');
+    return false;
+  } catch {
+    showSignin('EVO is not reachable yet. Check the connection below.');
+    return false;
+  }
+}
+function showSignin(note, isError=false) {
+  $('app').hidden = true; $('signin').hidden = false;
+  const el = $('loginstate');
+  el.textContent = note || '';
+  el.classList.toggle('error', isError);
+  setTimeout(() => $('password').focus(), 60);
+}
+async function enterApp() {
+  $('signin').hidden = true; $('app').hidden = false;
+  if (!chats.length) newChat(false);
+  if (!chats.some(c => c.id === activeId)) activeId = chats[0].id;
+  renderChats(); renderThread(); showView('chat');
+  await refreshDashboard();
+}
+$('login-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const btn = $('login-btn'); btn.disabled = true; btn.textContent = 'Signing in…';
+  try {
+    await api('/login', {method:'POST',
+      body:JSON.stringify({password:$('password').value})});
+    $('password').value = '';
+    await enterApp();
+    toast('Signed in. EVO is ready.');
+  } catch (err) {
+    showSignin(err.message, true);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Sign in';
+  }
+});
+$('save-connection').onclick = () => {
+  localStorage.setItem('evo_api_base', $('base').value.trim().replace(/\/$/, ''));
+  localStorage.setItem('evo_token', $('token').value.trim());
+  checkLogin();
+};
+$('logout').onclick = async () => {
+  try { await api('/logout', {method:'POST', body:'{}'}); } catch {}
+  showSignin('Signed out.');
+};
+
+/* ---------- views ---------- */
+const VIEW_META = {
+  chat:['EVO','Quiet. Outcome + proof.'],
+  tasks:['Tasks','Unfinished work, finished by agents'],
+  workspace:['Workspace','Where EVO does the work'],
+  library:['Library','Files, notes and skills'],
+  connectors:['Connectors','Accounts, browser and Tor/VPN'],
+  settings:['Settings','Voice, model, quiet, theme']
+};
+function showView(name) {
+  currentView = name;
+  document.querySelectorAll('.view').forEach(v =>
+    v.classList.toggle('active', v.id === 'view-' + name));
+  document.querySelectorAll('#side-nav .nav-btn').forEach(b =>
+    b.classList.toggle('active', b.dataset.view === name));
+  const meta = VIEW_META[name] || VIEW_META.chat;
+  $('view-title').textContent = name === 'chat' && activeChat()
+    ? activeChat().title : meta[0];
+  $('view-subtitle').textContent = meta[1];
+  document.body.classList.remove('drawer-open');
+  if (name === 'chat') setTimeout(() => $('prompt').focus(), 80);
+}
+document.querySelectorAll('#side-nav .nav-btn').forEach(b =>
+  b.onclick = () => showView(b.dataset.view));
+$('menu-btn').onclick = () => document.body.classList.add('drawer-open');
+$('scrim').onclick = () => document.body.classList.remove('drawer-open');
+
+/* ---------- chats ---------- */
+function activeChat() { return chats.find(c => c.id === activeId); }
+function saveChats() {
+  store.set('evo_chats_v2', chats.slice(0, 80));
+  store.set('evo_active_chat', activeId);
+}
+function newChat(show=true) {
+  const chat = {id:Date.now().toString(36) + Math.random().toString(36).slice(2,7),
+                title:'New chat', created:Date.now(), updated:Date.now(), messages:[]};
+  chats.unshift(chat); activeId = chat.id; saveChats();
+  renderChats(); renderThread();
+  if (show) showView('chat');
+  return chat;
+}
+$('new-chat').onclick = () => newChat();
+
+function openChat(id) {
+  activeId = id; saveChats(); renderChats(); renderThread(); showView('chat');
+}
+function deleteChat(id) {
+  chats = chats.filter(c => c.id !== id);
+  if (!chats.length) { newChat(false); return; }
+  if (activeId === id) activeId = chats[0].id;
+  saveChats(); renderChats(); renderThread();
+  if (currentView === 'chat') showView('chat');
+}
+function chatMatches(chat, q) {
+  if (!q) return true;
+  return (chat.title + ' ' + chat.messages.map(m => m.text).join(' '))
+    .toLowerCase().includes(q);
+}
+function renderChats() {
+  const q = $('chat-search').value.trim().toLowerCase();
+  const list = $('chat-list'); list.innerHTML = '';
+  const shown = chats.filter(c => chatMatches(c, q)).slice(0, 30);
+  if (!shown.length) list.innerHTML = '<div class="empty-note">No chats yet.</div>';
+  for (const chat of shown) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chat-item' + (chat.id === activeId ? ' active' : '');
+    b.innerHTML = `<span class="grow"><span class="title">${esc(chat.title)}</span>
+      <span class="when">${esc(fmtTime(chat.updated))}</span></span>
+      <span class="del" title="Delete chat" aria-label="Delete chat">×</span>`;
+    b.onclick = e => {
+      if (e.target.classList.contains('del')) deleteChat(chat.id);
+      else openChat(chat.id);
+    };
+    list.appendChild(b);
+  }
+}
+$('chat-search').addEventListener('input', renderChats);
+
+
+function renderMarkdown(text) {
+  const parts = String(text || '').split(/```(?:\w+)?\n?/);
+  let html = '';
+  parts.forEach((part, i) => {
+    if (i % 2 === 1) {
+      const code = `<pre><code>${esc(part.replace(/\n$/, ''))}</code></pre>`;
+      const lines = part.split('\n').length;
+      html += settings.quiet && lines > 8
+        ? `<details><summary>Code · ${lines} lines</summary>${code}</details>` : code;
+      return;
+    }
+    const lines = part.split('\n');
+    let list = false;
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line) { if (list) { html += '</ul>'; list = false; } continue; }
+      let inline = esc(line)
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      if (/^[-*•]\s+/.test(line)) {
+        if (!list) { html += '<ul>'; list = true; }
+        html += `<li>${inline.replace(/^[-*•]\s+/, '')}</li>`;
+      } else {
+        if (list) { html += '</ul>'; list = false; }
+        html += `<p>${inline}</p>`;
+      }
+    }
+    if (list) html += '</ul>';
+  });
+  return html || '<p></p>';
+}
+function messageEl(msg) {
+  const row = document.createElement('div');
+  row.className = 'msg-row ' + msg.role;
+  if (msg.role === 'evo') {
+    const av = document.createElement('div');
+    av.className = 'avatar'; av.textContent = 'EVO'; row.appendChild(av);
+  }
+  const bubble = document.createElement('div');
+  bubble.className = 'msg ' + msg.role;
+  bubble.innerHTML = renderMarkdown(msg.text);
+  const meta = document.createElement('div'); meta.className = 'msg-meta';
+  meta.innerHTML = `<span>${esc(msg.role === 'me' ? 'Bat' : 'EVO')} · ${esc(fmtTime(msg.ts))}</span>`;
+  const copy = document.createElement('button');
+  copy.type = 'button'; copy.className = 'copy-btn'; copy.textContent = 'Copy';
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(msg.text); toast('Copied.'); }
+    catch { toast('Copy blocked by the browser.'); }
+  };
+  meta.appendChild(copy); bubble.appendChild(meta); row.appendChild(bubble);
+  return row;
+}
+function renderThread() {
+  const thread = $('thread'); thread.innerHTML = '';
+  const chat = activeChat();
+  if (!chat || !chat.messages.length) {
+    thread.innerHTML = `<div class="welcome">
+      <div class="logo">EVO<span class="dash">-</span>CODE</div>
+      <div class="goldline"></div><div class="gold2"></div><div class="gold3"></div>
+      <h1>What are we building, Bat?</h1>
+      <p>Ask, assign a task, check the markets, or open EVO's browser.
+      Quiet while it works — outcome and proof at the end.</p>
+      <div class="chips">
+        <button class="chip" type="button">Run the doctor and report</button>
+        <button class="chip" type="button">What tasks are unfinished?</button>
+        <button class="chip" type="button">Check my markets</button>
+        <button class="chip" type="button">Where is my browser exiting?</button>
+      </div></div>`;
+    thread.querySelectorAll('.chip').forEach(chip =>
+      chip.onclick = () => { $('prompt').value = chip.textContent; ask(); });
+    return;
+  }
+  for (const msg of chat.messages) thread.appendChild(messageEl(msg));
+  scrollLog(false);
+}
+function scrollLog(smooth=true) {
+  const log = $('log');
+  requestAnimationFrame(() => log.scrollTo({top:log.scrollHeight,
+    behavior:smooth ? 'smooth' : 'auto'}));
+}
+function addMessage(role, text) {
+  let chat = activeChat() || newChat(false);
+  const msg = {role, text:String(text || ''), ts:Date.now()};
+  chat.messages.push(msg); chat.updated = Date.now();
+  if (role === 'me' && chat.title === 'New chat')
+    chat.title = msg.text.replace(/\s+/g, ' ').slice(0, 54) || 'New chat';
+  chats.sort((a, b) => b.updated - a.updated);
+  saveChats(); renderChats();
+  const welcome = $('thread').querySelector('.welcome');
+  if (welcome) renderThread();
+  else { $('thread').appendChild(messageEl(msg)); scrollLog(); }
+  if (currentView === 'chat') $('view-title').textContent = chat.title;
+  return msg;
+}
+</script>
+<script>
+'use strict';
+/* ---------- chat send / approvals ---------- */
+let workTimer = 0, workStart = 0;
+function setWorking(on) {
+  $('working').classList.toggle('on', on);
+  $('send').disabled = on; busy = on;
+  clearInterval(workTimer);
+  if (on) {
+    workStart = Date.now(); $('working-time').textContent = '';
+    workTimer = setInterval(() => {
+      $('working-time').textContent =
+        Math.round((Date.now() - workStart) / 1000) + 's';
+    }, 1000);
+    scrollLog();
+  }
+}
+async function ask(text) {
+  const prompt = String(text ?? $('prompt').value).trim();
+  if (!prompt || busy) return;
+  showView('chat');
+  $('prompt').value = ''; autoGrow();
+  addMessage('me', prompt);
+  setWorking(true);
+  try {
+    const {job} = await api('/chat', {method:'POST',
+      body:JSON.stringify({prompt})});
+    while (true) {
+      await new Promise(r => setTimeout(r, 1300));
+      const s = await api('/chat/' + job);
+      if (s.status === 'done') {
+        setWorking(false);
+        addMessage('evo', s.reply || '(no reply)');
+        refreshDashboard(false);
+        break;
+      }
+      if (s.status === 'error') {
+        setWorking(false);
+        addMessage('evo', 'Error: ' + s.error);
+        break;
+      }
+      if (s.status === 'approval' && s.approval &&
+          !document.getElementById('ap-' + s.approval.id)) {
+        const box = document.createElement('div');
+        box.className = 'approve'; box.id = 'ap-' + s.approval.id;
+        box.innerHTML = `<strong>Approve?</strong>
+          <div>${esc(s.approval.name)} — ${esc(s.approval.summary)}</div>`;
+        const row = document.createElement('div'); row.className = 'row';
+        [['Allow', true, 'btn green'], ['Always this chat', 'always', 'btn'],
+         ['Deny', false, 'btn danger']].forEach(([label, val, cls]) => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = cls; b.textContent = label;
+          b.onclick = async () => {
+            box.remove();
+            try {
+              await api('/approve', {method:'POST', body:JSON.stringify(
+                {job, approval:s.approval.id, allow:val})});
+            } catch (e) { toast(e.message); }
+          };
+          row.appendChild(b);
+        });
+        box.appendChild(row);
+        $('thread').appendChild(box); scrollLog();
+      }
+    }
+  } catch (e) {
+    setWorking(false);
+    addMessage('evo', 'Could not reach EVO: ' + e.message);
+    if (/unauthorized|log in/i.test(e.message)) showSignin('Sign in again.', true);
+  }
+}
+$('send').onclick = () => ask();
+function autoGrow() {
+  const el = $('prompt');
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 170) + 'px';
+}
+$('prompt').addEventListener('input', autoGrow);
+$('prompt').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); }
+});
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault(); newChat();
+  }
+  if (e.key === 'Escape') {
+    document.body.classList.remove('drawer-open');
+    $('preview-modal').hidden = true;
+  }
+});
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (SR) {
+  $('mic').onclick = () => {
+    const r = new SR(); r.lang = 'en-NZ';
+    r.onresult = e => { $('prompt').value = e.results[0][0].transcript; ask(); };
+    r.onerror = () => toast('Voice input did not catch that.');
+    r.start(); toast('Listening…');
+  };
+} else {
+  $('mic').onclick = () => toast('Voice input is not supported in this browser.');
+}
+
+/* ---------- actions ---------- */
+async function runAction(action, targetId, value, btn) {
+  if (btn) btn.disabled = true;
+  const target = targetId ? $(targetId) : null;
+  if (target) { target.hidden = false; target.textContent = 'Working…'; }
+  else if (!busy) setWorking(true);
+  try {
+    const out = await api('/action', {method:'POST',
+      body:JSON.stringify({action, value:value || ''})});
+    const text = (out.title ? out.title + '\n' : '') + (out.text || 'Done.');
+    if (target) {
+      target.textContent = text;
+      if (out.image_b64) {
+        const img = document.createElement('img');
+        img.alt = 'EVO browser screenshot';
+        img.src = 'data:image/png;base64,' + out.image_b64;
+        target.appendChild(img);
+      }
+    } else {
+      showView('chat'); addMessage('evo', text);
+    }
+    if (out.audio_b64) {
+      const audio = new Audio('data:audio/wav;base64,' + out.audio_b64);
+      audio.play().catch(() => toast('Tap Play sample again to hear it.'));
+    }
+    if (['tor_on','tor_off','vpn_off','vpn_proxy','vpn_exit',
+         'browser_headed','browser_headless'].includes(action))
+      refreshDashboard(false);
+    return out;
+  } catch (e) {
+    if (target) target.textContent = 'Error: ' + e.message;
+    else { showView('chat'); addMessage('evo', 'Error: ' + e.message); }
+    toast(e.message);
+  } finally {
+    if (btn) btn.disabled = false;
+    if (!target) setWorking(false);
+  }
+}
+document.querySelectorAll('[data-action]').forEach(btn =>
+  btn.onclick = () => runAction(btn.dataset.action, btn.dataset.target, '', btn));
+document.querySelectorAll('[data-refresh]').forEach(btn =>
+  btn.onclick = async () => { btn.disabled = true;
+    await refreshDashboard(); btn.disabled = false; toast('Refreshed.'); });
+$('browser-form').addEventListener('submit', e => {
+  e.preventDefault();
+  const mode = e.submitter && e.submitter.value === 'search'
+    ? 'browser_search' : 'browser_open';
+  runAction(mode, 'browser-result', $('browser-value').value.trim(), e.submitter);
+});
+$('dispatch-tasks').onclick = () =>
+  ask('Assign agents to finish every unfinished task, then report outcome + proof only.');
+$('voice-sample').onclick = e =>
+  runAction('voice_sample', '', '', e.currentTarget);
+
+/* ---------- dashboard ---------- */
+async function refreshDashboard(note=true) {
+  try {
+    dashboard = await api('/dashboard');
+    settings = {...settings, ...(dashboard.settings || {})};
+    applySettings();
+    renderTasks(); renderGoals(); renderWorkspace(); renderLibraryNotes();
+    renderConnectors(); renderBrowserVpn();
+    fileState = dashboard.files || fileState;
+    $('file-root').value = fileState.root || 'workspace';
+    renderFiles();
+    const open = dashboard.counts?.open_tasks || 0;
+    $('task-count').hidden = !open; $('task-count').textContent = open;
+    $('side-status').textContent = 'Model ' + (settings.model || 'evo') +
+      (settings.quiet ? ' · quiet' : ' · verbose');
+    $('login-pill').textContent = 'Signed in · ' + (settings.voice || 'alan') + ' voice';
+  } catch (e) {
+    if (note) toast('Dashboard: ' + e.message);
+  }
+}
+function statusPill(status) {
+  const cls = status === 'done' || status === 'active' ? 'ok'
+    : status === 'in-progress' || status === 'paused' ? 'warn' : '';
+  return `<span class="pill ${cls}">${esc(status || 'open')}</span>`;
+}
+function renderTasks() {
+  const list = $('tasks-list'); list.innerHTML = '';
+  const tasks = dashboard?.tasks || [];
+  if (!tasks.length) {
+    list.innerHTML = '<div class="empty-note">No tasks. Add one above.</div>';
+    return;
+  }
+  for (const t of tasks) {
+    const row = document.createElement('div'); row.className = 'list-item';
+    row.innerHTML = `<div class="grow"><strong>${esc(t.title)}</strong>
+      <small>${esc(t.id)}${t.assigned ? ' · ' + esc(t.assigned) : ''}${
+        t.result ? ' · ' + esc(String(t.result).slice(0, 160)) : ''}</small></div>
+      ${statusPill(t.status)}
+      ${t.status !== 'done' ? '<button class="btn small green" type="button">Done</button>' : ''}
+      ${t.status === 'open' ? '<button class="btn small" type="button">Start</button>' : ''}`;
+    const buttons = row.querySelectorAll('button');
+    buttons.forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try {
+        await api('/tasks/update', {method:'POST', body:JSON.stringify(
+          {id:t.id, status:b.textContent === 'Done' ? 'done' : 'in-progress'})});
+        await refreshDashboard(false); toast('Task updated.');
+      } catch (e) { toast(e.message); b.disabled = false; }
+    });
+    list.appendChild(row);
+  }
+}
+$('task-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const title = $('task-title').value.trim(); if (!title) return;
+  try {
+    await api('/tasks', {method:'POST', body:JSON.stringify({title})});
+    $('task-title').value = '';
+    await refreshDashboard(false); toast('Task added.');
+  } catch (err) { toast(err.message); }
+});
+function renderGoals() {
+  const list = $('goals-list'); list.innerHTML = '';
+  const goals = dashboard?.goals || [];
+  if (!goals.length) {
+    list.innerHTML = '<div class="empty-note">No goals yet.</div>'; return;
+  }
+  for (const g of goals) {
+    const row = document.createElement('div'); row.className = 'list-item';
+    row.innerHTML = `<div class="grow"><strong>${esc(g.title)}</strong>
+      <small>${esc(g.detail || g.id)}</small></div>${statusPill(g.status)}
+      ${g.status !== 'done' ? '<button class="btn small green" type="button">Done</button>' : ''}
+      ${g.status === 'active' ? '<button class="btn small" type="button">Pause</button>' : ''}
+      ${g.status === 'paused' ? '<button class="btn small" type="button">Resume</button>' : ''}`;
+    row.querySelectorAll('button').forEach(b => b.onclick = async () => {
+      const status = b.textContent === 'Done' ? 'done'
+        : b.textContent === 'Pause' ? 'paused' : 'active';
+      b.disabled = true;
+      try {
+        await api('/goals/update', {method:'POST',
+          body:JSON.stringify({id:g.id, status})});
+        await refreshDashboard(false); toast('Goal updated.');
+      } catch (err) { toast(err.message); b.disabled = false; }
+    });
+    list.appendChild(row);
+  }
+}
+$('goal-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    await api('/goals', {method:'POST', body:JSON.stringify(
+      {title:$('goal-title').value.trim(), detail:$('goal-detail').value.trim()})});
+    $('goal-title').value = ''; $('goal-detail').value = '';
+    await refreshDashboard(false); toast('Goal added.');
+  } catch (err) { toast(err.message); }
+});
+
+function renderWorkspace() {
+  const w = dashboard?.workspace || {};
+  $('workspace-subtitle').textContent =
+    (w.label || 'evocode/workspace') + ' — where EVO does the work.';
+  const cards = [
+    ['Files', w.files ?? 0, 'Across the workspace'],
+    ['Folders', w.dirs ?? 0, 'Projects and output'],
+    ['Quarantine', w.quarantine ?? 0, 'Uploads and downloads, never auto-run'],
+    ['Screenshots', w.screenshots ?? 0, 'Browser and desktop captures'],
+    ['Open tasks', dashboard?.counts?.open_tasks ?? 0, 'Waiting on an agent'],
+    ['Active goals', dashboard?.counts?.active_goals ?? 0, 'Kept in EVO context']
+  ];
+  $('workspace-cards').innerHTML = cards.map(([title, value, body]) =>
+    `<div class="card"><p style="font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase">${esc(title)}</p>
+     <h3 style="font-size:34px;margin:4px 0">${esc(value)}</h3><p>${esc(body)}</p></div>`).join('') +
+    `<div class="card"><h3>Quick actions</h3><p>Check the system or put EVO to work.</p>
+     <div class="row">
+       <button class="btn small" type="button" id="ws-doctor">Doctor</button>
+       <button class="btn small" type="button" id="ws-markets">Markets</button>
+       <button class="btn small green" type="button" id="ws-chat">Ask EVO</button>
+     </div></div>`;
+  $('ws-doctor').onclick = e => runAction('doctor', '', '', e.currentTarget);
+  $('ws-markets').onclick = e => runAction('markets', '', '', e.currentTarget);
+  $('ws-chat').onclick = () => { showView('chat'); $('prompt').focus(); };
+  const list = $('workspace-recent'); list.innerHTML = '';
+  const recent = w.recent || [];
+  if (!recent.length) list.innerHTML = '<div class="empty-note">No files yet.</div>';
+  for (const item of recent) {
+    const row = document.createElement('div'); row.className = 'list-item';
+    row.innerHTML = `<div class="file-icon">▤</div>
+      <div class="grow"><strong>${esc(item.path)}</strong>
+      <small>${fmtSize(item.size)} · ${esc(fmtTime(item.modified * 1000))}</small></div>
+      <button class="btn small" type="button">Ask EVO</button>`;
+    row.querySelector('button').onclick = () =>
+      ask(`Look at workspace/${item.path} and tell me what it is. Outcome + proof only.`);
+    list.appendChild(row);
+  }
+}
+$('workspace-library').onclick = () => showView('library');
+
+/* ---------- library ---------- */
+function renderLibraryNotes() {
+  const notes = $('notes-grid'); notes.innerHTML = '';
+  const items = dashboard?.notes || [];
+  if (!items.length) notes.innerHTML = '<div class="empty-note">No notes yet.</div>';
+  for (const n of items) {
+    const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = `<span class="pill">${esc(n.kind)}</span>
+      <h3 style="margin-top:10px">${esc(n.title)}</h3><p>${esc(n.body)}</p>
+      <div class="row"><small style="color:var(--faint)">${esc(n.source)}</small>
+      <button class="btn small" type="button">Ask EVO</button></div>`;
+    card.querySelector('button').onclick = () =>
+      ask(`Summarize this note and tell me anything I should act on: ${n.title}. ${n.body}`);
+    notes.appendChild(card);
+  }
+  const skills = $('skills-grid'); skills.innerHTML = '';
+  const list = dashboard?.skills || [];
+  if (!list.length) skills.innerHTML = '<div class="empty-note">No skills yet — ask EVO to save one.</div>';
+  for (const s of list) {
+    const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = `<h3>${esc(s.title)}</h3><p>${esc(s.body || s.name)}</p>
+      <div class="row"><span class="pill ok">${esc(s.name)}</span>
+      <button class="btn small" type="button">Run in chat</button></div>`;
+    card.querySelector('button').onclick = () =>
+      ask(`Run the ${s.name} skill. Report outcome + proof only.`);
+    skills.appendChild(card);
+  }
+}
+async function loadFiles(root, path) {
+  try {
+    fileState = await api('/files?root=' + encodeURIComponent(root) +
+                          '&path=' + encodeURIComponent(path || ''));
+    renderFiles();
+  } catch (e) { toast(e.message); }
+}
+function renderFiles() {
+  const crumbs = $('breadcrumbs'); crumbs.innerHTML = '';
+  const rootBtn = document.createElement('button');
+  rootBtn.type = 'button'; rootBtn.textContent = fileState.root;
+  rootBtn.onclick = () => loadFiles(fileState.root, '');
+  crumbs.appendChild(rootBtn);
+  const parts = (fileState.path || '').split('/').filter(Boolean);
+  parts.forEach((part, i) => {
+    crumbs.append(' / ');
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = part;
+    b.onclick = () => loadFiles(fileState.root, parts.slice(0, i + 1).join('/'));
+    crumbs.appendChild(b);
+  });
+  const q = $('file-filter').value.trim().toLowerCase();
+  const list = $('files-list'); list.innerHTML = '';
+  if (fileState.path) {
+    const up = document.createElement('div'); up.className = 'list-item';
+    up.innerHTML = `<div class="file-icon">↑</div><div class="grow"><strong>..</strong>
+      <small>Up one folder</small></div><button class="btn small" type="button">Open</button>`;
+    up.querySelector('button').onclick = () =>
+      loadFiles(fileState.root, fileState.parent || '');
+    list.appendChild(up);
+  }
+  const items = (fileState.items || []).filter(x =>
+    !q || x.name.toLowerCase().includes(q));
+  if (!items.length)
+    list.innerHTML += '<div class="empty-note">Nothing here.</div>';
+  for (const item of items) {
+    const row = document.createElement('div'); row.className = 'list-item';
+    row.innerHTML = `<div class="file-icon">${item.dir ? '▸' : '▤'}</div>
+      <div class="grow"><strong>${esc(item.name)}</strong>
+      <small>${item.dir ? 'Folder' : fmtSize(item.size)} · ${
+        esc(fmtTime(item.modified * 1000))}</small></div>
+      <button class="btn small ${item.dir ? 'green' : ''}" type="button">${
+        item.dir ? 'Open' : 'Preview'}</button>
+      ${item.dir ? '' : '<button class="btn small" type="button">Ask EVO</button>'}`;
+    const buttons = row.querySelectorAll('button');
+    buttons[0].onclick = () => item.dir
+      ? loadFiles(fileState.root, item.path) : previewFile(item);
+    if (buttons[1]) buttons[1].onclick = () =>
+      ask(`Look at ${fileState.root}/${item.path} and tell me what it is. Outcome + proof only.`);
+    list.appendChild(row);
+  }
+}
+$('file-root').onchange = e => loadFiles(e.target.value, '');
+$('file-filter').addEventListener('input', renderFiles);
+$('files-refresh').onclick = () => loadFiles(fileState.root, fileState.path);
+async function previewFile(item) {
+  try {
+    const out = await api('/file?root=' + encodeURIComponent(fileState.root) +
+                          '&path=' + encodeURIComponent(item.path));
+    previewState = {...out, root:fileState.root};
+    $('preview-title').textContent = out.path;
+    $('preview-body').textContent = out.text +
+      (out.truncated ? '\n\n[truncated]' : '');
+    $('preview-modal').hidden = false;
+  } catch (e) { toast(e.message); }
+}
+$('preview-close').onclick = () => $('preview-modal').hidden = true;
+$('preview-modal').addEventListener('click', e => {
+  if (e.target === $('preview-modal')) $('preview-modal').hidden = true;
+});
+$('preview-copy').onclick = async () => {
+  if (!previewState) return;
+  try { await navigator.clipboard.writeText(previewState.text); toast('Copied.'); }
+  catch { toast('Copy blocked by the browser.'); }
+};
+$('preview-ask').onclick = () => {
+  if (!previewState) return;
+  $('preview-modal').hidden = true;
+  ask(`Read ${previewState.root}/${previewState.path} and explain it plainly. Outcome + proof only.`);
+};
+
+/* ---------- upload to quarantine ---------- */
+let uploadFromChat = false;
+function pickUpload(fromChat) {
+  uploadFromChat = fromChat;
+  $('file-input').click();
+}
+$('attach').onclick = () => pickUpload(true);
+$('upload-btn').onclick = () => pickUpload(false);
+$('file-input').addEventListener('change', async e => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  if (file.size > 8 * 1024 * 1024) { toast('File is over 8 MB.'); return; }
+  toast('Uploading to quarantine…');
+  try {
+    const data = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+    const out = await api('/upload', {method:'POST',
+      body:JSON.stringify({name:file.name, data})});
+    toast('Quarantined: ' + out.name);
+    await refreshDashboard(false);
+    if (uploadFromChat) {
+      $('prompt').value = `I uploaded ${out.path} to quarantine. Inspect it safely and tell me what it is.`;
+      autoGrow(); $('prompt').focus();
+    } else {
+      $('file-root').value = 'quarantine';
+      await loadFiles('quarantine', '');
+    }
+  } catch (err) { toast(err.message); }
+});
+
+/* ---------- connectors / browser / tor ---------- */
+const CONNECTOR_HELP = {
+  facebook:'At the computer: evo --connect facebook — you log in yourself.',
+  messenger:'At the computer: evo --connect messenger — you log in yourself.',
+  gmail:'OAuth app or encrypted token at home. Email tools are ready.',
+  google_calendar:'OAuth app or encrypted token at home.',
+  google_drive:'OAuth app or encrypted token at home.',
+  github:'Fine-grained token stored encrypted at home.',
+  phone:'Point EVO at your phone service on the tailnet.'
+};
+function renderConnectors() {
+  const grid = $('connectors-grid'); grid.innerHTML = '';
+  for (const c of dashboard?.connectors || []) {
+    const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = `<div class="row" style="margin:0 0 10px">
+        <h3 style="margin:0;text-transform:capitalize">${esc(c.name.replaceAll('_', ' '))}</h3>
+        <span class="pill ${c.connected ? 'ok' : 'warn'}">${esc(c.state)}</span></div>
+      <p>${esc(CONNECTOR_HELP[c.name] || 'Connect at home; tokens stay encrypted.')}</p>
+      <p style="margin-top:8px"><small>${esc((c.scopes || []).join(' · '))}</small></p>
+      <div class="row"><button class="btn small" type="button">Ask EVO</button></div>`;
+    card.querySelector('button').onclick = () =>
+      ask(`Check the ${c.name} connector status and tell me the exact next step. Do not invent a connection.`);
+    grid.appendChild(card);
+  }
+}
+function renderBrowserVpn() {
+  const b = dashboard?.browser || {};
+  $('browser-status').textContent = [b.mode, b.route].filter(Boolean).join('\n') || 'Unknown';
+  $('browser-status').style.whiteSpace = 'pre-wrap';
+  const v = dashboard?.vpn || {};
+  $('vpn-status').textContent = v.text || 'Unknown';
+  const exits = $('exit-nodes'); exits.innerHTML = '';
+  const nodes = v.exit_nodes || [];
+  if (!nodes.length) exits.innerHTML = '<span class="pill warn">No exit nodes offered</span>';
+  for (const node of nodes) {
+    const b2 = document.createElement('button');
+    b2.type = 'button';
+    b2.className = 'btn small' + (v.current_exit === node ? ' green' : '');
+    b2.textContent = node + (v.current_exit === node ? ' · active' : '');
+    b2.onclick = () => runAction('vpn_exit', 'vpn-result', node, b2);
+    exits.appendChild(b2);
+  }
+  const off = document.createElement('button');
+  off.type = 'button'; off.className = 'btn small'; off.textContent = 'Exit off';
+  off.onclick = () => runAction('vpn_exit', 'vpn-result', 'off', off);
+  exits.appendChild(off);
+}
+
+/* ---------- settings ---------- */
+function applySettings() {
+  document.body.dataset.theme = settings.theme || 'evo';
+  store.set('evo_theme', settings.theme || 'evo');
+  const voice = $('set-voice');
+  voice.innerHTML = '';
+  for (const v of settings.voices || []) {
+    const o = document.createElement('option');
+    o.value = v.name; o.textContent = `${v.name} — ${v.label}`;
+    voice.appendChild(o);
+  }
+  if (settings.voice) voice.value = settings.voice;
+  $('set-pitch').value = settings.pitch || 1;
+  $('set-speed').value = settings.speed || 1;
+  $('pitch-out').textContent = Number(settings.pitch || 1).toFixed(2);
+  $('speed-out').textContent = Number(settings.speed || 1).toFixed(2);
+  $('set-model').value = settings.model || 'evo';
+  $('model-pill').textContent = 'model: ' + (settings.model || 'evo');
+  $('set-quiet').checked = !!settings.quiet;
+  $('set-base').value = $('base').value;
+  $('set-token').value = $('token').value;
+  document.querySelectorAll('#theme-row .swatch').forEach(b =>
+    b.classList.toggle('active', b.dataset.theme === settings.theme));
+  renderThread();
+}
+$('set-pitch').addEventListener('input', e =>
+  $('pitch-out').textContent = Number(e.target.value).toFixed(2));
+$('set-speed').addEventListener('input', e =>
+  $('speed-out').textContent = Number(e.target.value).toFixed(2));
+document.querySelectorAll('#theme-row .swatch').forEach(b =>
+  b.onclick = () => {
+    settings.theme = b.dataset.theme;
+    document.body.dataset.theme = settings.theme;
+    document.querySelectorAll('#theme-row .swatch').forEach(x =>
+      x.classList.toggle('active', x === b));
+  });
+$('save-settings').onclick = async e => {
+  const btn = e.currentTarget; btn.disabled = true;
+  try {
+    localStorage.setItem('evo_api_base', $('set-base').value.trim().replace(/\/$/, ''));
+    localStorage.setItem('evo_token', $('set-token').value.trim());
+    $('base').value = $('set-base').value.trim();
+    $('token').value = $('set-token').value.trim();
+    const out = await api('/settings', {method:'POST', body:JSON.stringify({
+      voice:$('set-voice').value,
+      pitch:Number($('set-pitch').value),
+      speed:Number($('set-speed').value),
+      model:$('set-model').value.trim(),
+      quiet:$('set-quiet').checked,
+      theme:settings.theme
+    })});
+    settings = {...settings, ...out.settings};
+    applySettings();
+    $('settings-note').textContent = 'Saved at home.';
+    toast('Settings saved.');
+    refreshDashboard(false);
+  } catch (err) {
+    $('settings-note').textContent = err.message;
+    toast(err.message);
+  } finally { btn.disabled = false; }
+};
+
+/* ---------- start ---------- */
+if (!chats.length) newChat(false);
+if (!chats.some(c => c.id === activeId)) activeId = chats[0].id;
+renderChats(); renderThread(); autoGrow();
+checkLogin();
 </script>
 </body>
 </html>
