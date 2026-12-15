@@ -193,7 +193,9 @@ svg.ico{width:18px;height:18px;flex:0 0 auto;stroke:currentColor;fill:none;strok
 .welcome{min-height:62vh;display:grid;place-items:center;animation:rise .5s ease both}
 .welcome .mark{text-align:center;opacity:.9}
 .welcome .mark .logo svg{width:190px}
-.welcome .mark .goldline{width:72px;margin:10px auto 0}
+.welcome .mark .goldline{width:170px;height:3px;margin:12px auto 5px}
+.welcome .mark .gold2{width:120px;height:3px;margin:5px auto}
+.welcome .mark .gold3{width:80px;height:2px;margin:5px auto}
 .msg-row{display:flex;gap:11px;align-items:flex-start;animation:msgin .3s cubic-bezier(.2,.8,.25,1) both}
 @keyframes msgin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .msg-row.me{justify-content:flex-end}
@@ -375,7 +377,7 @@ input[type="range"]{width:100%;accent-color:var(--green)}
 <!-- First screen: banner + password at the bottom, nothing else -->
 <section id="signin" aria-label="Sign in">
   <div class="signin-banner" aria-hidden="true">
-    <div class="logo" role="img" aria-label="EVO-CODE"><svg viewBox="0 0 640 110" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><text x="320" y="84" text-anchor="middle" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="94" font-weight="900" letter-spacing="3" fill="#083d1e" stroke="#ffffff" stroke-width="2" paint-order="stroke" stroke-linejoin="round">EVO<tspan fill="#8a6d14" stroke="none">-</tspan>CODE</text></svg></div>
+    <div class="logo" role="img" aria-label="EVO-CODE"><svg viewBox="0 0 640 110" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><text x="320" y="84" text-anchor="middle" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="94" font-weight="900" letter-spacing="3" fill="#ffffff" stroke="none">EVO<tspan fill="#8a6d14" stroke="none">-</tspan>CODE</text></svg></div>
     <div class="goldline"></div><div class="gold2"></div><div class="gold3"></div>
   </div>
   <form class="signin-bottom" id="login-form">
@@ -864,8 +866,8 @@ function renderThread() {
   const chat = activeChat();
   if (!chat || !chat.messages.length) {
     thread.innerHTML = `<div class="welcome"><div class="mark">
-      <div class="logo" role="img" aria-label="EVO-CODE"><svg viewBox="0 0 640 110" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><text x="320" y="84" text-anchor="middle" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="94" font-weight="900" letter-spacing="3" fill="#083d1e" stroke="#ffffff" stroke-width="2" paint-order="stroke" stroke-linejoin="round">EVO<tspan fill="#8a6d14" stroke="none">-</tspan>CODE</text></svg></div>
-      <div class="goldline"></div></div></div>`;
+      <div class="logo" role="img" aria-label="EVO-CODE"><svg viewBox="0 0 640 110" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><text x="320" y="84" text-anchor="middle" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="94" font-weight="900" letter-spacing="3" fill="#ffffff" stroke="none">EVO<tspan fill="#8a6d14" stroke="none">-</tspan>CODE</text></svg></div>
+      <div class="goldline"></div><div class="gold2"></div><div class="gold3"></div></div></div>`;
     return;
   }
   for (const msg of chat.messages) thread.appendChild(messageEl(msg));
