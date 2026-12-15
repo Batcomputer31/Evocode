@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>EVO</title>
 <meta name="description" content="EVO — your own AI agent. Created by Bat Certified.">
-<meta name="theme-color" content="#04120a">
+<meta name="theme-color" content="#000000">
 <style>
 :root{
-  --bg:#04120a;--bg2:#071a0f;--panel:#0a2114;--panel2:#0d2a19;--raise:#12351f;
+  --bg:#000000;--bg2:#071a0f;--panel:#0a2114;--panel2:#0d2a19;--raise:#12351f;
   --line:#1d4029;--line2:#2a5a3a;--text:#eef7f0;--muted:#9db8a6;--faint:#6f8f7b;
   --green:#0f4023;--bright:#1d5c34;--gold:#7a5f10;--gold2:#9a7a1e;
   --me:#14532d;--danger:#ff7a6b;--shadow:0 24px 70px rgba(0,0,0,.5);
@@ -23,15 +23,15 @@ html,body{height:100%}
 body{
   margin:0;color:var(--text);overflow:hidden;
   background:
-    radial-gradient(900px 520px at 75% -180px,rgba(20,83,45,.28),transparent 62%),
-    radial-gradient(700px 460px at -160px 110%,rgba(122,95,16,.12),transparent 60%),
-    linear-gradient(27deg,#060d08 5px,transparent 5px) 0 5px,
-    linear-gradient(207deg,#060d08 5px,transparent 5px) 10px 0,
-    linear-gradient(27deg,#101a12 5px,transparent 5px) 0 10px,
-    linear-gradient(207deg,#101a12 5px,transparent 5px) 10px 5px,
-    linear-gradient(90deg,#0a140d 10px,transparent 10px),
-    linear-gradient(#0d1710 25%,#0a120c 25%,#0a120c 50%,transparent 50%,transparent 75%,#121e15 75%,#121e15);
-  background-color:#050b07;
+    radial-gradient(900px 520px at 75% -180px,rgba(20,83,45,.07),transparent 62%),
+    radial-gradient(700px 460px at -160px 110%,rgba(122,95,16,.04),transparent 60%),
+    linear-gradient(27deg,#020202 5px,transparent 5px) 0 5px,
+    linear-gradient(207deg,#020202 5px,transparent 5px) 10px 0,
+    linear-gradient(27deg,#0a0a0a 5px,transparent 5px) 0 10px,
+    linear-gradient(207deg,#0a0a0a 5px,transparent 5px) 10px 5px,
+    linear-gradient(90deg,#050505 10px,transparent 10px),
+    linear-gradient(#070707 25%,#030303 25%,#030303 50%,transparent 50%,transparent 75%,#0c0c0c 75%,#0c0c0c);
+  background-color:#000000;
   background-size:auto,auto,20px 20px,20px 20px,20px 20px,20px 20px,20px 20px,20px 20px;
   font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   -webkit-font-smoothing:antialiased;
@@ -48,28 +48,24 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 /* ---------- sign in ---------- */
 #signin{position:fixed;inset:0;min-height:100dvh;overflow:hidden;
   background:
-    radial-gradient(900px 560px at 50% 36%,rgba(20,83,45,.38),transparent 65%),
-    radial-gradient(700px 420px at 50% 115%,rgba(138,109,20,.14),transparent 60%),
-    linear-gradient(27deg,#060d08 5px,transparent 5px) 0 5px,
-    linear-gradient(207deg,#060d08 5px,transparent 5px) 10px 0,
-    linear-gradient(27deg,#101a12 5px,transparent 5px) 0 10px,
-    linear-gradient(207deg,#101a12 5px,transparent 5px) 10px 5px,
-    linear-gradient(90deg,#0a140d 10px,transparent 10px),
-    linear-gradient(#0d1710 25%,#0a120c 25%,#0a120c 50%,transparent 50%,transparent 75%,#121e15 75%,#121e15);
-  background-color:#050b07;background-size:auto,auto,20px 20px,20px 20px,20px 20px,20px 20px,20px 20px,20px 20px}
+    radial-gradient(900px 560px at 50% 36%,rgba(20,83,45,.07),transparent 65%),
+    radial-gradient(700px 420px at 50% 115%,rgba(138,109,20,.05),transparent 60%),
+    linear-gradient(27deg,#020202 5px,transparent 5px) 0 5px,
+    linear-gradient(207deg,#020202 5px,transparent 5px) 10px 0,
+    linear-gradient(27deg,#0a0a0a 5px,transparent 5px) 0 10px,
+    linear-gradient(207deg,#0a0a0a 5px,transparent 5px) 10px 5px,
+    linear-gradient(90deg,#050505 10px,transparent 10px),
+    linear-gradient(#070707 25%,#030303 25%,#030303 50%,transparent 50%,transparent 75%,#0c0c0c 75%,#0c0c0c);
+  background-color:#000000;background-size:auto,auto,20px 20px,20px 20px,20px 20px,20px 20px,20px 20px,20px 20px}
 .signin-banner{position:absolute;left:0;right:0;top:34%;transform:translateY(-50%);
   text-align:center;padding:0 16px;animation:rise .7s cubic-bezier(.2,.8,.25,1) both}
 @keyframes rise{from{opacity:0;transform:translateY(calc(-50% + 18px))}to{opacity:1;transform:translateY(-50%)}}
 .logo{line-height:0;text-align:center}
 .logo svg{width:min(88vw,620px);height:auto;display:block;margin:0 auto;filter:drop-shadow(0 0 18px rgba(29,92,52,.45))}
-.goldline{height:5px;width:min(620px,88%);margin:26px auto 7px;border-radius:99px;position:relative;overflow:hidden;
-  background:linear-gradient(90deg,transparent,var(--gold),var(--gold2),var(--gold),transparent)}
-.goldline:after{content:"";position:absolute;inset:0;width:38%;
-  background:linear-gradient(90deg,transparent,rgba(255,255,255,.85),transparent);
-  animation:flow 2.8s linear infinite}
-@keyframes flow{from{transform:translateX(-130%)}to{transform:translateX(340%)}}
-.gold2{height:4px;width:min(440px,64%);margin:6px auto;border-radius:99px;background:var(--gold);opacity:.72}
-.gold3{height:3px;width:min(300px,44%);margin:6px auto;border-radius:99px;background:var(--gold);opacity:.45}
+.goldline,.gold2,.gold3{border-radius:99px;background:var(--gold2);margin-left:auto;margin-right:auto}
+.goldline{height:4px;width:min(700px,calc(100vw - 36px));margin-top:3px;margin-bottom:8px}
+.gold2{height:4px;width:min(500px,74vw);margin-top:7px;margin-bottom:7px}
+.gold3{height:4px;width:min(360px,54vw);margin-top:7px;margin-bottom:7px}
 .signin-bottom{position:absolute;left:0;right:0;bottom:0;
   padding:0 22px calc(26px + env(safe-area-inset-bottom));
   display:flex;flex-direction:column;align-items:center;gap:12px}
@@ -204,14 +200,14 @@ body{
     radial-gradient(1px 1px at 24% 44%,rgba(216,195,122,.6),transparent 60%),
     radial-gradient(1px 1px at 68% 88%,rgba(255,255,255,.6),transparent 60%),
     radial-gradient(1px 1px at 86% 52%,rgba(255,255,255,.5),transparent 60%),
-    radial-gradient(900px 520px at 75% -180px,rgba(20,83,45,.30),transparent 62%),
-    radial-gradient(760px 480px at -160px 112%,rgba(138,109,20,.13),transparent 60%),
-    linear-gradient(27deg,#030604 5px,transparent 5px) 0 5px,
-    linear-gradient(207deg,#030604 5px,transparent 5px) 10px 0,
-    linear-gradient(27deg,#090f0b 5px,transparent 5px) 0 10px,
-    linear-gradient(207deg,#090f0b 5px,transparent 5px) 10px 5px,
-    linear-gradient(90deg,#050908 10px,transparent 10px),
-    linear-gradient(#080e0a 25%,#040806 25%,#040806 50%,transparent 50%,transparent 75%,#0a120d 75%,#0a120d);
+    radial-gradient(900px 520px at 75% -180px,rgba(20,83,45,.07),transparent 62%),
+    radial-gradient(760px 480px at -160px 112%,rgba(138,109,20,.05),transparent 60%),
+    linear-gradient(27deg,#010101 5px,transparent 5px) 0 5px,
+    linear-gradient(207deg,#010101 5px,transparent 5px) 10px 0,
+    linear-gradient(27deg,#060606 5px,transparent 5px) 0 10px,
+    linear-gradient(207deg,#060606 5px,transparent 5px) 10px 5px,
+    linear-gradient(90deg,#030303 10px,transparent 10px),
+    linear-gradient(#050505 25%,#020202 25%,#020202 50%,transparent 50%,transparent 75%,#070707 75%,#070707);
   background-color:#000;
   background-size:640px 640px,760px 760px,880px 880px,700px 700px,820px 820px,
     580px 580px,940px 940px,660px 660px,780px 780px,720px 720px,
@@ -237,28 +233,28 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
     radial-gradient(1px 1px at 92% 78%,rgba(159,232,187,.7),transparent 60%),
     radial-gradient(1px 1px at 6% 88%,rgba(255,255,255,.6),transparent 60%),
     radial-gradient(1.5px 1.5px at 52% 10%,rgba(255,255,255,.8),transparent 60%),
-    radial-gradient(980px 600px at 50% 42%,rgba(20,83,45,.36),transparent 65%),
-    radial-gradient(760px 460px at 50% 118%,rgba(138,109,20,.15),transparent 60%),
-    linear-gradient(27deg,#030604 5px,transparent 5px) 0 5px,
-    linear-gradient(207deg,#030604 5px,transparent 5px) 10px 0,
-    linear-gradient(27deg,#090f0b 5px,transparent 5px) 0 10px,
-    linear-gradient(207deg,#090f0b 5px,transparent 5px) 10px 5px,
-    linear-gradient(90deg,#050908 10px,transparent 10px),
-    linear-gradient(#080e0a 25%,#040806 25%,#040806 50%,transparent 50%,transparent 75%,#0a120d 75%,#0a120d);
+    radial-gradient(980px 600px at 50% 42%,rgba(20,83,45,.07),transparent 65%),
+    radial-gradient(760px 460px at 50% 118%,rgba(138,109,20,.05),transparent 60%),
+    linear-gradient(27deg,#010101 5px,transparent 5px) 0 5px,
+    linear-gradient(207deg,#010101 5px,transparent 5px) 10px 0,
+    linear-gradient(27deg,#060606 5px,transparent 5px) 0 10px,
+    linear-gradient(207deg,#060606 5px,transparent 5px) 10px 5px,
+    linear-gradient(90deg,#030303 10px,transparent 10px),
+    linear-gradient(#050505 25%,#020202 25%,#020202 50%,transparent 50%,transparent 75%,#070707 75%,#070707);
   background-color:#000;
   background-size:640px 640px,760px 760px,880px 880px,700px 700px,820px 820px,
     580px 580px,940px 940px,auto,auto,20px 20px,20px 20px,20px 20px,20px 20px,20px 20px,20px 20px;
 }
 /* logo lower, never cut at top; three gold lines spaced nicely */
 .signin-banner{top:43%}
-.signin-banner .goldline{margin:10px auto 6px}
-.signin-banner .gold2{margin:6px auto}
-.signin-banner .gold3{margin:6px auto}
+.signin-banner .goldline{margin:3px auto 8px}
+.signin-banner .gold2{margin:7px auto}
+.signin-banner .gold3{margin:7px auto}
 .logo svg{filter:drop-shadow(0 0 22px rgba(29,92,52,.55)) drop-shadow(0 0 46px rgba(138,109,20,.22))}
 .welcome{min-height:58vh;align-content:start;padding-top:13vh}
-.welcome .mark .goldline{margin:20px auto 10px}
-.welcome .mark .gold2{margin:9px auto}
-.welcome .mark .gold3{margin:9px auto}
+.welcome .mark .goldline{margin:3px auto 7px}
+.welcome .mark .gold2{margin:7px auto}
+.welcome .mark .gold3{margin:7px auto}
 /* glass panels everywhere */
 aside{background:rgba(4,14,8,.58);backdrop-filter:blur(22px) saturate(1.3);
   -webkit-backdrop-filter:blur(22px) saturate(1.3);
@@ -289,12 +285,13 @@ aside{background:rgba(4,14,8,.58);backdrop-filter:blur(22px) saturate(1.3);
 /* ---------- chat ---------- */
 #log{flex:1;min-height:0;overflow:auto;padding:26px 18px 18px;scroll-behavior:smooth}
 .thread{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
-.welcome{min-height:62vh;display:grid;place-items:center;animation:rise .5s ease both}
+.welcome{min-height:62vh;display:grid;place-items:center;animation:fadein .5s ease both}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
 .welcome .mark{text-align:center;opacity:.9}
 .welcome .mark .logo svg{width:190px}
-.welcome .mark .goldline{width:170px;height:3px;margin:12px auto 5px}
-.welcome .mark .gold2{width:120px;height:3px;margin:5px auto}
-.welcome .mark .gold3{width:80px;height:2px;margin:5px auto}
+.welcome .mark .goldline{width:224px;height:4px;margin:3px auto 7px}
+.welcome .mark .gold2{width:156px;height:4px;margin:7px auto}
+.welcome .mark .gold3{width:104px;height:4px;margin:7px auto}
 .msg-row{display:flex;gap:11px;align-items:flex-start;animation:msgin .3s cubic-bezier(.2,.8,.25,1) both}
 @keyframes msgin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .msg-row.me{justify-content:flex-end}
@@ -550,17 +547,17 @@ input[type="range"]{width:100%;accent-color:var(--green)}
   color:var(--text);
   background:
     linear-gradient(160deg,rgba(29,92,52,.20),rgba(4,18,10,.55) 42%,rgba(122,95,16,.14)),
-    linear-gradient(27deg,#060d08 5px,transparent 5px) 0 5px,
-    linear-gradient(207deg,#060d08 5px,transparent 5px) 10px 0,
-    linear-gradient(27deg,#101a12 5px,transparent 5px) 0 10px,
-    linear-gradient(207deg,#101a12 5px,transparent 5px) 10px 5px,
-    linear-gradient(90deg,#0a140d 10px,transparent 10px),
-    linear-gradient(#0d1710 25%,#0a120c 25%,#0a120c 50%,transparent 50%,transparent 75%,#121e15 75%,#121e15);
+    linear-gradient(27deg,#020202 5px,transparent 5px) 0 5px,
+    linear-gradient(207deg,#020202 5px,transparent 5px) 10px 0,
+    linear-gradient(27deg,#0a0a0a 5px,transparent 5px) 0 10px,
+    linear-gradient(207deg,#0a0a0a 5px,transparent 5px) 10px 5px,
+    linear-gradient(90deg,#050505 10px,transparent 10px),
+    linear-gradient(#070707 25%,#030303 25%,#030303 50%,transparent 50%,transparent 75%,#0c0c0c 75%,#0c0c0c);
   background-color:rgba(5,16,10,.88);
   background-size:auto,20px 20px,20px 20px,20px 20px,20px 20px,20px 20px,20px 20px;
   border:1px solid rgba(154,122,30,.65);
   box-shadow:0 34px 90px rgba(0,0,0,.68),0 0 0 1px rgba(255,255,255,.05) inset,
-    0 0 44px rgba(20,83,45,.28);
+    0 0 44px rgba(20,83,45,.07);
   backdrop-filter:blur(20px) saturate(1.25);
   -webkit-backdrop-filter:blur(20px) saturate(1.25);
   transform:translateX(calc(100% + 28px)) scale(.985);opacity:0;pointer-events:none;
