@@ -521,22 +521,31 @@ body.dragging #drop-overlay{display:grid}
 #camera-state{color:var(--muted);text-align:center;font-size:14px;flex:0 0 auto}
 
 
-/* ---------- voice face: dotty star-particle orb ---------- */
-#voice-overlay{position:fixed;inset:0;z-index:68;display:none;place-items:center;
-  padding:20px;background:rgba(0,0,0,.78);backdrop-filter:blur(14px);
-  -webkit-backdrop-filter:blur(14px)}
+/* ---------- voice face: floating dotty star head, chat stays visible ---------- */
+#voice-overlay{position:fixed;inset:0;z-index:68;display:none;justify-items:center;
+  align-items:start;height:100dvh;padding:12px;
+  padding-top:calc(10px + env(safe-area-inset-top));
+  background:transparent;pointer-events:none;overscroll-behavior:contain}
 #voice-overlay.open{display:grid}
-.voice-card{width:min(560px,100%);max-height:94dvh;overflow:auto;text-align:center;padding:22px 22px 20px;
-  border-radius:26px;border:1px solid rgba(154,122,30,.55);
-  background:linear-gradient(165deg,rgba(18,53,31,.5),rgba(2,8,5,.88) 55%,rgba(138,109,20,.16));
-  box-shadow:0 40px 100px rgba(0,0,0,.75),0 0 60px rgba(20,83,45,.3);
-  animation:rise .45s cubic-bezier(.2,.8,.25,1) both}
-#voice-canvas{width:min(340px,82vw,50dvh);height:min(340px,82vw,50dvh);display:block;margin:0 auto}
+.voice-card{width:min(440px,100%);max-height:calc(100dvh - 150px);overflow:visible;
+  text-align:center;padding:0;margin:2dvh auto 0;border:none;border-radius:0;
+  background:transparent;box-shadow:none;pointer-events:none;
+  animation:modalrise .35s ease both}
+#voice-canvas{width:min(320px,76vw,40dvh);height:min(320px,76vw,40dvh);
+  display:block;margin:0 auto;pointer-events:none;
+  filter:drop-shadow(0 18px 34px rgba(0,0,0,.65)) drop-shadow(0 0 26px rgba(138,109,20,.28));
+  animation:voicefloat 5s ease-in-out infinite}
+@keyframes voicefloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+@media (max-width:480px){
+  .voice-card{max-height:calc(100dvh - 140px);margin-top:1dvh}
+  #voice-canvas{width:min(280px,74vw,36dvh);height:min(280px,74vw,36dvh)}
+  .voice-text{min-height:0}}
 .voice-state{font-size:12px;font-weight:900;letter-spacing:.24em;text-transform:uppercase;
   color:#c9b678;margin-top:4px}
-.voice-text{min-height:52px;margin:12px auto 4px;max-width:460px;color:#dff5e5;
-  font-size:16.5px;line-height:1.5}
-.voice-row{display:flex;gap:9px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+.voice-text{min-height:0;margin:8px auto 2px;max-width:400px;color:#eaffef;
+  font-size:16px;line-height:1.45;text-shadow:0 2px 14px #000,0 0 22px rgba(0,0,0,.9)}
+.voice-row{display:flex;gap:9px;justify-content:center;flex-wrap:wrap;margin-top:12px;pointer-events:auto}
+.voice-row .btn{background:rgba(4,16,9,.78);backdrop-filter:blur(8px)}
 .voice-talk{padding:14px 30px;border-radius:99px;border:1px solid var(--gold);
   background:linear-gradient(180deg,#0e3a20,var(--green));color:#fff;font-weight:900;
   letter-spacing:.05em;box-shadow:0 14px 34px rgba(20,83,45,.4),0 0 26px rgba(138,109,20,.25);
