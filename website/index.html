@@ -346,16 +346,31 @@ aside{background:rgba(4,14,8,.58);backdrop-filter:blur(22px) saturate(1.3);
 }
 .composer textarea::placeholder{color:var(--faint)}
 .composer .icon-btn{width:44px;height:44px;border-radius:13px}
-.composer-below{max-width:860px;margin:9px auto 0;display:flex;align-items:center;gap:8px}
-.composer-below .icon-btn{width:44px;height:44px;border-radius:13px}
 .side-tools{display:grid;grid-template-columns:1fr 1fr;gap:7px}
 .side-tools .action-btn{justify-content:flex-start;padding:10px 11px}
-@media(max-width:560px){.composer .send-btn{width:40px;height:40px}.composer-below .icon-btn{width:40px;height:40px}}
+@media(max-width:560px){.composer .send-btn,.composer .plus-btn{width:40px;height:40px}}
 .send-btn{width:44px;height:44px;flex:0 0 auto;display:grid;place-items:center;border-radius:14px;
   border:1px solid var(--gold);background:linear-gradient(180deg,#0a2e18,#061f10);color:#e8dcc0;
   box-shadow:0 6px 16px rgba(0,0,0,.35);transition:all .16s}
 .send-btn:hover{filter:brightness(1.08)} .send-btn:active{transform:scale(.96)}
 .send-btn:disabled{opacity:.45;cursor:wait}
+.plus-btn{width:44px;height:44px;flex:0 0 auto;display:grid;place-items:center;border-radius:14px;
+  border:1px solid rgba(154,122,30,.65);background:rgba(4,16,9,.72);color:#c9b678;
+  transition:all .16s}
+.plus-btn:hover{border-color:var(--gold);color:#fff}
+.plus-btn:active{transform:scale(.96)}
+.plus-btn[aria-expanded="true"]{border-color:var(--gold);color:#fff;background:linear-gradient(180deg,#0a2e18,#061f10)}
+.plus-menu{position:absolute;right:10px;bottom:calc(100% + 10px);z-index:40;min-width:196px;
+  display:none;flex-direction:column;gap:4px;padding:7px;border-radius:17px;
+  border:1px solid rgba(154,122,30,.55);background:rgba(3,12,7,.94);
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  box-shadow:0 24px 60px rgba(0,0,0,.6)}
+.plus-menu.open{display:flex}
+.plus-item{display:flex;align-items:center;gap:11px;width:100%;padding:11px 12px;
+  border:0;border-radius:11px;background:transparent;color:#e8dcc0;
+  font-size:15px;font-weight:700;text-align:left;cursor:pointer}
+.plus-item:hover{background:rgba(20,83,45,.35);color:#fff}
+.plus-item .ico{width:21px;height:21px;flex:0 0 auto;color:#c9b678}
 .composer-hint{max-width:860px;margin:7px auto 0;text-align:center;color:var(--faint);font-size:12px}
 
 
@@ -755,22 +770,28 @@ input[type="range"]{width:100%;accent-color:var(--green)}
         <div id="attach-tray" aria-label="Attachments ready to send"></div>
         <div class="composer">
           <textarea id="prompt" rows="1" placeholder="Ask EVO…" autocomplete="off"></textarea>
+          <button class="plus-btn" id="plus-btn" type="button" aria-label="Add voice, file, picture or camera" aria-haspopup="menu" aria-expanded="false" title="Add">
+            <svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
           <button class="send-btn" id="send" type="button" aria-label="Send">
             <svg class="ico" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
           </button>
+          <div class="plus-menu" id="plus-menu" role="menu" aria-label="Add">
+            <button class="plus-item" id="mic" type="button" role="menuitem">
+              <svg class="ico" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Voice
+            </button>
+            <button class="plus-item" id="attach" type="button" role="menuitem">
+              <svg class="ico" viewBox="0 0 24 24"><path d="m20 12.5-8.2 8.2a5.5 5.5 0 0 1-7.8-7.8L12 5a3.7 3.7 0 0 1 5.2 5.2l-7.7 7.7a1.8 1.8 0 0 1-2.6-2.6L14 8.2"/></svg>File
+            </button>
+            <button class="plus-item" id="picture-btn" type="button" role="menuitem">
+              <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.6"/><path d="m5 19 5-5 3 3 3-3 3 3"/></svg>Picture
+            </button>
+            <button class="plus-item" id="camera-btn" type="button" role="menuitem">
+              <svg class="ico" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg>Camera
+            </button>
+          </div>
         </div>
-        <div class="composer-below">
-          <button class="icon-btn" id="camera-btn" type="button" aria-label="Camera" title="Camera">
-            <svg class="ico" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg>
-          </button>
-          <button class="icon-btn" id="attach" type="button" aria-label="Attach file or photo" title="Attach">
-            <svg class="ico" viewBox="0 0 24 24"><path d="m20 12.5-8.2 8.2a5.5 5.5 0 0 1-7.8-7.8L12 5a3.7 3.7 0 0 1 5.2 5.2l-7.7 7.7a1.8 1.8 0 0 1-2.6-2.6L14 8.2"/></svg>
-          </button>
-          <button class="icon-btn" id="mic" type="button" aria-label="Voice input" title="Voice">
-            <svg class="ico" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-          </button>
-        </div>
-        <div class="composer-hint">Enter to send · camera or paperclip to attach · uploads go to quarantine</div>
+        <div class="composer-hint">Enter to send · + for voice, file, picture, camera · uploads go to quarantine</div>
       </div>
     </section>
 
@@ -1859,6 +1880,22 @@ function pickUpload(fromChat) {
   $('file-input').click();
 }
 $('attach').onclick = () => pickUpload(true);
+$('picture-btn').onclick = () => $('photos-input').click();
+function setPlusMenu(open) {
+  $('plus-menu').classList.toggle('open', open);
+  $('plus-btn').setAttribute('aria-expanded', String(open));
+}
+$('plus-btn').onclick = e => {
+  e.stopPropagation();
+  setPlusMenu(!$('plus-menu').classList.contains('open'));
+};
+$('plus-menu').addEventListener('click', () => setPlusMenu(false));
+document.addEventListener('click', e => {
+  if (!$('plus-menu').contains(e.target)) setPlusMenu(false);
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') setPlusMenu(false);
+});
 $('photos-input').addEventListener('change', async e => {
   const files = [...e.target.files]; e.target.value = '';
   if (files.length) await addAttachments(files);
