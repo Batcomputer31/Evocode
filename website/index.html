@@ -24,15 +24,8 @@ body{
   margin:0;color:var(--text);overflow:hidden;
   background:
     radial-gradient(900px 520px at 75% -180px,rgba(20,83,45,.07),transparent 62%),
-    radial-gradient(700px 460px at -160px 110%,rgba(122,95,16,.04),transparent 60%),
-    linear-gradient(27deg,#020202 5px,transparent 5px) 0 5px,
-    linear-gradient(207deg,#020202 5px,transparent 5px) 10px 0,
-    linear-gradient(27deg,#0a0a0a 5px,transparent 5px) 0 10px,
-    linear-gradient(207deg,#0a0a0a 5px,transparent 5px) 10px 5px,
-    linear-gradient(90deg,#050505 10px,transparent 10px),
-    linear-gradient(#070707 25%,#030303 25%,#030303 50%,transparent 50%,transparent 75%,#0c0c0c 75%,#0c0c0c);
+    radial-gradient(700px 460px at -160px 110%,rgba(122,95,16,.04),transparent 60%);
   background-color:#000000;
-  background-size:auto,auto,20px 20px,20px 20px,20px 20px,20px 20px,20px 20px,20px 20px;
   font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   -webkit-font-smoothing:antialiased;
 }
@@ -45,17 +38,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 ::-webkit-scrollbar{display:none;width:0;height:0}
 
 /* ---------- sign in ---------- */
-#signin{position:fixed;inset:0;min-height:100dvh;overflow:hidden;
-  background:
-    radial-gradient(900px 560px at 50% 36%,rgba(20,83,45,.07),transparent 65%),
-    radial-gradient(700px 420px at 50% 115%,rgba(138,109,20,.05),transparent 60%),
-    linear-gradient(27deg,#020202 5px,transparent 5px) 0 5px,
-    linear-gradient(207deg,#020202 5px,transparent 5px) 10px 0,
-    linear-gradient(27deg,#0a0a0a 5px,transparent 5px) 0 10px,
-    linear-gradient(207deg,#0a0a0a 5px,transparent 5px) 10px 5px,
-    linear-gradient(90deg,#050505 10px,transparent 10px),
-    linear-gradient(#070707 25%,#030303 25%,#030303 50%,transparent 50%,transparent 75%,#0c0c0c 75%,#0c0c0c);
-  background-color:#000000;background-size:auto,auto,20px 20px,20px 20px,20px 20px,20px 20px,20px 20px,20px 20px}
+#signin{position:fixed;inset:0;min-height:100dvh;overflow:hidden;background:#000}
 .signin-banner{position:absolute;left:0;right:0;top:34%;transform:translateY(-50%);
   text-align:center;padding:0 16px;animation:rise .7s cubic-bezier(.2,.8,.25,1) both}
 @keyframes rise{from{opacity:0;transform:translateY(calc(-50% + 18px))}to{opacity:1;transform:translateY(-50%)}}
@@ -180,7 +163,7 @@ svg.ico{width:18px;height:18px;flex:0 0 auto;stroke:currentColor;fill:none;strok
 </style>
 
 <style>
-/* ---------- space-futuristic skin: black, carbon, stars, glass ---------- */
+/* ---------- space-futuristic skin: black space, dotty stars, glass ---------- */
 :root{
   --bg:#000000;--bg2:#020604;--panel:#06110a;--panel2:#08170e;--raise:#0c2114;
   --line:#17301f;--line2:#235134;--gold:#8a6d14;--gold2:#b08d2a;
@@ -188,61 +171,91 @@ svg.ico{width:18px;height:18px;flex:0 0 auto;stroke:currentColor;fill:none;strok
 }
 body{
   background:
-    radial-gradient(1px 1px at 12% 18%,rgba(255,255,255,.85),transparent 60%),
-    radial-gradient(1px 1px at 78% 9%,rgba(255,255,255,.7),transparent 60%),
-    radial-gradient(1.5px 1.5px at 34% 64%,rgba(216,195,122,.8),transparent 60%),
-    radial-gradient(1px 1px at 62% 38%,rgba(255,255,255,.6),transparent 60%),
-    radial-gradient(1px 1px at 90% 72%,rgba(159,232,187,.65),transparent 60%),
-    radial-gradient(1px 1px at 5% 84%,rgba(255,255,255,.55),transparent 60%),
-    radial-gradient(1.5px 1.5px at 48% 22%,rgba(255,255,255,.75),transparent 60%),
-    radial-gradient(1px 1px at 24% 44%,rgba(216,195,122,.6),transparent 60%),
-    radial-gradient(1px 1px at 68% 88%,rgba(255,255,255,.6),transparent 60%),
-    radial-gradient(1px 1px at 86% 52%,rgba(255,255,255,.5),transparent 60%),
+    radial-gradient(circle at 59% 73%,rgba(190,220,200,0.73) 0 1.3px,transparent 2.2px),
+    radial-gradient(circle at 67% 62%,rgba(255,255,255,0.90) 0 1.6px,transparent 2.5px),
+    radial-gradient(circle at 20% 13%,rgba(255,255,255,0.90) 0 1.6px,transparent 2.5px),
+    radial-gradient(circle at 59% 85%,rgba(190,220,200,0.83) 0 1.6px,transparent 2.5px),
+    radial-gradient(circle at 10% 9%,rgba(255,255,255,0.60) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 61% 43%,rgba(255,255,255,0.80) 0 1.3px,transparent 2.2px),
+    radial-gradient(circle at 83% 39%,rgba(255,255,255,0.50) 0 1.3px,transparent 2.2px),
+    radial-gradient(circle at 54% 72%,rgba(255,255,255,0.85) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 38% 5%,rgba(255,255,255,0.78) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 39% 51%,rgba(255,255,255,0.95) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 8% 62%,rgba(216,195,122,0.95) 0 1.3px,transparent 2.2px),
+    radial-gradient(circle at 74% 82%,rgba(255,255,255,0.89) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 41% 44%,rgba(255,255,255,0.95) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 92% 14%,rgba(216,195,122,0.53) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 26% 59%,rgba(255,255,255,0.60) 0 1.6px,transparent 2.5px),
+    radial-gradient(circle at 16% 52%,rgba(255,255,255,0.95) 0 1.3px,transparent 2.2px),
+    radial-gradient(circle at 40% 4%,rgba(190,220,200,0.59) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 7% 20%,rgba(255,255,255,0.72) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 39% 51%,rgba(255,255,255,0.54) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 3% 78%,rgba(216,195,122,0.69) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 63% 75%,rgba(255,255,255,0.93) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 31% 80%,rgba(255,255,255,0.86) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 89% 51%,rgba(216,195,122,0.80) 0 1.3px,transparent 2.2px),
+    radial-gradient(circle at 15% 6%,rgba(255,255,255,0.95) 0 1.6px,transparent 2.5px),
+    radial-gradient(circle at 55% 78%,rgba(255,255,255,0.65) 0 1.3px,transparent 2.2px),
+    radial-gradient(circle at 31% 63%,rgba(190,220,200,0.83) 0 1.6px,transparent 2.5px),
+    radial-gradient(circle at 37% 29%,rgba(255,255,255,0.87) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 59% 33%,rgba(255,255,255,0.52) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 75% 18%,rgba(216,195,122,0.68) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 76% 19%,rgba(255,255,255,0.52) 0 1.6px,transparent 2.5px),
     radial-gradient(900px 520px at 75% -180px,rgba(20,83,45,.07),transparent 62%),
-    radial-gradient(760px 480px at -160px 112%,rgba(138,109,20,.05),transparent 60%),
-    linear-gradient(27deg,#010101 5px,transparent 5px) 0 5px,
-    linear-gradient(207deg,#010101 5px,transparent 5px) 10px 0,
-    linear-gradient(27deg,#060606 5px,transparent 5px) 0 10px,
-    linear-gradient(207deg,#060606 5px,transparent 5px) 10px 5px,
-    linear-gradient(90deg,#030303 10px,transparent 10px),
-    linear-gradient(#050505 25%,#020202 25%,#020202 50%,transparent 50%,transparent 75%,#070707 75%,#070707);
+    radial-gradient(760px 480px at -160px 112%,rgba(138,109,20,.05),transparent 60%);
   background-color:#000;
-  background-size:640px 640px,760px 760px,880px 880px,700px 700px,820px 820px,
-    580px 580px,940px 940px,660px 660px,780px 780px,720px 720px,
-    auto,auto,20px 20px,20px 20px,20px 20px,20px 20px,20px 20px,20px 20px;
+  background-size:400px 350px, 550px 430px, 620px 510px, 270px 580px, 620px 270px, 580px 400px, 550px 430px, 400px 580px, 510px 310px, 400px 400px, 510px 310px, 470px 310px, 350px 400px, 350px 580px, 510px 510px, 430px 620px, 620px 310px, 620px 470px, 620px 400px, 350px 620px, 350px 430px, 580px 400px, 270px 310px, 510px 430px, 310px 350px, 620px 310px, 430px 510px, 470px 580px, 470px 580px, 550px 470px, auto, auto;
 }
 body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
   background:
-    radial-gradient(1px 1px at 18% 30%,rgba(255,255,255,.9),transparent 60%),
-    radial-gradient(1px 1px at 55% 12%,rgba(216,195,122,.85),transparent 60%),
-    radial-gradient(1px 1px at 82% 44%,rgba(255,255,255,.8),transparent 60%),
-    radial-gradient(1px 1px at 40% 78%,rgba(159,232,187,.8),transparent 60%),
-    radial-gradient(1px 1px at 8% 62%,rgba(255,255,255,.7),transparent 60%);
-  background-size:520px 520px,610px 610px,560px 560px,690px 690px,480px 480px;
-  animation:twinkle 4.5s ease-in-out infinite alternate}
+    radial-gradient(circle at 39% 12%,rgba(216,195,122,0.94) 0 1.0px,transparent 1.9px), radial-gradient(circle at 47% 18%,rgba(255,255,255,0.81) 0 1.0px,transparent 1.9px), radial-gradient(circle at 60% 5%,rgba(216,195,122,0.73) 0 1.0px,transparent 1.9px), radial-gradient(circle at 67% 82%,rgba(255,255,255,0.84) 0 1.3px,transparent 2.2px), radial-gradient(circle at 77% 49%,rgba(255,255,255,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 75% 38%,rgba(216,195,122,0.93) 0 1.0px,transparent 1.9px), radial-gradient(circle at 77% 59%,rgba(255,255,255,0.77) 0 1.0px,transparent 1.9px), radial-gradient(circle at 88% 68%,rgba(255,255,255,0.93) 0 1.0px,transparent 1.9px), radial-gradient(circle at 6% 74%,rgba(255,255,255,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 15% 49%,rgba(216,195,122,0.92) 0 1.0px,transparent 1.9px), radial-gradient(circle at 35% 21%,rgba(255,255,255,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 44% 71%,rgba(190,220,200,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 23% 59%,rgba(216,195,122,0.72) 0 1.0px,transparent 1.9px), radial-gradient(circle at 22% 30%,rgba(255,255,255,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 97% 13%,rgba(216,195,122,0.71) 0 1.0px,transparent 1.9px), radial-gradient(circle at 6% 11%,rgba(255,255,255,0.89) 0 1.0px,transparent 1.9px);
+  background-size:510px 580px, 400px 620px, 510px 270px, 400px 270px, 620px 470px, 350px 550px, 580px 470px, 310px 510px, 620px 470px, 580px 400px, 550px 400px, 310px 510px, 510px 270px, 580px 550px, 550px 400px, 550px 430px;
+  animation:twinkle 4.5s ease-in-out 0s infinite alternate}
+body:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:
+    radial-gradient(circle at 89% 79%,rgba(190,220,200,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 58% 69%,rgba(216,195,122,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 50% 96%,rgba(255,255,255,0.88) 0 1.3px,transparent 2.2px), radial-gradient(circle at 11% 71%,rgba(216,195,122,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 48% 83%,rgba(190,220,200,0.95) 0 1.6px,transparent 2.5px), radial-gradient(circle at 66% 55%,rgba(190,220,200,0.70) 0 1.0px,transparent 1.9px), radial-gradient(circle at 92% 76%,rgba(255,255,255,0.71) 0 1.0px,transparent 1.9px), radial-gradient(circle at 4% 95%,rgba(255,255,255,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 67% 85%,rgba(255,255,255,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 63% 20%,rgba(255,255,255,0.81) 0 1.0px,transparent 1.9px), radial-gradient(circle at 15% 73%,rgba(255,255,255,0.81) 0 1.0px,transparent 1.9px), radial-gradient(circle at 85% 18%,rgba(255,255,255,0.84) 0 1.0px,transparent 1.9px), radial-gradient(circle at 75% 22%,rgba(190,220,200,0.95) 0 1.6px,transparent 2.5px), radial-gradient(circle at 5% 75%,rgba(255,255,255,0.92) 0 1.0px,transparent 1.9px), radial-gradient(circle at 16% 90%,rgba(190,220,200,0.87) 0 1.0px,transparent 1.9px), radial-gradient(circle at 47% 37%,rgba(255,255,255,0.93) 0 1.0px,transparent 1.9px);
+  background-size:270px 470px, 620px 430px, 310px 510px, 620px 620px, 620px 400px, 470px 310px, 580px 350px, 430px 400px, 430px 400px, 550px 550px, 310px 550px, 350px 310px, 430px 550px, 350px 400px, 580px 270px, 400px 350px;
+  animation:twinkle 6.5s ease-in-out -3s infinite alternate-reverse}
 @keyframes twinkle{from{opacity:.35}to{opacity:.95}}
 #app{position:relative;z-index:1}
 #signin{
   background:
-    radial-gradient(1px 1px at 14% 22%,rgba(255,255,255,.9),transparent 60%),
-    radial-gradient(1px 1px at 82% 14%,rgba(255,255,255,.75),transparent 60%),
-    radial-gradient(1.5px 1.5px at 38% 58%,rgba(216,195,122,.85),transparent 60%),
-    radial-gradient(1px 1px at 66% 34%,rgba(255,255,255,.65),transparent 60%),
-    radial-gradient(1px 1px at 92% 78%,rgba(159,232,187,.7),transparent 60%),
-    radial-gradient(1px 1px at 6% 88%,rgba(255,255,255,.6),transparent 60%),
-    radial-gradient(1.5px 1.5px at 52% 10%,rgba(255,255,255,.8),transparent 60%),
+    radial-gradient(circle at 50% 44%,rgba(216,195,122,0.95) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 72% 37%,rgba(190,220,200,0.93) 0 1.3px,transparent 2.2px),
+    radial-gradient(circle at 86% 4%,rgba(255,255,255,0.95) 0 1.3px,transparent 2.2px),
+    radial-gradient(circle at 34% 85%,rgba(255,255,255,0.79) 0 1.6px,transparent 2.5px),
+    radial-gradient(circle at 57% 38%,rgba(255,255,255,0.54) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 73% 87%,rgba(255,255,255,0.56) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 36% 42%,rgba(190,220,200,0.81) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 57% 9%,rgba(255,255,255,0.70) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 4% 86%,rgba(255,255,255,0.93) 0 1.3px,transparent 2.2px),
+    radial-gradient(circle at 19% 11%,rgba(216,195,122,0.95) 0 1.3px,transparent 2.2px),
+    radial-gradient(circle at 97% 37%,rgba(255,255,255,0.51) 0 1.6px,transparent 2.5px),
+    radial-gradient(circle at 24% 19%,rgba(255,255,255,0.86) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 85% 92%,rgba(216,195,122,0.80) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 32% 30%,rgba(216,195,122,0.68) 0 1.3px,transparent 2.2px),
+    radial-gradient(circle at 12% 87%,rgba(255,255,255,0.77) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 92% 43%,rgba(255,255,255,0.69) 0 1.6px,transparent 2.5px),
+    radial-gradient(circle at 29% 72%,rgba(255,255,255,0.61) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 87% 32%,rgba(190,220,200,0.95) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 21% 65%,rgba(216,195,122,0.56) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 78% 96%,rgba(216,195,122,0.78) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 36% 47%,rgba(255,255,255,0.59) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 68% 85%,rgba(255,255,255,0.71) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 87% 78%,rgba(216,195,122,0.61) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 21% 35%,rgba(255,255,255,0.81) 0 1.3px,transparent 2.2px),
+    radial-gradient(circle at 77% 55%,rgba(216,195,122,0.70) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 66% 62%,rgba(216,195,122,0.72) 0 1.6px,transparent 2.5px),
     radial-gradient(980px 600px at 50% 42%,rgba(20,83,45,.07),transparent 65%),
-    radial-gradient(760px 460px at 50% 118%,rgba(138,109,20,.05),transparent 60%),
-    linear-gradient(27deg,#010101 5px,transparent 5px) 0 5px,
-    linear-gradient(207deg,#010101 5px,transparent 5px) 10px 0,
-    linear-gradient(27deg,#060606 5px,transparent 5px) 0 10px,
-    linear-gradient(207deg,#060606 5px,transparent 5px) 10px 5px,
-    linear-gradient(90deg,#030303 10px,transparent 10px),
-    linear-gradient(#050505 25%,#020202 25%,#020202 50%,transparent 50%,transparent 75%,#070707 75%,#070707);
+    radial-gradient(760px 460px at 50% 118%,rgba(138,109,20,.05),transparent 60%);
   background-color:#000;
-  background-size:640px 640px,760px 760px,880px 880px,700px 700px,820px 820px,
-    580px 580px,940px 940px,auto,auto,20px 20px,20px 20px,20px 20px,20px 20px,20px 20px,20px 20px;
+  background-size:620px 430px, 270px 400px, 470px 350px, 620px 270px, 550px 350px, 350px 270px, 620px 350px, 310px 510px, 270px 310px, 510px 580px, 550px 470px, 350px 510px, 620px 310px, 510px 550px, 430px 510px, 550px 310px, 350px 550px, 620px 620px, 310px 550px, 510px 470px, 350px 580px, 270px 580px, 430px 430px, 430px 620px, 400px 310px, 350px 550px, auto, auto;
 }
+#signin:before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:
+    radial-gradient(circle at 80% 29%,rgba(216,195,122,0.90) 0 1.3px,transparent 2.2px), radial-gradient(circle at 95% 60%,rgba(255,255,255,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 97% 18%,rgba(255,255,255,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 48% 31%,rgba(255,255,255,0.78) 0 1.3px,transparent 2.2px), radial-gradient(circle at 66% 84%,rgba(216,195,122,0.90) 0 1.0px,transparent 1.9px), radial-gradient(circle at 37% 21%,rgba(190,220,200,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 58% 33%,rgba(216,195,122,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 46% 77%,rgba(255,255,255,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 8% 63%,rgba(255,255,255,0.92) 0 1.3px,transparent 2.2px), radial-gradient(circle at 51% 55%,rgba(255,255,255,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 44% 84%,rgba(216,195,122,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 63% 46%,rgba(190,220,200,0.89) 0 1.0px,transparent 1.9px), radial-gradient(circle at 96% 85%,rgba(216,195,122,0.73) 0 1.3px,transparent 2.2px), radial-gradient(circle at 18% 85%,rgba(216,195,122,0.79) 0 1.3px,transparent 2.2px);
+  background-size:580px 470px, 350px 470px, 350px 270px, 350px 470px, 270px 470px, 510px 510px, 550px 400px, 270px 310px, 400px 270px, 400px 580px, 400px 580px, 430px 310px, 310px 430px, 620px 400px;
+  animation:twinkle 5.5s ease-in-out -2s infinite alternate}
 /* logo lower, never cut at top; three gold lines spaced nicely */
 .signin-banner{top:43%}
 .signin-banner .goldline{margin:6px auto 0}
@@ -450,10 +463,22 @@ body.dragging #drop-overlay{display:grid}
 .msg .msg-thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:9px}
 .msg .msg-thumbs img{max-width:min(280px,100%);max-height:240px;object-fit:cover;
   border-radius:13px;border:1px solid rgba(154,122,30,.5);display:block}
-#camera-modal video{width:100%;max-height:62dvh;border-radius:16px;background:#000;
+/* camera: proper full-screen overlay, page underneath never squeezes */
+#camera-modal{position:fixed;inset:0;z-index:75;display:grid;place-items:center;
+  height:100dvh;padding:18px;padding-bottom:calc(18px + env(safe-area-inset-bottom));
+  background:rgba(0,0,0,.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  overscroll-behavior:contain;touch-action:none}
+#camera-modal[hidden]{display:none!important}
+#camera-modal .modal-card{width:min(560px,100%);max-height:calc(100dvh - 36px);
+  display:flex;flex-direction:column;overflow:hidden;border-radius:22px}
+#camera-modal .modal-body{display:flex;flex-direction:column;gap:12px;overflow:hidden}
+#camera-modal video{width:100%;aspect-ratio:4/3;height:auto;flex:0 0 auto;
+  max-height:min(62dvh,520px);border-radius:16px;background:#000;
   border:1px solid rgba(154,122,30,.5);object-fit:cover}
-#camera-modal .modal-body{display:flex;flex-direction:column;gap:12px}
-#camera-state{color:var(--muted);text-align:center;font-size:14px}
+@media (max-width:480px){#camera-modal{padding:12px}
+  #camera-modal .modal-card{max-height:calc(100dvh - 24px)}
+  #camera-modal video{aspect-ratio:3/4;max-height:58dvh}}
+#camera-state{color:var(--muted);text-align:center;font-size:14px;flex:0 0 auto}
 
 
 /* ---------- voice face: dotty star-particle orb ---------- */
@@ -552,7 +577,8 @@ input[type="range"]{width:100%;accent-color:var(--green)}
   background:rgba(0,0,0,.62);backdrop-filter:blur(6px)}
 .modal-card{width:min(820px,100%);max-height:min(82dvh,900px);display:flex;flex-direction:column;
   background:var(--panel);border:1px solid var(--line2);border-radius:20px;box-shadow:var(--shadow);
-  animation:rise .3s ease both;overflow:hidden}
+  animation:modalrise .3s ease both;overflow:hidden}
+@keyframes modalrise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 .modal-head{display:flex;align-items:center;gap:12px;padding:16px 18px;border-bottom:1px solid var(--line)}
 .modal-head strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .modal-body{overflow:auto;padding:18px}
@@ -570,15 +596,8 @@ input[type="range"]{width:100%;accent-color:var(--green)}
   display:flex;flex-direction:column;overflow:hidden;border-radius:22px;
   color:var(--text);
   background:
-    linear-gradient(160deg,rgba(29,92,52,.20),rgba(4,18,10,.55) 42%,rgba(122,95,16,.14)),
-    linear-gradient(27deg,#020202 5px,transparent 5px) 0 5px,
-    linear-gradient(207deg,#020202 5px,transparent 5px) 10px 0,
-    linear-gradient(27deg,#0a0a0a 5px,transparent 5px) 0 10px,
-    linear-gradient(207deg,#0a0a0a 5px,transparent 5px) 10px 5px,
-    linear-gradient(90deg,#050505 10px,transparent 10px),
-    linear-gradient(#070707 25%,#030303 25%,#030303 50%,transparent 50%,transparent 75%,#0c0c0c 75%,#0c0c0c);
+    linear-gradient(160deg,rgba(29,92,52,.20),rgba(4,18,10,.55) 42%,rgba(122,95,16,.14));
   background-color:rgba(5,16,10,.88);
-  background-size:auto,20px 20px,20px 20px,20px 20px,20px 20px,20px 20px,20px 20px;
   border:1px solid rgba(154,122,30,.65);
   box-shadow:0 38px 100px rgba(0,0,0,.78),0 14px 38px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.06) inset,
     0 0 44px rgba(20,83,45,.07);
@@ -1945,6 +1964,8 @@ document.addEventListener('paste', async e => {
 /* camera: live preview where allowed, device camera input as fallback */
 let cameraStream = null;
 async function openCamera() {
+  setPlusMenu(false);
+  if (document.activeElement) document.activeElement.blur();
   $('camera-modal').hidden = false;
   $('camera-state').textContent = 'Starting camera…';
   if (!navigator.mediaDevices?.getUserMedia) {
