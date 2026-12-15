@@ -1,0 +1,231 @@
+"""EVO system tools: processes, HTTP, clipboard, screenshot, notify, doctor."""
+import atexit, collections, datetime, json, os, queue, re, signal, socket, subprocess, threading, time
+import urllib.error, urllib.parse, urllib.request
+import shutil as _shutil
+from pathlib import Path
+
+from connectors import _connector_status
+from memory import _EVO_BASE, _json_load, _sched_file, _goals_file, _skills_dir
+
+
+_procs, _plock, _pcount = {}, threading.Lock(), [0]
+
+def _pump(proc, buf):
+    try:
+        for line in proc.stdout:
+            buf.append(line.rstrip('\n')[:500])
+    except Exception:
+        pass
+
+def _pstatus(e):
+    rc = e['proc'].poll()
+    return 'running' if rc is None else 'exited with code %s' % rc
+
+def _ptail(e, n):
+    return '\n'.join(list(e['buf'])[-n:]) or '(no output yet)'
+
+def _pget(pid):
+    if pid not in _procs:
+        raise ValueError('No such process id: %s. Known: %s' % (pid, ', '.join(_procs) or 'none'))
+    return _procs[pid]
+
+def process_run(name, args, cwd):
+    if name == 'start_process':
+        with _plock:
+            if sum(1 for e in _procs.values() if e['proc'].poll() is None) >= 5:
+                raise ValueError('Too many running processes (5). Stop one first.')
+            _pcount[0] += 1; pid = 'p%d' % _pcount[0]
+        proc = subprocess.Popen(['/bin/bash', '-c', args['command']], cwd=str(cwd), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True, errors='replace', start_new_session=True)
+        e = {'proc': proc, 'buf': collections.deque(maxlen=500)}
+        threading.Thread(target=_pump, args=(proc, e['buf']), daemon=True).start()
+        _procs[pid] = e
+        time.sleep(1.0)
+        return 'Started process %s (pid %d), %s.\nFirst output:\n%s' % (pid, proc.pid, _pstatus(e), _ptail(e, 20))
+    if name == 'process_output':
+        try:
+            n = max(1, min(200, int(args.get('lines') or 40)))
+        except ValueError:
+            raise ValueError('lines must be a number.')
+        e = _pget(args['id'])
+        return 'Status: %s\n%s' % (_pstatus(e), _ptail(e, n))
+    if name == 'stop_process':
+        e = _pget(args['id']); p = e['proc']
+        if p.poll() is None:
+            for sig in (signal.SIGTERM, signal.SIGKILL):
+                try: os.killpg(p.pid, sig)
+                except ProcessLookupError: break
+                try: p.wait(3); break
+                except subprocess.TimeoutExpired: continue
+        return 'Stopped %s (exit code %s). Last output:\n%s' % (args['id'], p.poll(), _ptail(e, 10))
+    raise ValueError('Unknown tool: ' + name)
+
+def stop_all_processes():
+    for e in list(_procs.values()):
+        if e['proc'].poll() is None:
+            try: os.killpg(e['proc'].pid, signal.SIGKILL)
+            except Exception: pass
+
+atexit.register(stop_all_processes)
+
+def _loopback(host):
+    if host == 'localhost':
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+def is_safe_read(args):
+    host = (urllib.parse.urlparse(args.get('url', '')).hostname or '').lower()
+    return (args.get('method') or 'GET').upper() in ('GET', 'HEAD') and _loopback(host)
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+def http_request(args):
+    url = args['url'].strip()
+    if not re.match(r'^https?://', url, re.I):
+        raise ValueError('Only http and https URLs are allowed.')
+    method = (args.get('method') or 'GET').upper()
+    if method not in ('GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'):
+        raise ValueError('Unsupported method: ' + method)
+    headers = {}
+    if args.get('headers'):
+        try:
+            headers = json.loads(args['headers'])
+        except ValueError:
+            raise ValueError('headers must be a JSON object string.')
+        if not isinstance(headers, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in headers.items()):
+            raise ValueError('headers must be a JSON object of strings.')
+    body = args.get('body')
+    req = urllib.request.Request(url, data=body.encode() if body else None, method=method, headers={'User-Agent': 'evocode/1.0', **headers})
+    try:
+        with urllib.request.build_opener(_NoRedirect).open(req, timeout=20) as r:
+            status, hdrs, raw = r.status, r.headers, r.read(20001)
+    except urllib.error.HTTPError as e:
+        status, hdrs, raw = e.code, e.headers, e.read(20001)
+    except Exception as e:
+        return 'ERROR: %s: %s' % (type(e).__name__, str(e)[:300])
+    keep = ['%s: %s' % (k, hdrs[k]) for k in ('Content-Type', 'Location') if hdrs.get(k)]
+    more = '\n[body truncated at 20000 bytes]' if len(raw) > 20000 else ''
+    return 'HTTP %s\n%s\n\n%s%s' % (status, '\n'.join(keep), raw[:20000].decode('utf-8', 'replace'), more)
+
+def notify(args):
+    title = str(args.get('title') or 'EVO')[:120]
+    body = str(args.get('body') or '')[:300]
+    exe = _shutil.which('notify-send')
+    if not exe:
+        return 'Desktop notifications unavailable (notify-send not installed).'
+    try:
+        r = subprocess.run([exe, title, body], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return f'Notification failed: {e}'
+    return 'Notification sent.' if r.returncode == 0 else f'Notification failed (exit {r.returncode}): {(r.stderr or "").strip()[:160]}'
+
+_CLIP_GET = [('wl-paste', ['--no-newline']), ('xclip', ['-selection', 'clipboard', '-o']),
+             ('xsel', ['--clipboard', '--output']), ('pbpaste', [])]
+_CLIP_SET = [('wl-copy', []), ('xclip', ['-selection', 'clipboard']),
+             ('xsel', ['--clipboard', '--input']), ('pbcopy', [])]
+
+def clipboard_get():
+    for exe, argv in _CLIP_GET:
+        path = _shutil.which(exe)
+        if path:
+            try:
+                r = subprocess.run([path, *argv], capture_output=True, text=True, timeout=5)
+                return r.stdout[:20000] if r.returncode == 0 else f'Clipboard read failed (exit {r.returncode}).'
+            except (OSError, subprocess.TimeoutExpired) as e:
+                return f'Clipboard read failed: {e}'
+    return 'Clipboard unavailable (install wl-clipboard, xclip or xsel).'
+
+def clipboard_set(text):
+    for exe, argv in _CLIP_SET:
+        path = _shutil.which(exe)
+        if path:
+            try:
+                r = subprocess.run([path, *argv], input=text, capture_output=True, text=True, timeout=5)
+                return f'Copied {len(text)} chars to clipboard.' if r.returncode == 0 else f'Clipboard write failed (exit {r.returncode}).'
+            except (OSError, subprocess.TimeoutExpired) as e:
+                return f'Clipboard write failed: {e}'
+    return 'Clipboard unavailable (install wl-clipboard, xclip or xsel).'
+
+def desktop_screenshot(args, workspace):
+    rel = (args.get('path') or 'screenshot.png').strip() or 'screenshot.png'
+    target = Path(rel).expanduser()
+    if not target.is_absolute():
+        target = Path(workspace) / target
+    target.parent.mkdir(parents=True, exist_ok=True)
+    attempts = [('grim', [str(target)]), ('gnome-screenshot', ['-f', str(target)]),
+                ('scrot', [str(target)]), ('spectacle', ['-b', '-n', '-o', str(target)]),
+                ('flameshot', ['full', '-p', str(target)]), ('import', ['-window', 'root', str(target)])]
+    tried = []
+    for exe, argv in attempts:
+        path = _shutil.which(exe)
+        if not path:
+            continue
+        tried.append(exe)
+        try:
+            r = subprocess.run([path, *argv], capture_output=True, text=True, timeout=15)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if r.returncode == 0 and target.is_file() and target.stat().st_size > 0:
+            return f'Desktop screenshot saved: {target} ({target.stat().st_size} bytes, via {exe})'
+    if not tried:
+        return 'Desktop screenshot unavailable (install grim, gnome-screenshot or scrot).'
+    return 'Desktop screenshot failed via ' + ', '.join(tried) + ' (no display session?).'
+
+def doctor(agent=None):
+    import importlib.util, platform as _pf, sys as _sys
+    lines = ['EVO doctor']
+    try:
+        import brain
+        base, model, _key = brain.model_config()
+        try:
+            from frontend import connection
+            ok, status = connection(model)
+        except Exception as e:
+            ok, status = False, str(e)[:120]
+        lines.append(f"{'✓' if ok else '✗'} model {model} @ {base} — {status}")
+    except Exception as e:
+        lines.append(f'✗ model config error: {e}')
+    mem = (agent.memory_path if agent else _EVO_BASE / 'MEMORY.md')
+    lines.append(f"✓ memory {mem.stat().st_size if Path(mem).exists() else 0} bytes core"
+                 f" + {len(list((_EVO_BASE / 'notes').glob('*.md'))) if (_EVO_BASE / 'notes').is_dir() else 0} notes")
+    import brain as _brain
+    lines.append(f'✓ tools {len(_brain.TOOLS)} registered, no duplicates: '
+                 f"{len(_brain.TOOLS) == len({t['function']['name'] for t in _brain.TOOLS})}")
+    try:
+        conn = _connector_status({}).splitlines()
+        lines.append('✓ ' + conn[0][:140])
+        if len(conn) > 1:
+            lines.append('  ' + conn[1][:140])
+    except Exception as e:
+        lines.append(f'✗ connectors error: {str(e)[:120]}')
+    disk = _shutil.disk_usage(str(Path.home()))
+    lines.append(f'✓ disk {disk.free // 2**30} GiB free / {disk.total // 2**30} GiB')
+    gpu = 'not detected'
+    exe = _shutil.which('nvidia-smi')
+    if exe:
+        try:
+            r = subprocess.run([exe, '--query-gpu=name,temperature.gpu,utilization.gpu,memory.used,memory.total',
+                                '--format=csv,noheader'], capture_output=True, text=True, timeout=5)
+            gpu = (r.stdout.strip().splitlines() or ['unknown'])[0] if r.returncode == 0 else 'nvidia-smi error'
+        except (OSError, subprocess.TimeoutExpired):
+            gpu = 'nvidia-smi timeout'
+    lines.append(f'{"✓" if gpu != "not detected" else "–"} GPU {gpu}')
+    voice = [n for n, mods in (('whisper', ('faster_whisper',)), ('piper', ('piper_tts', 'piper')))
+             if any(importlib.util.find_spec(m) for m in mods)]
+    lines.append(f"{'✓' if voice else '–'} voice {', '.join(voice) or 'not installed'}"
+                 f", mic {'arecord' if _shutil.which('arecord') else 'missing'}")
+    browser = bool(importlib.util.find_spec('playwright'))
+    profile = _EVO_BASE / 'data' / 'browser-profile'
+    lines.append(f"{'✓' if browser else '–'} browser playwright {'ready' if browser else 'missing'}"
+                 f", profile {'exists' if profile.is_dir() else 'new'}")
+    sched = [i for i in _json_load(_sched_file()) if i.get('enabled')]
+    goals = [i for i in _json_load(_goals_file()) if i.get('status') == 'active']
+    lines.append(f'✓ schedules {len(sched)} active, goals {len(goals)} active, skills '
+                 f"{len(list(_skills_dir().glob('*.md'))) if _skills_dir().is_dir() else 0}")
+    lines.append(f'✓ python {_sys.version.split()[0]} on {_pf.system()} { _pf.machine()}')
+    return '\n'.join(lines)

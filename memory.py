@@ -1,0 +1,315 @@
+"""EVO memory: encrypted credential vault, JSON store helpers, MEMORY.md core."""
+import datetime
+import json
+import os
+import tempfile
+import threading
+from pathlib import Path
+
+
+# ===== VAULT (folded in): encrypted credential store, Fernet, secrets never printed =====
+import stat as _stat
+
+_CONFIG_DIR = Path(os.path.expanduser("~/.config/evocode"))
+_KEY_PATH = _CONFIG_DIR / "key"
+_STORE_PATH = _CONFIG_DIR / "credentials.enc"
+
+
+def _ensure_dir() -> None:
+    _CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        _CONFIG_DIR.chmod(0o700)
+    except OSError:
+        pass
+
+
+def _write_secure(path: Path, data: bytes) -> None:
+    """Atomic write with mode 0600 (tightens existing files too)."""
+    _ensure_dir()
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".evo-")
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+        path.chmod(0o600)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def _fernet(create: bool = False):
+    """Key from env, else key file. Creates key file only when asked."""
+    from cryptography.fernet import Fernet
+    env_key = os.environ.get("EVO_ENCRYPTION_KEY", "").strip()
+    if env_key:
+        try:
+            return Fernet(env_key.encode())
+        except Exception as e:
+            raise ValueError("EVO_ENCRYPTION_KEY is not a valid Fernet key") from e
+    if _KEY_PATH.exists():
+        try:
+            _KEY_PATH.chmod(0o600)
+        except OSError:
+            pass
+        try:
+            return Fernet(_KEY_PATH.read_bytes().strip())
+        except Exception as e:
+            raise ValueError("credential key file is corrupt; refusing to continue") from e
+    if not create:
+        return None
+    _ensure_dir()
+    key = Fernet.generate_key()
+    _write_secure(_KEY_PATH, key)
+    return Fernet(key)
+
+
+def _load_store(f) -> dict:
+    if not _STORE_PATH.exists():
+        return {}
+    raw = _STORE_PATH.read_bytes()
+    if not raw.strip():
+        return {}
+    from cryptography.fernet import InvalidToken
+    try:
+        data = json.loads(f.decrypt(raw).decode())
+    except InvalidToken as e:
+        raise ValueError(
+            "credential store cannot be decrypted (wrong key or tampered); "
+            "nothing was changed") from e
+    except (ValueError, UnicodeDecodeError) as e:
+        raise ValueError("credential store is corrupt; nothing was changed") from e
+    if not isinstance(data, dict) or not all(
+            isinstance(k, str) and isinstance(v, str) for k, v in data.items()):
+        raise ValueError("credential store has unexpected structure; nothing was changed")
+    return data
+
+
+def init_store() -> None:
+    """Create key + empty encrypted store if needed. Idempotent."""
+    f = _fernet(create=True)
+    if not _STORE_PATH.exists():
+        _write_secure(_STORE_PATH, f.encrypt(b"{}"))
+
+
+def store_credential(name: str, value: str) -> None:
+    name = str(name).strip()
+    if not name or any(ch.isspace() for ch in name):
+        raise ValueError("credential name must be one word, e.g. github_token")
+    if not isinstance(value, str) or not value:
+        raise ValueError("credential value must be a non-empty string")
+    f = _fernet(create=True)
+    store = _load_store(f)
+    store[name] = value
+    _write_secure(_STORE_PATH, f.encrypt(json.dumps(store).encode()))
+
+
+def get_credential(name: str) -> str | None:
+    f = _fernet()
+    if f is None:
+        return None
+    return _load_store(f).get(str(name).strip())
+
+
+def delete_credential(name: str) -> bool:
+    f = _fernet()
+    if f is None:
+        return False
+    store = _load_store(f)
+    if str(name).strip() not in store:
+        return False
+    del store[str(name).strip()]
+    _write_secure(_STORE_PATH, f.encrypt(json.dumps(store).encode()))
+    return True
+
+
+def list_credentials() -> list[str]:
+    """Names only — values are never listed or printed."""
+    f = _fernet()
+    if f is None:
+        return []
+    return sorted(_load_store(f).keys())
+
+
+def _vault_selftest() -> None:
+    """Roundtrip on a temp store; never touches the real one."""
+    import shutil
+    global _CONFIG_DIR, _KEY_PATH, _STORE_PATH
+    tmp = Path(tempfile.mkdtemp(prefix="evo_enc_test_"))
+    saved = (_CONFIG_DIR, _KEY_PATH, _STORE_PATH)
+    _CONFIG_DIR, _KEY_PATH, _STORE_PATH = tmp, tmp / "key", tmp / "credentials.enc"
+    try:
+        init_store(); init_store()  # idempotent
+        store_credential("my_secret", "supersecret-value")
+        assert get_credential("my_secret") == "supersecret-value"
+        assert get_credential("missing") is None
+        assert list_credentials() == ["my_secret"]
+        assert b"supersecret" not in _STORE_PATH.read_bytes()
+        for p in (_KEY_PATH, _STORE_PATH):
+            assert _stat.S_IMODE(p.stat().st_mode) == 0o600, p
+        assert _stat.S_IMODE(tmp.stat().st_mode) == 0o700
+        raw = _STORE_PATH.read_bytes()
+        _STORE_PATH.write_bytes(raw + b"garbage")
+        try:
+            get_credential("my_secret")
+            raise AssertionError("tampered store not rejected")
+        except ValueError:
+            pass
+        _STORE_PATH.write_bytes(raw)
+        assert delete_credential("my_secret") and list_credentials() == []
+        print("vault selftest PASS")
+    finally:
+        _CONFIG_DIR, _KEY_PATH, _STORE_PATH = saved
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+# ===== JSON store helpers (schedules/goals/background share these) =====
+_EVO_BASE = Path(__file__).resolve().parent
+_store_lock = threading.Lock()
+
+def _store(env, default):
+    return Path(os.environ.get(env) or default).expanduser()
+
+def _json_load(path):
+    try:
+        data = json.loads(Path(path).read_text(encoding='utf-8'))
+        return data if isinstance(data, list) else []
+    except (OSError, ValueError):
+        return []
+
+def _json_save(path, data):
+    path = Path(path); path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, suffix='.tmp')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            json.dump(data, f, indent=2, ensure_ascii=False); f.flush(); os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try: os.unlink(tmp)
+        except OSError: pass
+        raise
+
+def _sched_file(): return _store('EVO_SCHEDULE_FILE', _EVO_BASE / 'data' / 'schedule.json')
+def _goals_file(): return _store('EVO_GOALS_FILE', _EVO_BASE / 'data' / 'goals.json')
+def _skills_dir(): return _store('EVO_SKILLS_DIR', _EVO_BASE / 'notes' / 'skills')
+def _now(): return datetime.datetime.now().astimezone()
+
+
+class MemoryMixin:
+    """MEMORY.md core read/rotate, mixed into brain.Agent."""
+
+    def read_memory(self):
+        if not self.memory_path.exists():
+            return '(No persistent notes yet.)'
+        with self.memory_path.open(encoding='utf-8') as f:
+            data = f.read(12001)
+        if len(data) > 12000:
+            with self.memory_path.open('rb') as f:
+                f.seek(0, 2); size = f.tell()
+                f.seek(max(0, size - 6000))
+                tail = f.read().decode('utf-8', 'replace')[-6000:]
+            return data[:6000] + '\n[Middle omitted: compact MEMORY.md]\n' + tail
+        return data
+
+    def _rotate_memory(self, limit: int = 6000) -> None:
+        """Keep MEMORY.md a small always-loaded core: oldest Recent-notes
+        entries move verbatim to notes/memory-archive.md (searchable via
+        search_memory). Nothing is deleted."""
+        try:
+            text = self.memory_path.read_text(encoding='utf-8')
+        except OSError:
+            return
+        if len(text) <= limit or '## Recent notes' not in text:
+            return
+        head, _, tail = text.partition('## Recent notes')
+        entries = [e for e in tail.split('\n- ') if e.strip()]
+        if len(entries) < 4:
+            return
+        move, keep = entries[:len(entries) // 2], entries[len(entries) // 2:]
+        archive = self.memory_path.parent / 'notes' / 'memory-archive.md'
+        archive.parent.mkdir(parents=True, exist_ok=True)
+        with archive.open('a', encoding='utf-8') as f:
+            f.write('\n## Archived ' + datetime.datetime.now().astimezone().isoformat(timespec='seconds') + '\n')
+            for e in move:
+                f.write('- ' + e.rstrip() + '\n')
+        self.memory_path.write_text(
+            head + '## Recent notes\n' + ''.join('- ' + e.rstrip() + '\n' for e in keep),
+            encoding='utf-8')
+        self.memory_path.chmod(0o600)
+
+
+def memory_dream(agent, base=None):
+    """Dedupe memory, summarize archive into notes/dream.md. Nothing lost."""
+    if base is None:
+        base = Path(agent.memory_path).parent if getattr(agent, 'memory_path', None) else _EVO_BASE
+    base = Path(base)
+    removed = 0
+    for f in [base / 'MEMORY.md', base / 'notes' / 'memory-archive.md']:
+        if not f.is_file():
+            continue
+        seen, out = set(), []
+        for line in f.read_text(encoding='utf-8', errors='replace').splitlines():
+            key = line.strip().lower()
+            if key.startswith('- ') and key in seen:
+                removed += 1; continue
+            seen.add(key); out.append(line)
+        f.write_text('\n'.join(out) + '\n', encoding='utf-8')
+    archive = base / 'notes' / 'memory-archive.md'
+    bullets = []
+    if archive.is_file():
+        for line in archive.read_text(encoding='utf-8', errors='replace').splitlines():
+            if line.strip().startswith('- '):
+                bullets.append(line.strip()[:200])
+    dream = base / 'notes' / 'dream.md'
+    dream.parent.mkdir(exist_ok=True)
+    dream.write_text('# Dream consolidation ' + _now().isoformat(timespec='seconds') +
+                     f'\n\n{len(bullets)} archived notes, deduped {removed} duplicate lines. '
+                     'Archive kept verbatim in memory-archive.md.\n\n' +
+                     '\n'.join(bullets[-100:]) +
+                     '\n\n## Patterns\n' +
+                     ('\n'.join('- ' + x for x in patterns(base)) or '- none spotted yet') +
+                     '\n', encoding='utf-8')
+    return f'Dream done: deduped {removed} lines, {len(bullets)} archived notes summarized in notes/dream.md (nothing lost).'
+
+
+# ===== pattern reading: repeated themes in memory/tasks/notes =====
+def patterns(base=None) -> list:
+    """Spot repeated words/phrases and task patterns. Plain counts, no guessing."""
+    import collections, re as _re
+    base = Path(base) if base else _EVO_BASE
+    texts = []
+    for f in [base / 'MEMORY.md'] + sorted((base / 'notes').glob('*.md')) if (base / 'notes').is_dir() else [base / 'MEMORY.md']:
+        try:
+            texts.append(f.read_text(encoding='utf-8', errors='replace'))
+        except OSError:
+            pass
+    blob = '\n'.join(texts).lower()
+    stop = set('the and for with that this from have will your you are not but all can has her was one our out day get use man new now way may say she too any'.split())
+    words = [w for w in _re.findall(r'[a-z][a-z-]{2,}', blob) if w not in stop]
+    out = []
+    for word, n in collections.Counter(words).most_common(12):
+        if n >= 4:
+            out.append(f'repeated theme: {word} ({n}x)')
+    phrases = collections.Counter(
+        ' '.join(words[i:i + 2]) for i in range(len(words) - 1))
+    for phrase, n in phrases.most_common(8):
+        if n >= 3:
+            out.append(f'repeated phrase: {phrase} ({n}x)')
+    try:
+        tasks = json.loads((base / 'data' / 'tasks.json').read_text(encoding='utf-8'))
+        if isinstance(tasks, list) and tasks:
+            by_status = collections.Counter(str(t.get('status', '?')) for t in tasks if isinstance(t, dict))
+            out.append('tasks by status: ' + ', '.join(f'{k}={v}' for k, v in sorted(by_status.items())))
+            tags = collections.Counter(tag for t in tasks if isinstance(t, dict)
+                                       for tag in (t.get('tags') or []))
+            for tag, n in tags.most_common(5):
+                if n >= 2:
+                    out.append(f'repeated task tag: {tag} ({n}x)')
+    except (OSError, ValueError):
+        pass
+    return out

@@ -8,7 +8,7 @@ import time
 import urllib.error
 import urllib.request
 
-from core import model_config
+from brain import model_config
 
 COLOR = sys.stdout.isatty() and 'NO_COLOR' not in os.environ
 

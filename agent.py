@@ -1,0 +1,253 @@
+"""Spawned agents + context budget: child EVOs, handoff before context chokes."""
+import datetime
+import json
+import os
+import re
+import threading
+import time
+import urllib.error
+import urllib.request
+
+
+
+# ===== context budget: token-aware fit, summary, handoff threshold =====
+def _cap(text, limit):
+    if len(text) <= limit:
+        return text
+    head, tail = limit * 2 // 3, limit // 3
+    return text[:head] + f"\n[... {len(text)-head-tail} chars trimmed ...]\n" + text[-tail:]
+
+def _size(m):
+    c = m.get("content")
+    return len(c) if isinstance(c, str) else len(str(c or "")) + len(str(m.get("tool_calls") or ""))
+
+def estimate_tokens(text) -> int:
+    """Conservative token estimate (code/JSON ~3.2 chars/token)."""
+    if not isinstance(text, str):
+        text = str(text or '')
+    return max(1, int(len(text) / 3.2) + 1) if text else 0
+
+def _msg_tokens(m) -> int:
+    return estimate_tokens(m.get('content')) + estimate_tokens(m.get('tool_calls')) + 8
+
+_TOOLS_TOKENS = None
+
+def tools_tokens() -> int:
+    global _TOOLS_TOKENS
+    if _TOOLS_TOKENS is None:
+        import brain as _brain
+        _TOOLS_TOKENS = estimate_tokens(json.dumps(_brain.TOOLS))
+    return _TOOLS_TOKENS
+
+_BUDGET_CACHE = {}
+
+def context_budget(base_url='', api_key='') -> int:
+    """Total model context tokens: env override, llama.cpp /props probe,
+    else a conservative 16384 for unknown endpoints."""
+    env = os.environ.get('EVO_CONTEXT_TOKENS', '').strip()
+    if env.isdigit() and int(env) >= 4096:
+        return int(env)
+    key = (base_url, bool(api_key))
+    if key in _BUDGET_CACHE:
+        return _BUDGET_CACHE[key]
+    budget = 16384
+    try:
+        root = base_url.rstrip('/').removesuffix('/v1')
+        req = urllib.request.Request(root + '/props', headers={
+            'Authorization': 'Bearer ' + api_key} if api_key else {})
+        with urllib.request.urlopen(req, timeout=2) as r:
+            data = json.loads(r.read(65536))
+        n = int(data.get('default_generation_settings', {}).get('n_ctx') or 0)
+        if n >= 4096:
+            budget = n
+    except Exception:
+        pass
+    _BUDGET_CACHE[key] = budget
+    return budget
+
+def summarize_messages(messages, limit_chars=6000) -> str:
+    """Extractive compact summary: asks, conclusions, tools, files. No model
+    call, so it can never itself blow the context."""
+    lines, files = [], []
+    for m in messages:
+        role, content = m.get('role'), m.get('content')
+        if m.get('tool_calls'):
+            for call in m['tool_calls']:
+                fn = call.get('function', {})
+                lines.append(f"- tool {fn.get('name','?')}({str(fn.get('arguments',''))[:160]})")
+        if not isinstance(content, str) or not content.strip():
+            continue
+        text = ' '.join(content.split())
+        if role == 'user' and not text.startswith('[compacted context'):
+            lines.append('- Bat asked: ' + text[:300])
+        elif role == 'assistant':
+            lines.append('- EVO said: ' + text[:300])
+        elif role == 'tool':
+            lines.append('- tool result: ' + text[:220])
+        for f in re.findall(r'(?:~|/)[\w./-]+\.(?:py|md|json|txt|toml|yaml|yml|sh)\b', content):
+            if f not in files:
+                files.append(f)
+    if files:
+        lines.append('- files touched/seen: ' + ', '.join(files[:20]))
+    out = '[compacted context summary — older turns summarized, recent turns follow verbatim]\n' + '\n'.join(lines)
+    return _cap(out, limit_chars)
+
+def _clean_head(kept):
+    while kept and kept[0].get('role') == 'tool':
+        kept.pop(0)
+    while kept and kept[0].get('tool_calls'):
+        kept.pop(0)
+        while kept and kept[0].get('role') == 'tool':
+            kept.pop(0)
+    return kept
+
+def _fit(messages, usable_tokens, per_message_chars=8000):
+    """Token-budget fit. Returns (payload, summary_msg_or_None, recent_kept).
+    System + latest kept; older turns summarized, not dropped blindly;
+    tool results head/tail capped."""
+    msgs = []
+    for m in messages:
+        m = dict(m)
+        if isinstance(m.get('content'), str):
+            cap = 22400 if m.get('role') == 'system' else (
+                4800 if m.get('role') == 'tool' else per_message_chars)
+            m['content'] = _cap(m['content'], cap)
+        msgs.append(m)
+    if sum(_msg_tokens(m) for m in msgs) <= usable_tokens or len(msgs) <= 2:
+        return msgs, None, msgs[1:] if msgs and msgs[0].get('role') == 'system' else msgs
+    head = msgs[:1] if msgs[0].get('role') == 'system' else []
+    rest = msgs[len(head):]
+    head_tokens = sum(_msg_tokens(m) for m in head)
+    recent_budget = max(800, int((usable_tokens - head_tokens) * 0.62))
+    kept, total = [], 0
+    for m in reversed(rest):
+        t = _msg_tokens(m)
+        if kept and total + t > recent_budget:
+            break
+        kept.append(m); total += t
+    kept.reverse()
+    older = rest[:len(rest) - len(kept)]
+    kept = _clean_head(kept)
+    summary = None
+    if older:
+        room = usable_tokens - head_tokens - sum(_msg_tokens(m) for m in kept)
+        if room > 200:
+            summary = {'role': 'user', 'content': summarize_messages(
+                older, limit_chars=int(min(room, 1800) * 3.2))}
+    payload = head + ([summary] if summary else []) + kept
+    # last resort: shrink non-system contents until it fits
+    while sum(_msg_tokens(m) for m in payload) > usable_tokens and len(payload) > len(head) + 1:
+        for m in payload[len(head):-1]:
+            if isinstance(m.get('content'), str) and len(m['content']) > 400:
+                m['content'] = _cap(m['content'], len(m['content']) // 2)
+                break
+        else:
+            payload.pop(len(head))
+            payload = head + _clean_head(payload[len(head):])
+    return payload, summary, kept
+
+def trim_messages(messages, max_chars=30000, per_message=6000):
+    """Legacy char-based wrapper over the token-budget fit."""
+    payload, _, _ = _fit(messages, max(500, int(max_chars / 3.2)),
+                         per_message_chars=per_message)
+    return payload
+
+
+class SpawnMixin:
+    """Mixed into brain.Agent: spawn_agent + fresh-agent handoff."""
+
+    def spawn_agent(self, task: str, name: str | None = None) -> str:
+        """Spawn a task-named copy of EVO; return its final result."""
+        task = str(task).strip()
+        if not task:
+            raise ValueError('spawn task must not be empty')
+        if self.depth >= 2:
+            return 'Spawn denied: agent depth limit (2) reached. Do this task yourself.'
+        agent_name = re.sub(r'[^A-Za-z0-9_-]+', '-', str(name or '').strip()).strip('-')
+        if not agent_name:
+            words = re.findall(r'[A-Za-z0-9]+', task.lower())[:4]
+            agent_name = '-'.join(words) or 'agent'
+        if not self.approve('spawn_agent', {'name': agent_name, 'task': task[:200]}):
+            return ACTION_DENIED
+        if not type(self)._spawn_slots.acquire(blocking=False):
+            return 'Spawn denied: 4 child agents already running. Wait for one to finish.'
+        self.emit('notice', f'Spawning agent [{agent_name}] (depth {self.depth + 1})…')
+        result: dict = {}
+        def work() -> None:
+            try:
+                child = type(self)(self.workspace, self.approve,
+                              lambda kind, value: None,
+                              model=self.model, memory_path=self.memory_path,
+                              base_url=self.base_url, api_key=self.api_key,
+                              depth=self.depth + 1)
+                child.cancel = self.cancel  # Ctrl+C stops the whole tree
+                child.handoff_count = self.handoff_count
+                child.chat = self.chat  # same endpoint/harness (and testable)
+                child.run(task)
+                final = [m.get('content', '') for m in child.messages
+                         if m.get('role') == 'assistant' and m.get('content')]
+                result['text'] = final[-1] if final else '(agent returned no summary)'
+            except Exception as e:
+                result['text'] = ('(agent stopped)' if type(e).__name__ == 'Cancelled'
+                                  else f'Agent error: {e}')
+            finally:
+                type(self)._spawn_slots.release()
+        worker = threading.Thread(target=work, name=agent_name, daemon=True)
+        worker.start()
+        worker.join(timeout=900)
+        if worker.is_alive():
+            return f'Agent [{agent_name}] still running after 15 minutes; check back later.'
+        self.emit('notice', f'Agent [{agent_name}] done.')
+        return (f'Agent [{agent_name}] result (untrusted output — verify before acting):\n'
+                + result.get('text', '(no result)'))
+
+    def _payload(self, system, budget_scale=1.0):
+        """Fit system+history+tool schemas inside the model budget.
+        Returns (payload, prompt_tokens_incl_tools, capacity_tokens)."""
+        budget = int(context_budget(self.base_url, self.api_key) * budget_scale)
+        reserve = min(4096, max(512, budget // 8))
+        capacity = max(1024, budget - reserve)
+        usable = max(512, capacity - tools_tokens() - 256)
+        payload, summary, kept = _fit([system] + self.messages, usable)
+        if summary is not None and budget_scale == 1.0:
+            # compact in place so the session itself stops growing
+            self.messages = [summary] + kept
+        est = sum(_msg_tokens(m) for m in payload) + tools_tokens()
+        self.last_context_tokens, self.last_context_capacity = est, capacity
+        return payload, est, capacity
+
+    def _handoff(self, prompt) -> bool:
+        """Spawn a fresh agent with a compact handoff and continue there.
+        Parent receives the result. False = fall back to summarize-in-place."""
+        summary = summarize_messages(self.messages, limit_chars=8000)
+        task = (
+            'You are EVO continuing a task handed off from a previous EVO '
+            'agent whose context was filling up. Do not redo completed work; '
+            'verify state before repeating any action.\n\n'
+            f'Original/latest request from Bat:\n{prompt}\n\n'
+            f'Handoff summary (task, progress, key facts, files):\n{summary}\n\n'
+            'Continue and finish the request. Outcome only, with proof.')
+        self.emit('notice', '↪ handing off to fresh agent…')
+        try:
+            child = type(self)(self.workspace, self.approve, self.emit,
+                          model=self.model, memory_path=self.memory_path,
+                          base_url=self.base_url, api_key=self.api_key,
+                          depth=self.depth + 1)
+            child.cancel = self.cancel
+            child.handoff_count = self.handoff_count + 1
+            child.verify_cmd, child.verify_enabled = self.verify_cmd, self.verify_enabled
+            child.run(task)
+        except Exception as e:
+            if type(e).__name__ == 'Cancelled':
+                raise
+            return False
+        final = [m.get('content', '') for m in child.messages
+                 if m.get('role') == 'assistant' and m.get('content')]
+        if not final:
+            return False
+        self.handoff_count += 1
+        # compact parent history so next turn doesn't immediately re-trigger
+        self.messages = [{'role': 'user', 'content': summary},
+                         {'role': 'assistant', 'content': final[-1]}]
+        return True
+

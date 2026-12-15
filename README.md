@@ -5,9 +5,13 @@ Swap any OpenAI-compatible model in (local llama.cpp, Ollama, or a
 hosted endpoint) — same tools, memory, connectors, and personality.
 Your code, your machine, no outside services unless you plug them in.
 
-Five files: `cli.py` (shell), `core.py` (brain + encrypted vault),
-`tools.py` (68 tools), `display.py` (banner/startup), `orchestrator.py`
-(parallel agents, council, caretaker).
+Plain-named files: `shell.py` + `commands.py` (terminal), `brain.py` (agent, tools,
+context), `memory.py` (memory + encrypted vault), `system.py`,
+`files.py`, `plans.py` (tasks/schedules/goals/skills), `security.py`
+(approvals, hard stops, guards), `browser.py` (EVO's own browser),
+`voice.py` (ears, voice, picker), `connectors.py` (catalog, web,
+email), `markets.py` (watchlist, price patterns, alerts), `agent.py` (spawned agents + handoff), `orchestrator.py`
+(parallel agents, council, caretaker), `frontend.py` (banner/startup).
 
 ## Install
 
@@ -24,9 +28,9 @@ Point EVO at a model (any OpenAI-compatible endpoint):
 export EVO_BASE_URL=http://127.0.0.1:8081/v1   # e.g. llama.cpp server
 export EVO_MODEL=evo
 export EVO_API_KEY=...                          # if your endpoint needs one
-python3 cli.py --doctor    # self-check
-python3 cli.py             # interactive shell
-python3 cli.py "audit my system and tell me what you find"
+python3 shell.py --doctor    # self-check
+python3 shell.py             # interactive shell
+python3 shell.py "audit my system and tell me what you find"
 ```
 
 Optional: `EVO_MODEL_SMALL` / `EVO_MODEL_BIG` for model routing,

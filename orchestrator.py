@@ -1,7 +1,7 @@
 """EVO orchestrator: plan -> split -> parallel task-named agents -> synthesize.
 
 Separate file by Bat's call — important enough to stand alone.
-Imports Agent from core; core imports this lazily (no circular breakage).
+Imports Agent from brain; brain imports this lazily (no circular breakage).
 """
 import datetime
 import json
@@ -11,7 +11,7 @@ import subprocess
 import threading
 from pathlib import Path
 
-from core import Agent, Cancelled, summarize_messages
+from brain import Agent, Cancelled, summarize_messages
 
 class Orchestrator:
     """Plan -> split -> parallel task-named agents (max 4) -> synthesize.
@@ -127,7 +127,7 @@ class Council:
 class Caretaker:
     """Background caretaker: audit evocode, fix safe issues only, verify,
     commit, leave a note. Dry-run reports without editing."""
-    FILES = ['cli.py', 'core.py', 'tools.py', 'display.py', 'orchestrator.py']
+    FILES = ["shell.py", "commands.py", "brain.py", "memory.py", "system.py", "files.py", "plans.py", "security.py", "browser.py", "voice.py", "connectors.py", "markets.py", "agent.py", "orchestrator.py", "frontend.py"]
     def __init__(self, agent, base=None):
         self.agent = agent
         self.base = Path(base) if base else Path(__file__).resolve().parent
@@ -153,13 +153,13 @@ class Caretaker:
         if self.base != Path(__file__).resolve().parent:
             return findings  # duplicate-tool check only valid for real evocode
         try:
-            import tools
-            names = [t['function']['name'] for t in tools.TOOLS]
+            import brain
+            names = [t['function']['name'] for t in brain.TOOLS]
             dupes = sorted({n for n in names if names.count(n) > 1})
             if dupes:
                 findings.append('duplicate tools: ' + ', '.join(dupes))
         except Exception as e:
-            findings.append(f'tools import error: {e}')
+            findings.append(f'brain import error: {e}')
         return findings
 
     @staticmethod
@@ -238,8 +238,8 @@ class Caretaker:
         except OSError:
             pass
         try:
-            import tools
-            tools.notify({'title': 'EVO caretaker',
+            import system
+            system.notify({'title': 'EVO caretaker',
                           'body': f'{len(findings)} finding(s), fixed {len(fixed)}. Note in notes/caretaker.md'})
         except Exception:
             pass
