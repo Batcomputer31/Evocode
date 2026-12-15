@@ -151,4 +151,30 @@ def _summarize_result(name: str, args: dict, text: str) -> str:
     return f'  ✓ {label} ({n} lines)'
 
 
+# ---------- pasted multi-line input ----------
+_KNOWN_COMMANDS = ('exit', 'quit', 'doctor', 'goals', 'schedules', 'skills',
+                   'system', 'memory', 'clear', 'vpn', 'browser', 'connect',
+                   'signup', 'verbose', 'quiet', 'voice')
+_FREE_TEXT_COMMANDS = ('remember', 'verify', 'caretaker')
+_SPLIT_RE = re.compile(r'\s+(?=/(?:' + '|'.join(_KNOWN_COMMANDS) + r')(?:\s|$))')
 
+def split_pasted(text: str) -> list:
+    """One pasted blob -> separate prompts, in order, never merged.
+
+    Terminal bracketed paste can deliver several lines as a single
+    input() string with the newlines flattened to spaces, e.g.
+    '/browser tor off /vpn status'. Split at known /command
+    boundaries. Free-text commands (/remember, /verify, /caretaker)
+    and normal chat prompts are left untouched."""
+    text = str(text).replace('\x1b[200~', '').replace('\x1b[201~', '')
+    out = []
+    for line in text.replace('\r\n', '\n').replace('\r', '\n').split('\n'):
+        line = line.strip()
+        if not line:
+            continue
+        first = line.split(None, 1)[0].lstrip('/').lower() if line.startswith('/') else ''
+        if first in _KNOWN_COMMANDS and first not in _FREE_TEXT_COMMANDS:
+            out.extend(part.strip() for part in _SPLIT_RE.split(line) if part.strip())
+        else:
+            out.append(line)
+    return out

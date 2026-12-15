@@ -6,8 +6,8 @@ from pathlib import Path
 import signal
 import sys
 
-from commands import (BASE, load_env, safe, _asked_for_code, _CodeCollapser, _collapse_code,
-                      _next_caretaker_file, _summarize_result, _tool_summary)
+from commands import (BASE, load_env, safe, split_pasted, _asked_for_code, _CodeCollapser,
+                      _collapse_code, _next_caretaker_file, _summarize_result, _tool_summary)
 load_env()
 
 from brain import Agent, Cancelled
@@ -246,9 +246,29 @@ def main():
     initial = list(agent.messages)
     def interrupt(signum, frame):
         agent.cancel.set()
+    # Pasted multi-line input must run line-by-line, never merged:
+    # bracketed paste flattens newlines into one input() string, so
+    # turn it off (paste then arrives as separate lines, buffered by
+    # the tty during the banner and run in order at the prompt) and
+    # split/queue anything that still arrives merged.
+    try:
+        import readline
+        readline.parse_and_bind('set enable-bracketed-paste off')
+    except Exception:
+        pass
+    pending: list = []
     while True:
         try:
-            prompt = ' '.join(args.prompt) if args.prompt else input('\nBat › ').strip()
+            if args.prompt:
+                prompt = ' '.join(args.prompt)
+            elif pending:
+                prompt = pending.pop(0)
+                print('\nBat › ' + prompt, flush=True)
+            else:
+                parts = split_pasted(input('\nBat › '))
+                if not parts:
+                    continue
+                prompt, pending = parts[0], parts[1:] + pending
         except (EOFError, KeyboardInterrupt):
             print(); return 0
         if not prompt:
