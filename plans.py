@@ -1,7 +1,6 @@
 """EVO plans: tracker tasks, scheduler, background queue, goals, skills."""
-import datetime, json, os, re, subprocess, threading, time
-import shutil as _shutil, tempfile, uuid as _uuid
-import uuid as _tracker_uuid
+import datetime, json, os, re, threading, time
+import tempfile, uuid as _uuid
 from pathlib import Path
 
 from memory import (_EVO_BASE, _store_lock, _store, _json_load, _json_save,
@@ -10,6 +9,10 @@ from memory import (_EVO_BASE, _store_lock, _store, _json_load, _json_save,
 # ---------- tracker/scheduler/goals: the newer core tools ----------
 # ===== TRACKER (folded in): tasks + sessions, atomic JSON, corrupt-file backup =====
 import uuid as _tracker_uuid
+
+def notify(args):
+    import system as _system
+    return _system.notify(args)
 
 _TRACKER_BASE = Path(__file__).parent / 'data'
 _TASKS = _TRACKER_BASE / 'tasks.json'

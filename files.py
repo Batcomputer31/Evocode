@@ -89,7 +89,7 @@ def search_memory(agent, args):
     return '\n'.join(hits) if hits else '(no memory matches)'
 
 def quarantine_save(agent, args, denied):
-    if not agent.approve(name, {'name': args['name'], 'content': f"({len(args['content'])} chars)"}):
+    if not agent.approve('quarantine_save', {'name': args['name'], 'content': f"({len(args['content'])} chars)"}):
         return denied
     agent.check()
     qdir = (agent.workspace / 'quarantine').resolve()

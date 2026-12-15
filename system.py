@@ -1,5 +1,5 @@
 """EVO system tools: processes, HTTP, clipboard, screenshot, notify, doctor."""
-import atexit, collections, datetime, json, os, queue, re, signal, socket, subprocess, threading, time
+import atexit, collections, ipaddress, json, os, re, signal, subprocess, threading, time
 import urllib.error, urllib.parse, urllib.request
 import shutil as _shutil
 from pathlib import Path

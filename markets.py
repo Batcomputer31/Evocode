@@ -3,13 +3,12 @@ Public price APIs only (CoinGecko for crypto, Stooq for stocks/FX), no keys,
 no trading or orders. Graceful when offline."""
 import datetime
 import json
-import math
 import os
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from memory import _EVO_BASE, _json_load, _json_save
+from memory import _EVO_BASE
 
 CRYPTO = {'BTC': 'bitcoin', 'ETH': 'ethereum', 'SOL': 'solana', 'DOGE': 'dogecoin',
           'ADA': 'cardano', 'XRP': 'ripple', 'LTC': 'litecoin', 'DOT': 'polkadot',
@@ -136,7 +135,8 @@ def market_check(args=None):
             continue
         hist = data['history'].setdefault(sym, [])
         prev = hist[-1][1] if hist else None
-        hist.append([now, price])
+        if not (hist and hist[-1][0] == now and hist[-1][1] == price):
+            hist.append([now, price])  # dedupe same timestamp+price
         data['history'][sym] = hist[-500:]
         line = f'{sym} {price:g}'
         if prev:

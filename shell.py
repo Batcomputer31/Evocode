@@ -1,22 +1,19 @@
 #!/usr/bin/env python3
 """EVOCODE terminal entry point, no third-party dependencies."""
 import argparse
-import difflib
-import json
 import os
 from pathlib import Path
-import re
 import signal
 import sys
 
-from commands import (BASE, load_env, safe, _asked_for_code, _CodeCollapser,
+from commands import (BASE, load_env, safe, _asked_for_code, _CodeCollapser, _collapse_code,
                       _next_caretaker_file, _summarize_result, _tool_summary)
 load_env()
 
-from brain import Agent, Cancelled, MODEL
-from frontend import banner, Busy, connection, tint
+from brain import Agent, Cancelled
+from frontend import banner, connection, tint
 import voice as _voice
-from security import READ_ONLY_TOOLS, _hard_stopped, make_approve
+from security import make_approve
 
 def main():
     parser = argparse.ArgumentParser(description='EVOCODE — your local shell agent')

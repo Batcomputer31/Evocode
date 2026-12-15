@@ -13,8 +13,8 @@ import time
 import urllib.error
 import urllib.request
 from memory import MemoryMixin, get_credential, memory_dream
-from agent import (SpawnMixin, _cap, _msg_tokens, context_budget,
-                   summarize_messages, tools_tokens, trim_messages)
+from agent import (ACTION_DENIED, ApprovalDenied, SpawnMixin, _cap, _msg_tokens,
+                   context_budget, tools_tokens)
 from security import _touches_secret
 
 def model_config():
@@ -32,10 +32,6 @@ def model_config():
 
 BASE_URL, MODEL, API_KEY = model_config()
 
-class ApprovalDenied(str):
-    pass
-
-ACTION_DENIED = ApprovalDenied('Denied by user. Do not retry this action or bypass the denial.')
 
 """The tool shed: every tool the agent can grab. Add new tools here."""
 
@@ -823,14 +819,13 @@ CORE RULES: Proof is truth. Dot your i's, cross your t's. Where there's a will, 
 import browser as _browser
 import connectors as _conn
 import files as _files
-import plans as _plans
-import system as _system
 from connectors import _TOR, _connector_reg, _fetch, _tor_up
 from plans import (add_task, list_tasks, update_task, log_session, schedule_add,
                    schedule_list, schedule_cancel, bg_enqueue, bg_list, bg_status,
                    bg_cancel, goal_add, goal_list, goal_update, skill_save,
                    skill_list, skill_run)
-from system import process_run, http_request, is_safe_read, notify, clipboard_get, clipboard_set, doctor
+from system import (process_run, http_request, is_safe_read, notify, clipboard_get,
+                    clipboard_set, doctor, desktop_screenshot)
 
 email_send = _conn.email_send
 email_inbox = _conn.email_inbox

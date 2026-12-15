@@ -1,6 +1,6 @@
 """EVO connectors: catalog, HTTP/MCP registry, web search/fetch, email.
 init_tools(TOOLS) is called by brain.py once the schema list exists."""
-import atexit, collections, datetime, html, ipaddress, json, os, queue, re, signal, socket, subprocess, threading, time, types
+import datetime, html, ipaddress, json, os, queue, re, socket, subprocess, threading, time
 import urllib.error, urllib.parse, urllib.request
 import shutil
 from pathlib import Path

@@ -1,10 +1,13 @@
 """Spawned agents + context budget: child EVOs, handoff before context chokes."""
-import datetime
+
+class ApprovalDenied(str):
+    pass
+
+ACTION_DENIED = ApprovalDenied('Denied by user. Do not retry this action or bypass the denial.')
 import json
 import os
 import re
 import threading
-import time
 import urllib.error
 import urllib.request
 
@@ -62,7 +65,8 @@ def context_budget(base_url='', api_key='') -> int:
             budget = n
     except Exception:
         pass
-    _BUDGET_CACHE[key] = budget
+    if budget != 16384:  # only cache a real probe; retry fallback next call
+        _BUDGET_CACHE[key] = budget
     return budget
 
 def summarize_messages(messages, limit_chars=6000) -> str:

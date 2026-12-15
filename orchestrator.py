@@ -5,13 +5,13 @@ Imports Agent from brain; brain imports this lazily (no circular breakage).
 """
 import datetime
 import json
-import os
 import re
 import subprocess
 import threading
 from pathlib import Path
 
-from brain import Agent, Cancelled, summarize_messages
+from brain import Agent, Cancelled
+from agent import summarize_messages
 
 class Orchestrator:
     """Plan -> split -> parallel task-named agents (max 4) -> synthesize.
