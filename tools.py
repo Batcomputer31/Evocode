@@ -828,6 +828,8 @@ def browser_connect(service, announce=None, timeout_s=None):
         except ValueError: timeout_s = 600
     timeout_s = max(30, min(int(timeout_s), 1800))
     label = service.capitalize()
+    os.environ["EVO_BROWSER_HEADED"] = "1"
+    os.environ.setdefault("DISPLAY", ":0")
     url = os.environ.get(f'EVO_{service.upper()}_CONNECT_URL') or _CONNECT_URLS[service]
     _b_check_url(url)
     def f(page):
