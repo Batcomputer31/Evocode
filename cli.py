@@ -75,7 +75,7 @@ READ_ONLY_TOOLS = {
     'web_search', 'read_webpage', 'system_info', 'read_memory', 'list_files',
     'read_file', 'find_files', 'search_in_files', 'browser_open', 'browser_text',
     'browser_back', 'browser_close', 'process_output', 'list_tasks',
-    'connector_status', 'connector_system', 'search_memory',
+    'connector_status', 'connector_system', 'search_memory', 'connector_catalog',
 }
 
 _SECRET_PATH = (r"\.config/evocode/env|\.ssh/(id_|authorized_keys)|authorized_keys|"
