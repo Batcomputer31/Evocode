@@ -62,11 +62,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 @keyframes rise{from{opacity:0;transform:translateY(calc(-50% + 18px))}to{opacity:1;transform:translateY(-50%)}}
 .logo{line-height:0;text-align:center}
 .logo svg{width:min(88vw,620px);height:auto;display:block;margin:0 auto;filter:drop-shadow(0 0 18px rgba(29,92,52,.45))}
-.goldline,.gold2,.gold3{border-radius:99px;background:var(--gold2);margin-left:auto;margin-right:auto}
-.goldline{height:4px;width:min(700px,calc(100vw - 36px));margin-top:3px;margin-bottom:8px}
-.gold2{height:4px;width:min(500px,74vw);margin-top:7px;margin-bottom:7px}
-.gold3{height:4px;width:min(360px,54vw);margin-top:7px;margin-bottom:7px}
-.signin-banner .goldline,.signin-banner .gold2,.signin-banner .gold3{margin:5px auto}
+.goldline,.gold2,.gold3{border-radius:99px;margin-left:auto;margin-right:auto;background:linear-gradient(180deg,#ffe9a3 0%,#e8c766 28%,#b8860b 52%,#7a5200 78%,#d4af37 100%),linear-gradient(90deg,#5c3d00,#a67c00 22%,#d4af37 50%,#8a5a00 78%,#c9971c);background-blend-mode:overlay}
+.goldline{height:4px;width:min(700px,calc(100vw - 36px));margin-top:6px;margin-bottom:0}
+.gold2{height:4px;width:min(500px,74vw);margin-top:8px;margin-bottom:0}
+.gold3{height:4px;width:min(360px,54vw);margin-top:8px;margin-bottom:0}
+.signin-banner .goldline{margin:6px auto 0}.signin-banner .gold2,.signin-banner .gold3{margin:8px auto 0}
 .signin-bottom{position:absolute;left:0;right:0;bottom:0;
   padding:0 22px calc(26px + env(safe-area-inset-bottom));
   display:flex;flex-direction:column;align-items:center;gap:12px}
@@ -248,14 +248,14 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
 }
 /* logo lower, never cut at top; three gold lines spaced nicely */
 .signin-banner{top:43%}
-.signin-banner .goldline{margin:3px auto 8px}
-.signin-banner .gold2{margin:7px auto}
-.signin-banner .gold3{margin:7px auto}
+.signin-banner .goldline{margin:6px auto 0}
+.signin-banner .gold2{margin:8px auto 0}
+.signin-banner .gold3{margin:8px auto 0}
 .logo svg{filter:drop-shadow(0 0 22px rgba(29,92,52,.55)) drop-shadow(0 0 46px rgba(138,109,20,.22))}
 .welcome{min-height:58vh;align-content:start;padding-top:13vh}
-.welcome .mark .goldline{margin:3px auto 7px}
-.welcome .mark .gold2{margin:7px auto}
-.welcome .mark .gold3{margin:7px auto}
+.welcome .mark .goldline{margin:6px auto 0}
+.welcome .mark .gold2{margin:8px auto 0}
+.welcome .mark .gold3{margin:8px auto 0}
 /* glass panels everywhere */
 aside{background:rgba(4,14,8,.58);backdrop-filter:blur(22px) saturate(1.3);
   -webkit-backdrop-filter:blur(22px) saturate(1.3);
@@ -290,9 +290,9 @@ aside{background:rgba(4,14,8,.58);backdrop-filter:blur(22px) saturate(1.3);
 @keyframes fadein{from{opacity:0}to{opacity:1}}
 .welcome .mark{text-align:center;opacity:.9}
 .welcome .mark .logo svg{width:190px}
-.welcome .mark .goldline{width:224px;height:4px;margin:3px auto 7px}
-.welcome .mark .gold2{width:156px;height:4px;margin:7px auto}
-.welcome .mark .gold3{width:104px;height:4px;margin:7px auto}
+.welcome .mark .goldline{width:224px;height:4px;margin:6px auto 0}
+.welcome .mark .gold2{width:156px;height:4px;margin:8px auto 0}
+.welcome .mark .gold3{width:104px;height:4px;margin:8px auto 0}
 .msg-row{display:flex;gap:11px;align-items:flex-start;animation:msgin .3s cubic-bezier(.2,.8,.25,1) both}
 @keyframes msgin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .msg-row.me{justify-content:flex-end}
@@ -671,7 +671,7 @@ input[type="range"]{width:100%;accent-color:var(--green)}
 <!-- First screen: banner + password at the bottom, nothing else -->
 <section id="signin" aria-label="Sign in">
   <div class="signin-banner" aria-hidden="true">
-    <div class="logo" role="img" aria-label="EVO-CODE"><svg viewBox="0 0 640 118" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M27 8 L97 8 L97 35 L54 35 L54 42.5 L89 42.5 L89 69.5 L54 69.5 L54 77 L97 77 L97 104 L27 104 Z" fill="#083d1e" fill-rule="evenodd" stroke="#b08d2a" stroke-width="3" stroke-linejoin="miter"/><path d="M105 8 L134 8 L140 65 L146 8 L175 8 L153.5 104 L126.5 104 Z" fill="#083d1e" fill-rule="evenodd" stroke="#b08d2a" stroke-width="3" stroke-linejoin="miter"/><path d="M183 8 L253 8 L253 104 L183 104 Z M210 35 L226 35 L226 77 L210 77 Z" fill="#083d1e" fill-rule="evenodd" stroke="#b08d2a" stroke-width="3" stroke-linejoin="miter"/><path d="M261 42.5 L301 42.5 L301 69.5 L261 69.5 Z" fill="#8a6d14" stroke="#b08d2a" stroke-width="3" stroke-linejoin="miter"/><path d="M379 8 L309 8 L309 104 L379 104 L379 77 L336 77 L336 35 L379 35 Z" fill="#083d1e" fill-rule="evenodd" stroke="#b08d2a" stroke-width="3" stroke-linejoin="miter"/><path d="M387 8 L457 8 L457 104 L387 104 Z M414 35 L430 35 L430 77 L414 77 Z" fill="#083d1e" fill-rule="evenodd" stroke="#b08d2a" stroke-width="3" stroke-linejoin="miter"/><path d="M465 8 L515 8 L535 28 L535 84 L515 104 L465 104 Z M492 35 L503 35 L508 47 L508 65 L503 77 L492 77 Z" fill="#083d1e" fill-rule="evenodd" stroke="#b08d2a" stroke-width="3" stroke-linejoin="miter"/><path d="M543 8 L613 8 L613 35 L570 35 L570 42.5 L605 42.5 L605 69.5 L570 69.5 L570 77 L613 77 L613 104 L543 104 Z" fill="#083d1e" fill-rule="evenodd" stroke="#b08d2a" stroke-width="3" stroke-linejoin="miter"/></svg></div>
+    <div class="logo" role="img" aria-label="EVO-CODE"><svg viewBox="0 0 640 118" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M27 8 L97 8 L97 35 L54 35 L54 42.5 L89 42.5 L89 69.5 L54 69.5 L54 77 L97 77 L97 104 L27 104 Z" fill="#083d1e" fill-rule="evenodd" stroke="#c9971c" stroke-width="3" stroke-linejoin="miter"/><path d="M105 8 L134 8 L140 65 L146 8 L175 8 L153.5 104 L126.5 104 Z" fill="#083d1e" fill-rule="evenodd" stroke="#c9971c" stroke-width="3" stroke-linejoin="miter"/><path d="M183 8 L253 8 L253 104 L183 104 Z M210 35 L226 35 L226 77 L210 77 Z" fill="#083d1e" fill-rule="evenodd" stroke="#c9971c" stroke-width="3" stroke-linejoin="miter"/><path d="M261 48 L301 48 L301 64 L261 64 Z" fill="#b8860b" stroke="#c9971c" stroke-width="3" stroke-linejoin="miter"/><path d="M379 8 L309 8 L309 104 L379 104 L379 77 L336 77 L336 35 L379 35 Z" fill="#083d1e" fill-rule="evenodd" stroke="#c9971c" stroke-width="3" stroke-linejoin="miter"/><path d="M387 8 L457 8 L457 104 L387 104 Z M414 35 L430 35 L430 77 L414 77 Z" fill="#083d1e" fill-rule="evenodd" stroke="#c9971c" stroke-width="3" stroke-linejoin="miter"/><path d="M465 8 L515 8 L535 28 L535 84 L515 104 L465 104 Z M492 35 L503 35 L508 47 L508 65 L503 77 L492 77 Z" fill="#083d1e" fill-rule="evenodd" stroke="#c9971c" stroke-width="3" stroke-linejoin="miter"/><path d="M543 8 L613 8 L613 35 L570 35 L570 42.5 L605 42.5 L605 69.5 L570 69.5 L570 77 L613 77 L613 104 L543 104 Z" fill="#083d1e" fill-rule="evenodd" stroke="#c9971c" stroke-width="3" stroke-linejoin="miter"/></svg></div>
     <div class="goldline"></div><div class="gold2"></div><div class="gold3"></div>
   </div>
   <form class="signin-bottom" id="login-form">
@@ -1312,7 +1312,7 @@ function renderThread() {
   const chat = activeChat();
   if (!chat || !chat.messages.length) {
     thread.innerHTML = `<div class="welcome"><div class="mark">
-      <div class="logo" role="img" aria-label="EVO-CODE"><svg viewBox="0 0 640 118" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M27 8 L97 8 L97 35 L54 35 L54 42.5 L89 42.5 L89 69.5 L54 69.5 L54 77 L97 77 L97 104 L27 104 Z" fill="#083d1e" fill-rule="evenodd" stroke="#b08d2a" stroke-width="3" stroke-linejoin="miter"/><path d="M105 8 L134 8 L140 65 L146 8 L175 8 L153.5 104 L126.5 104 Z" fill="#083d1e" fill-rule="evenodd" stroke="#b08d2a" stroke-width="3" stroke-linejoin="miter"/><path d="M183 8 L253 8 L253 104 L183 104 Z M210 35 L226 35 L226 77 L210 77 Z" fill="#083d1e" fill-rule="evenodd" stroke="#b08d2a" stroke-width="3" stroke-linejoin="miter"/><path d="M261 42.5 L301 42.5 L301 69.5 L261 69.5 Z" fill="#8a6d14" stroke="#b08d2a" stroke-width="3" stroke-linejoin="miter"/><path d="M379 8 L309 8 L309 104 L379 104 L379 77 L336 77 L336 35 L379 35 Z" fill="#083d1e" fill-rule="evenodd" stroke="#b08d2a" stroke-width="3" stroke-linejoin="miter"/><path d="M387 8 L457 8 L457 104 L387 104 Z M414 35 L430 35 L430 77 L414 77 Z" fill="#083d1e" fill-rule="evenodd" stroke="#b08d2a" stroke-width="3" stroke-linejoin="miter"/><path d="M465 8 L515 8 L535 28 L535 84 L515 104 L465 104 Z M492 35 L503 35 L508 47 L508 65 L503 77 L492 77 Z" fill="#083d1e" fill-rule="evenodd" stroke="#b08d2a" stroke-width="3" stroke-linejoin="miter"/><path d="M543 8 L613 8 L613 35 L570 35 L570 42.5 L605 42.5 L605 69.5 L570 69.5 L570 77 L613 77 L613 104 L543 104 Z" fill="#083d1e" fill-rule="evenodd" stroke="#b08d2a" stroke-width="3" stroke-linejoin="miter"/></svg></div>
+      <div class="logo" role="img" aria-label="EVO-CODE"><svg viewBox="0 0 640 118" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M27 8 L97 8 L97 35 L54 35 L54 42.5 L89 42.5 L89 69.5 L54 69.5 L54 77 L97 77 L97 104 L27 104 Z" fill="#083d1e" fill-rule="evenodd" stroke="#c9971c" stroke-width="3" stroke-linejoin="miter"/><path d="M105 8 L134 8 L140 65 L146 8 L175 8 L153.5 104 L126.5 104 Z" fill="#083d1e" fill-rule="evenodd" stroke="#c9971c" stroke-width="3" stroke-linejoin="miter"/><path d="M183 8 L253 8 L253 104 L183 104 Z M210 35 L226 35 L226 77 L210 77 Z" fill="#083d1e" fill-rule="evenodd" stroke="#c9971c" stroke-width="3" stroke-linejoin="miter"/><path d="M261 48 L301 48 L301 64 L261 64 Z" fill="#b8860b" stroke="#c9971c" stroke-width="3" stroke-linejoin="miter"/><path d="M379 8 L309 8 L309 104 L379 104 L379 77 L336 77 L336 35 L379 35 Z" fill="#083d1e" fill-rule="evenodd" stroke="#c9971c" stroke-width="3" stroke-linejoin="miter"/><path d="M387 8 L457 8 L457 104 L387 104 Z M414 35 L430 35 L430 77 L414 77 Z" fill="#083d1e" fill-rule="evenodd" stroke="#c9971c" stroke-width="3" stroke-linejoin="miter"/><path d="M465 8 L515 8 L535 28 L535 84 L515 104 L465 104 Z M492 35 L503 35 L508 47 L508 65 L503 77 L492 77 Z" fill="#083d1e" fill-rule="evenodd" stroke="#c9971c" stroke-width="3" stroke-linejoin="miter"/><path d="M543 8 L613 8 L613 35 L570 35 L570 42.5 L605 42.5 L605 69.5 L570 69.5 L570 77 L613 77 L613 104 L543 104 Z" fill="#083d1e" fill-rule="evenodd" stroke="#c9971c" stroke-width="3" stroke-linejoin="miter"/></svg></div>
       <div class="goldline"></div><div class="gold2"></div><div class="gold3"></div></div></div>`;
     return;
   }
