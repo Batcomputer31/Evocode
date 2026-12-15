@@ -71,11 +71,97 @@ def safe(text):
     return re.sub(r'[\x00-\x08\x0b-\x1f\x7f-\x9f]', '', str(text))
 
 
+
+# ---------- quiet output: outcomes on screen, full detail to the model ----------
+def _asked_for_code(prompt: str) -> bool:
+    return bool(re.search(r'\b(show|print|give|paste|see|display|write out)\b[^.]{0,40}\b(code|script|function|file|diff)\b|\bcode for\b', prompt, re.I))
+
+def _collapse_code(text: str, show: bool = False, limit: int = 8) -> str:
+    if show:
+        return text
+    out, buf, inside = [], [], False
+    for line in str(text).splitlines():
+        if line.strip().startswith('```'):
+            if inside:
+                out.extend(['```', *buf, '```'] if len(buf) <= limit else [f'[code: {len(buf)} lines — /verbose to see]'])
+                buf, inside = [], False
+            else:
+                inside = True
+            continue
+        (buf if inside else out).append(line)
+    if inside:
+        out.extend(['```', *buf, '```'] if len(buf) <= limit else [f'[code: {len(buf)} lines — /verbose to see]'])
+    return '\n'.join(out)
+
+class _CodeCollapser:
+    """Streaming display filter: small code blocks pass, huge ones collapse."""
+    def __init__(self, show: bool = False, limit: int = 8):
+        self.show, self.limit = show, limit
+        self.pending, self.buf, self.inside = '', [], False
+    def _line(self, line: str) -> str:
+        if self.show:
+            return line + '\n'
+        if line.strip().startswith('```'):
+            if self.inside:
+                self.inside = False
+                held, self.buf = self.buf, []
+                if len(held) <= self.limit:
+                    return '```\n' + ''.join(l + '\n' for l in held) + '```\n'
+                return f'[code: {len(held)} lines — /verbose to see]\n'
+            self.inside, self.buf = True, []
+            return ''
+        if self.inside:
+            self.buf.append(line)
+            return ''
+        return line + '\n'
+    def feed(self, text: str) -> str:
+        self.pending += text
+        out = []
+        while '\n' in self.pending:
+            line, self.pending = self.pending.split('\n', 1)
+            out.append(self._line(line))
+        return ''.join(out)
+    def flush(self) -> str:
+        out = self._line(self.pending) if self.pending else ''
+        self.pending = ''
+        if self.inside:
+            self.inside = False
+            held, self.buf = self.buf, []
+            out += ('```\n' + ''.join(l + '\n' for l in held) + '```\n') if len(held) <= self.limit \
+                else f'[code: {len(held)} lines — /verbose to see]\n'
+        return out
+
+def _tool_summary(name: str, args: dict) -> str:
+    if not isinstance(args, dict):
+        return ''
+    for key in ('path', 'url', 'query', 'command', 'name', 'task', 'note'):
+        if args.get(key):
+            s = ' '.join(str(args[key]).split())
+            return ' ' + (s[:67] + '...' if len(s) > 70 else s)
+    if args.get('content') is not None:
+        return f" ({len(str(args['content']))} chars)"
+    return ''
+
+def _summarize_result(name: str, args: dict, text: str) -> str:
+    text = safe(text).strip()
+    lines = [l for l in text.splitlines() if l.strip()]
+    if not lines:
+        return f'  ✓ {name} — done'
+    first = ' '.join(lines[0].split())
+    if re.match(r'(error|failed|exception|traceback|denied|\[denied|\[hard stop)', first, re.I):
+        return '  ✗ ' + (first[:137] + '...' if len(first) > 140 else first)
+    target = _tool_summary(name, args).strip()
+    label = f'{name} {target}'.strip()
+    if len(lines) <= 3 and len(text) <= 300:
+        return '\n'.join('  ' + (' '.join(l.split())[:117] + '...' if len(' '.join(l.split())) > 120 else ' '.join(l.split())) for l in lines)
+    return f'  ✓ {label} ({len(lines)} lines)'
+
 READ_ONLY_TOOLS = {
     'web_search', 'read_webpage', 'system_info', 'read_memory', 'list_files',
     'read_file', 'find_files', 'search_in_files', 'browser_open', 'browser_text',
     'browser_back', 'browser_close', 'process_output', 'list_tasks',
     'connector_status', 'connector_system', 'search_memory', 'connector_catalog',
+    'email_inbox', 'email_read', 'browser_screenshot',
 }
 
 _SECRET_PATH = (r"\.config/evocode/env|\.ssh/(id_|authorized_keys)|authorized_keys|"
@@ -264,11 +350,34 @@ def main():
     parser.add_argument('--base-url', default=None, help='OpenAI-compatible base URL (default: $EVO_BASE_URL)')
     parser.add_argument('--api-key-env', default=None, help='Env var holding the API key (default: EVO_API_KEY)')
     parser.add_argument('--system', action='store_true', help='Print a live system overview without using the model')
+    parser.add_argument('--signup', metavar='SERVICE', help='Guided account creation in EVO headed browser (e.g. --signup gmail [--username name]). Pauses for you to enter password/phone.')
+    parser.add_argument('--username', default='', help='Username for --signup')
+    parser.add_argument('--verbose', action='store_true', help='Show full tool output and code (default: quiet summaries; EVO_VERBOSE=1 also works)')
     parser.add_argument('--yes', action='store_true', help='Auto-approve tool actions (hard stops still block). Needed for non-interactive runs that write.')
     parser.add_argument('--store-credential', metavar='NAME', help='Store a connector credential encrypted (value read hidden, never printed)')
     parser.add_argument('--list-credentials', action='store_true', help='List stored credential names (never values)')
     parser.add_argument('--delete-credential', metavar='NAME', help='Delete a stored credential')
     args = parser.parse_args()
+    if args.signup:
+        if args.signup.lower() != 'gmail':
+            print('Only gmail signup is guided right now.'); return 1
+        os.environ['EVO_BROWSER_HEADED'] = '1'
+        import tools as _tools
+        try:
+            print(_tools.browser_signup_gmail(username=args.username))
+            input('Press Enter here when signup is finished (browser stays open until then)… ')
+            import getpass, encryption
+            addr = input('EVO email address created (blank to skip wiring): ').strip()
+            if addr:
+                encryption.store_credential('EVO_EMAIL', addr)
+                pw = getpass.getpass('App password for EVO email (hidden, stored encrypted; blank to skip): ')
+                if pw:
+                    encryption.store_credential('EVO_EMAIL_PASSWORD', pw)
+                print('Email wired: ' + addr + '. Try email_inbox in EVO.')
+            _tools.browser_close()
+        except Exception as e:
+            print('Signup error: ' + ' '.join(str(e).split())[:300], file=sys.stderr); return 1
+        return 0
     if args.store_credential or args.list_credentials or args.delete_credential:
         import encryption
         try:
@@ -295,24 +404,68 @@ def main():
             return '\n'.join(lines[:MAX_DISPLAY]) + f'\n... ({len(lines)} lines total, showing first {MAX_DISPLAY})'
         return text
 
+    verbose = [bool(args.verbose or os.environ.get('EVO_VERBOSE') == '1')]
+    show_code = [False]
     reply_started = [False]
     reply_text: list[str] = []
-    def emit(kind, value):
-        if kind == 'token':
+    last_tool: list = [('', {})]
+    collapser = [_CodeCollapser()]
+    _spin = {'stop': None, 'thread': None}
+    def _spin_stop():
+        if _spin['stop'] is not None:
+            _spin['stop'].set()
+            _spin['thread'].join(timeout=1)
+            _spin['stop'] = _spin['thread'] = None
+            print('\r\033[2K', end='', flush=True)
+    def _spin_start(label='thinking'):
+        if _spin['stop'] is not None or not sys.stdout.isatty():
+            return
+        import threading
+        stop = threading.Event()
+        def spin():
+            frames = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
+            i = 0
+            while not stop.wait(.09):
+                print('\r  ' + tint(frames[i % len(frames)], '38;2;201;162;39') + ' ' + label + '…',
+                      end='', flush=True)
+                i += 1
+        _spin['stop'] = stop
+        _spin['thread'] = threading.Thread(target=spin, daemon=True)
+        _spin['thread'].start()
+    def _flush_reply():
+        tail = collapser[0].flush()
+        if tail:
             if not reply_started[0]:
                 print(chr(10) + 'EVO › ', end='', flush=True)
                 reply_started[0] = True
+            print(safe(tail), end='', flush=True)
+    def emit(kind, value):
+        if kind != 'status':
+            _spin_stop()
+        if kind == 'token':
             reply_text.append(str(value))
-            print(safe(value), end='', flush=True)
+            text = safe(value) if verbose[0] else safe(collapser[0].feed(str(value)))
+            if text:
+                if not reply_started[0]:
+                    print(chr(10) + 'EVO › ', end='', flush=True)
+                    reply_started[0] = True
+                print(text, end='', flush=True)
         elif kind == 'tool':
+            _flush_reply()
             reply_started[0] = False
-            print('\n→ ' + safe(value['name']), flush=True)
+            last_tool[0] = (value['name'], value.get('arguments') or {})
+            print('\n→ ' + safe(value['name']) + safe(_tool_summary(*last_tool[0])), flush=True)
         elif kind == 'result':
-            print(_truncate(safe(value)), flush=True)
+            if verbose[0]:
+                print(_truncate(safe(value)), flush=True)
+            else:
+                print(_summarize_result(last_tool[0][0], last_tool[0][1], str(value)), flush=True)
         elif kind == 'notice':
-            print('\n' + _truncate(safe(value)), flush=True)
+            _flush_reply()
+            text = _truncate(safe(value)) if verbose[0] else _collapse_code(safe(value), show_code[0])
+            print('\n' + text, flush=True)
         elif kind == 'status':
-            pass  # quiet: thinking hidden
+            _spin_start('thinking')
 
     approve = make_approve(args.yes)
 
@@ -385,6 +538,16 @@ def main():
                     'Rank worst first. Do NOT edit anything yet. End by proposing the '
                     'single safest fix and asking me to approve it. If the file is clean, '
                     'say so plainly. Never invent issues.')
+        if prompt.startswith('/signup'):
+            print('Run from shell: evo --signup gmail --username <name>  (opens EVO headed browser, pauses for your password/phone)')
+            continue
+        if prompt in ('/verbose', '/verbose on', '/verbose off', '/verbose status', '/quiet'):
+            if prompt.endswith('status'):
+                print('Verbose ' + ('ON — full tool output and code.' if verbose[0] else 'OFF — quiet summaries. /verbose for full output.'))
+            else:
+                verbose[0] = prompt in ('/verbose', '/verbose on')
+                print('Verbose ON — full tool output and code. /quiet to go back.' if verbose[0] else 'Quiet — summaries only. /verbose for full output.')
+            continue
         if prompt in ('/voice on', '/voice off', '/voice status'):
             if prompt.endswith('status'):
                 print('Voice replies ' + ('ON' if _voice_state['speak'] else 'OFF') +
@@ -414,11 +577,15 @@ def main():
         failed = False
         try:
             if prompt.startswith('/remember '):
-                print(safe(agent.execute('remember', {'note': prompt[len('/remember '):]})))
+                print(_summarize_result('remember', {}, str(agent.execute('remember', {'note': prompt[len('/remember '):]}))) if not verbose[0] else safe(agent.execute('remember', {'note': prompt[len('/remember '):]})))
             else:
                 reply_started[0] = False
                 reply_text.clear()
+                show_code[0] = _asked_for_code(prompt)
+                collapser[0] = _CodeCollapser(show=show_code[0])
                 agent.run(prompt)
+                _spin_stop()
+                _flush_reply()
                 if _voice_state['speak'] and reply_text:
                     try:
                         _voice_speak(''.join(reply_text))
@@ -435,9 +602,12 @@ def main():
             print('\nError: model or network unreachable (' + safe(str(e)[:200]) + '). Check the endpoint, then retry.', file=sys.stderr)
             failed = True
         except Exception as e:
-            print('\nError: ' + safe(str(e)[:500]), file=sys.stderr)
+            if verbose[0]:
+                import traceback; traceback.print_exc()
+            print('\nError: ' + safe(' '.join(str(e).split())[:200]), file=sys.stderr)
             failed = True
         finally:
+            _spin_stop()
             signal.signal(signal.SIGINT, previous)
         if args.prompt:
             return 1 if failed else 0
