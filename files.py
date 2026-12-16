@@ -39,14 +39,31 @@ def search_in_files(agent, args):
     if not root.is_dir():
         raise ValueError('Root directory does not exist: ' + args['root']
                          + ' (resolved: ' + str(root) + ')')
-    q = args['query'].lower()
-    if not q.strip():
+    q = args['query'].lower().strip()
+    if not q:
         raise ValueError('Query must not be empty.')
+    # Match phrase variants so 'task agent' finds 'Agent Tasks': swapped
+    # word order and singular/plural forms. '|' separates alternatives.
+    def _variants(phrase):
+        words = phrase.split()
+        forms = {phrase}
+        if len(words) == 2:
+            forms.add(words[1] + ' ' + words[0])
+        for form in list(forms):
+            ws = form.split()
+            for i, w in enumerate(ws):
+                alt = w[:-1] if w.endswith('s') and len(w) > 3 else w + 's'
+                forms.add(' '.join(ws[:i] + [alt] + ws[i+1:]))
+        return forms
+    queries = set()
+    for part in q.split('|'):
+        if part.strip():
+            queries |= _variants(part.strip())
     skip, hits = {'.git', '__pycache__', 'node_modules', '.venv', 'venv', '.cache'}, []
     if single is not None:
         try:
             for i, line in enumerate(single.open(encoding='utf-8'), 1):
-                if q in line.lower():
+                if any(v in line.lower() for v in queries):
                     hits.append('%s:%d: %s' % (single, i, line.strip()[:200]))
                     if len(hits) >= 200:
                         break
@@ -62,7 +79,7 @@ def search_in_files(agent, args):
                 if fp.is_symlink() or fp.stat().st_size > 1000000: continue
                 with fp.open(encoding='utf-8') as f:
                     for i, line in enumerate(f, 1):
-                        if q in line.lower():
+                        if any(v in line.lower() for v in queries):
                             hits.append('%s:%d: %s' % (fp, i, line.strip()[:200]))
                             if len(hits) >= 200:
                                 return '\n'.join(hits + ['[truncated at 200 matches]'])

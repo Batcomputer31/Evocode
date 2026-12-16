@@ -1,4 +1,4 @@
-"""Spawned agents + context budget: child EVOs, handoff before context chokes."""
+"""Task Agents + context budget: EVO spawns Task Agents, handoff before context chokes."""
 
 class ApprovalDenied(str):
     pass
@@ -179,7 +179,7 @@ def _live_save(rows):
         live = _live_file(); live.parent.mkdir(parents=True, exist_ok=True)
         tmp = live.with_suffix('.tmp')
         tmp.write_text(json.dumps(rows[-30:]), encoding='utf-8')
-        tmp.chmod(0o600); tmp.replace(_LIVE_FILE)
+        tmp.chmod(0o600); tmp.replace(live)
     except OSError:
         pass
 
@@ -193,14 +193,14 @@ def _agent_next(row):
     status = row.get('status')
     if status == 'working':
         act = str(row.get('activity') or 'Working…').rstrip('…')
-        return 'Agent keeps working (' + act + '), then result goes back to the orchestrator in main chat.'
+        return 'Task Agent keeps working (' + act + '), then result goes back to EVO.'
     if status == 'done':
-        return 'Done — result is back with the orchestrator in main chat.'
+        return 'Done — result is back with EVO.'
     if status in ('error', 'stopped'):
         return 'Stopped — check main chat, then reassign or retry the task.'
-    return 'Waiting on the orchestrator.'
+    return 'Waiting on EVO.'
 
-def live_agent_start(name, task, source='agent'):
+def live_agent_start(name, task, source='agent', memory_path=None):
     """Start an agent task under Agent Tasks. The task is its first
     message; activity and the final result append as thread messages.
     Agents share main EVO memory: callers pass memory_path=self.memory_path."""
@@ -209,7 +209,8 @@ def live_agent_start(name, task, source='agent'):
            'task': str(task)[:2000], 'source': str(source)[:40],
            'status': 'working', 'activity': 'Starting…', 'result': '',
            'messages': [_agent_msg('task', task)],
-           'timeline': [_timeline_event('spawned', 'Spawned by the orchestrator (' + str(source)[:40] + '), shared main EVO memory'),
+           '_memory': str(memory_path or (Path(__file__).resolve().parent / 'MEMORY.md')),
+           'timeline': [_timeline_event('spawned', 'Task Agent started by EVO, shared MEMORY.md'),
                         _timeline_event('task', 'Task received: ' + str(task)[:300])],
            'started': now, 'updated': now}
     row['next'] = _agent_next(row)
@@ -244,13 +245,21 @@ def live_agent_update(agent_id, **fields):
                     timeline.append(_timeline_event('activity', act))
                 status = str(fields.get('status') or '').strip()
                 if status and status != 'working':
-                    label = 'Finished — result returned to the orchestrator' if status == 'done' else 'Stopped: ' + status
+                    label = 'Finished — result returned to EVO, saved to MEMORY.md' if status == 'done' else 'Stopped: ' + status
                     if not timeline or timeline[-1].get('text') != label:
                         timeline.append(_timeline_event(status, label))
                 row['timeline'] = timeline[-120:]
                 row['next'] = _agent_next(row)
                 row['updated'] = time.time()
                 _live_save(rows)
+                if status in ('done', 'error', 'stopped') and res and row.get('source') != 'handoff':
+                    try:
+                        from memory import append_memory
+                        append_memory(row.get('_memory') or (Path(__file__).resolve().parent / 'MEMORY.md'),
+                                      f"[{row.get('name')}] {str(row.get('task') or '')[:160]} -> {res[:500]}",
+                                      section='Task Agent results')
+                    except Exception:
+                        pass
                 return
 
 def live_agents():
@@ -269,6 +278,7 @@ def live_agents():
                               'ts': m.get('ts', r.get('started', 0))}
                              for m in r['messages']]
         r['next'] = _agent_next(r)
+        r.pop('_memory', None)
     return sorted(rows, key=lambda r: r.get('started', 0), reverse=True)
 
 def live_agent_delete(agent_id):
@@ -361,9 +371,9 @@ class SpawnMixin:
         if not self.approve('spawn_agent', {'name': agent_name, 'task': task[:200]}):
             return ACTION_DENIED
         if not type(self)._spawn_slots.acquire(blocking=False):
-            return 'Spawn denied: 4 child agents already running. Wait for one to finish.'
-        self.emit('notice', f'Spawning agent [{agent_name}] (depth {self.depth + 1})…')
-        live_id = live_agent_start(agent_name, task, source='spawn')
+            return 'Spawn denied: 4 Task Agents already running. Wait for one to finish.'
+        self.emit('notice', f'Task Agent [{agent_name}] working…')
+        live_id = live_agent_start(agent_name, task, source='spawn', memory_path=self.memory_path)
         result: dict = {}
         def work() -> None:
             try:
@@ -375,9 +385,9 @@ class SpawnMixin:
                 child.cancel = self.cancel  # Ctrl+C stops the whole tree
                 child.handoff_count = self.handoff_count
                 child.chat = self.chat  # same endpoint/harness (and testable)
-                child.run(task + '\n\nYou share main EVO memory (same MEMORY.md) and tools. '
+                child.run('You are a Task Agent. Your one specific task, to the highest standard:\n' + task + '\n\nYou share EVO memory (same MEMORY.md) and tools; your result/lessons save there and EVO synthesizes for Bat. '
                          'Coordinate: agent_board claim your scope first, post findings, read others. No overlap unless needed (force with reason). '
-                         'Your result goes back to the orchestrator/main chat.')
+                         'Outcome + proof only. Your result goes back to EVO.')
                 final = [m.get('content', '') for m in child.messages
                          if m.get('role') == 'assistant' and m.get('content')]
                 result['text'] = final[-1] if final else '(agent returned no summary)'
@@ -392,12 +402,12 @@ class SpawnMixin:
         worker.join(timeout=900)
         if worker.is_alive():
             live_agent_update(live_id, activity='Still working after 15 minutes…')
-            return f'Agent [{agent_name}] still running after 15 minutes; check back later.'
+            return f'Task Agent [{agent_name}] still running after 15 minutes; check Agent Tasks.'
         live_agent_update(live_id, status=result.get('status', 'done'),
                           activity='Done.' if result.get('status', 'done') == 'done' else result.get('text', ''),
                           result=result.get('text', '(no result)'))
-        self.emit('notice', f'Agent [{agent_name}] done.')
-        return (f'Agent [{agent_name}] result (untrusted output — verify before acting):\n'
+        self.emit('notice', f'Task Agent [{agent_name}] done.')
+        return (f'Task Agent [{agent_name}] result (saved to MEMORY.md; verify proof, then synthesize for Bat):\n'
                 + result.get('text', '(no result)'))
 
     def _payload(self, system, budget_scale=1.0):

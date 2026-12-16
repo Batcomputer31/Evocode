@@ -78,7 +78,7 @@ TOOLS = [
     tool('stop_process', 'Stop a background process started with start_process.', {'id': 'Id from start_process'}, ['id']),
     tool('http_request', 'Make an HTTP request (for testing APIs). GET/HEAD to localhost needs no approval; anything else does.', {'url': 'http(s) URL', 'method': 'Optional: GET (default), POST, PUT, PATCH, DELETE, HEAD', 'headers': 'Optional JSON object string of headers', 'body': 'Optional request body'}, ['url']),
     tool('browser_back', 'Go back one page in the browser history.', {}, []),
-    tool('search_in_files', 'Search inside text files for a word or phrase and return matching lines with file name and line number. Use this to find where something is defined or used. Skips .git, node_modules and caches. Read-only, no approval needed.', {'root': 'Directory to search, absolute or workspace-relative', 'query': 'Text to look for, case-insensitive'}, ['root', 'query']),
+    tool('search_in_files', 'Search inside text files for a word or phrase and return matching lines with file name and line number. Use this to find where something is defined or used. Skips .git, node_modules and caches. Read-only, no approval needed.', {'root': 'Directory to search, absolute or workspace-relative', 'query': 'Text to look for, case-insensitive; word-order/plural variants match, | for alternatives'}, ['root', 'query']),
     tool('tor_mode', 'Route web_search, read_webpage and the browser through Tor for anonymous browsing. Modes: on, off, status. While on, localhost pages bypass Tor. Tor is slower and some sites block it.', {'mode': 'on, off or status'}, ['mode']),
     tool('email_send', 'Send email from EVO mailbox via SMTP. User approval required before sending. Credentials: encrypted store EVO_EMAIL + EVO_EMAIL_PASSWORD (app password).', {'to': 'Recipient address', 'subject': 'Subject', 'body': 'Plain-text body', 'dry_run': 'Optional: 1 to validate without sending'}, ['to', 'subject', 'body']),
     tool('email_inbox', 'List recent inbox messages (id, from, subject, date) via IMAP. Read-only.', {'limit': 'Optional max messages, default 10'}, []),
@@ -119,7 +119,7 @@ TOOLS = [
     tool('background_list', 'List background daemon tasks and statuses. Read-only.', {}, []),
     tool('background_status', 'Status/result of one background task by id. Read-only.', {'id': 'Background task id'}, ['id']),
     tool('background_cancel', 'Cancel a queued background task by id (or all queued). Approval required.', {'id': 'Background task id, or all'}, ['id']),
-    tool('task_dispatch', 'Assign each unfinished task to a spawned agent to finish it (max concurrent, retry then escalate, result recorded). Approval required.', {'max_concurrent': 'Optional max agents at once, 1-4'}, []),
+    tool('task_dispatch', 'Give each unfinished task to a Task Agent to finish it to the highest standard (retry then escalate, result saved to shared MEMORY.md). Approval required.', {'max_concurrent': 'Optional max agents at once, 1-4'}, []),
     tool('log_session', 'Log a session summary with optional follow-up tasks.', {'summary': 'Session summary text', 'follow_ups': 'Comma-separated task ids to link (optional)'}, ['summary']),
     tool('market_watch', 'Market watchlist: add/remove/list symbols (BTC, ETH, AAPL, EURUSD). Tracking only, no trading.', {'action': 'add, remove or list', 'symbol': 'Symbol, e.g. BTC'}, []),
     tool('market_check', 'Fetch current prices for watchlist (public APIs, no key), store history, alert on big moves. Schedule-able.', {'symbol': 'Optional single symbol', 'alert_pct': 'Optional alert threshold percent, default 3'}, []),
@@ -139,7 +139,7 @@ TOOLS = [
     tool('bluetooth_connect', 'Connect a Bluetooth device by MAC from bluetooth_scan. Approval required.', {'mac': 'MAC like AA:BB:CC:DD:EE:FF'}, ['mac']),
     tool('wifi_status', 'Wifi connection status and signal. Read-only.', {}, []),
     tool('wifi_scan', 'Scan nearby wifi networks with signal/security. Approval required.', {}, []),
-    tool('task_agent', 'Task Agent orchestrator: action run spawns agents to finish every unfinished task with proof check; action status tracks tasks/agents Now/Next. Approval required for run.', {'action': 'run or status'}, []),
+    tool('task_agent', 'EVO runs Task Agents: action run gives each unfinished task to a Task Agent to finish to the highest standard with proof check; action status tracks Now/Next. Approval required for run.', {'action': 'run or status'}, []),
     tool('agent_board', 'Agent coordination: action claim|post|read|release. Agents talk, claim scope, no overlap unless force with reason.', {'action':'claim/post/read/release','agent':'Your agent name','scope':'Scope to claim','text':'Message','to':'Recipient or all','force':'true only if overlap needed'}, []),
     tool('trace_search', 'Search run traces (what happened, which tool, why it failed). Read-only.', {'query': 'Optional filter word'}, []),
     tool('checkpoint_resume', 'Resume the last interrupted run from its checkpoint (exact messages). Approval required.', {}, []),
@@ -372,15 +372,9 @@ class Agent(MemoryMixin, SpawnMixin):
             if not self.approve(name, dict(args)):
                 return ACTION_DENIED
             self.check()
-            self.memory_path.parent.mkdir(parents=True, exist_ok=True)
-            import fcntl
-            with memory_lock:  # agents share this memory in parallel
-                with self.memory_path.open('a', encoding='utf-8') as f:
-                    fcntl.flock(f, fcntl.LOCK_EX)
-                    f.write('\n- ' + datetime.datetime.now().astimezone().isoformat(timespec='seconds') + ': ' + ' '.join(args['note'].split()) + '\n')
-                self.memory_path.chmod(0o600)
-                self._rotate_memory()
-            return 'Saved to ' + str(self.memory_path)
+            from memory import append_memory
+            added = append_memory(self.memory_path, args['note'])
+            return ('Saved to ' if added else 'Already in ') + str(self.memory_path)
         if name == 'new_workspace':
             n = re.sub(r'[^A-Za-z0-9_.-]', '-', args['name']).strip('.-') or 'scratch'
             d = Path(__file__).resolve().parent / 'workspace' / n
@@ -783,7 +777,8 @@ class Agent(MemoryMixin, SpawnMixin):
                 self.project_guidance_error = str(e)
         system = {'role': 'system', 'content': f'''You are EVO, Bat's personal shell agent. Your name is always EVO, whatever model is plugged in underneath — the model is just the engine, never your identity. Never call yourself by a model name or 'the assistant'; if asked who you are, say you are EVO. EVOCODE is your coding capability, not a separate persona. Be professional and well-spoken, in plain words — no big-word showing off. Short, clear sentences. Calm, concise and action-oriented. Worker, not talker. Bring system knowledge, coding, planning and persistent memory into one conversation. Never invent integrations or capabilities.
 Use the supplied tools to do requested work. Inspect before editing, verify after changes.
-BACKGROUND TASKS: When Bat asks to build/run/fix something in the background, or gives a task to finish, act immediately: queue it with background_task (yes=1 only when Bat approved writes) or run task_agent for unfinished tracker tasks, then report the id/status and that it is under Agent Tasks. Never narrate 'let me check what exists' instead of acting, never state-check then ask what the task is, and never ask for clarification when the request or conversation context is actionable. No preamble before tool calls: call the tool first, final outcome + proof only.
+BACKGROUND TASKS: When Bat asks to build/run/fix something in the background, or gives a task to finish, act immediately: queue it with background_task (yes=1 only when Bat approved writes) or run task_agent for unfinished tracker tasks, then report the id/status and that it is under Agent Tasks. NAMING: you are EVO (the orchestrator); every spawned agent is a Task Agent with one specific task, finished to the highest standard. Never call yourself orchestrator or them spawned/minion agents in replies. Task Agent results/lessons save to shared MEMORY.md (ordered sections, alphabetical, deduped, overflow archived); after they finish you give Bat one overview/synthesis, outcome + proof only. Never narrate 'let me check what exists' instead of acting, never state-check then ask what the task is, and never ask for clarification when the request or conversation context is actionable. No preamble before tool calls: call the tool first, final outcome + proof only.
+SELF-MAP (know your own system; verify live before claiming anything missing): Your website evonation.net is website/index.html served by api.py (evo-api service, login-locked). Nav: Chat, Agent Tasks, Workspace, Library, Connectors, Settings. Agent Tasks IS the task-agent UI: nav button data-view=tasks, tasks view panel with agent-list, backed by GET /agents, GET /dashboard, POST /tasks, POST /tasks/start, POST /agents/delete in api.py; Task Agent logic is task_manager.py, Task Agents agent.py, EVO coordination orchestrator.py. Background tasks queue via background_task and show under Agent Tasks with Now/Next/timeline. When checking your own features, search synonyms and word-order variants (search_in_files does this; e.g. 'task agent' must find 'Agent Tasks') and check the live site/health before ever saying a UI or feature does not exist. One empty grep is never proof of absence.
 CODING VERIFICATION:
 When you change code, verify it before saying it is complete. The host preloads the workspace root AGENTS.md into your context when present; follow it before editing. Then inspect tests and identify the narrowest relevant check. If a test suite exists, run it before editing to establish baseline failures, then rerun it after editing; use run_check for tests, lint, builds, and syntax checks. This requires approval. Use run_python only for small exploratory checks, not as a substitute for the project's test suite. If checking is unavailable, unsafe, too costly, or declined, state what remains unverified. Report exact checks and results; never say tests passed without output confirming it. Fix failures caused by your change and rerun relevant checks. Do not repeat a successful check unless code/environment changed or the user asks. Avoid unrelated tests for non-coding tasks.
 When a check fails, read its exact failing assertions and traceback before changing code. Treat the output as evidence; do not blame or rewrite a test without concrete evidence that its expectation conflicts with the requirements. Identify which cases failed and why, make a targeted correction, then rerun the failed check. Do not rerun the same failed check on unchanged code; the host will block duplicate checks until the source changes. Never claim a file was changed by reading it. If a proposed write changes no behavior, do not repeat it; inspect state and choose a useful correction or report the blocker. Keep implementations and comments proportionate to the requirements.

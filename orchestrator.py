@@ -1,4 +1,4 @@
-"""EVO orchestrator: plan -> split -> parallel task-named agents -> synthesize.
+"""EVO: plan -> split -> parallel Task Agents -> synthesize.
 
 Separate file by Bat's call — important enough to stand alone.
 Imports Agent from brain; brain imports this lazily (no circular breakage).
@@ -37,7 +37,7 @@ class Orchestrator:
 
     def _run_one(self, idx: int, subtask: str, context: str) -> str:
         name = '-'.join(re.findall(r'[A-Za-z0-9]+', subtask.lower())[:4]) or f'agent-{idx}'
-        live_id = live_agent_start(name, subtask, source='orchestrator')
+        live_id = live_agent_start(name, subtask, source='evo', memory_path=self.agent.memory_path)
         board_claim(name, subtask); board_post(name, 'Starting: ' + subtask[:160])
         for attempt in (1, 2):
             try:
@@ -48,12 +48,12 @@ class Orchestrator:
                               depth=self.agent.depth + 1)
                 child.cancel = self.agent.cancel
                 child.handoff_count = self.agent.handoff_count
-                child.run(f'You are EVO agent [{name}], one of a parallel team.\n'
+                child.run(f'You are Task Agent [{name}]. One specific task, highest standard.\n'
                           f'Context handoff:\n{context}\n\nYour subtask only:\n{subtask}\n'
-                          'You share main EVO memory (same MEMORY.md) and tools. '
+                          'You share EVO memory (same MEMORY.md); result/lessons save there, EVO synthesizes. '
                           'Coordinate via agent_board: read claims/messages, post findings for teammates, no overlap unless needed. '
                           'Teammates so far:\n' + board_read(name) + '\nOutcome only, with proof. Do not do other subtasks. '
-                          'Your result goes back to the orchestrator.')
+                          'Your result goes back to EVO.')
                 final = [m.get('content', '') for m in child.messages
                          if m.get('role') == 'assistant' and m.get('content')]
                 if final:
@@ -83,10 +83,10 @@ class Orchestrator:
         if not task:
             raise ValueError('orchestrate task must not be empty')
         if self.agent.depth >= 2:
-            return 'Orchestrate denied: agent depth limit (2) reached.'
+            return 'Denied: Task Agent depth limit (2) reached.'
         subtasks = self.plan(task)
         context = summarize_messages(self.agent.messages, limit_chars=3000)
-        self.agent.emit('notice', f'⧉ orchestrating {len(subtasks)} agents in parallel…')
+        self.agent.emit('notice', f'EVO: {len(subtasks)} Task Agents working…')
         results: dict[int, str] = {}
         slots = threading.BoundedSemaphore(4)
         def work(i, sub):
@@ -100,14 +100,14 @@ class Orchestrator:
                               for i in range(len(subtasks)))
         try:
             msg = self.agent.chat([
-                {'role': 'system', 'content': 'You are EVO. Merge parallel agent results into one short outcome for Bat. Keep every concrete fact/proof, flag failures, no code dumps.'},
+                {'role': 'system', 'content': 'You are EVO. Overview/synthesis of Task Agent results for Bat: one short outcome, every concrete fact/proof, flag failures, no code dumps, no extra labels.'},
                 {'role': 'user', 'content': f'Task: {task}\n\nAgent results:\n{merged[:12000]}'}],
                 use_tools=False)
             if msg.get('content'):
                 return msg['content']
         except Exception:
             pass
-        return 'Orchestrated result:\n' + merged
+        return merged
 
 
 class Council:

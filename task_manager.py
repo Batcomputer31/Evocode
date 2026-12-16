@@ -116,7 +116,7 @@ def _patch_task(task_id, **fields):
 
 
 def dispatch_unfinished(agent_factory, max_concurrent=2, retries=1):
-    """Assign each unfinished task to a spawned agent to finish it.
+    """Give each unfinished task to a Task Agent to finish it.
 
     agent_factory(task) -> fresh agent with .run(prompt) and .messages.
     Status tracked (open -> in-progress -> done), result recorded on
@@ -137,8 +137,8 @@ def dispatch_unfinished(agent_factory, max_concurrent=2, retries=1):
         for attempt in range(1, retries + 2):
             _patch_task(task['id'], status='in-progress', assigned=name,
                         attempts=attempt)
-            _event(task['id'], f'Attempt {attempt}: agent {name} spawned (shared memory)',
-                   now=f'Agent {name} working (attempt {attempt})',
+            _event(task['id'], f'Attempt {attempt}: Task Agent {name} working (shared MEMORY.md)',
+                   now=f'Task Agent {name} working (attempt {attempt})',
                    nxt='Proof-check result, then done or retry')
             try:
                 agent = agent_factory(task)  # same memory_path as main EVO
@@ -147,7 +147,7 @@ def dispatch_unfinished(agent_factory, max_concurrent=2, retries=1):
                           '(test/exit code/file/count/URL evidence) or it does not count as done: '
                           + task['title']
                           + '\nYou share main EVO memory (same MEMORY.md). '
-                          'Your result goes back to the orchestrator/main chat.')
+                          'Outcome + proof only. Your result goes back to EVO; lessons save to shared MEMORY.md.')
                 final = [m.get('content', '') for m in agent.messages
                          if m.get('role') == 'assistant' and m.get('content')]
                 result = (final[-1] if final else '').strip()
@@ -157,7 +157,7 @@ def dispatch_unfinished(agent_factory, max_concurrent=2, retries=1):
                 _patch_task(task['id'], status='done', assigned=name,
                             result=result[:1000], attempts=attempt)
                 _event(task['id'], 'Proof check passed, task done',
-                       now='Done, proof checked', nxt='Result back with orchestrator')
+                       now='Done, proof checked', nxt='Result back with EVO')
                 live_agent_update(live_id, status='done', activity='Done.',
                                   result=result)
                 return f"✓ {task['id']} done by {name}: {result[:120]}"
@@ -167,7 +167,7 @@ def dispatch_unfinished(agent_factory, max_concurrent=2, retries=1):
                     result='ESCALATED after retries: ' + last_error,
                     attempts=retries + 1)
         _event(task['id'], 'Escalated after retries: ' + last_error[:200],
-               now='Escalated, needs Bat/orchestrator', nxt='Respawn or fix blocker, then retry')
+               now='Escalated, needs Bat/EVO', nxt='Respawn or fix blocker, then retry')
         live_agent_update(live_id, status='error',
                           activity='Escalated after retries.',
                           result='ESCALATED after retries: ' + last_error)
@@ -176,9 +176,9 @@ def dispatch_unfinished(agent_factory, max_concurrent=2, retries=1):
     with concurrent.futures.ThreadPoolExecutor(max_workers=max_concurrent) as pool:
         lines = list(pool.map(work, todo))
     done = sum(1 for l in lines if l.startswith('✓'))
-    return f'Task dispatch: {done}/{len(todo)} finished by spawned agents.\n' + '\n'.join(lines)
+    return f'{done}/{len(todo)} finished by Task Agents (saved to MEMORY.md).\n' + '\n'.join(lines)
 
-# ===== Task Agent: orchestrator for unfinished work =====
+# ===== Task Agents: EVO tracks unfinished work =====
 import re as _re
 _PROOF = _re.compile(r'(verified|exit code: 0|\u2713|test(s)? (pass|ok)|doctor|health|https?://|'
                      r'background task [0-9a-f]{8}|screenshot|'
@@ -203,7 +203,7 @@ def _event(task_id, text, now=None, nxt=None):
                 t['updated']=_tracker_now(); _tracker_save(_tasks_file(),tasks); return t
     return None
 def agent_health():
-    """Track spawned agents: working / stale / error, from Agent Tasks."""
+    """Track Task Agents: working / stale / error, from Agent Tasks."""
     try:
         from agent import live_agents
         rows=live_agents()
@@ -213,25 +213,25 @@ def agent_health():
             'error':[r for r in rows if r.get('status') in ('error','stopped')],
             'done':[r for r in rows if r.get('status')=='done']}
 class TaskAgent:
-    """Tracks unfinished tasks + agents, spawns agents to finish them,
-    proof-checks results, retries, escalates. Orchestrator stays free:
+    """EVO tracks unfinished tasks, Task Agents finish them,
+    proof-checks results, retries, escalates. EVO stays free:
     run() blocks only its own thread; start() runs in background."""
     def __init__(self, agent_factory, max_concurrent=2, retries=1):
         self.factory=agent_factory; self.max_concurrent=max_concurrent; self.retries=retries
     def status(self):
         todo=pending(); health=agent_health()
-        lines=[f"Task Agent: {len(todo)} unfinished task(s), "
-               f"{len(health['working'])} agent(s) working, {len(health['error'])} stopped/error."]
+        lines=[f"{len(todo)} unfinished task(s), "
+               f"{len(health['working'])} Task Agent(s) working, {len(health['error'])} stopped/error."]
         for t in todo:
             lines.append(f"- {t['id']} [{t.get('status')}] {t['title']} | Now: {t.get('now','?')} | Next: {t.get('next','?')}")
         for r in health['error'][:5]:
-            lines.append(f"- agent {r.get('name')} stopped: {str(r.get('result') or r.get('activity'))[:120]}")
+            lines.append(f"- Task Agent {r.get('name')} stopped: {str(r.get('result') or r.get('activity'))[:120]}")
         return '\n'.join(lines)
     def run(self):
         health=agent_health()
         note=''
         if health['error']:
-            note=f" ({len(health['error'])} stopped agent(s) tracked; their tasks stay open for respawn)"
+            note=f" ({len(health['error'])} stopped Task Agent(s); tasks stay open)"
         return dispatch_unfinished(self.factory,max_concurrent=self.max_concurrent,
                                    retries=self.retries)+note
     def start(self):

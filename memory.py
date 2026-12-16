@@ -2,6 +2,7 @@
 import datetime
 import json
 import os
+import re
 import tempfile
 import threading
 from pathlib import Path
@@ -205,6 +206,91 @@ def _now(): return datetime.datetime.now().astimezone()
 memory_lock = threading.RLock()
 
 
+
+_MANAGED_SECTIONS = ('Recent notes', 'Task Agent results')
+
+def _split_sections(text):
+    """(title_block, [(section, body), ...]) split on ## headings."""
+    parts = re.split(r'(?m)^(## .+)$', text)
+    title, sections = parts[0].rstrip(), []
+    for i in range(1, len(parts), 2):
+        sections.append((parts[i][3:].strip(), parts[i + 1].strip('\n')))
+    return title, sections
+
+def _entry_key(entry):
+    # Alphabetical by note text, ignoring the leading date stamp.
+    text = re.sub(r"^\d{4}-\d{2}-\d{2}T\S+:\s*", "", entry.strip())
+    return text.casefold()
+
+def _join_sections(title, sections):
+    out = [title] if title else ['# EVO AI memory']
+    for name, body in sorted(sections, key=lambda x: x[0].casefold()):
+        out.append('## ' + name + ('\n' + body.rstrip() if body.strip() else ''))
+    return '\n\n'.join(out) + '\n'
+
+def _sorted_entries(body):
+    entries = [e.strip() for e in re.split(r'(?m)^- ', body) if e.strip()]
+    seen, unique = set(), []
+    for e in entries:
+        key = ' '.join(_entry_key(e).split())
+        if key not in seen:
+            seen.add(key); unique.append(e)
+    return sorted(unique, key=_entry_key)
+
+def append_memory(memory_path, note, section='Recent notes'):
+    """Accumulative shared MEMORY.md: dated entry under its section,
+    sections + managed entries alphabetical, exact duplicates dropped,
+    overflow archived (never deleted). Returns True if added."""
+    note = ' '.join(str(note).split())[:2000]
+    if not note:
+        return False
+    path = Path(memory_path)
+    with memory_lock:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        text = path.read_text(encoding='utf-8') if path.exists() else '# EVO AI memory\n'
+        title, sections = _split_sections(text)
+        names = [n for n, _ in sections]
+        if section not in names:
+            sections.append((section, '')); names.append(section)
+        added = False
+        new_sections = []
+        for name, body in sections:
+            if name in _MANAGED_SECTIONS:
+                entries = _sorted_entries(body)
+                if name == section:
+                    key = ' '.join(note.casefold().split())
+                    if key not in {' '.join(_entry_key(e).split()) for e in entries}:
+                        stamp = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
+                        entries = sorted(entries + [stamp + ': ' + note], key=_entry_key)
+                        added = True
+                body = '\n'.join('- ' + e for e in entries)
+            new_sections.append((name, body))
+        text = _join_sections(title, new_sections)
+        # Overflow: archive oldest managed entries verbatim, keep newest half.
+        if len(text) > 6000:
+            title, sections = _split_sections(text)
+            archived, kept_sections = [], []
+            for name, body in sections:
+                if name in _MANAGED_SECTIONS:
+                    entries = [e.strip() for e in re.split(r'(?m)^- ', body) if e.strip()]
+                    if len(entries) >= 4:
+                        by_date = sorted(entries)  # ISO stamps sort oldest first
+                        move, keep = by_date[:len(by_date) // 2], by_date[len(by_date) // 2:]
+                        archived += move
+                        body = '\n'.join('- ' + e for e in sorted(keep, key=_entry_key))
+                kept_sections.append((name, body))
+            if archived:
+                archive = path.parent / 'notes' / 'memory-archive.md'
+                archive.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open('a', encoding='utf-8') as f:
+                    f.write('\n## Archived ' + datetime.datetime.now().astimezone().isoformat(timespec='seconds') + '\n')
+                    for e in archived:
+                        f.write('- ' + e + '\n')
+                text = _join_sections(title, kept_sections)
+        path.write_text(text, encoding='utf-8')
+        path.chmod(0o600)
+        return added
+
 class MemoryMixin:
     """MEMORY.md core read/rotate, mixed into brain.Agent."""
 
@@ -222,35 +308,8 @@ class MemoryMixin:
         return data
 
     def _rotate_memory(self, limit: int = 6000) -> None:
-        with memory_lock:
-            return self._rotate_memory_locked(limit)
-
-    def _rotate_memory_locked(self, limit: int = 6000) -> None:
-        """Keep MEMORY.md a small always-loaded core: oldest Recent-notes
-        entries move verbatim to notes/memory-archive.md (searchable via
-        search_memory). Nothing is deleted."""
-        try:
-            text = self.memory_path.read_text(encoding='utf-8')
-        except OSError:
-            return
-        if len(text) <= limit or '## Recent notes' not in text:
-            return
-        head, _, tail = text.partition('## Recent notes')
-        entries = [e for e in tail.split('\n- ') if e.strip()]
-        if len(entries) < 4:
-            return
-        move, keep = entries[:len(entries) // 2], entries[len(entries) // 2:]
-        archive = self.memory_path.parent / 'notes' / 'memory-archive.md'
-        archive.parent.mkdir(parents=True, exist_ok=True)
-        with archive.open('a', encoding='utf-8') as f:
-            f.write('\n## Archived ' + datetime.datetime.now().astimezone().isoformat(timespec='seconds') + '\n')
-            for e in move:
-                f.write('- ' + e.rstrip() + '\n')
-        self.memory_path.write_text(
-            head + '## Recent notes\n' + ''.join('- ' + e.rstrip() + '\n' for e in keep),
-            encoding='utf-8')
-        self.memory_path.chmod(0o600)
-
+        # Overflow archiving lives in append_memory (ordered sections).
+        return None
 
 def memory_dream(agent, base=None):
     """Dedupe memory, summarize archive into notes/dream.md. Nothing lost."""

@@ -306,8 +306,8 @@ def run_background_queue(run_task, emit=None, retries=1):
         result, ok, last_error = '', False, ''
         for attempt in range(1, retries + 2):
             item['attempts'] = attempt
-            _bg_event(item, f'Attempt {attempt}: background agent working',
-                      now=f'Background agent working (attempt {attempt})',
+            _bg_event(item, f'Attempt {attempt}: Task Agent working',
+                      now=f'Task Agent working (attempt {attempt})',
                       nxt='Proof-check result, then done or retry')
             _bg_save(item)
             if item.get('task_id'):
@@ -341,7 +341,7 @@ def run_background_queue(run_task, emit=None, retries=1):
         if ok:
             _bg_event(item, 'Proof check passed, background task done',
                       now='Done, proof checked',
-                      nxt='Result back with orchestrator')
+                      nxt='Result back with EVO')
             if item.get('task_id'):
                 _tm.patch_task(item['task_id'], status='done',
                                assigned='background-' + item['id'],
@@ -349,7 +349,7 @@ def run_background_queue(run_task, emit=None, retries=1):
                                attempts=item['attempts'])
         else:
             _bg_event(item, 'Escalated after retries: ' + last_error[:200],
-                      now='Escalated, needs Bat/orchestrator',
+                      now='Escalated, needs Bat/EVO',
                       nxt='Fix blocker, then requeue')
             if item.get('task_id'):
                 _tm.patch_task(item['task_id'], status='open',
