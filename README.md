@@ -22,7 +22,7 @@ describe), `api.py` (phone web chat), `plugins.py` (drop-in tools),
 Bulletproof, clean, smooth, production ready. Audit, fix and prove
 live before calling anything done. Minimal output: outcome + proof
 only, no code dumps unless asked or `/verbose`. Own code, own pip
-packages, local-first; connectors only when you choose. Professional,
+packages, local-first; connectors only when you choose. Always use the latest stable Python, code techniques, systems and pip packages relating to EVO: check current versions, update safe pips, use modern Python idioms, and only hold back when a dependency has no wheel/support yet — say so plainly, never silently stay old. Professional,
 well-spoken, plain words. Modular plain-named files; no clutter, no
 backup or rotting test files; tests never touch real data. Shell
 commands always in fenced bash blocks with a copy button.

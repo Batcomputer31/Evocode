@@ -247,5 +247,11 @@ def doctor(agent=None):
                      f"{_cache.stats()} {_bt}, {_ocr}, web login {'ready' if (_tok or (_EVO_BASE / 'data' / 'web-auth.json').is_file()) else 'not set (evo --web-password)'}")
     except Exception as e:
         lines.append(f'– learn/evals/vision/cache/plugins: {str(e)[:100]}')
-    lines.append(f'✓ python {_sys.version.split()[0]} on {_pf.system()} { _pf.machine()}')
+    try:
+        from importlib.metadata import version as _ver
+        _pip = _ver('pip')
+    except Exception:
+        _pip = 'unknown'
+    lines.append(f'✓ python {_sys.version.split()[0]} pip {_pip} on {_pf.system()} {_pf.machine()}'
+                 ' — latest stable Python/pips rule: check + update safe pips, hold only for missing wheels')
     return '\n'.join(lines)
