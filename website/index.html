@@ -132,7 +132,7 @@ aside{
 .chat-item.active{background:var(--raise);border-color:var(--line);color:var(--text)}
 .chat-item .grow{flex:1;min-width:0}
 .chat-item .title{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:650}
-.chat-item .when{display:block;font-size:11px;color:var(--faint)}
+.chat-item .when{display:block;font-size:11px;color:var(--faint);white-space:pre-line}
 .chat-item .del{opacity:0;border:0;background:transparent;color:var(--faint);padding:3px 5px;border-radius:7px}
 .chat-item:hover .del,.chat-item.active .del{opacity:1}
 .chat-item .del:hover{color:var(--danger);background:rgba(255,122,107,.12)}
@@ -942,21 +942,21 @@ input[type="range"]{width:100%;accent-color:var(--green)}
     </div></div></section>
 
     <section class="view" id="view-tasks"><div class="panel-scroll"><div class="panel">
-      <div class="panel-head"><div><h2>Agent Tasks</h2><p>EVO runs main chat. Task Agents work here.</p></div>
+      <div class="panel-head"><div><h2>Agent Tasks</h2></div>
       <div class="spacer"></div><button class="btn" data-refresh type="button">Refresh</button></div>
       <form class="toolbar" id="task-form">
-        <input class="field" id="task-title" placeholder="New task for EVO…" maxlength="300" required>
-        <button class="btn green" type="submit">Add task</button>
-        <button class="btn gold" id="dispatch-tasks" type="button">Assign Task Agents</button>
+        <input class="field" id="task-title" placeholder="New task…" maxlength="300" required>
+        <button class="btn green" type="submit">Add</button>
+        <button class="btn gold" id="dispatch-tasks" type="button">Assign</button>
       </form>
-      <div class="list" id="agent-list"><div class="empty-note">No agent tasks yet.</div></div>
-      <div class="panel-head" style="margin-top:30px"><div><h2 style="font-size:22px">Tasks</h2><p>Adding a task starts a Task Agent.</p></div></div>
+      <div class="list" id="agent-list"></div>
+      
       <div class="list" id="tasks-list"></div>
-      <div class="panel-head" style="margin-top:30px"><div><h2 style="font-size:22px">Goals</h2></div></div>
+      
       <form class="toolbar" id="goal-form">
         <input class="field" id="goal-title" placeholder="New goal…" maxlength="300" required>
-        <input class="field" id="goal-detail" placeholder="Done looks like…" maxlength="1000">
-        <button class="btn green" type="submit">Add goal</button>
+        <input class="field" id="goal-detail" placeholder="Goal detail…" maxlength="1000">
+        <button class="btn green" type="submit">Add</button>
       </form>
       <div class="list" id="goals-list"></div>
     </div></div></section>
@@ -1247,7 +1247,7 @@ $('logout').onclick = async () => {
 /* ---------- views ---------- */
 const VIEW_META = {
   chat:['EVO','Quiet. Outcome + proof.'],
-  tasks:['Agent Tasks','Task Agents work here'],
+  tasks:['Agent Tasks',''],
   workspace:['Workspace','Where EVO does the work'],
   library:['Library','Files, notes and skills'],
   connectors:['Connectors','Accounts, browser and Tor/VPN'],
@@ -1359,15 +1359,17 @@ function renderAgents() {
   ).slice(0, 30);
   list.innerHTML = '';
   if (!shown.length) {
-    list.innerHTML = '<div class="empty-note">No Task Agents yet.</div>';
+    list.innerHTML = '';
     return;
   }
   for (const a of shown) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'chat-item' + (a.id === activeAgentId ? ' active' : '');
-    const sub = agentStatusText(a) + ' · ' + (a.activity || '') +
-      (a.next ? ' · Next: ' + a.next : '');
+    const sub = agentStatusText(a) +
+      (a.activity ? '\nNow: ' + a.activity : '') +
+      (a.next ? '\nNext: ' + a.next : '') +
+      (a.result ? '\n' + String(a.result).slice(0, 160) : '');
     b.innerHTML = `<span class="agent-dot ${esc(a.status || '')}"></span>
       <span class="grow"><span class="title">[${esc(a.name)}]</span>
       <span class="when">${esc(sub)}</span></span>` +
@@ -1548,9 +1550,8 @@ function renderThread() {
   if (ag) {
     const head = document.createElement('div'); head.className = 'agent-head';
     head.innerHTML = `<span class="agent-dot ${esc(ag.status || '')}"></span>
-      <strong>Agent Task [${esc(ag.name)}]</strong>
-      <small>${esc(agentStatusText(ag))} · shares main EVO memory ·
-      result goes back to EVO</small>
+      <strong>[${esc(ag.name)}]</strong>
+      <small>${esc(agentStatusText(ag))}</small>
       <span class="spacer"></span>`;
     const back = document.createElement('button');
     back.type = 'button'; back.className = 'btn small'; back.textContent = 'Main chat';
@@ -1564,15 +1565,13 @@ function renderThread() {
     const tl = document.createElement('div'); tl.className = 'agent-timeline';
     const events = (ag.timeline && ag.timeline.length) ? ag.timeline
       : (ag.messages || []).map(m => ({kind:m.role, text:m.text, ts:m.ts}));
-    tl.innerHTML = '<h3>Timeline</h3><div class="now-next">' +
+    tl.innerHTML = '<div class="now-next">' +
       '<span><strong>Now:</strong> ' + esc(agentStatusText(ag)) +
       (ag.activity ? ' · ' + esc(ag.activity) : '') + '</span>' +
-      '<span><strong>Next:</strong> ' + esc(ag.next || 'Result goes back to EVO.') + '</span></div>' +
+      '<span><strong>Next:</strong> ' + esc(ag.next || 'Done.') + '</span></div>' +
       '<ol>' + events.map(e => '<li><time>' + esc(fmtTime((e.ts || 0) * 1000)) +
         '</time>' + esc(e.text || '') + '</li>').join('') + '</ol>';
     thread.appendChild(tl);
-    thread.appendChild(messageEl({role:'status',
-      text:'EVO gave Task Agent [' + ag.name + '] this job'}));
     const msgs = (ag.messages && ag.messages.length) ? ag.messages
       : [{role:'task', text:ag.task || '', ts:ag.started * 1000}];
     for (const m of msgs) {
@@ -1854,19 +1853,15 @@ function renderTasks() {
   const list = $('tasks-list'); list.innerHTML = '';
   const tasks = dashboard?.tasks || [];
   if (!tasks.length) {
-    list.innerHTML = '<div class="empty-note">No tasks. Add one above.</div>';
+    list.innerHTML = '';
     return;
   }
   for (const t of tasks) {
     const row = document.createElement('div'); row.className = 'list-item';
-    const timeline = (t.timeline || []).slice(-4)
-      .map(e => esc(e.text || '')).join(' → ');
     row.innerHTML = `<div class="grow"><strong>${esc(t.title)}</strong>
-      <small>${esc(t.id)}${t.assigned ? ' · ' + esc(t.assigned) : ''}${
-        t.result ? ' · ' + esc(String(t.result).slice(0, 160)) : ''}</small>
       ${t.now ? `<small><strong>Now:</strong> ${esc(t.now)}</small>` : ''}
       ${t.next ? `<small><strong>Next:</strong> ${esc(t.next)}</small>` : ''}
-      ${timeline ? `<small>${timeline}</small>` : ''}</div>
+      ${t.result ? `<small>${esc(String(t.result).slice(0, 160))}</small>` : ''}</div>
       ${statusPill(t.status)}
       ${t.status !== 'done' ? '<button class="btn small green" type="button">Done</button>' : ''}
       ${t.status === 'open' ? '<button class="btn small" type="button">Start</button>' : ''}`;
@@ -1903,12 +1898,12 @@ function renderGoals() {
   const list = $('goals-list'); list.innerHTML = '';
   const goals = dashboard?.goals || [];
   if (!goals.length) {
-    list.innerHTML = '<div class="empty-note">No goals yet.</div>'; return;
+    return;
   }
   for (const g of goals) {
     const row = document.createElement('div'); row.className = 'list-item';
     row.innerHTML = `<div class="grow"><strong>${esc(g.title)}</strong>
-      <small>${esc(g.detail || g.id)}</small></div>${statusPill(g.status)}
+      ${g.detail ? `<small>${esc(g.detail)}</small>` : ''}</div>${statusPill(g.status)}
       ${g.status !== 'done' ? '<button class="btn small green" type="button">Done</button>' : ''}
       ${g.status === 'active' ? '<button class="btn small" type="button">Pause</button>' : ''}
       ${g.status === 'paused' ? '<button class="btn small" type="button">Resume</button>' : ''}`;
@@ -2589,7 +2584,7 @@ async function agentsPoll() {
         const known = new Set(agents.map(x => x.id));
         for (const a of fresh)
           if (!known.has(a.id) && a.status === 'working')
-            toast('Agent task [' + a.name + '] spawned — under Agent Tasks.');
+            toast('[' + a.name + '] started');
       }
       agents = fresh;
       if (activeAgentId && !activeAgent()) {
