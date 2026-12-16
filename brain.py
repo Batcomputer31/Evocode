@@ -927,6 +927,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     if _continue_retries < 4 and (
                             _truncated or (_searched and not _fetched)):
                         _continue_retries += 1
+                        # Drop the fragment: leaving 'I see the' in
+                        # history makes the model repeat/stop there.
+                        if self.messages and self.messages[-1] is message:
+                            self.messages.pop()
                         self.emit('notice', 'Reply stopped early; reading '
                                   'sources and finishing it.')
                         self.messages.append({'role': 'user', 'content':
@@ -934,6 +938,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             + (' and only used search snippets, which are '
                                'not verified content.' if _searched
                                and not _fetched else '.')
+                            + (f' It cut off at: {_text!r}.'
+                               if _truncated and _text else '')
                             + (' Continue the original request now: use '
                                'read_webpage (or browser_text) to actually '
                                'read at least two relevant sources from '
@@ -950,6 +956,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                'standalone reply. Do not repeat the '
                                'truncated preamble.')})
                         continue
+                    if _truncated:
+                        final = ('That reply kept cutting off, so I '
+                                 'stopped it rather than send a fragment. '
+                                 'Ask me again and I will answer in full.')
+                        self.messages[-1] = {'role': 'assistant',
+                                             'content': final}
+                        self.emit('final', final)
+                        return
                     _tools_used = [c.get('function', {}).get('name', '')
                                    for m in self.messages[start:]
                                    for c in (m.get('tool_calls') or [])]
