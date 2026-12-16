@@ -1,25 +1,38 @@
-"""EVO learns: record what worked / failed, recall lessons next time."""
+"""EVO learns: lessons + routines. Repeated proven work becomes a routine.
+
+Routines are shared by every agent (one file, locked writes). A routine is
+only *trusted* after 3 successes with proof and no failure since; until
+then it is a candidate EVO may try but must still verify. A failure demotes
+it. EVO checks routines first (prompt_block) before improvising.
+"""
 import datetime
+import fcntl
 import json
+import re
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
 FILE = BASE / 'data' / 'learn.json'
+ROUTINES_FILE = BASE / 'data' / 'routines.json'
+TRUST_AFTER = 3
+_STOP = set('the a an and or to of in on for with please can you me my i it '
+            'this that do does make get set up'.split())
 
 
-def _load():
+def _load(path=FILE):
     try:
-        data = json.loads(FILE.read_text(encoding='utf-8'))
+        data = json.loads(Path(path).read_text(encoding='utf-8'))
         return data if isinstance(data, list) else []
     except Exception:
         return []
 
 
-def _save(items):
-    FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = FILE.with_suffix('.tmp')
-    tmp.write_text(json.dumps(items[-500:], indent=1), encoding='utf-8')
-    tmp.replace(FILE)
+def _save(items, path=FILE, keep=500):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix('.tmp')
+    tmp.write_text(json.dumps(items[-keep:], indent=1), encoding='utf-8')
+    tmp.replace(path)
 
 
 def record(task, outcome, lesson):
@@ -45,9 +58,105 @@ def lessons(query='', limit=10):
                      for i in items[-limit:])
 
 
-def prompt_block(limit=5):
-    items = _load()[-limit:]
-    if not items:
+# ---- routines -----------------------------------------------------------
+
+def _tokens(text):
+    return [w for w in re.findall(r'[a-z0-9]+', str(text).lower())
+            if w not in _STOP and len(w) > 2]
+
+
+def _key(task, steps):
+    return ' '.join(sorted(set(_tokens(task)))) + '|' + '>'.join(steps)
+
+
+def record_routine(task, steps, proof='', success=True, path=None):
+    """Record one guided run. Trusted after TRUST_AFTER proven successes."""
+    path = Path(path) if path else ROUTINES_FILE
+    steps = [str(s)[:80] for s in (steps or []) if str(s).strip()][:30]
+    if not steps:
+        return 'Routine not saved: no steps recorded.'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock = path.with_suffix('.lock')
+    with open(lock, 'a+') as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        items = _load(path)
+        key = _key(task, steps)
+        item = next((i for i in items if i.get('key') == key), None)
+        if item is None:  # same job, slightly different words -> same routine
+            _t = set(_tokens(task))
+            for i in items:
+                _o = set(_tokens(i.get('task', '')))
+                if i.get('steps') == steps and _t and _o and \
+                        len(_t & _o) / len(_t | _o) >= 0.5:
+                    item = i; break
+        if item is None:
+            item = {'key': key, 'task': str(task)[:300], 'steps': steps,
+                    'successes': 0, 'failures': 0, 'trusted': False}
+            items.append(item)
+        item['ts'] = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
+        if success and str(proof).strip():
+            item['successes'] += 1
+            item['proof'] = str(proof)[:300]
+        elif success:
+            return 'Routine not counted: proof required before trusting it.'
+        else:
+            item['failures'] += 1
+            item['successes'] = 0  # demote: must re-earn trust
+        item['trusted'] = item['successes'] >= TRUST_AFTER
+        _save(items, path, keep=300)
+    state = 'TRUSTED routine' if item['trusted'] else \
+        f"candidate routine ({item['successes']}/{TRUST_AFTER} proven)"
+    return f"{state}: {item['task'][:80]} via {' > '.join(steps[:8])}"
+
+
+def find_routines(query='', limit=5, path=None):
+    items = _load(Path(path) if path else ROUTINES_FILE)
+    q = set(_tokens(query))
+    scored = []
+    for i in items:
+        t = set(_tokens(i.get('task', '')))
+        score = len(q & t) / max(1, min(len(q), len(t))) if q and t else 0
+        if not q or score >= 0.34:
+            scored.append((bool(i.get('trusted')), score, i))
+    scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    return [i for _, _, i in scored[:limit]]
+
+
+def routines_text(query='', limit=5, path=None):
+    found = find_routines(query, limit, path)
+    if not found:
+        return '(no routines yet — repeated proven work becomes one)'
+    lines = []
+    for i in found:
+        state = 'trusted' if i.get('trusted') else \
+            f"candidate {i.get('successes', 0)}/{TRUST_AFTER}"
+        lines.append(f"[{state}] {i['task'][:100]} — steps: "
+                     f"{' > '.join(i.get('steps', [])[:10])}"
+                     + (f" — proof: {i['proof'][:100]}" if i.get('proof') else ''))
+    return '\n'.join(lines)
+
+
+def auto_record(prompt, tool_names, ok, proof):
+    """Called after every turn: tool-using success feeds routine learning."""
+    if not tool_names or len(str(prompt).strip()) < 8:
         return ''
-    return '\nLessons from past work (apply them):\n' + '\n'.join(
-        f"- [{i['outcome']}] {i['lesson'][:200]}" for i in items)
+    try:
+        return record_routine(prompt, tool_names, proof, success=bool(ok))
+    except Exception:
+        return ''
+
+
+def prompt_block(query='', limit=5):
+    parts = []
+    items = _load()[-limit:]
+    if items:
+        parts.append('\nLessons from past work (apply them):\n' + '\n'.join(
+            f"- [{i['outcome']}] {i['lesson'][:200]}" for i in items))
+    found = find_routines(query, 3) if query else []
+    if found:
+        parts.append(
+            '\nRoutines first: check these saved routines before improvising. '
+            'Follow a trusted routine, still verify with proof, and record '
+            'the outcome (routine tool). Candidates are unproven — verify '
+            'harder.\n' + routines_text(query, 3))
+    return ''.join(parts)

@@ -42,7 +42,7 @@ def tools_tokens() -> int:
     global _TOOLS_TOKENS
     if _TOOLS_TOKENS is None:
         import brain as _brain
-        _TOOLS_TOKENS = estimate_tokens(json.dumps(_brain.TOOLS))
+        _TOOLS_TOKENS = estimate_tokens(json.dumps(_brain._wire_tools()))  # wire schemas, not full
     return _TOOLS_TOKENS
 
 _BUDGET_CACHE = {}

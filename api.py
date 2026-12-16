@@ -779,7 +779,7 @@ def _action(data):
     raise ValueError('unknown action')
 
 
-def serve(agent_factory, port=8765):
+def serve(agent_factory, port=8765, workspace=None):
     saved_model = _settings().get('model')
     if saved_model:
         os.environ.setdefault('EVO_MODEL', saved_model)
@@ -1031,6 +1031,14 @@ def serve(agent_factory, port=8765):
             return self._send(404, {'error': 'not found'})
 
     host = _bind_host()
+    def _warm():  # prime model prompt cache; first reply warm, not 25s cold
+        try:
+            from commands import load_env; load_env()
+            import brain as _brain
+            _brain.warm_cache(workspace or BASE)
+        except Exception:
+            pass
+    threading.Thread(target=_warm, daemon=True, name='evo-warm').start()
     server = ThreadingHTTPServer((host, int(port)), Handler)
     print(f'EVO web chat + API on http://{host}:{port} (login/token auth, Ctrl+C stops)', flush=True)
     print('Open that address (or evonation.net via nginx) and log in.', flush=True)

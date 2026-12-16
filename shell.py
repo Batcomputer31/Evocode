@@ -138,7 +138,7 @@ def main():
         def _api_factory(approve, emit):
             return Agent(args.workspace, approve, emit, model=args.model,
                          memory_path=args.memory, base_url=args.base_url)
-        print(_api.serve(_api_factory, port=args.api))
+        print(_api.serve(_api_factory, port=args.api, workspace=args.workspace))
         return 0
     MAX_DISPLAY = 60
 

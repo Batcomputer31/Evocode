@@ -92,6 +92,21 @@ def gate_offline():
             checks.append((bool(hits) and 'ute' in hits[0][3],'semantic memory finds ute for vehicle'))
     except Exception as e:
         checks.append((False,f'semantic smoke: {e}'))
+    try:
+        import learn as _l, tempfile
+        with tempfile.TemporaryDirectory() as td:
+            rp=Path(td)/'routines.json'
+            _l.record_routine('check the weather today',['web_search','read_webpage'],'sunny, sourced',path=rp)
+            _l.record_routine('check weather',['web_search','read_webpage'],'sunny, sourced',path=rp)
+            out=_l.record_routine('weather check today',['web_search','read_webpage'],'sunny, sourced',path=rp)
+            found=_l.find_routines('what is the weather',path=rp)
+            checks.append(('TRUSTED' in out and bool(found) and found[0]['trusted'],
+                           'routine trusted after 3 proven runs, found first'))
+            _l.record_routine('weather check today',['web_search','read_webpage'],'',success=False,path=rp)
+            checks.append((not _l.find_routines('weather',path=rp)[0]['trusted'],
+                           'routine failure demotes trust'))
+    except Exception as e:
+        checks.append((False,f'routine smoke: {e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)
