@@ -937,6 +937,22 @@ input[type="range"]{width:100%;accent-color:var(--green)}
       </div>
       <div class="breadcrumbs" id="breadcrumbs"></div>
       <div class="list" id="files-list"></div>
+      <div class="card" style="margin-top:24px"><h3>Sign a PDF</h3>
+        <p>Upload the PDF and a photo or scan of your signature. Both land in quarantine first; the original is never changed and the signed copy is saved for download.</p>
+        <label>PDF <input class="field" id="sign-pdf" type="file" accept="application/pdf,.pdf"></label>
+        <label style="display:block;margin-top:9px">Signature image <input class="field" id="sign-sig" type="file" accept="image/*"></label>
+        <div class="row" style="margin-top:9px">
+          <input class="field" id="sign-date" type="text" placeholder="Date (blank = today)" autocomplete="off" style="flex:1">
+          <select class="field" id="sign-pos" aria-label="Signature position">
+            <option value="bottom-left">Bottom left</option>
+            <option value="bottom-right">Bottom right</option>
+            <option value="top-left">Top left</option>
+            <option value="top-right">Top right</option>
+          </select>
+          <button class="btn green" id="sign-btn" type="button">Sign PDF</button>
+        </div>
+        <div class="result-box" id="sign-result" hidden></div>
+      </div>
       <div class="panel-head" style="margin-top:30px"><div><h2 style="font-size:22px">Notes</h2><p>From EVO at home. Private creator notes stay private.</p></div></div>
       <div class="grid" id="notes-grid"></div>
       <div class="panel-head" style="margin-top:30px"><div><h2 style="font-size:22px">Skills</h2><p>Playbooks EVO loads on demand.</p></div></div>
@@ -1028,7 +1044,7 @@ input[type="range"]{width:100%;accent-color:var(--green)}
 <!-- Live browser panel: watch EVO browse, chat stays usable beside it -->
 <section id="browser-panel" aria-label="EVO live browser" aria-hidden="true">
   <div class="bp-bar">
-    <span class="bp-live"><i></i>LIVE</span>
+    <span class="bp-live"><i></i><span id="bp-live-label">IDLE</span></span>
     <div class="bp-url">
       <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
       <span id="bp-url">about:blank</span>
@@ -1039,7 +1055,7 @@ input[type="range"]{width:100%;accent-color:var(--green)}
   </div>
   <div class="bp-body">
     <div class="bp-frame">
-      <div class="bp-wait" id="bp-wait">Waiting for EVO's browser…</div>
+      <div class="bp-wait" id="bp-wait">EVO's browser is idle. It will appear here when EVO browses.</div>
       <img id="bp-img" alt="Live view of EVO's browser">
     </div>
   </div>
@@ -1096,7 +1112,8 @@ function headers(json=true) {
   return h;
 }
 async function api(path, opts={}) {
-  const r = await fetch(base() + path, {...opts, headers:{...headers(), ...(opts.headers || {})}});
+  const r = await fetch(base() + path, {credentials:'include', ...opts,
+    headers:{...headers(), ...(opts.headers || {})}});
   let data = {};
   try { data = await r.json(); } catch {}
   if (!r.ok) throw new Error(data.error || ('EVO said ' + r.status));
@@ -1157,6 +1174,8 @@ $('login-form').addEventListener('submit', async e => {
     $('password').value = '';
     await enterApp();
     toast('Signed in. EVO is ready.');
+    if (pendingRetry) { const p = pendingRetry; pendingRetry = '';
+      ask(p, {skipAdd:true}); }
   } catch (err) {
     showSignin(err.message, true);
   } finally {
@@ -1434,7 +1453,7 @@ function addMessage(role, text, thumbs) {
 <script>
 'use strict';
 /* ---------- chat send / approvals ---------- */
-let workTimer = 0, workStart = 0;
+let workTimer = 0, workStart = 0, pendingRetry = '';
 function setWorking(on) {
   $('working').classList.toggle('on', on);
   $('send').disabled = on; busy = on;
@@ -1448,7 +1467,7 @@ function setWorking(on) {
     scrollLog();
   }
 }
-async function ask(text) {
+async function ask(text, opts={}) {
   let prompt = String(text ?? $('prompt').value).trim();
   const pending = (text === undefined || text === null) ? pendingAttachments.slice() : [];
   if ((!prompt && !pending.length) || busy) return;
@@ -1473,11 +1492,21 @@ async function ask(text) {
       setWorking(false); toast('Upload failed: ' + err.message); return;
     }
   }
-  addMessage('me', prompt, thumbs);
+  const prior = (activeChat() ? activeChat().messages : [])
+    .filter(m => !/^(Could not reach EVO:|Error:)/.test(m.text))
+    .slice(-16)
+    .map(m => ({role:m.role === 'me' ? 'user' : 'assistant',
+                text:String(m.text || '').slice(0, 3000)}));
+  if (opts.skipAdd && prior.length &&
+      prior[prior.length - 1].role === 'user' &&
+      prior[prior.length - 1].text === prompt.slice(0, 3000)) prior.pop();
+  let total = 0;
+  const history = prior.filter(m => (total += m.text.length) <= 24000);
+  if (!opts.skipAdd) addMessage('me', prompt, thumbs);
   setWorking(true);
   try {
     const {job} = await api('/chat', {method:'POST',
-      body:JSON.stringify({prompt})});
+      body:JSON.stringify({prompt, history})});
     while (true) {
       await new Promise(r => setTimeout(r, 1300));
       const s = await api('/chat/' + job);
@@ -1518,8 +1547,13 @@ async function ask(text) {
     }
   } catch (e) {
     setWorking(false);
-    addMessage('evo', 'Could not reach EVO: ' + e.message);
-    if (/unauthorized|log in/i.test(e.message)) showSignin('Sign in again.', true);
+    if (/unauthorized|log in/i.test(e.message)) {
+      pendingRetry = prompt;  // not accepted by EVO: safe to resend once
+      showSignin('Session expired — sign in and EVO will resend your ' +
+                 'message. Your chat is kept.', true);
+    } else {
+      addMessage('evo', 'Could not reach EVO: ' + e.message);
+    }
   }
 }
 $('send').onclick = () => ask();
@@ -1950,6 +1984,33 @@ $('photos-input').addEventListener('change', async e => {
   if (files.length) await addAttachments(files);
 });
 $('upload-btn').onclick = () => pickUpload(false);
+$('sign-btn').onclick = async () => {
+  const pdf = $('sign-pdf').files[0], sig = $('sign-sig').files[0];
+  const box = $('sign-result'); box.hidden = false;
+  if (!pdf || !sig) { box.textContent = 'Pick the PDF and your signature image first.'; return; }
+  if (pdf.size > 8 * 1024 * 1024 || sig.size > 8 * 1024 * 1024) {
+    box.textContent = 'Files must be 8 MB or under.'; return;
+  }
+  const btn = $('sign-btn'); btn.disabled = true; box.textContent = 'Signing…';
+  try {
+    const pdfOut = await uploadToQuarantine(pdf);
+    const sigOut = await uploadToQuarantine(sig);
+    const out = await api('/action', {method:'POST', body:JSON.stringify({
+      action:'sign_pdf',
+      value:JSON.stringify({pdf:pdfOut.path, signature:sigOut.path,
+        date:$('sign-date').value.trim(), position:$('sign-pos').value,
+        page:'last'})})});
+    box.textContent = out.text || 'Signed.';
+    if (out.download) {
+      const a = document.createElement('a');
+      a.href = base() + out.download; a.textContent = 'Download signed PDF';
+      a.className = 'btn green'; a.style.marginTop = '9px';
+      box.appendChild(document.createElement('br')); box.appendChild(a);
+    }
+    toast('Signed PDF ready.');
+  } catch (err) { box.textContent = 'Error: ' + err.message; }
+  finally { btn.disabled = false; }
+};
 $('file-input').addEventListener('change', async e => {
   const files = [...e.target.files]; e.target.value = '';
   if (!files.length) return;
@@ -2157,25 +2218,45 @@ $('save-settings').onclick = async e => {
 
 
 /* ---------- live browser panel ---------- */
-let bpOpen = false, bpMin = false, bpShotUrl = '', bpShotBusy = false;
+let bpOpen = false, bpMin = false, bpShotUrl = '', bpShotBusy = false, bpIdle = true;
 let bpLastActivity = null, bpClosedAt = 0, bpStateTimer = 0, bpShotTimer = 0;
 
 function bpApplyMeta(m) {
   if (!m) return;
   if (m.url) $('bp-url').textContent = m.url;
-  $('browser-panel').classList.toggle('idle', !m.active);
+  bpIdle = !m.active;
+  $('browser-panel').classList.toggle('idle', bpIdle);
+  $('bp-live-label').textContent = m.active ? 'LIVE' : 'IDLE';
+  const wait = $('bp-wait');
+  if ($('bp-img').classList.contains('on')) { wait.hidden = true; return; }
+  wait.hidden = false;
+  wait.textContent = (m.state === 'closed' || !m.has_shot)
+    ? "EVO's browser is idle. It will appear here when EVO browses."
+    : 'Loading the last browser frame…';
 }
 async function bpPollShot() {
   if (!bpOpen || bpMin || bpShotBusy) return;
   bpShotBusy = true;
   try {
     const r = await fetch(base() + '/browser-shot?t=' + Date.now(),
-                          {headers: headers(false)});
-    if (r.ok) {
+                          {credentials:'include', headers: headers(false)});
+    if (!r.ok) {
+      let state = null;
+      try { state = (await r.json()).state; } catch {}
+      if (r.status === 401) {
+        const wait = $('bp-wait');
+        if (!$('bp-img').classList.contains('on')) {
+          wait.hidden = false;
+          wait.textContent = 'Sign in again to watch EVO browse.';
+        }
+      } else bpApplyMeta(state || {active:false, has_shot:false, state:'closed'});
+    } else {
       const blob = await r.blob();
       const url = URL.createObjectURL(blob);
       const img = $('bp-img');
       img.onload = () => { img.classList.add('on'); $('bp-wait').hidden = true; };
+      img.onerror = () => { img.classList.remove('on');
+        bpApplyMeta({active:false, has_shot:false, state:'closed'}); };
       img.src = url;
       if (bpShotUrl) URL.revokeObjectURL(bpShotUrl);
       bpShotUrl = url;
@@ -2187,14 +2268,20 @@ async function bpPollShot() {
         tool: r.headers.get('X-Evo-Tool') || '',
         shot_ts: Number(r.headers.get('X-Evo-Shot-Ts') || 0)});
     }
-  } catch {}
+  } catch {
+    const wait = $('bp-wait');
+    if (!$('bp-img').classList.contains('on')) {
+      wait.hidden = false;
+      wait.textContent = 'Browser view reconnecting…';
+    }
+  }
   bpShotBusy = false;
 }
 function bpScheduleShot() {
   clearTimeout(bpShotTimer);
   if (!bpOpen || bpMin) return;
   bpPollShot();
-  bpShotTimer = setTimeout(bpScheduleShot, 1000);
+  bpShotTimer = setTimeout(bpScheduleShot, bpIdle ? 2500 : 1000);
 }
 function openBrowserPanel() {
   bpOpen = true; bpMin = false;
@@ -2203,6 +2290,11 @@ function openBrowserPanel() {
   panel.style.width = panel.style.height = '';
   panel.classList.add('open'); panel.classList.remove('min');
   panel.setAttribute('aria-hidden', 'false');
+  if (!$('bp-img').classList.contains('on')) {
+    const wait = $('bp-wait');
+    wait.hidden = false; wait.textContent = 'Checking EVO browser…';
+  }
+  bpPollState();
   bpScheduleShot();
 }
 function closeBrowserPanel() {

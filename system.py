@@ -220,7 +220,7 @@ def doctor(agent=None):
         except (OSError, subprocess.TimeoutExpired):
             gpu = 'nvidia-smi timeout'
     lines.append(f'{"✓" if gpu != "not detected" else "–"} GPU {gpu}')
-    voice = [n for n, mods in (('whisper', ('faster_whisper',)), ('piper', ('piper_tts', 'piper')))
+    voice = [n for n, mods in (('whisper', ('faster_whisper',)), ('kokoro', ('kokoro_onnx',)), ('piper', ('piper_tts', 'piper')))
              if any(importlib.util.find_spec(m) for m in mods)]
     lines.append(f"{'✓' if voice else '–'} voice {', '.join(voice) or 'not installed'}"
                  f", mic {'arecord' if _shutil.which('arecord') else 'missing'}")

@@ -3,3 +3,7 @@ playwright
 faster-whisper
 piper-tts
 numpy
+kokoro-onnx
+pypdf
+reportlab
+pillow

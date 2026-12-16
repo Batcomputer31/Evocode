@@ -167,19 +167,19 @@ def browser_live_state():
     except Exception:
         pass
     state['has_shot'] = bool(_LIVE.get('shot')) or _live_shot_file().is_file()
+    if state.get('active') and time.time() - float(state.get('activity') or 0) > 180:
+        state['active'] = False  # stale 'active' from a dead process
+    state['state'] = ('live' if state.get('active')
+                      else 'idle' if state['has_shot'] or state.get('url')
+                      else 'closed')
     return state
 
 def browser_live_shot():
-    """(meta, jpeg|None): capture on demand, cached/file frame as fallback."""
-    alive = _b_thread is not None and _b_thread.is_alive()
-    disk_fresh = False
-    try:
-        disk_fresh = (time.time() - _live_meta_file().stat().st_mtime < 120
-                      and _live_shot_file().is_file())
-    except OSError:
-        pass
-    # Another EVO process owns the profile: serve its frame, don't fight it.
-    if alive or not disk_fresh:
+    """(meta, jpeg|None): fresh frame if this process owns a live
+    browser, else the last saved frame. The panel must never launch a
+    browser (or restore tabs) just because Bat opened it while idle —
+    that hung the panel on 'Waiting…' and queued cancelled captures."""
+    if _b_thread is not None and _b_thread.is_alive():
         def f(page):
             p = page()
             _capture_live({'page': p, 'ctx': p.context})

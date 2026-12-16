@@ -40,13 +40,90 @@ from pathlib import Path
 BASE = Path(__file__).resolve().parent
 _jobs = {}
 _lock = threading.Lock()
-_sessions = {}          # session id -> expiry epoch
 _login_fails = {}       # client ip -> [fail epochs]
 AUTH_FILE = BASE / 'data' / 'web-auth.json'
+SESSIONS_FILE = BASE / 'data' / 'web-sessions.json'
 SETTINGS_FILE = BASE / 'data' / 'web-settings.json'
 WORKSPACE = Path(os.environ.get('EVO_WEB_WORKSPACE') or BASE / 'workspace')
 SESSION_TTL = 7 * 24 * 3600
 MAX_UPLOAD = 8 * 1024 * 1024
+
+
+# Sessions persist (hashed ids only, 0600) so an API restart or deploy
+# never logs Bat out mid-chat. Cookie itself is unchanged.
+def _sid_hash(sid):
+    return hashlib.sha256(str(sid).encode()).hexdigest()
+
+
+def _load_sessions():
+    try:
+        data = json.loads(SESSIONS_FILE.read_text(encoding='utf-8'))
+        now = time.time()
+        return {str(k): float(v) for k, v in data.items() if float(v) > now}
+    except Exception:
+        return {}
+
+
+_sessions = _load_sessions()  # sha256(session id) -> expiry epoch
+_sessions_mtime = 0.0
+try:
+    _sessions_mtime = SESSIONS_FILE.stat().st_mtime
+except OSError:
+    pass
+
+
+def _save_sessions():
+    try:
+        now = time.time()
+        for k in [k for k, v in _sessions.items() if v <= now]:
+            _sessions.pop(k, None)
+        SESSIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = SESSIONS_FILE.with_suffix('.tmp')
+        tmp.write_text(json.dumps(_sessions), encoding='utf-8')
+        tmp.chmod(0o600)
+        tmp.replace(SESSIONS_FILE)
+        SESSIONS_FILE.chmod(0o600)
+        global _sessions_mtime
+        _sessions_mtime = SESSIONS_FILE.stat().st_mtime
+    except OSError:
+        pass
+
+
+def _new_session():
+    sid = secrets.token_urlsafe(32)
+    _sessions[_sid_hash(sid)] = time.time() + SESSION_TTL
+    _save_sessions()
+    return sid
+
+
+def _session_valid(sid):
+    if not sid:
+        return False
+    # Pick up logins/logouts/password changes from other EVO processes.
+    global _sessions_mtime
+    try:
+        mtime = SESSIONS_FILE.stat().st_mtime
+    except OSError:
+        mtime = 0.0
+    if mtime != _sessions_mtime:
+        _sessions_mtime = mtime
+        _sessions.clear()
+        _sessions.update(_load_sessions())
+    expiry = _sessions.get(_sid_hash(sid), 0)
+    now = time.time()
+    if expiry <= now:
+        if _sessions.pop(_sid_hash(sid), None) is not None:
+            _save_sessions()
+        return False
+    if expiry - now < SESSION_TTL / 2:  # sliding renewal, at most ~daily
+        _sessions[_sid_hash(sid)] = now + SESSION_TTL
+        _save_sessions()
+    return True
+
+
+def _drop_session(sid):
+    if sid and _sessions.pop(_sid_hash(sid), None) is not None:
+        _save_sessions()
 
 
 def has_password():
@@ -68,6 +145,7 @@ def set_password(password):
     tmp.replace(AUTH_FILE)
     AUTH_FILE.chmod(0o600)
     _sessions.clear()
+    _save_sessions()
     return 'Web password set (salted hash only, data/web-auth.json).'
 
 
@@ -115,7 +193,30 @@ def _summary(name, values):
         return str(values)[:200]
 
 
-def _start_job(agent_factory, prompt):
+def _clean_history(raw):
+    """Prior web-chat turns from the page, bounded. Roles me/evo or
+    user/assistant; error placeholders never become model context."""
+    out, total = [], 0
+    if not isinstance(raw, list):
+        return out
+    for item in raw[-16:]:
+        if not isinstance(item, dict):
+            continue
+        role = {'me': 'user', 'user': 'user',
+                'evo': 'assistant', 'assistant': 'assistant'}.get(
+                    str(item.get('role') or ''))
+        text = str(item.get('text') or item.get('content') or '').strip()[:3000]
+        if not role or not text or text.startswith(
+                ('Could not reach EVO:', 'Error:')):
+            continue
+        total += len(text)
+        if total > 24000:
+            break
+        out.append({'role': role, 'content': text})
+    return out
+
+
+def _start_job(agent_factory, prompt, history=None):
     job_id = secrets.token_hex(8)
     job = {'status': 'working', 'reply': '', 'error': '', 'approval': None,
            'always': set(), 'ts': time.time()}
@@ -147,6 +248,8 @@ def _start_job(agent_factory, prompt):
             except TypeError:
                 agent = agent_factory()
                 agent.approve = approve
+            if history:
+                agent.messages = list(history)
             agent.run(prompt)
             final = [m.get('content', '') for m in agent.messages
                      if m.get('role') == 'assistant' and m.get('content')]
@@ -502,6 +605,30 @@ def _update_settings(data):
 def _action(data):
     action = str(data.get('action') or '').strip().lower()
     ws = str(WORKSPACE)
+    if action == 'sign_pdf':
+        # Authenticated click in the web UI is the approval; uploads are
+        # already quarantined and inputs must stay inside the workspace.
+        import files as _files
+        spec = json.loads(str(data.get('value') or '{}'))
+        root = WORKSPACE.resolve()
+
+        class _Stub:
+            workspace = root
+
+            def path(self, value):
+                target = Path(str(value)).expanduser()
+                if not target.is_absolute():
+                    target = root / target
+                target = target.resolve()
+                if not target.is_relative_to(root):
+                    raise ValueError('sign_pdf files must be in the workspace')
+                return target
+
+        text = _files.sign_pdf(_Stub(), spec)
+        rel = text.split('Signed PDF saved: ', 1)[1].split(' (page', 1)[0]
+        return {'title': 'Signed PDF', 'text': text,
+                'download': '/download?root=workspace&path='
+                            + urllib.parse.quote(str(Path(rel).relative_to(root)))}
     if action == 'doctor':
         import system
         return {'title': 'Doctor', 'text': system.doctor()}
@@ -629,7 +756,11 @@ def serve(agent_factory, port=8765):
             self.send_response(code)
             self.send_header('Content-Type', 'application/json')
             self.send_header('Content-Length', str(len(body)))
-            self.send_header('Access-Control-Allow-Origin', '*')
+            origin = self.headers.get('Origin', '')
+            self.send_header('Access-Control-Allow-Origin', origin or '*')
+            if origin:
+                self.send_header('Access-Control-Allow-Credentials', 'true')
+                self.send_header('Vary', 'Origin')
             self.send_header('Access-Control-Allow-Headers', 'Authorization, Content-Type')
             if cookie:
                 self.send_header('Set-Cookie', cookie)
@@ -641,6 +772,15 @@ def serve(agent_factory, port=8765):
             self.send_header('Content-Type', ctype)
             self.send_header('Content-Length', str(len(body)))
             self.send_header('Cache-Control', 'no-store')
+            origin = self.headers.get('Origin', '')
+            if origin:
+                self.send_header('Access-Control-Allow-Origin', origin)
+                self.send_header('Access-Control-Allow-Credentials', 'true')
+                self.send_header('Access-Control-Expose-Headers',
+                                 'X-Evo-Url, X-Evo-Title, X-Evo-Route, '
+                                 'X-Evo-Active, X-Evo-Tool, X-Evo-Activity, '
+                                 'X-Evo-Shot-Ts')
+                self.send_header('Vary', 'Origin')
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
             self.end_headers()
@@ -650,7 +790,7 @@ def serve(agent_factory, port=8765):
             for part in self.headers.get('Cookie', '').split(';'):
                 if part.strip().startswith('evo_session='):
                     sid = part.strip().split('=', 1)[1]
-                    if _sessions.get(sid, 0) > time.time():
+                    if _session_valid(sid):
                         return sid
             return ''
 
@@ -721,6 +861,16 @@ def serve(agent_factory, port=8765):
                 if path == '/file':
                     return self._send(200, _preview_file(
                         query.get('root', 'workspace'), query.get('path', '')))
+                if path == '/download':
+                    _root, target = _safe_path(
+                        query.get('root', 'workspace'), query.get('path', ''))
+                    if not target.is_file() or target.stat().st_size > 64 * 1024 * 1024:
+                        raise ValueError('file not found or too large')
+                    ctype = ('application/pdf' if target.suffix.lower() == '.pdf'
+                             else 'application/octet-stream')
+                    return self._send_bytes(200, target.read_bytes(), ctype, {
+                        'Content-Disposition': 'attachment; filename="'
+                        + target.name.replace('"', '') + '"'})
             except ValueError as e:
                 return self._send(400, {'error': str(e)})
             except Exception as e:
@@ -743,7 +893,8 @@ def serve(agent_factory, port=8765):
 
         def do_POST(self):
             try:
-                data = self._body(12 * 1024 * 1024 if self.path == '/upload' else 65536)
+                data = self._body(12 * 1024 * 1024 if self.path == '/upload'
+                                  else 262144 if self.path == '/chat' else 65536)
             except Exception:
                 return self._send(400, {'error': 'bad json'})
             if self.path == '/login':
@@ -759,13 +910,12 @@ def serve(agent_factory, port=8765):
                     fails.append(now)
                     return self._send(401, {'error': 'wrong password'})
                 _login_fails.pop(ip, None)
-                sid = secrets.token_urlsafe(32)
-                _sessions[sid] = now + SESSION_TTL
+                sid = _new_session()
                 secure = '; Secure' if self.headers.get('X-Forwarded-Proto') == 'https' else ''
                 return self._send(200, {'ok': True, 'logged_in': True},
                     cookie=f'evo_session={sid}; HttpOnly; SameSite=Strict; Path=/; Max-Age={SESSION_TTL}{secure}')
             if self.path == '/logout':
-                _sessions.pop(self._session(), None)
+                _drop_session(self._session())
                 return self._send(200, {'ok': True},
                     cookie='evo_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0')
             if not self._authed():
@@ -777,7 +927,9 @@ def serve(agent_factory, port=8765):
                 if _settings()['quiet']:
                     prompt = ('[Web quiet mode: outcome + proof only, '
                               'no code unless asked]\n' + prompt)
-                return self._send(202, {'job': _start_job(agent_factory, prompt[:8000])})
+                return self._send(202, {'job': _start_job(
+                    agent_factory, prompt[:8000],
+                    _clean_history(data.get('history')))})
             if self.path == '/approve':
                 job = _jobs.get(str(data.get('job') or ''))
                 pending = job['approval'] if job else None

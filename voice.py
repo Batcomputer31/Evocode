@@ -100,7 +100,15 @@ def _voice_wake() -> str:
 
 VOICE_DIR = Path.home() / '.config' / 'evocode' / 'voices'
 VOICE_CONFIG = BASE / 'data' / 'voice.json'
+KOKORO_DIR = VOICE_DIR / 'kokoro'
+# Kokoro-82M (local ONNX, free) sounds far more natural than Piper medium;
+# Piper stays as fallback. 'kokoro:<voice>' stems are Kokoro voices.
 VOICE_CATALOG = {
+    'emma': ('kokoro:bf_emma', 'British female, natural and professional (Kokoro)'),
+    'heart': ('kokoro:af_heart', 'American female, most natural (Kokoro)'),
+    'george': ('kokoro:bm_george', 'British male, natural (Kokoro)'),
+    'michael': ('kokoro:am_michael', 'American male, natural (Kokoro)'),
+    'cori': ('en_GB-cori-high', 'British female, high quality (Piper)'),
     'alan': ('en_GB-alan-medium', 'British male, clear and professional'),
     'jenny': ('en_GB-jenny_dioco-medium', 'British female, clear and professional'),
     'northern': ('en_GB-northern_english_male-medium', 'Northern English male'),
@@ -111,7 +119,7 @@ VOICE_CATALOG = {
 VOICE_SAMPLE = "Hello Bat. I'm EVO. I'll keep it clear, plain, and to the point."
 
 def _voice_config() -> dict:
-    cfg = {'profile': 'evo', 'voice': 'alan', 'pitch': 1.0, 'speed': 1.0}
+    cfg = {'profile': 'evo', 'voice': 'emma', 'pitch': 1.0, 'speed': 1.0}
     try:
         saved = json.loads(VOICE_CONFIG.read_text(encoding='utf-8'))
         if isinstance(saved, dict):
@@ -138,10 +146,18 @@ def _voice_resolve(name: str | None = None) -> tuple[str, Path]:
     cfg = _voice_config()
     wanted = (name or cfg['voice']).strip().lower()
     if wanted in VOICE_CATALOG:
-        return wanted, VOICE_DIR / (VOICE_CATALOG[wanted][0] + '.onnx')
+        stem = VOICE_CATALOG[wanted][0]
+        return wanted, (KOKORO_DIR / 'kokoro-v1.0.onnx'
+                        if stem.startswith('kokoro:')
+                        else VOICE_DIR / (stem + '.onnx'))
     for key, (stem, _desc) in VOICE_CATALOG.items():
-        if wanted in (stem.lower(), stem.split('-')[1].lower()):
-            return key, VOICE_DIR / (stem + '.onnx')
+        names = {stem.lower(), stem.removeprefix('kokoro:').lower()}
+        if '-' in stem:
+            names.add(stem.split('-')[1].lower())
+        if wanted in names:
+            return key, (KOKORO_DIR / 'kokoro-v1.0.onnx'
+                         if stem.startswith('kokoro:')
+                         else VOICE_DIR / (stem + '.onnx'))
     path = Path(os.environ.get('EVO_PIPER_VOICE', '')) if name is None else Path(wanted)
     if path.is_file():
         return path.stem, path
@@ -152,7 +168,7 @@ def _voice_list() -> str:
     lines = [f"EVO voice profile: {cfg['voice']}  pitch {cfg['pitch']:.2f}  speed {cfg['speed']:.2f}"]
     for key, (stem, desc) in VOICE_CATALOG.items():
         mark = '*' if key == cfg['voice'] else ' '
-        have = 'ready' if (VOICE_DIR / (stem + '.onnx')).is_file() else 'missing'
+        have = 'ready' if _voice_resolve(key)[1].is_file() else 'missing'
         lines.append(f'{mark} {key:9} {desc} ({have})')
     lines.append('/voice pick <name> · /voice sample [name] · /voice pitch <0.5-2> · /voice speed <0.5-2>')
     return '\n'.join(lines)
@@ -200,7 +216,11 @@ def _voice_synth(text: str, path: str, name: str | None = None) -> str:
     cfg = _voice_config()
     voice_name, voice = _voice_resolve(name)
     if not voice.is_file():
-        raise RuntimeError(f'piper voice missing: {voice}')
+        raise RuntimeError(f'voice model missing: {voice}')
+    stem = VOICE_CATALOG.get(voice_name, ('',))[0]
+    if stem.startswith('kokoro:'):
+        return _kokoro_synth(text, path, voice_name,
+                             stem.removeprefix('kokoro:'), cfg)
     try:
         from piper_tts import PiperVoice
         from piper_tts.config import SynthesisConfig
@@ -212,6 +232,29 @@ def _voice_synth(text: str, path: str, name: str | None = None) -> str:
     with wave.open(path, 'wb') as wav:
         _voice_state['piper'].synthesize_wav(
             text, wav, syn_config=SynthesisConfig(length_scale=1.0 / cfg['speed']))
+    if abs(cfg['pitch'] - 1.0) > 0.01:
+        _pitch_shift(path, cfg['pitch'])
+    return voice_name
+
+def _kokoro_synth(text, path, voice_name, kokoro_voice, cfg):
+    """Natural local voice: Kokoro-82M ONNX, no cloud, no paid service."""
+    import wave
+    try:
+        from kokoro_onnx import Kokoro
+    except ImportError as e:
+        raise RuntimeError('kokoro-onnx not installed: pip install kokoro-onnx') from e
+    if _voice_state.get('kokoro') is None:
+        _voice_state['kokoro'] = Kokoro(
+            str(KOKORO_DIR / 'kokoro-v1.0.onnx'),
+            str(KOKORO_DIR / 'voices-v1.0.bin'))
+    import numpy as np
+    lang = 'en-gb' if kokoro_voice.startswith(('bf_', 'bm_')) else 'en-us'
+    samples, rate = _voice_state['kokoro'].create(
+        text, voice=kokoro_voice, speed=cfg['speed'], lang=lang)
+    with wave.open(path, 'wb') as wav:
+        wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(rate)
+        wav.writeframes((np.clip(samples, -1, 1) * 32767)
+                        .astype(np.int16).tobytes())
     if abs(cfg['pitch'] - 1.0) > 0.01:
         _pitch_shift(path, cfg['pitch'])
     return voice_name

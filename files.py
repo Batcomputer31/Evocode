@@ -101,3 +101,91 @@ def quarantine_save(agent, args, denied):
         raise ValueError('quarantine path escape blocked')
     target.write_text(args['content'], encoding='utf-8')
     return f'Quarantined (not executed): {target}'
+
+def sign_pdf(agent, args):
+    """Stamp a signature image + date onto a PDF. Original is never
+    overwritten; output lands in workspace/signed/. Approval is handled
+    by the caller (brain dispatch / authenticated web action)."""
+    import io
+    pdf = agent.path(args['pdf'])
+    sig = agent.path(args['signature'])
+    if pdf.suffix.lower() != '.pdf' or not pdf.is_file():
+        raise ValueError('PDF not found: ' + str(args['pdf']))
+    if sig.suffix.lower() not in ('.png', '.jpg', '.jpeg', '.webp') \
+            or not sig.is_file():
+        raise ValueError('Signature image not found (png/jpg): '
+                         + str(args['signature']))
+    if pdf.stat().st_size > 64 * 1024 * 1024 or sig.stat().st_size > 16 * 1024 * 1024:
+        raise ValueError('File too large (PDF max 64 MB, signature max 16 MB).')
+    try:
+        from pypdf import PdfReader, PdfWriter
+        from reportlab.lib.utils import ImageReader
+        from reportlab.pdfgen import canvas
+        from PIL import Image
+    except ImportError as e:
+        raise RuntimeError('sign_pdf needs: pip install pypdf reportlab pillow') from e
+    # Trim blank borders and drop near-white background so a photo/scan
+    # of a signature stamps cleanly.
+    img = Image.open(sig).convert('RGBA')
+    img.thumbnail((1600, 1600))
+    import numpy as np
+    arr = np.array(img)
+    arr[(arr[:, :, 0] > 242) & (arr[:, :, 1] > 242)
+        & (arr[:, :, 2] > 242), 3] = 0
+    img = Image.fromarray(arr)
+    bbox = img.getchannel('A').getbbox()
+    if bbox:
+        img = img.crop(bbox)
+    sig_buf = io.BytesIO()
+    img.save(sig_buf, 'PNG')
+    sig_buf.seek(0)
+    reader = PdfReader(str(pdf))
+    if reader.is_encrypted:
+        raise ValueError('PDF is password-protected; unlock it first.')
+    pages = len(reader.pages)
+    raw_page = str(args.get('page') or 'last').strip().lower()
+    page_no = pages if raw_page in ('last', '-1', '') else int(raw_page)
+    if not 1 <= page_no <= pages:
+        raise ValueError(f'page must be 1-{pages} or last')
+    page = reader.pages[page_no - 1]
+    width_pt, height_pt = float(page.mediabox.width), float(page.mediabox.height)
+    sig_w = min(220.0, max(90.0, width_pt * 0.32))
+    sig_h = sig_w * img.height / max(1, img.width)
+    if sig_h > 90:
+        sig_h = 90.0
+        sig_w = sig_h * img.width / max(1, img.height)
+    position = str(args.get('position') or 'bottom-left').strip().lower()
+    margin = 48.0
+    x = width_pt - margin - sig_w if 'right' in position else margin
+    y = height_pt - margin - sig_h - 16 if 'top' in position else margin + 18
+    date_text = str(args.get('date') or '').strip() or \
+        datetime.date.today().strftime('%d %b %Y')
+    name_text = str(args.get('name') or '').strip()[:80]
+    overlay_buf = io.BytesIO()
+    c = canvas.Canvas(overlay_buf, pagesize=(width_pt, height_pt))
+    c.drawImage(ImageReader(sig_buf), x, y, width=sig_w, height=sig_h,
+                mask='auto', preserveAspectRatio=True)
+    c.setFont('Helvetica', 10)
+    c.setFillColorRGB(0.1, 0.1, 0.1)
+    label = (name_text + '   ' if name_text else '') + date_text
+    c.drawString(x, y - 14, label)
+    c.save()
+    overlay_buf.seek(0)
+    writer = PdfWriter(clone_from=reader)
+    writer.pages[page_no - 1].merge_page(PdfReader(overlay_buf).pages[0])
+    out_dir = agent.workspace / 'signed'
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / (pdf.stem + '-signed.pdf')
+    n = 2
+    while out.exists() or out.resolve() == pdf.resolve():
+        out = out_dir / f'{pdf.stem}-signed-{n}.pdf'
+        n += 1
+    with out.open('wb') as f:
+        writer.write(f)
+    check = PdfReader(str(out))
+    if len(check.pages) != pages or out.stat().st_size == 0:
+        raise RuntimeError('signed PDF failed verification')
+    return ('Signed PDF saved: %s (page %d of %d, %s, %d bytes). '
+            'Original untouched: %s'
+            % (out, page_no, pages, date_text, out.stat().st_size, pdf))
+
