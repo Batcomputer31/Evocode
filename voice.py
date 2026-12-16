@@ -419,6 +419,28 @@ def _voice_speak(text: str, name: str | None = None) -> None:
         try: os.unlink(path)
         except OSError: pass
 
+def voice_speak_file(text: str, workspace, name: str | None = None,
+                     play: bool = False) -> str:
+    """Chat-tool voice: synthesize WAV under workspace/voice, optionally
+    play it on the host speaker. Returns outcome with path + voice used."""
+    import datetime, shutil, subprocess
+    clean = ' '.join(str(text).split())
+    if not clean:
+        raise ValueError('nothing to speak')
+    out_dir = Path(workspace).expanduser() / 'voice'
+    out_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.datetime.now().strftime('%Y%m%d-%H%M%S')
+    path = out_dir / f'voice-{stamp}-{os.getpid()}.wav'
+    voice_name = _voice_synth(clean, str(path), name)
+    played = ''
+    if play:
+        if not shutil.which('aplay'):
+            raise RuntimeError('aplay not found (install alsa-utils)')
+        subprocess.run(['aplay', '-q', str(path)], timeout=120, check=True)
+        played = ', played on host speaker'
+    return (f'Spoke in {voice_name} voice{played}. '
+            f'Audio: {path} ({path.stat().st_size} bytes)')
+
 def _voice_command(arg: str) -> str | None:
     """Handle /voice list|pick|sample|pitch|speed. Returns text to print, or None."""
     parts = arg.split()

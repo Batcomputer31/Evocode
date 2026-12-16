@@ -73,7 +73,7 @@ and tell EVO who created it and your rules.
   Free VPN (`vpn.py`, `/vpn`): Tailscale exit nodes, Tor, own proxies with
   health check + failover. No paid services, no scraped proxies.
 - **Voice**: `/voice` push-to-talk, `/voice on` spoken replies,
-  `/voice wake` listen for "evo". Local faster-whisper ears; Qwen3-TTS cloned voice by default (llama.cpp GGUF, reference in `~/.config/evocode/voices/clones/evo/`), Kokoro/Piper fallback.
+  `/voice wake` listen for "evo". `voice_speak` chat tool saves spoken WAVs to `workspace/voice/` (play=1 plays on host). Local faster-whisper ears; Qwen3-TTS cloned voice by default (llama.cpp GGUF, reference in `~/.config/evocode/voices/clones/evo/`), Kokoro/Piper fallback.
 - **Agents**: `spawn_agent`, `orchestrate` (parallel subtasks),
   `council` (3 agents argue, synthesize), context handoff to a
   fresh agent before context chokes.
