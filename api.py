@@ -12,7 +12,7 @@ GET  /dashboard       -> tasks/goals/files/settings/status (auth)
 GET  /files,/file     -> safe file browser + text preview (auth)
 POST /upload          -> base64 file into workspace/quarantine (auth)
 POST /tasks,/goals    -> add/update tasks and goals (auth)
-POST /settings        -> voice/model/quiet/theme (auth)
+POST /settings        -> voice/model/quiet/theme/mood colors (auth)
 POST /action          -> doctor/browser/vpn/markets/voice sample (auth)
 GET  /browser-state   -> live browser panel state (auth)
 GET  /agents          -> spawned-agent threads for sidebar Agents (auth)
@@ -305,7 +305,8 @@ def _start_job(agent_factory, prompt, history=None):
 
 
 def _settings():
-    out = {'quiet': True, 'theme': 'evo',
+    out = {'quiet': True, 'theme': 'evo', 'mood': 'auto',
+           'mood_color': '#2a7a4a',
            'model': os.environ.get('EVO_MODEL') or 'evo'}
     try:
         saved = json.loads(SETTINGS_FILE.read_text(encoding='utf-8'))
@@ -315,6 +316,11 @@ def _settings():
         pass
     if out['theme'] not in ('evo', 'midnight', 'paper'):
         out['theme'] = 'evo'
+    if out['mood'] not in ('auto', 'evo', 'calm', 'focus', 'happy',
+                           'alert', 'custom'):
+        out['mood'] = 'auto'
+    if not re.fullmatch(r'#[0-9a-fA-F]{6}', str(out['mood_color'])):
+        out['mood_color'] = '#2a7a4a'
     out['quiet'] = bool(out['quiet'])
     return out
 
@@ -633,6 +639,11 @@ def _update_settings(data):
         values['quiet'] = bool(data['quiet'])
     if data.get('theme') in ('evo', 'midnight', 'paper'):
         values['theme'] = data['theme']
+    if data.get('mood') in ('auto', 'evo', 'calm', 'focus', 'happy',
+                            'alert', 'custom'):
+        values['mood'] = data['mood']
+    if re.fullmatch(r'#[0-9a-fA-F]{6}', str(data.get('mood_color') or '')):
+        values['mood_color'] = str(data['mood_color']).lower()
     model = str(data.get('model') or '').strip()
     if model:
         if not re.fullmatch(r'[A-Za-z0-9._:/-]{1,80}', model):

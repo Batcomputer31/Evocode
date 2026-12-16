@@ -18,6 +18,38 @@ body[data-theme="midnight"]{
   --bg:#030806;--bg2:#06100b;--panel:#081711;--panel2:#0b2016;--raise:#102b1d;
   --line:#173626;--line2:#24513a;--me:#0f3d24;
 }
+/* ---------- mood colors: face + UI shift with feeling/state, or your pick ---------- */
+@property --mood{syntax:"<color>";inherits:true;initial-value:#2a7a4a}
+@property --mood2{syntax:"<color>";inherits:true;initial-value:#d8b84a}
+body{--mood:#2a7a4a;--mood2:#d8b84a;transition:--mood .7s ease,--mood2 .7s ease}
+body[data-state="listening"]{--mood:#4aa8e0;--mood2:#a8e2ff}
+body[data-state="thinking"]{--mood:#8a5fd0;--mood2:#d3b8ff}
+body[data-state="working"]{--mood:#2a7a4a;--mood2:#7fd4a8}
+body[data-state="speaking"]{--mood:#c9971c;--mood2:#ffe9a8}
+body[data-state="done"]{--mood:#2f9e63;--mood2:#ffd75e}
+body[data-mood="evo"]{--mood:#2a7a4a;--mood2:#d8b84a}
+body[data-mood="calm"]{--mood:#2f7fb8;--mood2:#a8e2ff}
+body[data-mood="focus"]{--mood:#7c4fc4;--mood2:#d3b8ff}
+body[data-mood="happy"]{--mood:#c9971c;--mood2:#ffe9a8}
+body[data-mood="alert"]{--mood:#b0483a;--mood2:#ffb0a3}
+body[data-state="error"]{--mood:#c23b2e;--mood2:#ffb0a3}
+.dot{background:var(--mood);box-shadow:0 0 12px var(--mood)}
+.brand-mark{border-color:var(--mood2);color:var(--mood2)}
+.nav-btn.active{border-color:var(--mood)}
+#working{color:var(--mood2)}
+.spinner{border-top-color:var(--mood2)}
+.composer:focus-within{border-color:var(--mood);box-shadow:0 0 0 4px color-mix(in srgb,var(--mood) 22%,transparent),var(--shadow)}
+.send-btn,.plus-btn{border-color:var(--mood2);color:var(--mood2)}
+.avatar{border-color:var(--mood2)!important;color:var(--mood2)!important}
+.msg-row .msg.evo{border-color:color-mix(in srgb,var(--mood2) 65%,transparent)}
+.voice-state{color:var(--mood2)}
+.voice-talk{border-color:var(--mood2);box-shadow:0 14px 34px rgba(0,0,0,.4),0 0 26px color-mix(in srgb,var(--mood) 45%,transparent)}
+.agent-dot.working{background:var(--mood)}
+.mood-row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+.mood-custom{display:flex;gap:8px;align-items:center;color:var(--muted);font-weight:750}
+.mood-custom input[type="color"]{width:46px;height:38px;padding:2px;border:1px solid var(--line);
+  border-radius:10px;background:var(--panel2);cursor:pointer}
+#mood-now{color:var(--mood2);font-weight:800;text-transform:capitalize}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{
@@ -313,7 +345,7 @@ aside{background:rgba(4,14,8,.58);backdrop-filter:blur(22px) saturate(1.3);
 .brand-mark,.avatar{box-shadow:0 0 20px rgba(20,83,45,.4),inset 0 0 0 1px rgba(255,255,255,.14)}
 </style>
 </head>
-<body data-theme="evo">
+<body data-theme="evo" data-mood="auto" data-state="idle">
 <style>
 /* ---------- chat ---------- */
 #log{flex:1;min-height:0;overflow:auto;padding:26px 18px 18px;scroll-behavior:smooth}
@@ -795,9 +827,25 @@ input[type="range"]{width:100%;accent-color:var(--green)}
   *,*:before,*:after{animation-duration:.001s!important;transition-duration:.001s!important;
     scroll-behavior:auto!important}
 }
+
+/* mood accents win over base skin */
+body .dot{background:var(--mood);box-shadow:0 0 12px var(--mood)}
+body .brand-mark{border-color:var(--mood2);color:var(--mood2)}
+body .nav-btn.active{border-color:var(--mood)}
+body #working{color:var(--mood2)}
+body .spinner{border-top-color:var(--mood2)}
+body .composer:focus-within{border-color:var(--mood);
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--mood) 22%,transparent),var(--shadow)}
+body .send-btn,body .plus-btn{border-color:var(--mood2);color:var(--mood2)}
+body .msg-row .msg.evo{border-color:color-mix(in srgb,var(--mood2) 65%,transparent)}
+body .voice-state{color:var(--mood2)}
+body .voice-talk{border-color:var(--mood2);
+  box-shadow:0 14px 34px rgba(0,0,0,.4),0 0 26px color-mix(in srgb,var(--mood) 45%,transparent)}
+body .agent-dot.working{background:var(--mood)}
+body .swatch.active{border-color:var(--mood2)}
 </style>
 </head>
-<body data-theme="evo">
+<body data-theme="evo" data-mood="auto" data-state="idle">
 
 <!-- First screen: banner + password at the bottom, nothing else -->
 <section id="signin" aria-label="Sign in">
@@ -1037,6 +1085,19 @@ input[type="range"]{width:100%;accent-color:var(--green)}
             <button class="swatch" data-theme="midnight" type="button"><i style="background:linear-gradient(135deg,#030806,#0f3d24 65%,#8a6d14)"></i>Midnight</button>
           </div>
         </div>
+        <div class="card setting"><label>Mood colors</label>
+          <small>EVO face and accents change with feeling. Auto follows listening, thinking, working, speaking, done and error — or pick your own.</small>
+          <div class="mood-row" id="mood-row">
+            <button class="swatch" data-mood="auto" type="button"><i style="background:linear-gradient(135deg,#4aa8e0,#8a5fd0 40%,#2a7a4a 70%,#d8b84a)"></i>Auto</button>
+            <button class="swatch" data-mood="evo" type="button"><i style="background:linear-gradient(135deg,#0a2114,#2a7a4a 65%,#d8b84a)"></i>EVO</button>
+            <button class="swatch" data-mood="calm" type="button"><i style="background:linear-gradient(135deg,#0a2438,#2f7fb8 65%,#a8e2ff)"></i>Calm</button>
+            <button class="swatch" data-mood="focus" type="button"><i style="background:linear-gradient(135deg,#1d1038,#7c4fc4 65%,#d3b8ff)"></i>Focus</button>
+            <button class="swatch" data-mood="happy" type="button"><i style="background:linear-gradient(135deg,#382a08,#c9971c 65%,#ffe9a8)"></i>Happy</button>
+            <button class="swatch" data-mood="alert" type="button"><i style="background:linear-gradient(135deg,#380f0a,#b0483a 65%,#ffb0a3)"></i>Alert</button>
+            <label class="mood-custom"><input id="set-mood-color" type="color" value="#2a7a4a">Custom</label>
+          </div>
+          <small style="margin:10px 0 0">Now: <span id="mood-now">idle</span></small>
+        </div>
         <div class="card setting"><label>Connection</label>
           <small>Blank address uses this site. Token is optional when signed in.</small>
           <input class="field" id="set-base" type="text" placeholder="EVO address" autocomplete="off">
@@ -1144,7 +1205,7 @@ let agents = [];
 let activeAgentId = store.get('evo_active_agent', '');
 let activeId = store.get('evo_active_chat', '');
 let dashboard = null;
-let settings = {quiet:true, theme:'evo', model:'evo', voice:'alan', pitch:1, speed:1, voices:[]};
+let settings = {quiet:true, theme:'evo', mood:'auto', mood_color:'#2a7a4a', model:'evo', voice:'alan', pitch:1, speed:1, voices:[]};
 let currentView = 'chat';
 let fileState = {root:'workspace', path:'', parent:'', items:[]};
 let previewState = null;
@@ -1153,6 +1214,53 @@ let busy = false;
 $('base').value = localStorage.getItem('evo_api_base') || '';
 $('token').value = localStorage.getItem('evo_token') || '';
 document.body.dataset.theme = store.get('evo_theme', 'evo');
+/* ---------- mood colors ---------- */
+const MOOD_PALETTES = {
+  idle:['#2a7a4a','#d8b84a','#7fd4a8','#ffffff'],
+  listening:['#4aa8e0','#a8e2ff','#7fd8ff','#ffffff'],
+  thinking:['#8a5fd0','#d3b8ff','#b78cff','#ffffff'],
+  working:['#2a7a4a','#7fd4a8','#d8b84a','#ffffff'],
+  speaking:['#c9971c','#ffe9a8','#d8b84a','#ffffff'],
+  done:['#2f9e63','#ffd75e','#7fd4a8','#ffffff'],
+  error:['#c23b2e','#ffb0a3','#ff7a6b','#ffffff'],
+  evo:['#2a7a4a','#d8b84a','#7fd4a8','#ffffff'],
+  calm:['#2f7fb8','#a8e2ff','#7fd8ff','#ffffff'],
+  focus:['#7c4fc4','#d3b8ff','#b78cff','#ffffff'],
+  happy:['#c9971c','#ffe9a8','#ffd75e','#ffffff'],
+  alert:['#b0483a','#ffb0a3','#ff7a6b','#ffffff']};
+let moodState = 'idle', moodTimer = 0;
+function moodPalette() {
+  if (moodState === 'error') return MOOD_PALETTES.error;
+  const pick = settings.mood || 'auto';
+  if (pick === 'custom' && /^#[0-9a-f]{6}$/i.test(settings.mood_color || ''))
+    return [settings.mood_color, settings.mood_color, '#ffffff', '#ffffff'];
+  if (pick !== 'auto' && MOOD_PALETTES[pick]) return MOOD_PALETTES[pick];
+  return MOOD_PALETTES[moodState] || MOOD_PALETTES.idle;
+}
+function applyMood() {
+  document.body.dataset.mood = settings.mood || 'auto';
+  document.body.dataset.state = moodState;
+  if (settings.mood === 'custom' && moodState !== 'error') {
+    document.body.style.setProperty('--mood', settings.mood_color || '#2a7a4a');
+    document.body.style.setProperty('--mood2', settings.mood_color || '#2a7a4a');
+  } else {
+    document.body.style.removeProperty('--mood');
+    document.body.style.removeProperty('--mood2');
+  }
+  const now = document.getElementById('mood-now');
+  if (now) now.textContent = moodState +
+    ((settings.mood || 'auto') === 'auto' ? '' : ' · ' + settings.mood);
+  document.querySelectorAll('#mood-row .swatch').forEach(b =>
+    b.classList.toggle('active', b.dataset.mood === (settings.mood || 'auto')));
+}
+function setMood(state, holdMs) {
+  moodState = MOOD_PALETTES[state] ? state : 'idle';
+  clearTimeout(moodTimer); applyMood();
+  if (holdMs) moodTimer = setTimeout(() => setMood('idle'), holdMs);
+}
+settings.mood = store.get('evo_mood', 'auto');
+settings.mood_color = store.get('evo_mood_color', '#2a7a4a');
+applyMood();
 
 function base() {
   return ($('base').value.trim().replace(/\/$/, '')) || location.origin;
@@ -1623,6 +1731,7 @@ function addMessage(role, text, thumbs) {
 /* ---------- chat send / approvals ---------- */
 let workTimer = 0, workStart = 0, pendingRetry = '';
 function setWorking(on) {
+  if (on) setMood('thinking'); else if (moodState === 'thinking' || moodState === 'working') setMood('idle');
   $('working').classList.toggle('on', on);
   $('send').disabled = on; busy = on;
   clearInterval(workTimer);
@@ -1657,7 +1766,7 @@ async function ask(text, opts={}) {
       prompt = (prompt || 'Look at this.') + '\n' + notes.join('\n');
       clearAttachments();
     } catch (err) {
-      setWorking(false); toast('Upload failed: ' + err.message); return;
+      setWorking(false); setMood('error', 4000); toast('Upload failed: ' + err.message); return;
     }
   }
   const aboutAgent = activeAgent();
@@ -1682,6 +1791,7 @@ async function ask(text, opts={}) {
   try {
     const {job} = await api('/chat', {method:'POST',
       body:JSON.stringify({prompt, history})});
+    setMood('working');
     let pollFails = 0;
     while (true) {
       await new Promise(r => setTimeout(r, 1300));
@@ -1694,13 +1804,13 @@ async function ask(text, opts={}) {
         continue;
       }
       if (s.status === 'done') {
-        setWorking(false);
+        setWorking(false); setMood('done', 2600);
         addMessage('evo', s.reply || '(no reply)');
         refreshDashboard(false);
         return s.reply || '';
       }
       if (s.status === 'error') {
-        setWorking(false);
+        setWorking(false); setMood('error', 4000);
         addMessage('evo', 'Error: ' + s.error);
         break;
       }
@@ -1729,7 +1839,7 @@ async function ask(text, opts={}) {
       }
     }
   } catch (e) {
-    setWorking(false);
+    setWorking(false); setMood('error', 4000);
     if (/unauthorized|log in/i.test(e.message)) {
       pendingRetry = prompt;  // not accepted by EVO: safe to resend once
       showSignin('Session expired — sign in and EVO will resend your ' +
@@ -1763,8 +1873,9 @@ if (SR) {
   $('mic').onclick = () => {
     const r = new SR(); r.lang = 'en-NZ';
     r.onresult = e => { $('prompt').value = e.results[0][0].transcript; ask(); };
-    r.onerror = () => toast('Voice input did not catch that.');
-    r.start(); toast('Listening…');
+    r.onerror = () => { setMood('error', 3000); toast('Voice input did not catch that.'); };
+    r.onend = () => { if (moodState === 'listening') setMood('idle'); };
+    setMood('listening'); r.start(); toast('Listening…');
   };
 } else {
   $('mic').onclick = () => toast('Voice input is not supported in this browser.');
@@ -1792,6 +1903,7 @@ async function runAction(action, targetId, value, btn) {
     } else {
       showView('chat'); addMessage('evo', text);
     }
+    if (!target) setMood('done', 2600);
     if (out.audio_b64) {
       const audio = new Audio('data:audio/wav;base64,' + out.audio_b64);
       audio.play().catch(() => toast('Tap Play sample again to hear it.'));
@@ -1801,6 +1913,7 @@ async function runAction(action, targetId, value, btn) {
       refreshDashboard(false);
     return out;
   } catch (e) {
+    setMood('error', 4000);
     if (target) target.textContent = 'Error: ' + e.message;
     else { showView('chat'); addMessage('evo', 'Error: ' + e.message); }
     toast(e.message);
@@ -2369,6 +2482,11 @@ function applySettings() {
   $('set-token').value = $('token').value;
   document.querySelectorAll('#theme-row .swatch').forEach(b =>
     b.classList.toggle('active', b.dataset.theme === (settings.theme==='paper'?'evo':settings.theme)));
+  if (/^#[0-9a-f]{6}$/i.test(settings.mood_color || ''))
+    $('set-mood-color').value = settings.mood_color;
+  store.set('evo_mood', settings.mood || 'auto');
+  store.set('evo_mood_color', settings.mood_color || '#2a7a4a');
+  applyMood();
   renderThread();
 }
 $('set-pitch').addEventListener('input', e =>
@@ -2382,6 +2500,18 @@ document.querySelectorAll('#theme-row .swatch').forEach(b =>
     document.querySelectorAll('#theme-row .swatch').forEach(x =>
       x.classList.toggle('active', x === b));
   });
+document.querySelectorAll('#mood-row .swatch').forEach(b =>
+  b.onclick = () => {
+    settings.mood = b.dataset.mood;
+    store.set('evo_mood', settings.mood);
+    applyMood();
+  });
+$('set-mood-color').addEventListener('input', e => {
+  settings.mood = 'custom'; settings.mood_color = e.target.value;
+  store.set('evo_mood', 'custom');
+  store.set('evo_mood_color', settings.mood_color);
+  applyMood();
+});
 $('save-settings').onclick = async e => {
   const btn = e.currentTarget; btn.disabled = true;
   try {
@@ -2395,7 +2525,9 @@ $('save-settings').onclick = async e => {
       speed:Number($('set-speed').value),
       model:$('set-model').value.trim(),
       quiet:$('set-quiet').checked,
-      theme:settings.theme
+      theme:settings.theme,
+      mood:settings.mood || 'auto',
+      mood_color:settings.mood_color || '#2a7a4a'
     })});
     settings = {...settings, ...out.settings};
     applySettings();
@@ -2620,6 +2752,14 @@ agentsPoll();
 
 /* ---------- voice face: 3D matrix dot head, nothing else ---------- */
 let voiceMode = 'idle';            // idle | listening | working | speaking
+let facePalette = MOOD_PALETTES.idle.map(hexRgb);
+function hexRgb(h) { return [1,3,5].map(i => parseInt(h.slice(i, i+2), 16)); }
+function faceColor(kind, seed) {
+  const pal = facePalette;
+  const c = kind === 'eye' || kind === 'mouth' ? pal[1]
+    : kind === 'brow' ? pal[1] : pal[seed % 3];
+  return `rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;
+}
 let voiceSpeakOn = store.get('evo_voice_speak', true);
 let voiceAnim = 0, voiceAudio = null, voiceRec = null;
 const voiceDots = [];
@@ -2629,7 +2769,7 @@ const voiceDots = [];
   const pick = () => cols[Math.floor(Math.random() * cols.length)];
   const add = (x, y, z, kind, r, c) => voiceDots.push({
     x, y, z, kind, r: r || (1.0 + Math.random() * 1.5),
-    c: c || pick(), ph: Math.random() * Math.PI * 2});
+    c: c || pick(), seed: Math.floor(Math.random() * 3), ph: Math.random() * Math.PI * 2});
   // head surface: fibonacci sphere stretched tall, jaw tapered in
   const N = 1100, GA = Math.PI * (3 - Math.sqrt(5));
   for (let i = 0; i < N; i++) {
@@ -2676,6 +2816,9 @@ function drawVoiceFace(now) {
   const W = cv.width, cx = W / 2, cy = W / 2, R = W * 0.46;
   ctx.clearRect(0, 0, W, W);
   const t = now / 1000;
+  const target = moodPalette().map(hexRgb);
+  facePalette = facePalette.map((c, i) =>
+    c.map((v, j) => v + (target[i][j] - v) * 0.06));
   const amp = voiceMode === 'speaking' ? 0.55 + Math.abs(Math.sin(t * 9)) * 0.75
     : voiceMode === 'listening' ? 0.35 + Math.abs(Math.sin(t * 5)) * 0.4
     : voiceMode === 'working' ? 0.22 + Math.abs(Math.sin(t * 3)) * 0.25 : 0.12;
@@ -2695,7 +2838,7 @@ function drawVoiceFace(now) {
     if (z2 < -0.34) continue;                      // hide far back of head
     const persp = 1 + z2 * 0.38;
     pts.push({px: cx + x1 * R * persp, py: cy + y1 * R * persp, z: z2,
-              r: p.r * persp * (1 + amp * 0.22), c: p.c, kind: p.kind, ph: p.ph});
+              r: p.r * persp * (1 + amp * 0.22), c: faceColor(p.kind, p.seed), kind: p.kind, ph: p.ph});
   }
   pts.sort((a, b) => a.z - b.z);                   // back dots first
   for (const p of pts) {
@@ -2716,6 +2859,7 @@ function drawVoiceFace(now) {
 }
 function setVoiceMode(mode, text) {
   voiceMode = mode;
+  setMood(mode === 'working' ? 'working' : mode);
   $('voice-state').textContent =
     {idle:'EVO', listening:'Listening', working:'Working', speaking:'Speaking'}[mode];
   if (text) $('voice-text').textContent = text;
@@ -2737,25 +2881,25 @@ function closeVoice() {
   try { voiceRec && voiceRec.stop(); } catch {}
   if (voiceAudio) { voiceAudio.pause(); voiceAudio = null; }
   try { speechSynthesis.cancel(); } catch {}
-  voiceMode = 'idle';
+  voiceMode = 'idle'; setMood('idle');
 }
 async function speakReply(text) {
   const clean = String(text || '').replace(/[*_`#>\[\]]/g, '')
     .replace(/\s+/g, ' ').trim().slice(0, 600);
-  if (!clean || !voiceSpeakOn) { setVoiceMode('idle'); return; }
+  if (!clean || !voiceSpeakOn) { setVoiceMode('idle'); setMood('done', 2600); return; }
   setVoiceMode('speaking', clean);
   try {
     const out = await api('/action', {method:'POST',
       body:JSON.stringify({action:'voice_speak', value:clean})});
     voiceAudio = new Audio('data:audio/wav;base64,' + out.audio_b64);
-    voiceAudio.onended = () => setVoiceMode('idle', 'Tap talk to go again.');
+    voiceAudio.onended = () => { setVoiceMode('idle', 'Tap talk to go again.'); setMood('done', 2600); };
     voiceAudio.onerror = () => setVoiceMode('idle');
     await voiceAudio.play();
   } catch {
     try {
       const u = new SpeechSynthesisUtterance(clean);
       u.lang = 'en-NZ'; u.rate = 1.02;
-      u.onend = () => setVoiceMode('idle', 'Tap talk to go again.');
+      u.onend = () => { setVoiceMode('idle', 'Tap talk to go again.'); setMood('done', 2600); };
       speechSynthesis.speak(u);
     } catch { setVoiceMode('idle'); }
   }
@@ -2764,7 +2908,7 @@ async function voiceAsk(text) {
   setVoiceMode('working', '“' + text + '”');
   const reply = await ask(text);
   if (reply) await speakReply(reply);
-  else setVoiceMode('idle', 'No reply — tap talk to retry.');
+  else { setVoiceMode('idle', 'No reply — tap talk to retry.'); setMood('error', 4000); }
 }
 $('mic').onclick = openVoice;
 $('voice-close').onclick = closeVoice;
@@ -2789,8 +2933,9 @@ $('voice-talk').onclick = () => {
     if (text) $('voice-text').textContent = '“' + text + '”';
     if (e.results[e.results.length - 1].isFinal && text) voiceAsk(text);
   };
-  voiceRec.onerror = () =>
+  voiceRec.onerror = () => {
     setVoiceMode('idle', 'Did not catch that — tap talk and try again.');
+    setMood('error', 3000); };
   voiceRec.onend = () => {
     if (voiceMode === 'listening') setVoiceMode('idle', 'Tap talk, speak, EVO answers.');
   };
