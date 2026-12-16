@@ -100,7 +100,23 @@ aside{
 .search input::placeholder{color:var(--faint)}
 .side-label{color:var(--faint);font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;
   padding:4px 8px 0}
-#chat-list{min-height:70px;overflow:auto;display:flex;flex-direction:column;gap:3px;padding-right:2px}
+#chat-list,#agent-list{flex:0 0 auto;overflow:auto;display:flex;flex-direction:column;gap:3px;padding-right:2px}
+#chat-list{min-height:56px;max-height:26dvh}
+#agent-list{min-height:58px;max-height:26dvh}
+.agent-dot{width:9px;height:9px;border-radius:50%;flex:0 0 auto;background:var(--faint)}
+.agent-dot.working{background:#2a7a4a;box-shadow:0 0 0 0 rgba(53,208,127,.55);animation:livepulse 1.6s ease-out infinite}
+.agent-dot.done{background:var(--gold2)}
+.agent-dot.error,.agent-dot.stopped{background:#b0483a}
+.agent-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px;
+  padding:12px 14px;border:1px solid rgba(154,122,30,.45);border-radius:16px;
+  background:linear-gradient(160deg,rgba(29,92,52,.20),rgba(4,18,10,.55))}
+.agent-head strong{color:var(--gold2)}
+.agent-head small{color:var(--muted)}
+.agent-head .spacer{flex:1}
+.agent-status-msg{text-align:center;color:var(--muted);font-size:13px;font-weight:650;
+  margin:10px auto;max-width:92%}
+.agent-status-msg span{display:inline-block;padding:5px 12px;border:1px solid var(--line);
+  border-radius:99px;background:rgba(6,17,10,.72)}
 .chat-item{
   display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:10px 11px;border-radius:11px;
   background:transparent;border:1px solid transparent;color:var(--muted);
@@ -714,45 +730,6 @@ input[type="range"]{width:100%;accent-color:var(--green)}
 }
 
 
-/* ---------- spawned-agent floating windows ---------- */
-#agent-windows{position:fixed;inset:0;z-index:59;pointer-events:none}
-.agent-window{position:fixed;top:14px;right:14px;pointer-events:auto;
-  width:min(75vw,560px);max-height:min(72dvh,760px);display:flex;flex-direction:column;
-  overflow:hidden;border-radius:22px;color:var(--text);
-  background:linear-gradient(160deg,rgba(29,92,52,.22),rgba(4,18,10,.58) 42%,rgba(122,95,16,.14));
-  background-color:rgba(5,16,10,.92);border:1px solid rgba(154,122,30,.65);
-  box-shadow:0 38px 100px rgba(0,0,0,.78),0 14px 38px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.06) inset;
-  backdrop-filter:blur(20px) saturate(1.25);-webkit-backdrop-filter:blur(20px) saturate(1.25);
-  animation:agentin .42s cubic-bezier(.22,.9,.26,1) both}
-@keyframes agentin{from{opacity:0;transform:translateX(34px) scale(.985)}to{opacity:1;transform:none}}
-.agent-window:before{content:"";position:absolute;inset:0 0 auto 0;height:3px;z-index:3;
-  background:linear-gradient(90deg,transparent,var(--gold),#c9b678,var(--gold),transparent);
-  background-size:220% 100%;animation:goldflow 3.2s linear infinite}
-.agent-window.done:before,.agent-window.error:before,.agent-window.stopped:before{animation:none}
-.aw-bar{display:flex;align-items:center;gap:9px;padding:13px 14px 11px;cursor:grab;
-  touch-action:none;user-select:none;-webkit-user-select:none;
-  border-bottom:1px solid rgba(154,122,30,.30);
-  background:linear-gradient(180deg,rgba(18,53,31,.55),rgba(4,18,10,.25))}
-.aw-live{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto;padding:5px 11px;
-  border-radius:99px;border:1px solid rgba(154,122,30,.7);background:rgba(3,16,10,.72);
-  color:#c9b678;font-size:11px;font-weight:900;letter-spacing:.16em}
-.aw-live i{width:8px;height:8px;border-radius:50%;background:#2a7a4a;
-  box-shadow:0 0 0 0 rgba(53,208,127,.55);animation:livepulse 1.6s ease-out infinite}
-.agent-window.done .aw-live i{background:var(--gold2);animation:none;box-shadow:none}
-.agent-window.error .aw-live i,.agent-window.stopped .aw-live i{background:#b0483a;animation:none;box-shadow:none}
-.aw-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-  font-weight:850;color:var(--gold2)}
-.aw-time{flex:0 0 auto;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
-.aw-body{overflow:auto;padding:14px 16px 16px;display:flex;flex-direction:column;gap:10px}
-.aw-title{font-size:19px;font-weight:850;color:var(--gold2);overflow-wrap:anywhere}
-.aw-label{font-size:11px;font-weight:900;letter-spacing:.16em;color:var(--muted)}
-.aw-task{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
-.aw-activity{color:#b9d8c2;font-weight:700}
-.aw-result{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;
-  border-top:1px solid rgba(154,122,30,.28);padding-top:11px}
-.agent-window.min .aw-body{display:none}
-@media (max-width:900px){.agent-window{right:10px;top:10px;width:75vw;border-radius:20px}}
-
 /* ---------- responsive ---------- */
 @media (max-width:900px){
   #app{grid-template-columns:minmax(0,1fr)}
@@ -820,10 +797,12 @@ input[type="range"]{width:100%;accent-color:var(--green)}
     </button>
     <label class="search">
       <svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <input id="chat-search" type="search" placeholder="Search chats" autocomplete="off">
+      <input id="chat-search" type="search" placeholder="Search chats and agents" autocomplete="off">
     </label>
     <div class="side-label">Chats</div>
     <div id="chat-list"></div>
+    <div class="side-label">Agents</div>
+    <div id="agent-list"><div class="empty-note">No agents yet.</div></div>
     <div class="side-label">Menu</div>
     <nav class="side-nav" id="side-nav" style="grid-template-columns:1fr">
       <button class="nav-btn active" data-view="chat" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/></svg>Chat</button>
@@ -1103,8 +1082,6 @@ input[type="range"]{width:100%;accent-color:var(--green)}
 </section>
 
 
-<div id="agent-windows" aria-live="polite"></div>
-
 <!-- Voice face -->
 <div id="voice-overlay" role="dialog" aria-modal="true" aria-label="EVO voice">
   <div class="voice-card">
@@ -1131,6 +1108,8 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
 };
 let chats = store.get('evo_chats_v2', []);
+let agents = [];
+let activeAgentId = store.get('evo_active_agent', '');
 let activeId = store.get('evo_active_chat', '');
 let dashboard = null;
 let settings = {quiet:true, theme:'evo', model:'evo', voice:'alan', pitch:1, speed:1, voices:[]};
@@ -1204,7 +1183,7 @@ async function enterApp() {
   $('signin').hidden = true; $('app').hidden = false;
   if (!chats.length) newChat(false);
   if (!chats.some(c => c.id === activeId)) activeId = chats[0].id;
-  renderChats(); renderThread(); showView('chat');
+  renderChats(); renderAgents(); renderThread(); showView('chat');
   await refreshDashboard();
 }
 $('login-form').addEventListener('submit', async e => {
@@ -1250,9 +1229,13 @@ function showView(name) {
   document.querySelectorAll('#side-nav .nav-btn').forEach(b =>
     b.classList.toggle('active', b.dataset.view === name));
   const meta = VIEW_META[name] || VIEW_META.chat;
-  $('view-title').textContent = name === 'chat' && activeChat()
-    ? activeChat().title : meta[0];
-  $('view-subtitle').textContent = meta[1];
+  const ag = name === 'chat' ? activeAgent() : null;
+  $('view-title').textContent = ag ? 'Agent [' + ag.name + ']'
+    : name === 'chat' && activeChat() ? activeChat().title : meta[0];
+  $('view-subtitle').textContent = ag
+    ? agentStatusText(ag) + ' · shares main EVO memory · result goes to main chat'
+    : meta[1];
+  $('prompt').placeholder = ag ? 'Ask main EVO about [' + ag.name + ']…' : 'Ask EVO…';
   document.body.classList.remove('drawer-open');
   if (name === 'chat') setTimeout(() => $('prompt').focus(), 80);
 }
@@ -1270,15 +1253,17 @@ function saveChats() {
 function newChat(show=true) {
   const chat = {id:Date.now().toString(36) + Math.random().toString(36).slice(2,7),
                 title:'New chat', created:Date.now(), updated:Date.now(), messages:[]};
-  chats.unshift(chat); activeId = chat.id; saveChats();
-  renderChats(); renderThread();
+  chats.unshift(chat); activeId = chat.id; activeAgentId = '';
+  store.set('evo_active_agent', ''); saveChats();
+  renderChats(); renderAgents(); renderThread();
   if (show) showView('chat');
   return chat;
 }
 $('new-chat').onclick = () => newChat();
 
 function openChat(id) {
-  activeId = id; saveChats(); renderChats(); renderThread(); showView('chat');
+  activeId = id; activeAgentId = ''; store.set('evo_active_agent', '');
+  saveChats(); renderChats(); renderAgents(); renderThread(); showView('chat');
 }
 function deleteChat(id) {
   chats = chats.filter(c => c.id !== id);
@@ -1300,7 +1285,7 @@ function renderChats() {
   for (const chat of shown) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'chat-item' + (chat.id === activeId ? ' active' : '');
+    b.className = 'chat-item' + (chat.id === activeId && !activeAgentId ? ' active' : '');
     b.innerHTML = `<span class="grow"><span class="title">${esc(chat.title)}</span>
       <span class="when">${esc(fmtTime(chat.updated))}</span></span>
       <span class="del" title="Delete chat" aria-label="Delete chat">×</span>`;
@@ -1311,7 +1296,59 @@ function renderChats() {
     list.appendChild(b);
   }
 }
-$('chat-search').addEventListener('input', renderChats);
+$('chat-search').addEventListener('input', () => { renderChats(); renderAgents(); });
+
+/* ---------- agents: own chat thread under Agents, orchestrator coordinates ---------- */
+function activeAgent() { return agents.find(a => a.id === activeAgentId) || null; }
+function agentElapsed(a) {
+  const sec = Math.max(0, Math.floor(((a.status === 'working' ? Date.now()/1000 : a.updated) - a.started)));
+  return sec < 60 ? sec + 's' : Math.floor(sec/60) + 'm ' + String(sec%60).padStart(2,'0') + 's';
+}
+function agentStatusText(a) {
+  return a.status === 'working' ? 'Working · ' + agentElapsed(a)
+    : String(a.status || 'done') + ' · ' + agentElapsed(a);
+}
+function openAgent(id) {
+  activeAgentId = id; store.set('evo_active_agent', id);
+  renderChats(); renderAgents(); renderThread(); showView('chat');
+}
+async function deleteAgent(id) {
+  try {
+    await api('/agents/delete', {method:'POST', body:JSON.stringify({id})});
+    agents = agents.filter(a => a.id !== id);
+    if (activeAgentId === id) { activeAgentId = ''; store.set('evo_active_agent', ''); }
+    renderChats(); renderAgents(); renderThread(); showView('chat');
+  } catch (e) { toast(e.message); }
+}
+function renderAgents() {
+  const list = $('agent-list'); if (!list) return;
+  const q = $('chat-search').value.trim().toLowerCase();
+  const shown = agents.filter(a => !q ||
+    (a.name + ' ' + (a.task || '') + ' ' + (a.result || '')).toLowerCase().includes(q)
+  ).slice(0, 30);
+  list.innerHTML = '';
+  if (!shown.length) {
+    list.innerHTML = '<div class="empty-note">No agents yet. Spawned agents land here.</div>';
+    return;
+  }
+  for (const a of shown) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chat-item' + (a.id === activeAgentId ? ' active' : '');
+    const sub = a.status === 'working' ? (a.activity || 'Working…')
+      : agentStatusText(a) + ' · ' + fmtTime(a.updated * 1000);
+    b.innerHTML = `<span class="agent-dot ${esc(a.status || '')}"></span>
+      <span class="grow"><span class="title">[${esc(a.name)}]</span>
+      <span class="when">${esc(sub)}</span></span>` +
+      (a.status !== 'working'
+        ? '<span class="del" title="Delete agent thread" aria-label="Delete agent thread">×</span>' : '');
+    b.onclick = e => {
+      if (e.target.classList.contains('del')) deleteAgent(a.id);
+      else openAgent(a.id);
+    };
+    list.appendChild(b);
+  }
+}
 
 
 function mdInline(raw) {
@@ -1431,6 +1468,12 @@ document.addEventListener('click', async e => {
   } catch { toast('Copy blocked by the browser.'); }
 });
 function messageEl(msg) {
+  if (msg.role === 'status') {
+    const el = document.createElement('div');
+    el.className = 'agent-status-msg';
+    el.innerHTML = '<span>' + esc(msg.text) + '</span>';
+    return el;
+  }
   const row = document.createElement('div');
   row.className = 'msg-row ' + msg.role;
   if (msg.role === 'evo') {
@@ -1461,6 +1504,32 @@ function messageEl(msg) {
 }
 function renderThread() {
   const thread = $('thread'); thread.innerHTML = '';
+  const ag = activeAgent();
+  if (ag) {
+    const head = document.createElement('div'); head.className = 'agent-head';
+    head.innerHTML = `<span class="agent-dot ${esc(ag.status || '')}"></span>
+      <strong>Agent [${esc(ag.name)}]</strong>
+      <small>${esc(agentStatusText(ag))} · shares main EVO memory ·
+      orchestrator coordinates, result goes back to main chat</small>
+      <span class="spacer"></span>`;
+    const back = document.createElement('button');
+    back.type = 'button'; back.className = 'btn small'; back.textContent = 'Main chat';
+    back.onclick = () => chats.length ? openChat(activeId || chats[0].id) : newChat();
+    head.appendChild(back); thread.appendChild(head);
+    thread.appendChild(messageEl({role:'status',
+      text:'Orchestrator gave [' + ag.name + '] this job · shared main memory'}));
+    const msgs = (ag.messages && ag.messages.length) ? ag.messages
+      : [{role:'task', text:ag.task || '', ts:ag.started * 1000}];
+    for (const m of msgs) {
+      thread.appendChild(messageEl({
+        role: m.role === 'task' ? 'me' : m.role,
+        text: m.text, ts: (m.ts || 0) * 1000}));
+    }
+    if (ag.status === 'working')
+      thread.appendChild(messageEl({role:'status', text:ag.activity || 'Working…'}));
+    scrollLog(false);
+    return;
+  }
   const chat = activeChat();
   if (!chat || !chat.messages.length) {
     thread.innerHTML = `<div class="welcome"><div class="mark">
@@ -1485,10 +1554,12 @@ function addMessage(role, text, thumbs) {
     chat.title = msg.text.replace(/\s+/g, ' ').slice(0, 54) || 'New chat';
   chats.sort((a, b) => b.updated - a.updated);
   saveChats(); renderChats();
-  const welcome = $('thread').querySelector('.welcome');
-  if (welcome) renderThread();
-  else { $('thread').appendChild(messageEl(msg)); scrollLog(); }
-  if (currentView === 'chat') $('view-title').textContent = chat.title;
+  if (!activeAgentId) {
+    const welcome = $('thread').querySelector('.welcome');
+    if (welcome) renderThread();
+    else { $('thread').appendChild(messageEl(msg)); scrollLog(); }
+    if (currentView === 'chat') $('view-title').textContent = chat.title;
+  }
   return msg;
 }
 </script>
@@ -1533,6 +1604,13 @@ async function ask(text, opts={}) {
     } catch (err) {
       setWorking(false); toast('Upload failed: ' + err.message); return;
     }
+  }
+  const aboutAgent = activeAgent();
+  if (aboutAgent) {
+    prompt = 'About agent [' + aboutAgent.name + '] (' + aboutAgent.status +
+             '): ' + prompt;
+    activeAgentId = ''; store.set('evo_active_agent', '');
+    renderChats(); renderAgents(); renderThread();
   }
   const prior = (activeChat() ? activeChat().messages : [])
     .filter(m => !/^(Could not reach EVO:|Error:)/.test(m.text))
@@ -2430,92 +2508,51 @@ bpPollState();
 
 
 
-/* ---------- spawned-agent floating windows ---------- */
-const awSeen = new Set(), awClosed = new Set(store.get('evo_agent_closed', []));
-let awBaseline = false, awTimer = 0;
-function awElapsed(a) {
-  const sec = Math.max(0, Math.floor(((a.status === 'working' ? Date.now()/1000 : a.updated) - a.started)));
-  return sec < 60 ? sec + 's' : Math.floor(sec/60) + 'm ' + String(sec%60).padStart(2,'0') + 's';
-}
-function awRender(agents) {
-  const box = $('agent-windows');
-  const live = agents.filter(a => !awClosed.has(a.id));
-  if (!awBaseline) {  // reload: show working agents, don't resurrect old results
-    awBaseline = true;
-    agents.forEach(a => { if (a.status !== 'working') awSeen.add(a.id); });
-  }
-  const show = live.filter(a => a.status === 'working' || !awSeen.has(a.id) ||
-                                box.querySelector('[data-agent="' + a.id + '"]'));
-  show.forEach(a => awSeen.add(a.id));
-  const keep = new Set(show.map(a => a.id));
-  box.querySelectorAll('.agent-window').forEach(el => {
-    if (!keep.has(el.dataset.agent)) el.remove();
-  });
-  show.slice(-4).forEach((a, i) => {
-    let el = box.querySelector('[data-agent="' + a.id + '"]');
-    if (!el) {
-      el = document.createElement('section');
-      el.className = 'agent-window'; el.dataset.agent = a.id;
-      el.setAttribute('aria-label', 'Spawned agent ' + a.name);
-      el.innerHTML =
-        '<div class="aw-bar"><span class="aw-live"><i></i><span class="aw-status"></span></span>' +
-        '<span class="aw-name"></span><span class="aw-time"></span>' +
-        '<button class="bp-btn aw-min" type="button" aria-label="Minimise agent window" title="Minimise">' +
-        '<svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>' +
-        '<button class="bp-btn aw-close" type="button" aria-label="Close agent window" title="Close">' +
-        '<svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>' +
-        '<div class="aw-body"><div class="aw-title"></div><div><div class="aw-label">TASK</div><div class="aw-task"></div></div>' +
-        '<div class="aw-activity"></div><div class="aw-result" hidden></div></div>';
-      box.appendChild(el);
-      el.querySelector('.aw-close').onclick = () => {
-        awClosed.add(a.id);
-        store.set('evo_agent_closed', [...awClosed].slice(-50));
-        el.remove();
-      };
-      el.querySelector('.aw-min').onclick = () => el.classList.toggle('min');
-      const bar = el.querySelector('.aw-bar');
-      bar.addEventListener('pointerdown', e => {
-        if (e.button > 0 || e.target.closest('button')) return;
-        const r = el.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
-        el.style.left = r.left + 'px'; el.style.top = r.top + 'px'; el.style.right = 'auto';
-        bar.setPointerCapture(e.pointerId);
-        const move = ev => {
-          el.style.left = Math.min(Math.max(4, ev.clientX - dx), Math.max(4, innerWidth - r.width - 4)) + 'px';
-          el.style.top = Math.min(Math.max(4, ev.clientY - dy), Math.max(4, innerHeight - 64)) + 'px';
-        };
-        const up = () => { bar.removeEventListener('pointermove', move);
-          bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up); };
-        bar.addEventListener('pointermove', move);
-        bar.addEventListener('pointerup', up);
-        bar.addEventListener('pointercancel', up);
-      });
-    }
-    if (!el.style.left) {  // cascade each new window off the top-right corner
-      el.style.top = (14 + i * 56) + 'px';
-      el.style.right = (14 + i * 22) + 'px';
-    }
-    el.classList.remove('working','done','error','stopped');
-    el.classList.add(a.status || 'working');
-    el.querySelector('.aw-status').textContent =
-      a.status === 'working' ? 'LIVE' : String(a.status || '').toUpperCase();
-    el.querySelector('.aw-name').textContent = '[' + a.name + ']';
-    el.querySelector('.aw-title').textContent = 'Agent [' + a.name + ']';
-    el.querySelector('.aw-time').textContent = awElapsed(a);
-    el.querySelector('.aw-task').textContent = a.task || '';
-    el.querySelector('.aw-activity').textContent = a.activity || '';
-    const res = el.querySelector('.aw-result');
-    res.hidden = !a.result;
-    if (a.result && res.textContent !== a.result) res.textContent = a.result;
-  });
-}
-async function awPoll() {
-  clearTimeout(awTimer);
+/* ---------- agents poll: sidebar threads, main chat stays in charge ---------- */
+let agentsBaseline = false, agentsTimer = 0, agentsSig = '';
+async function agentsPoll() {
+  clearTimeout(agentsTimer);
   if (!$('app').hidden) {
-    try { awRender((await api('/agents')).agents || []); } catch {}
+    try {
+      const fresh = (await api('/agents')).agents || [];
+      if (!agentsBaseline) {
+        agentsBaseline = true;
+      } else {
+        const known = new Set(agents.map(x => x.id));
+        for (const a of fresh)
+          if (!known.has(a.id) && a.status === 'working')
+            toast('Agent [' + a.name + '] spawned — under Agents.');
+      }
+      agents = fresh;
+      if (activeAgentId && !activeAgent()) {
+        activeAgentId = ''; store.set('evo_active_agent', '');
+      }
+      renderAgents();
+      const sig = JSON.stringify(agents.map(a =>
+        [a.id, a.status, a.activity, (a.messages || []).length, a.updated]));
+      if (sig !== agentsSig) {
+        agentsSig = sig;
+        // Never wipe a live approval card out from under Bat.
+        if (activeAgentId && currentView === 'chat' &&
+            !document.querySelector('.approve')) {
+          const log = $('log');
+          const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 160;
+          const keepTop = log.scrollTop;
+          renderThread();
+          const ag = activeAgent();
+          if (ag) {
+            $('view-title').textContent = 'Agent [' + ag.name + ']';
+            $('view-subtitle').textContent = agentStatusText(ag) +
+              ' · shares main EVO memory · result goes to main chat';
+          }
+          if (!nearBottom) requestAnimationFrame(() => { log.scrollTop = keepTop; });
+        }
+      }
+    } catch {}
   }
-  awTimer = setTimeout(awPoll, 1200);
+  agentsTimer = setTimeout(agentsPoll, 1500);
 }
-awPoll();
+agentsPoll();
 
 /* ---------- voice face: star-particle canvas ---------- */
 let voiceMode = 'idle';            // idle | listening | working | speaking
@@ -2702,7 +2739,7 @@ $('voice-talk').onclick = () => {
 /* ---------- start ---------- */
 if (!chats.length) newChat(false);
 if (!chats.some(c => c.id === activeId)) activeId = chats[0].id;
-renderChats(); renderThread(); autoGrow();
+renderChats(); renderAgents(); renderThread(); autoGrow();
 checkLogin();
 </script>
 </body>

@@ -160,7 +160,7 @@ def trim_messages(messages, max_chars=30000, per_message=6000):
     return payload
 
 
-# ===== live spawned-agent windows (web UI polls this) =====
+# ===== spawned-agent chat threads (sidebar Agents; web UI polls this) =====
 _LIVE_FILE = Path(__file__).resolve().parent / 'data' / 'agent-live.json'
 _LIVE_LOCK = threading.Lock()
 
@@ -175,19 +175,26 @@ def _live_save(rows):
     try:
         _LIVE_FILE.parent.mkdir(parents=True, exist_ok=True)
         tmp = _LIVE_FILE.with_suffix('.tmp')
-        tmp.write_text(json.dumps(rows[-20:]), encoding='utf-8')
+        tmp.write_text(json.dumps(rows[-30:]), encoding='utf-8')
         tmp.chmod(0o600); tmp.replace(_LIVE_FILE)
     except OSError:
         pass
 
-def live_agent_start(name, task):
+def _agent_msg(role, text):
+    return {'role': role, 'text': str(text)[:6000], 'ts': time.time()}
+
+def live_agent_start(name, task, source='agent'):
+    """Start an agent thread under sidebar Agents. The task is its first
+    message; activity and the final result append as thread messages.
+    Agents share main EVO memory: callers pass memory_path=self.memory_path."""
     row = {'id': secrets.token_hex(6), 'name': str(name)[:80],
-           'task': str(task)[:500], 'status': 'working',
-           'activity': 'Starting…', 'result': '',
+           'task': str(task)[:2000], 'source': str(source)[:40],
+           'status': 'working', 'activity': 'Starting…', 'result': '',
+           'messages': [_agent_msg('task', task)],
            'started': time.time(), 'updated': time.time()}
     with _LIVE_LOCK:
         rows = [r for r in _live_load() if time.time() - r.get('updated', 0) < 86400]
-        rows.append(row); _live_save(rows)
+        rows.append(row); _live_save(rows[-30:])
     return row['id']
 
 def live_agent_update(agent_id, **fields):
@@ -197,23 +204,46 @@ def live_agent_update(agent_id, **fields):
         rows = _live_load()
         for row in rows:
             if row.get('id') == agent_id:
+                msgs = row.setdefault('messages', [_agent_msg('task', row.get('task', ''))])
                 for k in ('status', 'activity', 'result'):
                     if k in fields:
                         row[k] = str(fields[k])[:6000 if k == 'result' else 300]
+                act = str(fields.get('activity') or '').strip()
+                if act and row.get('status') == 'working' and act != 'Starting…':
+                    if not msgs or msgs[-1].get('text') != act:
+                        msgs.append(_agent_msg('status', act))
+                res = str(fields.get('result') or '').strip()
+                if res and not any(m.get('role') == 'evo' and m.get('text') == res
+                                   for m in msgs):
+                    msgs.append(_agent_msg('evo', res))
+                row['messages'] = msgs[-80:]
                 row['updated'] = time.time()
                 _live_save(rows)
                 return
 
 def live_agents():
     rows = [r for r in _live_load() if time.time() - r.get('updated', 0) < 86400]
-    # A crashed/restarted process must not leave a forever-working window.
+    # A crashed/restarted process must not leave a forever-working agent.
     for r in rows:
         if r.get('status') == 'working' and time.time() - r.get('updated', 0) > 1200:
             r['status'] = 'error'; r['activity'] = 'Stopped reporting — check the main chat.'
-    return rows
+        if not isinstance(r.get('messages'), list) or not r['messages']:
+            r['messages'] = [_agent_msg('task', r.get('task', ''))]
+            if r.get('result'):
+                r['messages'].append(_agent_msg('evo', r['result']))
+    return sorted(rows, key=lambda r: r.get('started', 0), reverse=True)
+
+def live_agent_delete(agent_id):
+    with _LIVE_LOCK:
+        rows = _live_load()
+        kept = [r for r in rows if r.get('id') != agent_id]
+        if len(kept) == len(rows):
+            return False
+        _live_save(kept)
+        return True
 
 def live_emit(agent_id):
-    """Child emit -> window activity. Tool names only, never args/results."""
+    """Child emit -> agent-thread activity. Tool names only, never args/results."""
     last = [0.0]
     def emit(kind, value):
         now = time.time()
@@ -246,7 +276,7 @@ class SpawnMixin:
         if not type(self)._spawn_slots.acquire(blocking=False):
             return 'Spawn denied: 4 child agents already running. Wait for one to finish.'
         self.emit('notice', f'Spawning agent [{agent_name}] (depth {self.depth + 1})…')
-        live_id = live_agent_start(agent_name, task)
+        live_id = live_agent_start(agent_name, task, source='spawn')
         result: dict = {}
         def work() -> None:
             try:
@@ -258,7 +288,8 @@ class SpawnMixin:
                 child.cancel = self.cancel  # Ctrl+C stops the whole tree
                 child.handoff_count = self.handoff_count
                 child.chat = self.chat  # same endpoint/harness (and testable)
-                child.run(task)
+                child.run(task + '\n\nYou share main EVO memory (same MEMORY.md) and tools. '
+                         'Your result goes back to the orchestrator/main chat.')
                 final = [m.get('content', '') for m in child.messages
                          if m.get('role') == 'assistant' and m.get('content')]
                 result['text'] = final[-1] if final else '(agent returned no summary)'
@@ -308,7 +339,7 @@ class SpawnMixin:
             f'Handoff summary (task, progress, key facts, files):\n{summary}\n\n'
             'Continue and finish the request. Outcome only, with proof.')
         self.emit('notice', '↪ handing off to fresh agent…')
-        live_id = live_agent_start('fresh-agent', prompt)
+        live_id = live_agent_start('fresh-agent', prompt, source='handoff')
         _parent_emit = self.emit
         def _handoff_emit(kind, value):
             live_emit(live_id)(kind, value); _parent_emit(kind, value)

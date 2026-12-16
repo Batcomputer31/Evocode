@@ -12,7 +12,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from memory import MemoryMixin, get_credential, memory_dream
+from memory import MemoryMixin, get_credential, memory_dream, memory_lock
 from agent import (ACTION_DENIED, ApprovalDenied, SpawnMixin, _cap, _msg_tokens,
                    context_budget, tools_tokens)
 from security import _hard_stopped, _touches_secret
@@ -355,11 +355,12 @@ class Agent(MemoryMixin, SpawnMixin):
             self.check()
             self.memory_path.parent.mkdir(parents=True, exist_ok=True)
             import fcntl
-            with self.memory_path.open('a', encoding='utf-8') as f:
-                fcntl.flock(f, fcntl.LOCK_EX)
-                f.write('\n- ' + datetime.datetime.now().astimezone().isoformat(timespec='seconds') + ': ' + ' '.join(args['note'].split()) + '\n')
-            self.memory_path.chmod(0o600)
-            self._rotate_memory()
+            with memory_lock:  # agents share this memory in parallel
+                with self.memory_path.open('a', encoding='utf-8') as f:
+                    fcntl.flock(f, fcntl.LOCK_EX)
+                    f.write('\n- ' + datetime.datetime.now().astimezone().isoformat(timespec='seconds') + ': ' + ' '.join(args['note'].split()) + '\n')
+                self.memory_path.chmod(0o600)
+                self._rotate_memory()
             return 'Saved to ' + str(self.memory_path)
         if name == 'new_workspace':
             n = re.sub(r'[^A-Za-z0-9_.-]', '-', args['name']).strip('.-') or 'scratch'

@@ -122,13 +122,18 @@ def dispatch_unfinished(agent_factory, max_concurrent=2, retries=1):
     def work(task):
         name = 'task-' + task['id']
         last_error = ''
+        from agent import live_agent_start, live_agent_update, live_emit
+        live_id = live_agent_start(name, task['title'], source='task')
         for attempt in range(1, retries + 2):
             _patch_task(task['id'], status='in-progress', assigned=name,
                         attempts=attempt)
             try:
-                agent = agent_factory(task)
+                agent = agent_factory(task)  # same memory_path as main EVO
+                agent.emit = live_emit(live_id)
                 agent.run('Finish this task, then report the outcome only: '
-                          + task['title'])
+                          + task['title']
+                          + '\nYou share main EVO memory (same MEMORY.md). '
+                          'Your result goes back to the orchestrator/main chat.')
                 final = [m.get('content', '') for m in agent.messages
                          if m.get('role') == 'assistant' and m.get('content')]
                 result = (final[-1] if final else '').strip()
@@ -136,12 +141,17 @@ def dispatch_unfinished(agent_factory, max_concurrent=2, retries=1):
                     raise RuntimeError('agent returned no result')
                 _patch_task(task['id'], status='done', assigned=name,
                             result=result[:1000], attempts=attempt)
+                live_agent_update(live_id, status='done', activity='Done.',
+                                  result=result)
                 return f"✓ {task['id']} done by {name}: {result[:120]}"
             except Exception as e:
                 last_error = f'{type(e).__name__}: {e}'[:300]
         _patch_task(task['id'], status='open', assigned=name,
                     result='ESCALATED after retries: ' + last_error,
                     attempts=retries + 1)
+        live_agent_update(live_id, status='error',
+                          activity='Escalated after retries.',
+                          result='ESCALATED after retries: ' + last_error)
         return f"✗ {task['id']} escalated to Bat: {last_error[:120]}"
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=max_concurrent) as pool:

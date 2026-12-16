@@ -200,6 +200,11 @@ def _skills_dir(): return _store('EVO_SKILLS_DIR', _EVO_BASE / 'notes' / 'skills
 def _now(): return datetime.datetime.now().astimezone()
 
 
+# Spawned agents share main EVO's MEMORY.md in parallel: one lock for
+# append+rotate so concurrent remembers never lose a note.
+memory_lock = threading.RLock()
+
+
 class MemoryMixin:
     """MEMORY.md core read/rotate, mixed into brain.Agent."""
 
@@ -217,6 +222,10 @@ class MemoryMixin:
         return data
 
     def _rotate_memory(self, limit: int = 6000) -> None:
+        with memory_lock:
+            return self._rotate_memory_locked(limit)
+
+    def _rotate_memory_locked(self, limit: int = 6000) -> None:
         """Keep MEMORY.md a small always-loaded core: oldest Recent-notes
         entries move verbatim to notes/memory-archive.md (searchable via
         search_memory). Nothing is deleted."""

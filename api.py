@@ -15,7 +15,8 @@ POST /tasks,/goals    -> add/update tasks and goals (auth)
 POST /settings        -> voice/model/quiet/theme (auth)
 POST /action          -> doctor/browser/vpn/markets/voice sample (auth)
 GET  /browser-state   -> live browser panel state (auth)
-GET  /agents          -> spawned-agent windows state (auth)
+GET  /agents          -> spawned-agent threads for sidebar Agents (auth)
+POST /agents/delete   -> remove a finished agent thread (auth)
 GET  /browser-shot    -> live browser frame jpeg + meta headers (auth)
 Password: evo --web-password stores only a salted PBKDF2 hash in
 data/web-auth.json (0600, git-ignored), never plaintext. Login is
@@ -986,6 +987,11 @@ def serve(agent_factory, port=8765):
                 pending['event'].set()
                 return self._send(200, {'ok': True, 'allowed': pending['allow']})
             try:
+                if self.path == '/agents/delete':
+                    from agent import live_agent_delete
+                    if not live_agent_delete(str(data.get('id') or '')):
+                        return self._send(404, {'error': 'no such agent'})
+                    return self._send(200, {'ok': True})
                 if self.path == '/upload':
                     return self._send(201, _upload(data))
                 if self.path == '/settings':

@@ -37,7 +37,7 @@ class Orchestrator:
 
     def _run_one(self, idx: int, subtask: str, context: str) -> str:
         name = '-'.join(re.findall(r'[A-Za-z0-9]+', subtask.lower())[:4]) or f'agent-{idx}'
-        live_id = live_agent_start(name, subtask)
+        live_id = live_agent_start(name, subtask, source='orchestrator')
         for attempt in (1, 2):
             try:
                 child = Agent(self.agent.workspace, self.agent.approve,
@@ -49,7 +49,9 @@ class Orchestrator:
                 child.handoff_count = self.agent.handoff_count
                 child.run(f'You are EVO agent [{name}], one of a parallel team.\n'
                           f'Context handoff:\n{context}\n\nYour subtask only:\n{subtask}\n'
-                          'Outcome only, with proof. Do not do other subtasks.')
+                          'You share main EVO memory (same MEMORY.md) and tools. '
+                          'Outcome only, with proof. Do not do other subtasks. '
+                          'Your result goes back to the orchestrator.')
                 final = [m.get('content', '') for m in child.messages
                          if m.get('role') == 'assistant' and m.get('content')]
                 if final:
