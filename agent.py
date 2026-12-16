@@ -292,6 +292,55 @@ def live_emit(agent_id):
     return emit
 
 
+
+# ---------- agent coordination board: talk, claim scope, no overlap ----------
+import threading as _threading
+_board_lock = _threading.Lock()
+_board = {'claims': {}, 'messages': []}  # scope -> agent ; messages dicts
+
+def _scope_key(scope): return ' '.join(sorted(re.findall(r'[a-z0-9]+', str(scope).lower())))
+
+def board_claim(agent, scope, force=False):
+    """Claim a scope. Overlap denied unless force (needed overlap, stated)."""
+    key = _scope_key(scope)
+    with _board_lock:
+        owner = _board['claims'].get(key)
+        # overlap = shared significant words with another claim
+        words = set(key.split())
+        for k, o in _board['claims'].items():
+            if o != agent and len(words & set(k.split())) >= 3 and not force:
+                return f'OVERLAP: [{o}] already owns "{k}". Talk via agent_board post, pick another scope, or force with reason.'
+        if owner and owner != agent and not force:
+            return f'OVERLAP: [{owner}] owns this scope. Coordinate, do not duplicate.'
+        _board['claims'][key] = agent
+        return f'Claimed "{scope}" for [{agent}].'
+
+def board_release(agent):
+    with _board_lock:
+        gone = [k for k, o in _board['claims'].items() if o == agent]
+        for k in gone: del _board['claims'][k]
+    return f'Released {len(gone)} scope(s) for [{agent}].'
+
+def board_post(agent, text, to='all'):
+    with _board_lock:
+        _board['messages'].append({'from': agent, 'to': to, 'text': str(text)[:500]})
+        _board['messages'] = _board['messages'][-100:]
+    return f'Posted to [{to}].'
+
+def board_read(agent='all'):
+    with _board_lock:
+        msgs = [m for m in _board['messages'] if m['to'] in ('all', agent)]
+        claims = dict(_board['claims'])
+    lines = ['Claims: ' + (', '.join(f'[{o}] {k}' for k, o in claims.items()) or 'none')]
+    lines += [f"[{m['from']}->{m['to']}] {m['text']}" for m in msgs[-20:]]
+    return '\n'.join(lines)
+
+def board(action, agent='evo', scope='', text='', to='all', force=False):
+    if action == 'claim': return board_claim(agent, scope, force)
+    if action == 'release': return board_release(agent)
+    if action == 'post': return board_post(agent, text, to)
+    return board_read(agent)
+
 class SpawnMixin:
     """Mixed into brain.Agent: spawn_agent + fresh-agent handoff."""
 
@@ -324,6 +373,7 @@ class SpawnMixin:
                 child.handoff_count = self.handoff_count
                 child.chat = self.chat  # same endpoint/harness (and testable)
                 child.run(task + '\n\nYou share main EVO memory (same MEMORY.md) and tools. '
+                         'Coordinate: agent_board claim your scope first, post findings, read others. No overlap unless needed (force with reason). '
                          'Your result goes back to the orchestrator/main chat.')
                 final = [m.get('content', '') for m in child.messages
                          if m.get('role') == 'assistant' and m.get('content')]

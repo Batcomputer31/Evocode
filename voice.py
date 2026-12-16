@@ -1,4 +1,5 @@
-"""EVO voice: push-to-talk in, wake word, spoken replies, voice picker."""
+"""EVO voice, own Python pipeline: ears (whisper), wake, prosody, speak.
+Kokoro/Piper are local engines only; chunking, pauses, tuning, mixing are ours."""
 import json
 import os
 import re
@@ -87,7 +88,7 @@ def _voice_wake() -> str:
                             '-d', '2', path], timeout=10,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             audio = _read_wav_16k(path)
-            if len(audio) == 0 or float(abs(audio).max(initial=0)) < 0.02:
+            if len(audio) == 0 or float((audio ** 2).mean() ** 0.5) < 0.008:
                 continue  # silence: don't waste whisper on it
             heard = _voice_transcribe(path, prompt='Evo')
             if _wake_detected(heard):
@@ -117,9 +118,12 @@ VOICE_CATALOG = {
     'ryan': ('en_US-ryan-medium', 'American male'),
 }
 VOICE_SAMPLE = "Hello Bat. I'm EVO. I'll keep it clear, plain, and to the point."
+# Tuned male presets: lower pitch + slightly slower = calmer, less robotic.
+VOICE_TUNING = {'george': (0.94, 0.96), 'michael': (0.97, 0.98),
+                'alan': (0.95, 0.97), 'northern': (0.96, 0.97), 'ryan': (0.97, 0.98)}
 
 def _voice_config() -> dict:
-    cfg = {'profile': 'evo', 'voice': 'emma', 'pitch': 1.0, 'speed': 1.0}
+    cfg = {'profile': 'evo', 'voice': 'george', 'pitch': 0.94, 'speed': 0.96}
     try:
         saved = json.loads(VOICE_CONFIG.read_text(encoding='utf-8'))
         if isinstance(saved, dict):
@@ -209,6 +213,51 @@ def _pitch_shift(path: str, pitch: float) -> None:
         wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(rate)
         wav.writeframes(out.astype(np.int16).tobytes())
 
+
+def _prosody_chunks(text: str) -> list[tuple[str, float]]:
+    """Own prosody: split into speakable chunks with pause after each (sec).
+    Sentence 0.28, clause 0.14, paragraph 0.45, question/exclaim lift kept."""
+    text = re.sub(r'[*_`#>[\]]', '', str(text))
+    text = re.sub(r'https?://\S+', 'link', text)
+    chunks = []
+    for para in re.split(r'\n\s*\n', text):
+        for sent in re.split(r'(?<=[.!?])\s+', ' '.join(para.split())):
+            sent = sent.strip()
+            if not sent:
+                continue
+            parts = re.split(r'(?<=[,;:])\s+', sent) if len(sent) > 110 else [sent]
+            for i, part in enumerate(parts):
+                if part.strip():
+                    pause = 0.28 if i == len(parts) - 1 else 0.14
+                    chunks.append((part.strip()[:300], pause))
+        if chunks:
+            chunks[-1] = (chunks[-1][0], 0.45)
+    return chunks or [(str(text)[:300], 0.0)]
+
+def _mix_chunks(parts: list[tuple[object, int, float]], path: str) -> None:
+    """Join chunk audio with silence pauses, soft fade edges, normalize."""
+    import wave
+    import numpy as np
+    rate = parts[0][1]
+    out = []
+    for audio, r, pause in parts:
+        a = np.asarray(audio, dtype=np.float64)
+        if r != rate and len(a):
+            idx = np.linspace(0, len(a) - 1, int(len(a) * rate / r))
+            a = np.interp(idx, np.arange(len(a)), a)
+        fade = min(int(rate * 0.008), len(a) // 2)
+        if fade > 0:
+            ramp = np.linspace(0.2, 1.0, fade)
+            a[:fade] *= ramp; a[-fade:] *= ramp[::-1]
+        out.append(a)
+        out.append(np.zeros(int(rate * pause)))
+    audio = np.concatenate(out) if out else np.zeros(rate // 4)
+    peak = float(abs(audio).max(initial=0)) or 1.0
+    audio = audio * (0.89 / peak) if peak > 0.89 else audio
+    with wave.open(path, 'wb') as wav:
+        wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(rate)
+        wav.writeframes((np.clip(audio, -1, 1) * 32767).astype(np.int16).tobytes())
+
 def _voice_synth(text: str, path: str, name: str | None = None) -> str:
     """Synthesize text to a WAV file with the chosen/profile voice. Returns voice name."""
     import wave
@@ -247,16 +296,18 @@ def _kokoro_synth(text, path, voice_name, kokoro_voice, cfg):
         _voice_state['kokoro'] = Kokoro(
             str(KOKORO_DIR / 'kokoro-v1.0.onnx'),
             str(KOKORO_DIR / 'voices-v1.0.bin'))
-    import numpy as np
+    pitch, speed = VOICE_TUNING.get(voice_name, (cfg['pitch'], cfg['speed']))
+    if os.environ.get('EVO_VOICE_PITCH') or os.environ.get('EVO_VOICE_SPEED'):
+        pitch, speed = cfg['pitch'], cfg['speed']
     lang = 'en-gb' if kokoro_voice.startswith(('bf_', 'bm_')) else 'en-us'
-    samples, rate = _voice_state['kokoro'].create(
-        text, voice=kokoro_voice, speed=cfg['speed'], lang=lang)
-    with wave.open(path, 'wb') as wav:
-        wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(rate)
-        wav.writeframes((np.clip(samples, -1, 1) * 32767)
-                        .astype(np.int16).tobytes())
-    if abs(cfg['pitch'] - 1.0) > 0.01:
-        _pitch_shift(path, cfg['pitch'])
+    parts = []
+    for chunk, pause in _prosody_chunks(text):
+        samples, rate = _voice_state['kokoro'].create(
+            chunk, voice=kokoro_voice, speed=speed, lang=lang)
+        parts.append((samples, rate, pause))
+    _mix_chunks(parts, path)
+    if abs(pitch - 1.0) > 0.01:
+        _pitch_shift(path, pitch)
     return voice_name
 
 def _voice_speak(text: str, name: str | None = None) -> None:

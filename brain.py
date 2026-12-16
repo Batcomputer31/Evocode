@@ -138,6 +138,7 @@ TOOLS = [
     tool('wifi_status', 'Wifi connection status and signal. Read-only.', {}, []),
     tool('wifi_scan', 'Scan nearby wifi networks with signal/security. Approval required.', {}, []),
     tool('task_agent', 'Task Agent orchestrator: action run spawns agents to finish every unfinished task with proof check; action status tracks tasks/agents Now/Next. Approval required for run.', {'action': 'run or status'}, []),
+    tool('agent_board', 'Agent coordination: action claim|post|read|release. Agents talk, claim scope, no overlap unless force with reason.', {'action':'claim/post/read/release','agent':'Your agent name','scope':'Scope to claim','text':'Message','to':'Recipient or all','force':'true only if overlap needed'}, []),
     tool('trace_search', 'Search run traces (what happened, which tool, why it failed). Read-only.', {'query': 'Optional filter word'}, []),
     tool('checkpoint_resume', 'Resume the last interrupted run from its checkpoint (exact messages). Approval required.', {}, []),
     tool('sandbox_run', 'Run untrusted Python boxed: temp dir, no network/subprocess, secrets stripped, limits. Approval required.', {'code': 'Python code to run in sandbox'}, ['code']),
@@ -1104,6 +1105,9 @@ def shed_run(agent, name, args):
                          model=agent.base_model, memory_path=agent.memory_path,
                          base_url=agent.base_url, api_key=agent.api_key, depth=1)
         return _tm.task_agent_run(_tfactory)
+    if name == 'agent_board':
+        from agent import board as _board
+        return _board(args.get('action','read'), args.get('agent','evo'), args.get('scope',''), args.get('text',''), args.get('to','all'), str(args.get('force','')).lower() in ('true','1','yes'))
     if name == 'trace_search':
         agent.check()
         from agent import search_traces

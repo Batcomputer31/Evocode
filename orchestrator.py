@@ -11,7 +11,7 @@ import threading
 from pathlib import Path
 
 from brain import Agent, Cancelled
-from agent import live_agent_start, live_agent_update, live_emit, summarize_messages
+from agent import live_agent_start, live_agent_update, live_emit, summarize_messages, board_claim, board_release, board_post, board_read
 
 class Orchestrator:
     """Plan -> split -> parallel task-named agents (max 4) -> synthesize.
@@ -38,6 +38,7 @@ class Orchestrator:
     def _run_one(self, idx: int, subtask: str, context: str) -> str:
         name = '-'.join(re.findall(r'[A-Za-z0-9]+', subtask.lower())[:4]) or f'agent-{idx}'
         live_id = live_agent_start(name, subtask, source='orchestrator')
+        board_claim(name, subtask); board_post(name, 'Starting: ' + subtask[:160])
         for attempt in (1, 2):
             try:
                 child = Agent(self.agent.workspace, self.agent.approve,
@@ -50,13 +51,15 @@ class Orchestrator:
                 child.run(f'You are EVO agent [{name}], one of a parallel team.\n'
                           f'Context handoff:\n{context}\n\nYour subtask only:\n{subtask}\n'
                           'You share main EVO memory (same MEMORY.md) and tools. '
-                          'Outcome only, with proof. Do not do other subtasks. '
+                          'Coordinate via agent_board: read claims/messages, post findings for teammates, no overlap unless needed. '
+                          'Teammates so far:\n' + board_read(name) + '\nOutcome only, with proof. Do not do other subtasks. '
                           'Your result goes back to the orchestrator.')
                 final = [m.get('content', '') for m in child.messages
                          if m.get('role') == 'assistant' and m.get('content')]
                 if final:
                     live_agent_update(live_id, status='done', activity='Done.',
                                       result=final[-1])
+                    board_post(name, 'Done: ' + final[-1][:200]); board_release(name)
                     self.agent.emit('notice', f'✓ [{name}] done')
                     return f'[{name}] {final[-1]}'
                 raise RuntimeError('empty result')
