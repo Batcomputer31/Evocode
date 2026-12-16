@@ -461,8 +461,15 @@ aside{background:rgba(4,14,8,.58);backdrop-filter:blur(22px) saturate(1.3);
   color:#c9b678;border-color:rgba(154,122,30,.55);margin-top:1px;
   background:linear-gradient(145deg,#0a2e18,#030d06);box-shadow:none}
 .msg{position:relative;font-size:16px;line-height:1.58;color:#edf2ec;letter-spacing:0}
-.msg-row .msg.evo{flex:1;min-width:0;max-width:none;padding:1px 0 0;background:none;
-  border:0;border-radius:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+.msg-row .msg.evo{flex:1;min-width:0;max-width:none;padding:11px 15px 12px;
+  border-radius:20px;border-bottom-left-radius:6px;
+  background:linear-gradient(145deg,rgba(74,56,14,.42),rgba(24,18,4,.62));
+  border:1px solid rgba(201,182,120,.55);
+  box-shadow:0 6px 22px rgba(0,0,0,.35),inset 0 1px 0 rgba(232,220,192,.08);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.msg-name{font-size:11px;font-weight:800;letter-spacing:.09em;margin:0 0 5px;
+  color:#c9b678}
+.msg.me .msg-name{color:#9fd3ae;text-align:right}
 .msg-row .msg.me{width:fit-content;max-width:min(78%,560px);padding:9px 15px;
   border-radius:20px;border:1px solid rgba(154,122,30,.22);
   background:rgba(18,53,31,.55);box-shadow:none;backdrop-filter:blur(10px);
@@ -1489,7 +1496,9 @@ function messageEl(msg) {
   }
   const bubble = document.createElement('div');
   bubble.className = 'msg ' + msg.role;
-  bubble.innerHTML = (msg.thumbs && msg.thumbs.length
+  bubble.innerHTML = '<div class="msg-name">'
+    + (msg.role === 'evo' ? 'EVO' : 'Bat') + '</div>'
+    + (msg.thumbs && msg.thumbs.length
     ? '<div class="msg-thumbs">' + msg.thumbs.map(t =>
         `<img src="${t}" alt="Attached photo">`).join('') + '</div>' : '')
     + renderMarkdown(msg.text);
