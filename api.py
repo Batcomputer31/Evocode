@@ -632,7 +632,7 @@ def _update_settings(data):
         cfg = _voice._voice_config()
         if data.get('voice'):
             name, path = _voice._voice_resolve(str(data['voice']))
-            if not path.is_file():
+            if not _voice._voice_ready(name):
                 raise ValueError(f'voice file missing: {name}')
             cfg['voice'] = name
         for key in ('pitch', 'speed'):

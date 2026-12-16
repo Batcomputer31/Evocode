@@ -1,5 +1,6 @@
 """EVO voice, own Python pipeline: ears (whisper), wake, prosody, speak.
-Kokoro/Piper are local engines only; chunking, pauses, tuning, mixing are ours."""
+Qwen3-TTS clone is the default voice; Kokoro/Piper are local fallbacks.
+Chunking, pauses, tuning, mixing are ours."""
 import json
 import os
 import re
@@ -102,9 +103,13 @@ def _voice_wake() -> str:
 VOICE_DIR = Path.home() / '.config' / 'evocode' / 'voices'
 VOICE_CONFIG = BASE / 'data' / 'voice.json'
 KOKORO_DIR = VOICE_DIR / 'kokoro'
-# Kokoro-82M (local ONNX, free) sounds far more natural than Piper medium;
-# Piper stays as fallback. 'kokoro:<voice>' stems are Kokoro voices.
+QWEN_DIR = VOICE_DIR / 'qwen'
+CLONE_DIR = VOICE_DIR / 'clones' / 'evo'
+# Qwen3-TTS 1.7B Base (GGUF via llama.cpp, Apache-2.0) clones the reference
+# clip in CLONE_DIR and is the default; Kokoro George is the fallback if
+# Qwen, llama-tts, or the reference is unavailable. Piper stays last resort.
 VOICE_CATALOG = {
+    'qwen': ('qwen:clone', 'Real cloned male voice (Qwen3-TTS, Kokoro fallback)'),
     'emma': ('kokoro:bf_emma', 'British female, natural and professional (Kokoro)'),
     'heart': ('kokoro:af_heart', 'American female, most natural (Kokoro)'),
     'george': ('kokoro:bm_george', 'British male, natural (Kokoro)'),
@@ -123,7 +128,7 @@ VOICE_TUNING = {'george': (0.94, 0.96), 'michael': (0.97, 0.98),
                 'alan': (0.95, 0.97), 'northern': (0.96, 0.97), 'ryan': (0.97, 0.98)}
 
 def _voice_config() -> dict:
-    cfg = {'profile': 'evo', 'voice': 'george', 'pitch': 0.94, 'speed': 0.96}
+    cfg = {'profile': 'evo', 'voice': 'qwen', 'pitch': 1.0, 'speed': 1.0}
     try:
         saved = json.loads(VOICE_CONFIG.read_text(encoding='utf-8'))
         if isinstance(saved, dict):
@@ -151,28 +156,77 @@ def _voice_resolve(name: str | None = None) -> tuple[str, Path]:
     wanted = (name or cfg['voice']).strip().lower()
     if wanted in VOICE_CATALOG:
         stem = VOICE_CATALOG[wanted][0]
-        return wanted, (KOKORO_DIR / 'kokoro-v1.0.onnx'
-                        if stem.startswith('kokoro:')
-                        else VOICE_DIR / (stem + '.onnx'))
+        return wanted, _voice_stem_path(stem)
     for key, (stem, _desc) in VOICE_CATALOG.items():
-        names = {stem.lower(), stem.removeprefix('kokoro:').lower()}
+        names = {stem.lower(), stem.removeprefix('kokoro:').removeprefix('qwen:').lower()}
         if '-' in stem:
             names.add(stem.split('-')[1].lower())
         if wanted in names:
-            return key, (KOKORO_DIR / 'kokoro-v1.0.onnx'
-                         if stem.startswith('kokoro:')
-                         else VOICE_DIR / (stem + '.onnx'))
+            return key, _voice_stem_path(stem)
     path = Path(os.environ.get('EVO_PIPER_VOICE', '')) if name is None else Path(wanted)
     if path.is_file():
         return path.stem, path
     raise RuntimeError('unknown voice: ' + wanted + ' — try /voice list')
+
+def _voice_stem_path(stem: str) -> Path:
+    if stem.startswith('qwen:'):
+        return _qwen_paths()['model'] or QWEN_DIR / 'Qwen3-TTS-12Hz-1.7B-Base-Q4_K_M.gguf'
+    if stem.startswith('kokoro:'):
+        return KOKORO_DIR / 'kokoro-v1.0.onnx'
+    return VOICE_DIR / (stem + '.onnx')
+
+def _qwen_paths() -> dict:
+    """Locate llama-tts, Qwen3-TTS GGUF + mmproj, and the clone reference.
+
+    Env overrides: EVO_LLAMA_TTS, EVO_QWEN_TTS_MODEL, EVO_QWEN_TTS_MMPROJ,
+    EVO_QWEN_REFERENCE, EVO_QWEN_SPEAKER_TEXT. Models may live in
+    ~/.config/evocode/voices/qwen/ or the Hugging Face cache. The reference
+    is clones/evo/reference.wav (+ reference.txt transcript); replacing those
+    two files re-clones EVO in a new voice (consent-only)."""
+    import shutil
+    def first(env, candidates):
+        if os.environ.get(env):
+            return Path(os.environ[env])
+        for c in candidates:
+            if c and Path(c).is_file():
+                return Path(c)
+        return None
+    hf = Path.home() / '.cache/huggingface/hub'
+    snap = 'models--ggml-org--Qwen3-TTS-12Hz-1.7B-Base-GGUF/snapshots/*'
+    model = first('EVO_QWEN_TTS_MODEL',
+                  sorted(QWEN_DIR.glob('Qwen3-TTS*.gguf')) +
+                  sorted(hf.glob(snap + '/Qwen3-TTS*.gguf')))
+    mmproj = first('EVO_QWEN_TTS_MMPROJ',
+                   sorted(QWEN_DIR.glob('mmproj-Qwen3-TTS*.gguf')) +
+                   sorted(hf.glob(snap + '/mmproj-Qwen3-TTS*.gguf')))
+    reference = first('EVO_QWEN_REFERENCE',
+                      [CLONE_DIR / 'reference.wav',
+                       BASE / 'workspace/voice-samples/george.wav'])
+    transcript = os.environ.get('EVO_QWEN_SPEAKER_TEXT', '')
+    if not transcript and (CLONE_DIR / 'reference.txt').is_file():
+        transcript = (CLONE_DIR / 'reference.txt').read_text(encoding='utf-8').strip()
+    if not transcript and reference and reference.name == 'george.wav':
+        transcript = VOICE_SAMPLE
+    binary = first('EVO_LLAMA_TTS',
+                   [Path.home() / 'llama.cpp/build/bin/llama-tts',
+                    shutil.which('llama-tts')])
+    return {'bin': binary, 'model': model, 'mmproj': mmproj,
+            'reference': reference, 'transcript': transcript}
+
+def _voice_ready(name: str) -> bool:
+    stem = VOICE_CATALOG.get(name, ('',))[0]
+    if stem.startswith('qwen:'):
+        paths = _qwen_paths()
+        return all(paths[k] and Path(paths[k]).is_file()
+                   for k in ('bin', 'model', 'mmproj', 'reference'))
+    return _voice_resolve(name)[1].is_file()
 
 def _voice_list() -> str:
     cfg = _voice_config()
     lines = [f"EVO voice profile: {cfg['voice']}  pitch {cfg['pitch']:.2f}  speed {cfg['speed']:.2f}"]
     for key, (stem, desc) in VOICE_CATALOG.items():
         mark = '*' if key == cfg['voice'] else ' '
-        have = 'ready' if _voice_resolve(key)[1].is_file() else 'missing'
+        have = 'ready' if _voice_ready(key) else 'missing'
         lines.append(f'{mark} {key:9} {desc} ({have})')
     lines.append('/voice pick <name> · /voice sample [name] · /voice pitch <0.5-2> · /voice speed <0.5-2>')
     return '\n'.join(lines)
@@ -264,9 +318,16 @@ def _voice_synth(text: str, path: str, name: str | None = None) -> str:
     text = ' '.join(re.sub(r'[*_`#>\[\]]', '', str(text)).split())[:600]
     cfg = _voice_config()
     voice_name, voice = _voice_resolve(name)
+    stem = VOICE_CATALOG.get(voice_name, ('',))[0]
+    if stem.startswith('qwen:'):
+        try:
+            return _qwen_synth(text, path, cfg)
+        except Exception:
+            if not (KOKORO_DIR / 'kokoro-v1.0.onnx').is_file():
+                raise
+            return _kokoro_synth(text, path, 'george', 'bm_george', cfg)
     if not voice.is_file():
         raise RuntimeError(f'voice model missing: {voice}')
-    stem = VOICE_CATALOG.get(voice_name, ('',))[0]
     if stem.startswith('kokoro:'):
         return _kokoro_synth(text, path, voice_name,
                              stem.removeprefix('kokoro:'), cfg)
@@ -284,6 +345,39 @@ def _voice_synth(text: str, path: str, name: str | None = None) -> str:
     if abs(cfg['pitch'] - 1.0) > 0.01:
         _pitch_shift(path, cfg['pitch'])
     return voice_name
+
+def _qwen_synth(text, path, cfg):
+    """Real cloned voice: Qwen3-TTS GGUF via llama-tts, CPU only so it can
+    run beside the LLM without GPU OOM. Raises on any failure; the caller
+    falls back to Kokoro George."""
+    import shutil, subprocess, tempfile
+    paths = _qwen_paths()
+    missing = [k for k in ('bin', 'model', 'mmproj', 'reference')
+               if not paths[k] or not Path(paths[k]).is_file()]
+    if missing:
+        raise RuntimeError('qwen voice unavailable: ' + ', '.join(missing))
+    fd, tmp = tempfile.mkstemp(suffix='.wav', prefix='evo-qwen-')
+    os.close(fd)
+    try:
+        cmd = [str(paths['bin']), '-m', str(paths['model']),
+               '-mm', str(paths['mmproj']), '-p', text,
+               '--tts-lang', 'en',
+               '--tts-speaker-file', str(paths['reference']),
+               '-o', tmp, '--gpu-layers', '0', '--no-mmproj-offload']
+        if paths['transcript']:
+            cmd += ['--tts-speaker-text', paths['transcript']]
+        timeout = max(120, min(600, 60 + len(text)))
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        if r.returncode != 0 or not os.path.isfile(tmp) or os.path.getsize(tmp) < 1000:
+            tail = (r.stderr or r.stdout or '').strip()[-300:]
+            raise RuntimeError(f'llama-tts failed ({r.returncode}): {tail}')
+        shutil.move(tmp, path)  # /tmp may be another filesystem
+    finally:
+        try: os.unlink(tmp)
+        except OSError: pass
+    if abs(cfg['pitch'] - 1.0) > 0.01:
+        _pitch_shift(path, cfg['pitch'])
+    return 'qwen'
 
 def _kokoro_synth(text, path, voice_name, kokoro_voice, cfg):
     """Natural local voice: Kokoro-82M ONNX, no cloud, no paid service."""
@@ -336,7 +430,7 @@ def _voice_command(arg: str) -> str | None:
         return _voice_list()
     if cmd == 'pick' and rest:
         name, path = _voice_resolve(rest[0])
-        if not path.is_file():
+        if not _voice_ready(name):
             raise RuntimeError(f'voice file missing: {path}')
         cfg['voice'] = name; _voice_save(cfg)
         return f"EVO voice set to {name} (pitch {cfg['pitch']:.2f}, speed {cfg['speed']:.2f}). /voice sample to hear it."

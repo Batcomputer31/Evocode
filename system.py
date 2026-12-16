@@ -222,6 +222,12 @@ def doctor(agent=None):
     lines.append(f'{"✓" if gpu != "not detected" else "–"} GPU {gpu}')
     voice = [n for n, mods in (('whisper', ('faster_whisper',)), ('kokoro', ('kokoro_onnx',)), ('piper', ('piper_tts', 'piper')))
              if any(importlib.util.find_spec(m) for m in mods)]
+    try:
+        import voice as _v
+        if _v._voice_ready('qwen'):
+            voice.insert(0, 'qwen-tts clone')
+    except Exception:
+        pass
     lines.append(f"{'✓' if voice else '–'} voice {', '.join(voice) or 'not installed'}"
                  f", mic {'arecord' if _shutil.which('arecord') else 'missing'}")
     browser = bool(importlib.util.find_spec('playwright'))
