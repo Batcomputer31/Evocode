@@ -56,7 +56,7 @@ def context_budget(base_url='', api_key='') -> int:
     key = (base_url, bool(api_key))
     if key in _BUDGET_CACHE:
         return _BUDGET_CACHE[key]
-    budget = 16384
+    budget = max(16384, tools_tokens() + 12000)  # fixed system+tools must fit
     try:
         root = base_url.rstrip('/').removesuffix('/v1')
         req = urllib.request.Request(root + '/props', headers={
@@ -68,7 +68,7 @@ def context_budget(base_url='', api_key='') -> int:
             budget = n
     except Exception:
         pass
-    if budget != 16384:  # only cache a real probe; retry fallback next call
+    if budget > max(16384, tools_tokens() + 12000):  # cache real probe only
         _BUDGET_CACHE[key] = budget
     return budget
 
@@ -161,20 +161,23 @@ def trim_messages(messages, max_chars=30000, per_message=6000):
 
 
 # ===== agent tasks: threads under Agent Tasks; web UI polls this =====
-_LIVE_FILE = Path(__file__).resolve().parent / 'data' / 'agent-live.json'
+def _live_file():
+    return Path(os.environ.get('EVO_AGENT_LIVE_FILE') or
+                Path(__file__).resolve().parent / 'data' / 'agent-live.json').expanduser()
+_LIVE_FILE = _live_file()
 _LIVE_LOCK = threading.Lock()
 
 def _live_load():
     try:
-        data = json.loads(_LIVE_FILE.read_text(encoding='utf-8'))
+        data = json.loads(_live_file().read_text(encoding='utf-8'))
         return [x for x in data if isinstance(x, dict)] if isinstance(data, list) else []
     except Exception:
         return []
 
 def _live_save(rows):
     try:
-        _LIVE_FILE.parent.mkdir(parents=True, exist_ok=True)
-        tmp = _LIVE_FILE.with_suffix('.tmp')
+        live = _live_file(); live.parent.mkdir(parents=True, exist_ok=True)
+        tmp = live.with_suffix('.tmp')
         tmp.write_text(json.dumps(rows[-30:]), encoding='utf-8')
         tmp.chmod(0o600); tmp.replace(_LIVE_FILE)
     except OSError:
@@ -415,15 +418,19 @@ class SpawnMixin:
     def _handoff(self, prompt) -> bool:
         """Spawn a fresh agent with a compact handoff and continue there.
         Parent receives the result. False = fall back to summarize-in-place."""
-        summary = summarize_messages(self.messages, limit_chars=8000)
+        summary = summarize_messages(self.messages, limit_chars=4000)
         task = (
             'You are EVO continuing a task handed off from a previous EVO '
             'agent whose context was filling up. Do not redo completed work; '
             'verify state before repeating any action.\n\n'
             f'Original/latest request from Bat:\n{prompt}\n\n'
             f'Handoff summary (task, progress, key facts, files):\n{summary}\n\n'
-            'Continue and finish the request. Outcome only, with proof.')
-        self.emit('notice', '↪ handing off to fresh agent…')
+            'Continue and EXECUTE the request now with tools. Do not state-check, '
+            'do not ask what the task is, and do not ask for clarification when the '
+            'request above is actionable. If it asks for background work, queue/start '
+            'it with background_task or task_agent and report its id/status. '
+            'Finish with outcome only, with proof.')
+        self.emit('status', 'Working…')
         live_id = live_agent_start('fresh-agent', prompt, source='handoff')
         _parent_emit = self.emit
         def _handoff_emit(kind, value):
@@ -434,7 +441,8 @@ class SpawnMixin:
                           base_url=self.base_url, api_key=self.api_key,
                           depth=self.depth + 1)
             child.cancel = self.cancel
-            child.handoff_count = self.handoff_count + 1
+            child.chat = self.chat  # same endpoint/harness as parent
+            child.handoff_count = 99  # one handoff per job; child summarises in place after this
             child.verify_cmd, child.verify_enabled = self.verify_cmd, self.verify_enabled
             child.run(task)
         except Exception as e:

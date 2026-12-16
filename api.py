@@ -483,7 +483,8 @@ def _dashboard():
         import task_manager
         tasks = _clean_items(task_manager.list_tasks(),
                              ('id', 'title', 'status', 'created', 'updated',
-                              'assigned', 'result'))
+                              'assigned', 'result', 'now', 'next',
+                              'timeline', 'attempts', 'tags'))
     except Exception:
         pass
     try:
@@ -504,8 +505,19 @@ def _dashboard():
                 markets['latest'][sym] = hist[-1][1]
     except Exception:
         pass
+    background = []
+    try:
+        import plans as _plans
+        background = _clean_items(
+            _plans._json_load(_plans._bg_file()),
+            ('id', 'name', 'prompt', 'status', 'created', 'started',
+             'finished', 'result', 'attempts', 'task_id', 'agent_id',
+             'now', 'next', 'timeline'))[-30:]
+    except Exception:
+        pass
     files = _list_files('workspace', '')
-    return {'tasks': tasks, 'goals': goals, 'markets': markets,
+    return {'tasks': tasks, 'background': background,
+            'goals': goals, 'markets': markets,
             'connectors': _connectors(), 'notes': _feed(), 'skills': _skills(),
             'browser': _browser_status(), 'vpn': _vpn_status(),
             'workspace': _workspace_summary(),
@@ -999,11 +1011,32 @@ def serve(agent_factory, port=8765, workspace=None):
                 if self.path == '/action':
                     return self._send(200, _action(data))
                 if self.path == '/tasks':
-                    import task_manager
+                    import plans, task_manager
                     title = str(data.get('title') or '').strip()
                     if not title:
                         raise ValueError('task title required')
-                    return self._send(201, {'task': task_manager.add_task(title[:300])})
+                    task = task_manager.add_task(title[:300])
+                    # Bat adding a task in Agent Tasks is the go-ahead:
+                    # background agent runs it until proof-checked done.
+                    queued = plans.bg_enqueue(
+                        {'prompt': title[:300], 'yes': '1',
+                         'task_id': task['id'], 'name': title[:40]},
+                        str(workspace or WORKSPACE))
+                    return self._send(201, {'task': task, 'queued': queued})
+                if self.path == '/tasks/start':
+                    import plans, task_manager
+                    task_id = str(data.get('id') or '').strip()
+                    task = next((t for t in task_manager.list_tasks()
+                                 if t.get('id') == task_id), None)
+                    if not task:
+                        raise ValueError('no such task')
+                    if task.get('status') == 'done':
+                        raise ValueError('task already done')
+                    queued = plans.bg_enqueue(
+                        {'prompt': task['title'], 'yes': '1',
+                         'task_id': task_id, 'name': task['title'][:40]},
+                        str(workspace or WORKSPACE))
+                    return self._send(202, {'ok': True, 'queued': queued})
                 if self.path == '/tasks/update':
                     import task_manager
                     task = task_manager.update_task(

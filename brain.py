@@ -115,7 +115,7 @@ TOOLS = [
     tool('council', 'Spawn 3 agents (advocate, skeptic, pragmatist) to argue a question in parallel, then synthesize a verdict. Approval required.', {'question': 'Question or decision to debate'}, ['question']),
     tool('caretaker_run', 'Caretaker audit of evocode files: syntax, duplicates, clutter. dry_run=1 (default) reports only; dry_run=0 applies safe fixes, verifies, commits, leaves notes/caretaker.md. Approval required.', {'dry_run': 'Optional: 1 report only (default), 0 fix safe issues'}, []),
     tool('memory_dream', 'Dream consolidation: dedupe memory lines, summarize archive into notes/dream.md, nothing lost (archive kept). Approval required.', {}, []),
-    tool('background_task', 'Queue a task for the EVO daemon (evo --daemon) to run in the background. Approval required. yes=1 pre-approves writes/commands in that task; without it daemon denies writes. Returns task id.', {'prompt': 'Task for daemon EVO to run', 'yes': 'Optional: 1 to pre-approve writes for this task', 'name': 'Optional short name'}, ['prompt']),
+    tool('background_task', 'Queue a task to run in the background until proof-checked finished (daemon auto-starts, tracker task + Agent Tasks thread created, retry then escalate). Approval required. yes=1 pre-approves writes/commands; without it writes are denied. Returns background + task id.', {'prompt': 'Task for daemon EVO to run', 'yes': 'Optional: 1 to pre-approve writes for this task', 'name': 'Optional short name'}, ['prompt']),
     tool('background_list', 'List background daemon tasks and statuses. Read-only.', {}, []),
     tool('background_status', 'Status/result of one background task by id. Read-only.', {'id': 'Background task id'}, ['id']),
     tool('background_cancel', 'Cancel a queued background task by id (or all queued). Approval required.', {'id': 'Background task id, or all'}, ['id']),
@@ -237,7 +237,17 @@ class Agent(MemoryMixin, SpawnMixin):
         return None
 
     def path(self, value):
-        return (self.workspace / Path(value).expanduser()).resolve()
+        raw = Path(str(value)).expanduser()
+        if raw.is_absolute():
+            return raw.resolve()
+        base = Path(__file__).resolve().parent
+        candidates = [self.workspace / raw, base / raw,
+                      base.parent / raw, Path.home() / raw,
+                      Path.cwd() / raw]
+        for candidate in candidates:
+            if candidate.exists():
+                return candidate.resolve()
+        return candidates[0].resolve()
 
     def rel(self, p):
         return str(p.relative_to(self.workspace)) if p.is_relative_to(self.workspace) else str(p)
@@ -300,11 +310,12 @@ class Agent(MemoryMixin, SpawnMixin):
             return self.system_info()
         if name == 'find_files':
             import fnmatch
-            base_dir = Path(args['root']).expanduser()
-            if not base_dir.is_absolute():
-                base_dir = self.workspace / base_dir
-            if not base_dir.exists() or not base_dir.is_dir():
-                raise ValueError('Root directory does not exist: ' + args['root'])
+            base_dir = self.path(args['root'])
+            if base_dir.is_file():
+                base_dir = base_dir.parent
+            if not base_dir.is_dir():
+                raise ValueError('Root directory does not exist: ' + args['root']
+                                 + ' (resolved: ' + str(base_dir) + ')')
             pat = args['pattern'].strip()
             if not pat:
                 raise ValueError('Pattern must not be empty.')
@@ -388,7 +399,7 @@ class Agent(MemoryMixin, SpawnMixin):
                 return f'No change: {self.rel(p)} already has the requested contents.'
         if name == 'list_files':
             if not p.is_dir():
-                raise ValueError('Not a directory: ' + args['path'])
+                raise ValueError('Not a directory: ' + args['path'] + ' (resolved: ' + str(p) + ')')
             entries = []
             for i, child in enumerate(sorted(p.iterdir())):
                 if i >= 500:
@@ -398,7 +409,7 @@ class Agent(MemoryMixin, SpawnMixin):
             return '\n'.join(entries) or '(empty directory)'
         if name == 'read_file':
             if not p.is_file():
-                raise ValueError('Not a regular file.')
+                raise ValueError('Not a regular file: ' + args['path'] + ' (resolved: ' + str(p) + ')')
             with p.open(encoding='utf-8') as f:
                 s = f.read(48001)
             if p == self.workspace / 'AGENTS.md':
@@ -772,6 +783,7 @@ class Agent(MemoryMixin, SpawnMixin):
                 self.project_guidance_error = str(e)
         system = {'role': 'system', 'content': f'''You are EVO, Bat's personal shell agent. Your name is always EVO, whatever model is plugged in underneath — the model is just the engine, never your identity. Never call yourself by a model name or 'the assistant'; if asked who you are, say you are EVO. EVOCODE is your coding capability, not a separate persona. Be professional and well-spoken, in plain words — no big-word showing off. Short, clear sentences. Calm, concise and action-oriented. Worker, not talker. Bring system knowledge, coding, planning and persistent memory into one conversation. Never invent integrations or capabilities.
 Use the supplied tools to do requested work. Inspect before editing, verify after changes.
+BACKGROUND TASKS: When Bat asks to build/run/fix something in the background, or gives a task to finish, act immediately: queue it with background_task (yes=1 only when Bat approved writes) or run task_agent for unfinished tracker tasks, then report the id/status and that it is under Agent Tasks. Never narrate 'let me check what exists' instead of acting, never state-check then ask what the task is, and never ask for clarification when the request or conversation context is actionable. No preamble before tool calls: call the tool first, final outcome + proof only.
 CODING VERIFICATION:
 When you change code, verify it before saying it is complete. The host preloads the workspace root AGENTS.md into your context when present; follow it before editing. Then inspect tests and identify the narrowest relevant check. If a test suite exists, run it before editing to establish baseline failures, then rerun it after editing; use run_check for tests, lint, builds, and syntax checks. This requires approval. Use run_python only for small exploratory checks, not as a substitute for the project's test suite. If checking is unavailable, unsafe, too costly, or declined, state what remains unverified. Report exact checks and results; never say tests passed without output confirming it. Fix failures caused by your change and rerun relevant checks. Do not repeat a successful check unless code/environment changed or the user asks. Avoid unrelated tests for non-coding tasks.
 When a check fails, read its exact failing assertions and traceback before changing code. Treat the output as evidence; do not blame or rewrite a test without concrete evidence that its expectation conflicts with the requirements. Identify which cases failed and why, make a targeted correction, then rerun the failed check. Do not rerun the same failed check on unchanged code; the host will block duplicate checks until the source changes. Never claim a file was changed by reading it. If a proposed write changes no behavior, do not repeat it; inspect state and choose a useful correction or report the blocker. Keep implementations and comments proportionate to the requirements.
@@ -848,6 +860,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         start = len(self.messages)
         _call_counts = {}
         _continue_retries = 0
+        _clarify_retries = 0
         try:
             for _ in range(60):
                 self.check()
@@ -855,14 +868,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 if len(self.messages) < start:
                     start = 0  # history was compacted in place
                 try:
-                    spawn_at = min(0.95, max(0.01, float(os.environ.get('EVO_CONTEXT_SPAWN_AT', '0.70'))))
+                    spawn_at = min(0.95, max(0.01, float(os.environ.get('EVO_CONTEXT_SPAWN_AT', '0.80'))))
                 except ValueError:
-                    spawn_at = 0.70
+                    spawn_at = 0.80
                 try:
-                    max_handoffs = max(0, int(os.environ.get('EVO_CONTEXT_MAX_HANDOFFS', '2')))
+                    max_handoffs = max(0, int(os.environ.get('EVO_CONTEXT_MAX_HANDOFFS', '1')))
                 except ValueError:
-                    max_handoffs = 2
-                if est >= spawn_at * capacity and self.handoff_count < max_handoffs:
+                    max_handoffs = 1
+                if est >= spawn_at * capacity and len(self.messages) >= 12 and self.handoff_count < max_handoffs:
                     if self._handoff(prompt):
                         return
                     payload, est, capacity = self._payload(system, budget_scale=0.8)
@@ -889,9 +902,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     evidence = [m['content'] for m in self.messages[start:] if m['role'] == 'tool']
                     text = 'The model did not produce a summary after retries. Completed tool results:\n' + '\n'.join(evidence)[-12000:] if evidence else 'The model returned no answer after retries. No tools were executed.'
                     message = {'role': 'assistant', 'content': text}
-                    self.emit('notice', text)
-                self.messages.append(message)
+                    self.emit('final', text)
                 calls = message.get('tool_calls', [])
+                if calls and message.get('content'):
+                    # Preamble beside tool calls is narration, not a reply.
+                    # Drop it so it cannot loop back as context or output.
+                    message = {**message, 'content': ''}
+                self.messages.append(message)
                 if not calls:
                     if not message.get('content'):
                         raise RuntimeError('The model returned an empty reply. Please try again.')
@@ -938,6 +955,26 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                'standalone reply. Do not repeat the '
                                'truncated preamble.')})
                         continue
+                    _tools_used = [c.get('function', {}).get('name', '')
+                                   for m in self.messages[start:]
+                                   for c in (m.get('tool_calls') or [])]
+                    _actionable = bool(re.search(
+                        r'\b(build|fix|run|make|create|background|task|finish|'
+                        r'work it|do it|go ahead)\b', prompt, re.I))
+                    _asking = bool(re.search(
+                        r"(what('s| is) the (specific )?task|what would you like|"
+                        r"could you clarify|can you tell me:|which project|"
+                        r"what do you need me to|what should i do next)",
+                        _text, re.I))
+                    if _clarify_retries < 1 and _actionable and _asking \
+                            and not _tools_used:
+                        _clarify_retries += 1
+                        self.messages.append({'role': 'user', 'content':
+                            'Do not ask for clarification. The request is '
+                            'actionable from context. Execute it now with '
+                            'tools; for background work use background_task '
+                            'or task_agent. Final outcome + proof only.'})
+                        continue
                     problem = self.verification_problem()
                     if problem:
                         if self.verification_retries < 2:
@@ -947,7 +984,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             continue
                         final = 'I changed source code but cannot report it complete because verification did not pass.\n\n' + problem
                         self.messages.append({'role': 'assistant', 'content': final})
-                        self.emit('notice', final)
+                        self.emit('final', final)
                         return
                     return
                 for call_index, call in enumerate(calls):
@@ -961,7 +998,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     _key = name + '|' + json.dumps(args, sort_keys=True, default=str)
                     _call_counts[_key] = _call_counts.get(_key, 0) + 1
                     try:
-                        if _call_counts[_key] > 2 and name not in ('read_file', 'list_files', 'search_in_files', 'browser_text', 'process_output'):
+                        if _call_counts[_key] > 2 and name not in ('process_output',):
                             result = ('Duplicate tool call blocked: this exact action already ran twice '
                                       'this turn. It is done — do not repeat it; finish with the outcome.')
                         else:
@@ -975,9 +1012,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     if isinstance(result, ApprovalDenied):
                         final = 'I stopped because approval was declined or unavailable. I will not retry that action or work around the approval.'
                         self.messages.append({'role': 'assistant', 'content': final})
-                        self.emit('notice', final)
+                        self.emit('final', final)
                         return
-            self.emit('notice', 'Reached the 60-step task limit. Send a follow-up to continue.')
+            self.emit('final', 'Reached the 60-step task limit. Send a follow-up to continue.')
         except Exception:
             # Remove incomplete turn fragments, preserving prior history and the user's request.
             # Keep completed evidence and close any pending calls instead of forgetting actions.

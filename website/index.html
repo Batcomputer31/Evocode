@@ -950,7 +950,7 @@ input[type="range"]{width:100%;accent-color:var(--green)}
         <button class="btn gold" id="dispatch-tasks" type="button">Assign agents</button>
       </form>
       <div class="list" id="agent-list"><div class="empty-note">No agent tasks yet.</div></div>
-      <div class="panel-head" style="margin-top:30px"><div><h2 style="font-size:22px">Tasks</h2><p>Unfinished work lives here until an agent finishes it.</p></div></div>
+      <div class="panel-head" style="margin-top:30px"><div><h2 style="font-size:22px">Tasks</h2><p>Adding a task starts a background agent. It runs until proof-checked done, then reports here.</p></div></div>
       <div class="list" id="tasks-list"></div>
       <div class="panel-head" style="margin-top:30px"><div><h2 style="font-size:22px">Goals</h2><p>Active goals stay in EVO's context.</p></div></div>
       <form class="toolbar" id="goal-form">
@@ -1859,9 +1859,14 @@ function renderTasks() {
   }
   for (const t of tasks) {
     const row = document.createElement('div'); row.className = 'list-item';
+    const timeline = (t.timeline || []).slice(-4)
+      .map(e => esc(e.text || '')).join(' → ');
     row.innerHTML = `<div class="grow"><strong>${esc(t.title)}</strong>
       <small>${esc(t.id)}${t.assigned ? ' · ' + esc(t.assigned) : ''}${
-        t.result ? ' · ' + esc(String(t.result).slice(0, 160)) : ''}</small></div>
+        t.result ? ' · ' + esc(String(t.result).slice(0, 160)) : ''}</small>
+      ${t.now ? `<small><strong>Now:</strong> ${esc(t.now)}</small>` : ''}
+      ${t.next ? `<small><strong>Next:</strong> ${esc(t.next)}</small>` : ''}
+      ${timeline ? `<small>${timeline}</small>` : ''}</div>
       ${statusPill(t.status)}
       ${t.status !== 'done' ? '<button class="btn small green" type="button">Done</button>' : ''}
       ${t.status === 'open' ? '<button class="btn small" type="button">Start</button>' : ''}`;
@@ -1869,9 +1874,16 @@ function renderTasks() {
     buttons.forEach(b => b.onclick = async () => {
       b.disabled = true;
       try {
-        await api('/tasks/update', {method:'POST', body:JSON.stringify(
-          {id:t.id, status:b.textContent === 'Done' ? 'done' : 'in-progress'})});
-        await refreshDashboard(false); toast('Task updated.');
+        if (b.textContent === 'Start') {
+          const out = await api('/tasks/start', {method:'POST',
+            body:JSON.stringify({id:t.id})});
+          toast(out.queued || 'Background agent started.');
+        } else {
+          await api('/tasks/update', {method:'POST', body:JSON.stringify(
+            {id:t.id, status:'done'})});
+          toast('Task updated.');
+        }
+        await refreshDashboard(false);
       } catch (e) { toast(e.message); b.disabled = false; }
     });
     list.appendChild(row);
@@ -1881,9 +1893,10 @@ $('task-form').addEventListener('submit', async e => {
   e.preventDefault();
   const title = $('task-title').value.trim(); if (!title) return;
   try {
-    await api('/tasks', {method:'POST', body:JSON.stringify({title})});
+    const out = await api('/tasks', {method:'POST', body:JSON.stringify({title})});
     $('task-title').value = '';
-    await refreshDashboard(false); toast('Task added.');
+    await refreshDashboard(false);
+    toast(out.queued || 'Task added — background agent running.');
   } catch (err) { toast(err.message); }
 });
 function renderGoals() {

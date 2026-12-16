@@ -7,7 +7,7 @@ from pathlib import Path
 def read_range(agent, args):
     p = agent.path(args['path'])
     if not p.is_file():
-        raise ValueError('Not a regular file.')
+        raise ValueError('Not a regular file: ' + args['path'] + ' (resolved: ' + str(p) + ')')
     try:
         a = max(1, int(args.get('start') or 1)); z = int(args.get('end') or 10**9)
     except ValueError:
@@ -32,15 +32,27 @@ def edit_exact(agent, args):
     return agent.execute('write_file', {'path': args['path'], 'content': text.replace(args['old'], args['new'])})
 
 def search_in_files(agent, args):
-    root = Path(args['root']).expanduser()
-    if not root.is_absolute():
-        root = agent.workspace / root
+    root = agent.path(args['root'])
+    single = root if root.is_file() else None
+    if single is not None:
+        root = root.parent
     if not root.is_dir():
-        raise ValueError('Root directory does not exist: ' + args['root'])
+        raise ValueError('Root directory does not exist: ' + args['root']
+                         + ' (resolved: ' + str(root) + ')')
     q = args['query'].lower()
     if not q.strip():
         raise ValueError('Query must not be empty.')
     skip, hits = {'.git', '__pycache__', 'node_modules', '.venv', 'venv', '.cache'}, []
+    if single is not None:
+        try:
+            for i, line in enumerate(single.open(encoding='utf-8'), 1):
+                if q in line.lower():
+                    hits.append('%s:%d: %s' % (single, i, line.strip()[:200]))
+                    if len(hits) >= 200:
+                        break
+        except (UnicodeDecodeError, OSError):
+            pass
+        return '\n'.join(hits) if hits else '(no matches)'
     for cur, dirs, files in os.walk(root):
         agent.check()
         dirs[:] = [d for d in sorted(dirs) if d not in skip]

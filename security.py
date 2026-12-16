@@ -92,16 +92,16 @@ def make_approve(auto_yes: bool = False):
     always = set()
     def approve(name: str, values: dict) -> bool:
         if _hard_stopped(name, values):
-            print('[HARD STOP] ' + name + ': ' + _approval_summary(name, values))
+            print('\r\033[2K[HARD STOP] ' + name + ': ' + _approval_summary(name, values), flush=True)
             return False
         if name in READ_ONLY_TOOLS or name in always:
             return True
         if auto_yes or os.environ.get('EVO_AUTO_APPROVE') == '1':
             return True
         if not sys.stdin.isatty():
-            print(f'[denied: {name} needs approval but stdin is not a terminal; rerun with --yes to auto-approve]')
+            print(f'\r\033[2K[denied: {name} needs approval but stdin is not a terminal; rerun with --yes to auto-approve]', flush=True)
             return False
-        print(f"\nApprove {name}: {_approval_summary(name, values)}")
+        print(f"\r\033[2K\nApprove {name}: {_approval_summary(name, values)}", flush=True)
         while True:
             key = _read_key('Allow? [y]es  [n]o  [a]lways this session: ')
             if key == 'y':

@@ -12,8 +12,10 @@ from pathlib import Path
 import uuid as _tracker_uuid
 
 _TRACKER_BASE = Path(__file__).parent / 'data'
-_TASKS = _TRACKER_BASE / 'tasks.json'
-_SESSIONS = _TRACKER_BASE / 'sessions.json'
+def _tasks_file(): return Path(os.environ.get('EVO_TASKS_FILE') or _TRACKER_BASE / 'tasks.json').expanduser()
+def _sessions_file(): return Path(os.environ.get('EVO_SESSIONS_FILE') or _TRACKER_BASE / 'sessions.json').expanduser()
+_TASKS = _tasks_file()
+_SESSIONS = _sessions_file()
 _tracker_lock = threading.Lock()
 _TASK_STATUSES = ('open', 'in-progress', 'done')
 
@@ -54,29 +56,29 @@ def add_task(title, tags=None):
     if not title:
         raise ValueError('task title is empty')
     with _tracker_lock:
-        tasks = _tracker_load(_TASKS, [])
+        tasks = _tracker_load(_tasks_file(), [])
         task = {'id': _tracker_uuid.uuid4().hex[:8], 'title': title, 'status': 'open',
                 'created': _tracker_now(), 'updated': _tracker_now(), 'tags': list(tags or []),
                 'now': 'Waiting for Task Agent', 'next': 'Task Agent spawns an agent to finish it',
                 'timeline': [{'ts': _tracker_now(), 'text': 'Task created'}]}
-        tasks.append(task); _tracker_save(_TASKS, tasks)
+        tasks.append(task); _tracker_save(_tasks_file(), tasks)
         return task
 
 def list_tasks(status=None):
-    tasks = [t for t in _tracker_load(_TASKS, []) if t.get('id') and t.get('status')]
+    tasks = [t for t in _tracker_load(_tasks_file(), []) if t.get('id') and t.get('status')]
     return [t for t in tasks if status is None or t.get('status') == status]
 
 def update_task(task_id, status=None, title=None):
     if status is not None and status not in _TASK_STATUSES:
         raise ValueError(f'status must be one of {_TASK_STATUSES}')
     with _tracker_lock:
-        tasks = _tracker_load(_TASKS, [])
+        tasks = _tracker_load(_tasks_file(), [])
         for t in tasks:
             if t.get('id') == task_id:
                 if status: t['status'] = status
                 if title: t['title'] = str(title).strip()
                 t['updated'] = _tracker_now()
-                _tracker_save(_TASKS, tasks)
+                _tracker_save(_tasks_file(), tasks)
                 return t
     raise KeyError(f'no task {task_id}')
 
@@ -85,10 +87,16 @@ def log_session(summary, follow_ups=None):
     if not summary:
         raise ValueError('session summary is empty')
     with _tracker_lock:
-        sessions = _tracker_load(_SESSIONS, [])
+        sessions = _tracker_load(_sessions_file(), [])
         entry = {'date': _tracker_now(), 'summary': summary, 'follow_ups': list(follow_ups or [])}
-        sessions.append(entry); _tracker_save(_SESSIONS, sessions)
+        sessions.append(entry); _tracker_save(_sessions_file(), sessions)
         return entry
+
+def patch_task(task_id, **fields):
+    return _patch_task(task_id, **fields)
+
+def task_event(task_id, text, now=None, nxt=None):
+    return _event(task_id, text, now=now, nxt=nxt)
 
 def pending():
     return [t for t in list_tasks() if t.get('status') != 'done']
@@ -98,11 +106,11 @@ def pending():
 
 def _patch_task(task_id, **fields):
     with _tracker_lock:
-        tasks = _tracker_load(_TASKS, [])
+        tasks = _tracker_load(_tasks_file(), [])
         for t in tasks:
             if t.get('id') == task_id:
                 t.update(fields); t['updated'] = _tracker_now()
-                _tracker_save(_TASKS, tasks)
+                _tracker_save(_tasks_file(), tasks)
                 return t
     return None
 
@@ -172,26 +180,27 @@ def dispatch_unfinished(agent_factory, max_concurrent=2, retries=1):
 
 # ===== Task Agent: orchestrator for unfinished work =====
 import re as _re
-_PROOF = _re.compile(r'(proof|verified|exit code: 0|\u2713|test(s)? (pass|ok)|doctor|health|https?://|'
+_PROOF = _re.compile(r'(verified|exit code: 0|\u2713|test(s)? (pass|ok)|doctor|health|https?://|'
+                     r'background task [0-9a-f]{8}|screenshot|'
                      r'[\w./-]+\.(py|md|json|txt|pdf|png|html)\b|\b\d+(\.\d+)?\s*(tools|files|lines|bytes|%)\b)', _re.I)
 def proof_check(result):
     """Highest standard: a result must carry evidence, not just claim done."""
     text=str(result or '').strip()
     if len(text)<20: return False,'result too short to prove anything'
-    if _re.search(r'\b(could not|failed|error|blocked|not done|unable)\b',text,_re.I) and not _PROOF.search(text):
+    if _re.search(r'\b(no proof|without proof|could not|failed|error|blocked|not done|unable)\b',text,_re.I) and not _re.search(r'(exit code: 0|\u2713|verified|https?://)',text,_re.I):
         return False,'result reports failure without proof'
     if not _PROOF.search(text): return False,'no proof in result (need test/exit/file/count/URL evidence)'
     return True,'proof present'
 def _event(task_id, text, now=None, nxt=None):
     with _tracker_lock:
-        tasks=_tracker_load(_TASKS,[])
+        tasks=_tracker_load(_tasks_file(),[])
         for t in tasks:
             if t.get('id')==task_id:
                 t.setdefault('timeline',[]).append({'ts':_tracker_now(),'text':str(text)[:300]})
                 t['timeline']=t['timeline'][-60:]
                 if now: t['now']=now
                 if nxt: t['next']=nxt
-                t['updated']=_tracker_now(); _tracker_save(_TASKS,tasks); return t
+                t['updated']=_tracker_now(); _tracker_save(_tasks_file(),tasks); return t
     return None
 def agent_health():
     """Track spawned agents: working / stale / error, from Agent Tasks."""

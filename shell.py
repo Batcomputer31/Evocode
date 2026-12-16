@@ -206,7 +206,10 @@ def main():
                     reply_started[0] = True
                 print(text, end='', flush=True)
         elif kind == 'tool':
-            _flush_reply()
+            if verbose[0]:
+                _flush_reply()
+            else:
+                reply_text.clear(); flushed[0] = 0  # interim narration: drop
             reply_started[0] = False
             last_tool[0] = (value['name'], value.get('arguments') or {})
             if verbose[0]:
@@ -216,20 +219,34 @@ def main():
         elif kind == 'result':
             if verbose[0]:
                 print(_truncate(safe(value)), flush=True)
-            else:
-                _sum = _summarize_result(last_tool[0][0], last_tool[0][1], str(value))
-                if _sum.strip().startswith('✗'):
-                    print('\r\033[2K' + _sum if sys.stdout.isatty() else _sum, flush=True)
-                elif sys.stdout.isatty():
-                    _spin_start('Working')
+            elif sys.stdout.isatty():
+                _spin_start('Working')  # quiet: Working only, outcome at end
         elif kind == 'notice':
-            _flush_reply()
-            text = _truncate(safe(value)) if verbose[0] else render_markdown(_collapse_code(safe(value), show_code[0]))
-            print('\n' + text, flush=True)
+            if verbose[0]:
+                _flush_reply()
+                print('\n' + _truncate(safe(value)), flush=True)
+            elif sys.stdout.isatty():
+                _spin_start('Working')  # quiet: no narration/handoff lines
+        elif kind == 'final':
+            _spin_stop()
+            reply_text.clear(); flushed[0] = 0
+            print('\nEVO › ' + render_markdown(
+                safe(_collapse_code(str(value), show_code[0]))), flush=True)
         elif kind == 'status':
             _spin_start('Working')
 
-    approve = make_approve(args.yes)
+    _base_approve = make_approve(args.yes)
+    def approve(name, values):
+        _spin_stop()  # spinner must never garble the approval prompt
+        try:
+            return _base_approve(name, values)
+        finally:
+            try:
+                busy = _busy[0]
+            except Exception:
+                busy = False
+            if busy and sys.stdout.isatty():
+                _spin_start('Working')
 
     if args.base_url:
         os.environ['EVO_BASE_URL'] = args.base_url
