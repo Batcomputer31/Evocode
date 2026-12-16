@@ -479,6 +479,13 @@ aside{background:rgba(4,14,8,.58);backdrop-filter:blur(22px) saturate(1.3);
 .msg.evo th{background:rgba(255,255,255,.07);color:#fff}
 .msg.evo th,.msg.evo td{border-bottom-color:rgba(255,255,255,.14)}
 .msg.evo .code-copy{border-color:rgba(255,255,255,.28);background:#0a0d0b;color:#fff}
+.msg code,.msg.evo code{color:#3dff5e}
+.msg pre,.msg.evo pre,.msg .code-block pre,.msg.evo .code-block pre{color:#3dff5e}
+.msg pre code,.msg.evo pre code{color:inherit}
+.msg .tok-k{color:#ffe600;font-weight:700}
+.msg .tok-s{color:#7dd3fc}
+.msg .tok-n{color:#c084fc}
+.msg .tok-c{color:#8a938e;font-style:italic}
 .msg.evo .msg-meta,.msg.evo .copy-btn{color:rgba(255,255,255,.62)}
 .msg-row .msg.me{width:fit-content;max-width:min(78%,560px);padding:9px 15px;
   border-radius:20px;border:1px solid rgba(95,190,125,.45);
@@ -1388,6 +1395,19 @@ function mdInline(raw) {
        .replace(/~~([^~]+)~~/g, '<s>$1</s>');
   return t.replace(/\u0001(\d+)\u0002/g, (m, i) => '<code>' + codes[+i] + '</code>');
 }
+function highlightCode(raw) {
+  const keywords = new Set(('and as assert async await break case catch class const continue def default del do elif else except export extends false finally fn for from function if import in instanceof interface is lambda let mut new nil none not null of or package pass private protected public return self static struct super switch this throw true try type typeof var void while with yield True False None').split(' '));
+  const re = /(\/\/[^\n]*|^[ \t]*#[^\n]*|\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->)|(\"\"\"[\s\S]*?\"\"\"|\'\'\'[\s\S]*?\'\'\'|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\b(0x[\da-fA-F_]+|\d[\d_]*(?:\.\d+)?(?:e[+-]?\d+)?)\b|\b([A-Za-z_$][\w$]*)\b/gm;
+  let out = '', last = 0, m;
+  while ((m = re.exec(raw))) {
+    out += esc(raw.slice(last, m.index));
+    const cls = m[1] ? 'tok-c' : m[2] ? 'tok-s' : m[3] ? 'tok-n'
+      : keywords.has(m[4]) ? 'tok-k' : '';
+    out += cls ? `<span class="${cls}">${esc(m[0])}</span>` : esc(m[0]);
+    last = re.lastIndex;
+  }
+  return out + esc(raw.slice(last));
+}
 function renderMarkdown(text) {
   const src = String(text || '').replace(/\r\n?/g, '\n');
   const blocks = [];
@@ -1407,7 +1427,7 @@ function renderMarkdown(text) {
       const code = `<div class="code-block${block.lang ? ' has-lang' : ''}">` +
         (block.lang ? `<span class="code-lang">${esc(block.lang)}</span>` : '') +
         `<button class="code-copy" type="button">Copy</button>` +
-        `<pre><code>${esc(block.v)}</code></pre></div>`;
+        `<pre><code>${highlightCode(block.v)}</code></pre></div>`;
       html += settings.quiet && lines > 8
         ? `<details><summary>Code · ${lines} lines</summary>${code}</details>` : code;
       continue;
