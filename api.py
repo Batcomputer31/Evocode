@@ -15,6 +15,7 @@ POST /tasks,/goals    -> add/update tasks and goals (auth)
 POST /settings        -> voice/model/quiet/theme (auth)
 POST /action          -> doctor/browser/vpn/markets/voice sample (auth)
 GET  /browser-state   -> live browser panel state (auth)
+GET  /agents          -> spawned-agent windows state (auth)
 GET  /browser-shot    -> live browser frame jpeg + meta headers (auth)
 Password: evo --web-password stores only a salted PBKDF2 hash in
 data/web-auth.json (0600, git-ignored), never plaintext. Login is
@@ -874,6 +875,9 @@ def serve(agent_factory, port=8765):
             if not self._authed():
                 return self._send(401, {'error': 'unauthorized'})
             try:
+                if path == '/agents':
+                    from agent import live_agents
+                    return self._send(200, {'agents': live_agents()})
                 if path == '/browser-state':
                     import browser
                     return self._send(200, browser.browser_live_state())

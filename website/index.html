@@ -713,6 +713,46 @@ input[type="range"]{width:100%;accent-color:var(--green)}
   #browser-panel.min{width:min(75vw,380px)}
 }
 
+
+/* ---------- spawned-agent floating windows ---------- */
+#agent-windows{position:fixed;inset:0;z-index:59;pointer-events:none}
+.agent-window{position:fixed;top:14px;right:14px;pointer-events:auto;
+  width:min(75vw,560px);max-height:min(72dvh,760px);display:flex;flex-direction:column;
+  overflow:hidden;border-radius:22px;color:var(--text);
+  background:linear-gradient(160deg,rgba(29,92,52,.22),rgba(4,18,10,.58) 42%,rgba(122,95,16,.14));
+  background-color:rgba(5,16,10,.92);border:1px solid rgba(154,122,30,.65);
+  box-shadow:0 38px 100px rgba(0,0,0,.78),0 14px 38px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.06) inset;
+  backdrop-filter:blur(20px) saturate(1.25);-webkit-backdrop-filter:blur(20px) saturate(1.25);
+  animation:agentin .42s cubic-bezier(.22,.9,.26,1) both}
+@keyframes agentin{from{opacity:0;transform:translateX(34px) scale(.985)}to{opacity:1;transform:none}}
+.agent-window:before{content:"";position:absolute;inset:0 0 auto 0;height:3px;z-index:3;
+  background:linear-gradient(90deg,transparent,var(--gold),#c9b678,var(--gold),transparent);
+  background-size:220% 100%;animation:goldflow 3.2s linear infinite}
+.agent-window.done:before,.agent-window.error:before,.agent-window.stopped:before{animation:none}
+.aw-bar{display:flex;align-items:center;gap:9px;padding:13px 14px 11px;cursor:grab;
+  touch-action:none;user-select:none;-webkit-user-select:none;
+  border-bottom:1px solid rgba(154,122,30,.30);
+  background:linear-gradient(180deg,rgba(18,53,31,.55),rgba(4,18,10,.25))}
+.aw-live{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto;padding:5px 11px;
+  border-radius:99px;border:1px solid rgba(154,122,30,.7);background:rgba(3,16,10,.72);
+  color:#c9b678;font-size:11px;font-weight:900;letter-spacing:.16em}
+.aw-live i{width:8px;height:8px;border-radius:50%;background:#2a7a4a;
+  box-shadow:0 0 0 0 rgba(53,208,127,.55);animation:livepulse 1.6s ease-out infinite}
+.agent-window.done .aw-live i{background:var(--gold2);animation:none;box-shadow:none}
+.agent-window.error .aw-live i,.agent-window.stopped .aw-live i{background:#b0483a;animation:none;box-shadow:none}
+.aw-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-weight:850;color:var(--gold2)}
+.aw-time{flex:0 0 auto;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.aw-body{overflow:auto;padding:14px 16px 16px;display:flex;flex-direction:column;gap:10px}
+.aw-title{font-size:19px;font-weight:850;color:var(--gold2);overflow-wrap:anywhere}
+.aw-label{font-size:11px;font-weight:900;letter-spacing:.16em;color:var(--muted)}
+.aw-task{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.aw-activity{color:#b9d8c2;font-weight:700}
+.aw-result{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;
+  border-top:1px solid rgba(154,122,30,.28);padding-top:11px}
+.agent-window.min .aw-body{display:none}
+@media (max-width:900px){.agent-window{right:10px;top:10px;width:75vw;border-radius:20px}}
+
 /* ---------- responsive ---------- */
 @media (max-width:900px){
   #app{grid-template-columns:minmax(0,1fr)}
@@ -1062,6 +1102,8 @@ input[type="range"]{width:100%;accent-color:var(--green)}
   <div class="bp-resize" id="bp-resize" aria-hidden="true" title="Drag to resize"></div>
 </section>
 
+
+<div id="agent-windows" aria-live="polite"></div>
 
 <!-- Voice face -->
 <div id="voice-overlay" role="dialog" aria-modal="true" aria-label="EVO voice">
@@ -2386,6 +2428,94 @@ async function bpPollState() {
 }
 bpPollState();
 
+
+
+/* ---------- spawned-agent floating windows ---------- */
+const awSeen = new Set(), awClosed = new Set(store.get('evo_agent_closed', []));
+let awBaseline = false, awTimer = 0;
+function awElapsed(a) {
+  const sec = Math.max(0, Math.floor(((a.status === 'working' ? Date.now()/1000 : a.updated) - a.started)));
+  return sec < 60 ? sec + 's' : Math.floor(sec/60) + 'm ' + String(sec%60).padStart(2,'0') + 's';
+}
+function awRender(agents) {
+  const box = $('agent-windows');
+  const live = agents.filter(a => !awClosed.has(a.id));
+  if (!awBaseline) {  // reload: show working agents, don't resurrect old results
+    awBaseline = true;
+    agents.forEach(a => { if (a.status !== 'working') awSeen.add(a.id); });
+  }
+  const show = live.filter(a => a.status === 'working' || !awSeen.has(a.id) ||
+                                box.querySelector('[data-agent="' + a.id + '"]'));
+  show.forEach(a => awSeen.add(a.id));
+  const keep = new Set(show.map(a => a.id));
+  box.querySelectorAll('.agent-window').forEach(el => {
+    if (!keep.has(el.dataset.agent)) el.remove();
+  });
+  show.slice(-4).forEach((a, i) => {
+    let el = box.querySelector('[data-agent="' + a.id + '"]');
+    if (!el) {
+      el = document.createElement('section');
+      el.className = 'agent-window'; el.dataset.agent = a.id;
+      el.setAttribute('aria-label', 'Spawned agent ' + a.name);
+      el.innerHTML =
+        '<div class="aw-bar"><span class="aw-live"><i></i><span class="aw-status"></span></span>' +
+        '<span class="aw-name"></span><span class="aw-time"></span>' +
+        '<button class="bp-btn aw-min" type="button" aria-label="Minimise agent window" title="Minimise">' +
+        '<svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>' +
+        '<button class="bp-btn aw-close" type="button" aria-label="Close agent window" title="Close">' +
+        '<svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>' +
+        '<div class="aw-body"><div class="aw-title"></div><div><div class="aw-label">TASK</div><div class="aw-task"></div></div>' +
+        '<div class="aw-activity"></div><div class="aw-result" hidden></div></div>';
+      box.appendChild(el);
+      el.querySelector('.aw-close').onclick = () => {
+        awClosed.add(a.id);
+        store.set('evo_agent_closed', [...awClosed].slice(-50));
+        el.remove();
+      };
+      el.querySelector('.aw-min').onclick = () => el.classList.toggle('min');
+      const bar = el.querySelector('.aw-bar');
+      bar.addEventListener('pointerdown', e => {
+        if (e.button > 0 || e.target.closest('button')) return;
+        const r = el.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+        el.style.left = r.left + 'px'; el.style.top = r.top + 'px'; el.style.right = 'auto';
+        bar.setPointerCapture(e.pointerId);
+        const move = ev => {
+          el.style.left = Math.min(Math.max(4, ev.clientX - dx), Math.max(4, innerWidth - r.width - 4)) + 'px';
+          el.style.top = Math.min(Math.max(4, ev.clientY - dy), Math.max(4, innerHeight - 64)) + 'px';
+        };
+        const up = () => { bar.removeEventListener('pointermove', move);
+          bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up); };
+        bar.addEventListener('pointermove', move);
+        bar.addEventListener('pointerup', up);
+        bar.addEventListener('pointercancel', up);
+      });
+    }
+    if (!el.style.left) {  // cascade each new window off the top-right corner
+      el.style.top = (14 + i * 56) + 'px';
+      el.style.right = (14 + i * 22) + 'px';
+    }
+    el.classList.remove('working','done','error','stopped');
+    el.classList.add(a.status || 'working');
+    el.querySelector('.aw-status').textContent =
+      a.status === 'working' ? 'LIVE' : String(a.status || '').toUpperCase();
+    el.querySelector('.aw-name').textContent = '[' + a.name + ']';
+    el.querySelector('.aw-title').textContent = 'Agent [' + a.name + ']';
+    el.querySelector('.aw-time').textContent = awElapsed(a);
+    el.querySelector('.aw-task').textContent = a.task || '';
+    el.querySelector('.aw-activity').textContent = a.activity || '';
+    const res = el.querySelector('.aw-result');
+    res.hidden = !a.result;
+    if (a.result && res.textContent !== a.result) res.textContent = a.result;
+  });
+}
+async function awPoll() {
+  clearTimeout(awTimer);
+  if (!$('app').hidden) {
+    try { awRender((await api('/agents')).agents || []); } catch {}
+  }
+  awTimer = setTimeout(awPoll, 1200);
+}
+awPoll();
 
 /* ---------- voice face: star-particle canvas ---------- */
 let voiceMode = 'idle';            // idle | listening | working | speaking

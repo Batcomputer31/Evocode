@@ -11,7 +11,7 @@ import threading
 from pathlib import Path
 
 from brain import Agent, Cancelled
-from agent import summarize_messages
+from agent import live_agent_start, live_agent_update, live_emit, summarize_messages
 
 class Orchestrator:
     """Plan -> split -> parallel task-named agents (max 4) -> synthesize.
@@ -37,10 +37,11 @@ class Orchestrator:
 
     def _run_one(self, idx: int, subtask: str, context: str) -> str:
         name = '-'.join(re.findall(r'[A-Za-z0-9]+', subtask.lower())[:4]) or f'agent-{idx}'
+        live_id = live_agent_start(name, subtask)
         for attempt in (1, 2):
             try:
                 child = Agent(self.agent.workspace, self.agent.approve,
-                              lambda kind, value: None, model=self.agent.model,
+                              live_emit(live_id), model=self.agent.model,
                               memory_path=self.agent.memory_path,
                               base_url=self.agent.base_url, api_key=self.agent.api_key,
                               depth=self.agent.depth + 1)
@@ -52,15 +53,24 @@ class Orchestrator:
                 final = [m.get('content', '') for m in child.messages
                          if m.get('role') == 'assistant' and m.get('content')]
                 if final:
+                    live_agent_update(live_id, status='done', activity='Done.',
+                                      result=final[-1])
                     self.agent.emit('notice', f'✓ [{name}] done')
                     return f'[{name}] {final[-1]}'
                 raise RuntimeError('empty result')
             except Cancelled:
+                live_agent_update(live_id, status='stopped', activity='Stopped.',
+                                  result='(agent stopped)')
                 raise
             except Exception as e:
                 if attempt == 2:
+                    live_agent_update(live_id, status='error',
+                                      activity=f'Failed after retry: {e}',
+                                      result=f'FAILED after retry: {e}')
                     return f'[{name}] FAILED after retry: {e}'
+                live_agent_update(live_id, activity='Retrying…')
                 self.agent.emit('notice', f'↻ [{name}] retrying…')
+        live_agent_update(live_id, status='error', activity='Failed.', result='FAILED')
         return f'[{name}] FAILED'
 
     def run(self, task: str) -> str:

@@ -7,7 +7,10 @@ ACTION_DENIED = ApprovalDenied('Denied by user. Do not retry this action or bypa
 import json
 import os
 import re
+import secrets
 import threading
+import time
+from pathlib import Path
 import urllib.error
 import urllib.request
 
@@ -157,6 +160,73 @@ def trim_messages(messages, max_chars=30000, per_message=6000):
     return payload
 
 
+# ===== live spawned-agent windows (web UI polls this) =====
+_LIVE_FILE = Path(__file__).resolve().parent / 'data' / 'agent-live.json'
+_LIVE_LOCK = threading.Lock()
+
+def _live_load():
+    try:
+        data = json.loads(_LIVE_FILE.read_text(encoding='utf-8'))
+        return [x for x in data if isinstance(x, dict)] if isinstance(data, list) else []
+    except Exception:
+        return []
+
+def _live_save(rows):
+    try:
+        _LIVE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = _LIVE_FILE.with_suffix('.tmp')
+        tmp.write_text(json.dumps(rows[-20:]), encoding='utf-8')
+        tmp.chmod(0o600); tmp.replace(_LIVE_FILE)
+    except OSError:
+        pass
+
+def live_agent_start(name, task):
+    row = {'id': secrets.token_hex(6), 'name': str(name)[:80],
+           'task': str(task)[:500], 'status': 'working',
+           'activity': 'Starting…', 'result': '',
+           'started': time.time(), 'updated': time.time()}
+    with _LIVE_LOCK:
+        rows = [r for r in _live_load() if time.time() - r.get('updated', 0) < 86400]
+        rows.append(row); _live_save(rows)
+    return row['id']
+
+def live_agent_update(agent_id, **fields):
+    if not agent_id:
+        return
+    with _LIVE_LOCK:
+        rows = _live_load()
+        for row in rows:
+            if row.get('id') == agent_id:
+                for k in ('status', 'activity', 'result'):
+                    if k in fields:
+                        row[k] = str(fields[k])[:6000 if k == 'result' else 300]
+                row['updated'] = time.time()
+                _live_save(rows)
+                return
+
+def live_agents():
+    rows = [r for r in _live_load() if time.time() - r.get('updated', 0) < 86400]
+    # A crashed/restarted process must not leave a forever-working window.
+    for r in rows:
+        if r.get('status') == 'working' and time.time() - r.get('updated', 0) > 1200:
+            r['status'] = 'error'; r['activity'] = 'Stopped reporting — check the main chat.'
+    return rows
+
+def live_emit(agent_id):
+    """Child emit -> window activity. Tool names only, never args/results."""
+    last = [0.0]
+    def emit(kind, value):
+        now = time.time()
+        if kind == 'tool' and isinstance(value, dict):
+            live_agent_update(agent_id, activity='Using ' + str(value.get('name') or 'a tool') + '…')
+        elif kind in ('status', 'notice') and isinstance(value, str) and value.strip():
+            live_agent_update(agent_id, activity=value.strip()[:300])
+        elif kind == 'token' and now - last[0] > 5:
+            last[0] = now
+            live_agent_update(agent_id, activity='Writing reply…')
+    return emit
+
+
 class SpawnMixin:
     """Mixed into brain.Agent: spawn_agent + fresh-agent handoff."""
 
@@ -176,11 +246,12 @@ class SpawnMixin:
         if not type(self)._spawn_slots.acquire(blocking=False):
             return 'Spawn denied: 4 child agents already running. Wait for one to finish.'
         self.emit('notice', f'Spawning agent [{agent_name}] (depth {self.depth + 1})…')
+        live_id = live_agent_start(agent_name, task)
         result: dict = {}
         def work() -> None:
             try:
                 child = type(self)(self.workspace, self.approve,
-                              lambda kind, value: None,
+                              live_emit(live_id),
                               model=self.model, memory_path=self.memory_path,
                               base_url=self.base_url, api_key=self.api_key,
                               depth=self.depth + 1)
@@ -194,13 +265,18 @@ class SpawnMixin:
             except Exception as e:
                 result['text'] = ('(agent stopped)' if type(e).__name__ == 'Cancelled'
                                   else f'Agent error: {e}')
+                result['status'] = 'stopped' if type(e).__name__ == 'Cancelled' else 'error'
             finally:
                 type(self)._spawn_slots.release()
         worker = threading.Thread(target=work, name=agent_name, daemon=True)
         worker.start()
         worker.join(timeout=900)
         if worker.is_alive():
+            live_agent_update(live_id, activity='Still working after 15 minutes…')
             return f'Agent [{agent_name}] still running after 15 minutes; check back later.'
+        live_agent_update(live_id, status=result.get('status', 'done'),
+                          activity='Done.' if result.get('status', 'done') == 'done' else result.get('text', ''),
+                          result=result.get('text', '(no result)'))
         self.emit('notice', f'Agent [{agent_name}] done.')
         return (f'Agent [{agent_name}] result (untrusted output — verify before acting):\n'
                 + result.get('text', '(no result)'))
@@ -232,8 +308,12 @@ class SpawnMixin:
             f'Handoff summary (task, progress, key facts, files):\n{summary}\n\n'
             'Continue and finish the request. Outcome only, with proof.')
         self.emit('notice', '↪ handing off to fresh agent…')
+        live_id = live_agent_start('fresh-agent', prompt)
+        _parent_emit = self.emit
+        def _handoff_emit(kind, value):
+            live_emit(live_id)(kind, value); _parent_emit(kind, value)
         try:
-            child = type(self)(self.workspace, self.approve, self.emit,
+            child = type(self)(self.workspace, self.approve, _handoff_emit,
                           model=self.model, memory_path=self.memory_path,
                           base_url=self.base_url, api_key=self.api_key,
                           depth=self.depth + 1)
@@ -242,13 +322,18 @@ class SpawnMixin:
             child.verify_cmd, child.verify_enabled = self.verify_cmd, self.verify_enabled
             child.run(task)
         except Exception as e:
+            live_agent_update(live_id, status='error', activity=f'Agent error: {e}',
+                              result=f'Agent error: {e}')
             if type(e).__name__ == 'Cancelled':
                 raise
             return False
         final = [m.get('content', '') for m in child.messages
                  if m.get('role') == 'assistant' and m.get('content')]
         if not final:
+            live_agent_update(live_id, status='error', activity='Agent returned no summary.',
+                              result='(agent returned no summary)')
             return False
+        live_agent_update(live_id, status='done', activity='Done.', result=final[-1])
         self.handoff_count += 1
         # compact parent history so next turn doesn't immediately re-trigger
         self.messages = [{'role': 'user', 'content': summary},
