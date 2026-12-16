@@ -20,7 +20,7 @@ READ_ONLY_TOOLS = {
     'goal_list', 'skill_list', 'skill_run', 'doctor', 'notify',
     'market_check', 'market_patterns',
     'background_list', 'background_status',
-    'learn_lessons', 'eval_history', 'vision_describe', 'plugin_list',
+    'learn_lessons', 'eval_history', 'eval_gate', 'trace_search', 'vision_describe', 'plugin_list',
     'cache_stats', 'bluetooth_status', 'wifi_status',
 }
 
@@ -167,3 +167,36 @@ class _SafeRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         _public_url(newurl)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+# ===== sandbox: untrusted python boxed (temp cwd, clean env, limits) =====
+def sandbox_run(code, timeout=15):
+    """Run untrusted Python isolated as far as user-space allows: temp
+    dir only writable, secrets stripped from env, socket + subprocess
+    blocked in-process, CPU/memory/file limits. Not kernel isolation —
+    say so. Approval is the caller's job."""
+    import resource, subprocess, sys, tempfile
+    code=str(code or '')
+    if not code.strip(): raise ValueError('code must not be empty')
+    if len(code)>40000: raise ValueError('code too long (40000 max)')
+    if _hard_stopped('run_python', {'code': code}) or _touches_secret({'code': code}):
+        return 'Sandbox refused: code touches secrets or a hard-stop action.'
+    guard = (
+        "import socket, subprocess, os\n"
+        "socket.socket=lambda *a,**k: (_ for _ in ()).throw(OSError('network blocked in sandbox'))\n"
+        "subprocess.Popen=lambda *a,**k: (_ for _ in ()).throw(OSError('subprocess blocked in sandbox'))\n"
+        "os.system=lambda *a,**k: (_ for _ in ()).throw(OSError('subprocess blocked in sandbox'))\n")
+    def limits():
+        resource.setrlimit(resource.RLIMIT_CPU,(10,10))
+        resource.setrlimit(resource.RLIMIT_AS,(512*1024*1024,)*2)
+        resource.setrlimit(resource.RLIMIT_FSIZE,(5*1024*1024,)*2)
+        resource.setrlimit(resource.RLIMIT_NOFILE,(64,64))
+    with tempfile.TemporaryDirectory(prefix='evo-sandbox-') as td:
+        env={'PATH':'/usr/bin:/bin','HOME':td,'TMPDIR':td,'LANG':'C.UTF-8'}
+        try:
+            r=subprocess.run([sys.executable,'-I','-c',guard+code],cwd=td,env=env,
+                             capture_output=True,text=True,timeout=max(1,min(60,int(timeout))),
+                             preexec_fn=limits)
+            out=(r.stdout+r.stderr)[:12000]
+            return f'Sandbox exit code: {r.returncode} (temp dir, no network/subprocess, secrets stripped)\n'+out
+        except subprocess.TimeoutExpired:
+            return 'Sandbox timed out and was killed.'

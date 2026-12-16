@@ -60,33 +60,18 @@ def search_in_files(agent, args):
 
 def search_memory(agent, args):
     agent.check()
-    q = args['query'].strip().lower()
+    q = args['query'].strip()
     if not q:
         raise ValueError('query must not be empty')
-    roots = [agent.memory_path]
-    notes = agent.memory_path.parent / 'notes'
-    if notes.is_dir():
-        roots += sorted(notes.glob('*.md'))
-    hits = []
-    for fp in roots:
-        try:
-            lines = fp.read_text(encoding='utf-8', errors='replace').splitlines()
-        except OSError:
-            continue
-        for i, line in enumerate(lines):
-            if q in line.lower():
-                ctx = ' | '.join(l.strip() for l in lines[max(0, i - 1):i + 2] if l.strip())
-                hits.append(f'{fp.name}:{i + 1}: {ctx[:300]}')
-                if len(hits) >= 40:
-                    return '\n'.join(hits + ['[truncated at 40 matches]'])
+    import memory as _memory
+    hits = [f'{name}:{ln}: {text} (score {score})'
+            for score, name, ln, text in _memory.semantic_search(q, agent.memory_path)]
     try:
-        import memory as _memory
-        pats = [x for x in _memory.patterns(agent.memory_path.parent) if q in x.lower()]
+        pats = [x for x in _memory.patterns(agent.memory_path.parent) if q.lower() in x.lower()]
     except Exception:
         pats = []
-    if pats:
-        hits += ['pattern: ' + x for x in pats]
-    return '\n'.join(hits) if hits else '(no memory matches)'
+    hits += ['pattern: ' + x for x in pats]
+    return chr(10).join(hits) if hits else '(no memory matches)'
 
 def quarantine_save(agent, args, denied):
     if not agent.approve('quarantine_save', {'name': args['name'], 'content': f"({len(args['content'])} chars)"}):

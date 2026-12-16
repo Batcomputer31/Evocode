@@ -137,6 +137,11 @@ TOOLS = [
     tool('bluetooth_connect', 'Connect a Bluetooth device by MAC from bluetooth_scan. Approval required.', {'mac': 'MAC like AA:BB:CC:DD:EE:FF'}, ['mac']),
     tool('wifi_status', 'Wifi connection status and signal. Read-only.', {}, []),
     tool('wifi_scan', 'Scan nearby wifi networks with signal/security. Approval required.', {}, []),
+    tool('task_agent', 'Task Agent orchestrator: action run spawns agents to finish every unfinished task with proof check; action status tracks tasks/agents Now/Next. Approval required for run.', {'action': 'run or status'}, []),
+    tool('trace_search', 'Search run traces (what happened, which tool, why it failed). Read-only.', {'query': 'Optional filter word'}, []),
+    tool('checkpoint_resume', 'Resume the last interrupted run from its checkpoint (exact messages). Approval required.', {}, []),
+    tool('sandbox_run', 'Run untrusted Python boxed: temp dir, no network/subprocess, secrets stripped, limits. Approval required.', {'code': 'Python code to run in sandbox'}, ['code']),
+    tool('eval_gate', 'Evals gate: compile, tools, hard-stop, sandbox, semantic memory checks. PASS/FAIL. Read-only.', {}, []),
     tool('wifi_connect', 'Connect to a wifi network by SSID. Password used for connection only, never stored by EVO. Approval required.', {'ssid': 'Network name from wifi_scan', 'password': 'Optional wifi password'}, ['ssid']),
 ]
 
@@ -719,6 +724,23 @@ class Agent(MemoryMixin, SpawnMixin):
         return message
 
     def run(self, prompt):
+        import secrets as _secrets
+        from agent import trace_event, checkpoint_save, checkpoint_clear
+        run_id = _secrets.token_hex(4)
+        self._run_id = run_id
+        trace_event(run_id, 'run-start', str(prompt)[:300])
+        checkpoint_save(prompt, self.messages + [{'role': 'user', 'content': prompt}], self.workspace)
+        try:
+            out = self._run_turn(prompt)
+        except Exception as e:
+            trace_event(run_id, 'run-error', f'{type(e).__name__}: {e}')
+            checkpoint_save(prompt, self.messages, self.workspace)
+            raise
+        trace_event(run_id, 'run-done', 'turn finished')
+        checkpoint_clear()
+        return out
+
+    def _run_turn(self, prompt):
         # model router: small/fast for simple, big for hard (env-configured)
         _small, _big = os.environ.get('EVO_MODEL_SMALL', ''), os.environ.get('EVO_MODEL_BIG', '')
         if _small or _big:
@@ -909,6 +931,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     function = call['function']
                     name, args = function['name'], function['arguments']
                     self.emit('tool', {'name': name, 'arguments': args})
+                    from agent import trace_event as _te, checkpoint_save as _cs
+                    _te(getattr(self, '_run_id', ''), 'tool', name)
+                    _cs(prompt, self.messages, self.workspace)
                     _key = name + '|' + json.dumps(args, sort_keys=True, default=str)
                     _call_counts[_key] = _call_counts.get(_key, 0) + 1
                     try:
@@ -1067,6 +1092,47 @@ def shed_run(agent, name, args):
         title = args.get('title', '').strip() or None
         t = update_task(task_id, status=status, title=title)
         return 'Updated %s — %s\nStatus: %s | Tags: %s' % (t['id'], t['title'], t['status'], ', '.join(t.get('tags', [])))
+    if name == 'task_agent':
+        import task_manager as _tm
+        if str(args.get('action') or 'status').strip().lower() != 'run':
+            agent.check(); return _tm.task_agent_status()
+        if not agent.approve(name, dict(args)):
+            return ACTION_DENIED
+        agent.check()
+        def _tfactory(task):
+            return Agent(agent.workspace, agent.approve, lambda k, v: None,
+                         model=agent.base_model, memory_path=agent.memory_path,
+                         base_url=agent.base_url, api_key=agent.api_key, depth=1)
+        return _tm.task_agent_run(_tfactory)
+    if name == 'trace_search':
+        agent.check()
+        from agent import search_traces
+        return search_traces(args.get('query') or '')
+    if name == 'sandbox_run':
+        if not agent.approve(name, {'code': f"({len(args['code'])} chars)"}):
+            return ACTION_DENIED
+        agent.check()
+        import security as _sec
+        return _sec.sandbox_run(args['code'])
+    if name == 'eval_gate':
+        agent.check()
+        import evals as _evals
+        return _evals.gate_offline()[1]
+    if name == 'checkpoint_resume':
+        if not agent.approve(name, {}):
+            return ACTION_DENIED
+        agent.check()
+        from agent import checkpoint_load
+        ck = checkpoint_load()
+        if not ck:
+            return 'No checkpoint to resume.'
+        agent.messages = [m for m in ck['messages'] if isinstance(m, dict)]
+        agent.run('Resume the interrupted task from the checkpoint. Verify state '
+                  'before repeating any action, then finish it with proof. '
+                  'Original request: ' + str(ck.get('prompt') or ''))
+        final = [m.get('content', '') for m in agent.messages
+                 if m.get('role') == 'assistant' and m.get('content')]
+        return final[-1] if final else '(resumed, no summary)'
     if name == 'task_dispatch':
         if not agent.approve(name, dict(args)):
             return ACTION_DENIED

@@ -406,3 +406,53 @@ class SpawnMixin:
                          {'role': 'assistant', 'content': final[-1]}]
         return True
 
+# ===== traces + checkpoint/resume: replay why, resume exact spot =====
+_TRACE_FILE = Path(__file__).resolve().parent / 'data' / 'traces.jsonl'
+_CKPT_FILE = Path(__file__).resolve().parent / 'data' / 'checkpoint.json'
+_TRACE_LOCK = threading.Lock()
+def trace_event(run_id, kind, detail=''):
+    try:
+        row={'ts':time.time(),'run':str(run_id)[:20],'kind':str(kind)[:40],
+             'detail':str(detail)[:500]}
+        with _TRACE_LOCK:
+            _TRACE_FILE.parent.mkdir(parents=True,exist_ok=True)
+            with _TRACE_FILE.open('a',encoding='utf-8') as f:
+                f.write(json.dumps(row)+'\n')
+            if _TRACE_FILE.stat().st_size>2_000_000:
+                lines=_TRACE_FILE.read_text(encoding='utf-8',errors='replace').splitlines()
+                _TRACE_FILE.write_text('\n'.join(lines[-2000:])+'\n',encoding='utf-8')
+            _TRACE_FILE.chmod(0o600)
+    except OSError:
+        pass
+def search_traces(query='', limit=40):
+    try: lines=_TRACE_FILE.read_text(encoding='utf-8',errors='replace').splitlines()
+    except OSError: return '(no traces yet)'
+    q=str(query or '').lower(); out=[]
+    for line in reversed(lines):
+        if q and q not in line.lower(): continue
+        try:
+            r=json.loads(line)
+            out.append(time.strftime('%d %b %H:%M',time.localtime(r.get('ts',0)))
+                       +f" [{r.get('run','')}] {r.get('kind','')}: {r.get('detail','')}")
+        except ValueError: continue
+        if len(out)>=limit: break
+    return '\n'.join(out) if out else '(no trace matches)'
+def checkpoint_save(prompt, messages, workspace=''):
+    try:
+        data={'ts':time.time(),'prompt':str(prompt)[:2000],'workspace':str(workspace),
+              'messages':[m for m in messages if isinstance(m,dict)][-80:]}
+        _CKPT_FILE.parent.mkdir(parents=True,exist_ok=True)
+        tmp=_CKPT_FILE.with_suffix('.tmp')
+        tmp.write_text(json.dumps(data),encoding='utf-8'); tmp.chmod(0o600)
+        tmp.replace(_CKPT_FILE)
+    except (OSError,TypeError,ValueError):
+        pass
+def checkpoint_load():
+    try:
+        data=json.loads(_CKPT_FILE.read_text(encoding='utf-8'))
+        return data if isinstance(data,dict) and data.get('messages') else None
+    except (OSError,ValueError):
+        return None
+def checkpoint_clear():
+    try: _CKPT_FILE.unlink()
+    except OSError: pass

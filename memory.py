@@ -322,3 +322,48 @@ def patterns(base=None) -> list:
     except (OSError, ValueError):
         pass
     return out
+
+# ===== semantic memory: meaning search, own TF-IDF, no outside service =====
+_SYN={'car':['vehicle','ute','truck'],'vehicle':['car','ute'],'money':['pay','payment','wages','income','bank'],
+'pay':['money','payment','wages'],'job':['work','employment'],'work':['job','employment'],
+'doctor':['medical','health','clinic'],'health':['medical','doctor'],'house':['home','rent'],
+'home':['house','rent'],'phone':['mobile','call'],'computer':['evo','machine','pc'],
+'password':['login','sign-in'],'login':['password','sign-in'],'email':['mail','gmail'],
+'fast':['speed','quick'],'slow':['speed'],'voice':['speak','talk','audio'],'talk':['voice','speak']}
+def _stem(w):
+    for suf in ('ing','edly','ed','es','s'):
+        if len(w)>4 and w.endswith(suf): return w[:-len(suf)]
+    return w
+def _tokens(text):
+    import re as _re
+    return [_stem(w) for w in _re.findall(r'[a-z0-9][a-z0-9-]{1,}', str(text).lower())]
+def semantic_search(query, memory_path, limit=20):
+    """Rank memory lines by meaning (TF-IDF + synonyms), not exact words."""
+    import collections, math
+    memory_path=Path(memory_path)
+    roots=[memory_path]
+    notes=memory_path.parent/'notes'
+    if notes.is_dir(): roots+=sorted(notes.glob('*.md'))
+    docs=[]
+    for fp in roots:
+        try: lines=fp.read_text(encoding='utf-8',errors='replace').splitlines()
+        except OSError: continue
+        for i,line in enumerate(lines):
+            if line.strip(): docs.append((fp.name,i+1,line.strip(),_tokens(line)))
+    if not docs: return []
+    q=_tokens(query); expanded=list(q)
+    for w in q: expanded += [_stem(x) for x in _SYN.get(w,[])]
+    if not expanded: return []
+    df=collections.Counter()
+    for _,_,_,toks in docs: df.update(set(toks))
+    n=len(docs); idf={w:math.log(1+n/(1+c)) for w,c in df.items()}
+    qv=collections.Counter(expanded)
+    scored=[]
+    for name,ln,text,toks in docs:
+        tf=collections.Counter(toks); score=0.0
+        for w,c in qv.items():
+            if w in tf: score += (1 if w in q else 0.55)*idf.get(w,1)*(1+math.log(tf[w]))
+        if query.strip().lower() in text.lower(): score+=3
+        if score>0: scored.append((round(score,3),name,ln,text[:300]))
+    scored.sort(reverse=True)
+    return scored[:limit]

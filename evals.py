@@ -56,3 +56,51 @@ def history(limit=10):
         return '(no eval runs yet — eval_run to benchmark)'
     return '\n'.join(f"{i['ts'][:16]}  {i['score']}/{i['total']}"
                      for i in items[-limit:])
+
+def gate_offline():
+    """Gate without model: compile every module, tools unique, hard-stop
+    + sandbox + semantic memory smoke. (ok, report)."""
+    import py_compile
+    checks=[]
+    mods=sorted(BASE.glob('*.py'))
+    bad=[]
+    for m in mods:
+        try: py_compile.compile(str(m),doraise=True)
+        except Exception as e: bad.append(f'{m.name}: {e}')
+    checks.append((not bad,f'compile {len(mods)} modules'+('' if not bad else ' BAD '+bad[0][:120])))
+    try:
+        import brain
+        names=[t['function']['name'] for t in brain.TOOLS]
+        checks.append((len(names)==len(set(names)),f'{len(names)} tools, no duplicates'))
+    except Exception as e:
+        checks.append((False,f'tools import: {e}'))
+    try:
+        import security
+        checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
+        out=security.sandbox_run("print('sandbox-ok')")
+        checks.append(('sandbox-ok' in out,'sandbox runs boxed code'))
+        out=security.sandbox_run("import socket; socket.socket()")
+        checks.append(('blocked' in out,'sandbox blocks network'))
+    except Exception as e:
+        checks.append((False,f'security smoke: {e}'))
+    try:
+        import memory as _m, tempfile
+        with tempfile.TemporaryDirectory() as td:
+            mp=Path(td)/'MEMORY.md'
+            mp.write_text('- Bat drives a ute to work\n- EVO voice is Emma\n',encoding='utf-8')
+            hits=_m.semantic_search('vehicle',mp)
+            checks.append((bool(hits) and 'ute' in hits[0][3],'semantic memory finds ute for vehicle'))
+    except Exception as e:
+        checks.append((False,f'semantic smoke: {e}'))
+    ok=all(c for c,_ in checks)
+    report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
+        ('✓ ' if c else '✗ ')+label for c,label in checks)
+    return ok,report
+def gate(agent_factory=None):
+    ok,report=gate_offline()
+    if agent_factory is not None:
+        text=run(agent_factory)
+        score=int(text.split(':')[1].split('/')[0])
+        ok=ok and score>=4
+        report+='\n'+text+f"\nModel gate: {'PASS' if score>=4 else 'FAIL'} (need 4/{len(TASKS)})"
+    return ok,report

@@ -243,7 +243,7 @@ def doctor(agent=None):
                 _tok = bool(_gc('EVO_API_TOKEN'))
             except Exception:
                 _tok = False
-        lines.append(f"✓ learn/evals/vision/cache ready, {_pl.listing().splitlines()[0]}, "
+        lines.append(f"✓ learn/evals-gate/traces/resume/sandbox/semantic-memory/vision/cache ready, {_pl.listing().splitlines()[0]}, "
                      f"{_cache.stats()} {_bt}, {_ocr}, web login {'ready' if (_tok or (_EVO_BASE / 'data' / 'web-auth.json').is_file()) else 'not set (evo --web-password)'}")
     except Exception as e:
         lines.append(f'– learn/evals/vision/cache/plugins: {str(e)[:100]}')
