@@ -160,7 +160,7 @@ def trim_messages(messages, max_chars=30000, per_message=6000):
     return payload
 
 
-# ===== spawned-agent chat threads (sidebar Agents; web UI polls this) =====
+# ===== agent tasks: threads under Agent Tasks; web UI polls this =====
 _LIVE_FILE = Path(__file__).resolve().parent / 'data' / 'agent-live.json'
 _LIVE_LOCK = threading.Lock()
 
@@ -183,15 +183,33 @@ def _live_save(rows):
 def _agent_msg(role, text):
     return {'role': role, 'text': str(text)[:6000], 'ts': time.time()}
 
+def _timeline_event(kind, text):
+    return {'kind': str(kind)[:30], 'text': str(text)[:500], 'ts': time.time()}
+
+def _agent_next(row):
+    status = row.get('status')
+    if status == 'working':
+        act = str(row.get('activity') or 'Working…').rstrip('…')
+        return 'Agent keeps working (' + act + '), then result goes back to the orchestrator in main chat.'
+    if status == 'done':
+        return 'Done — result is back with the orchestrator in main chat.'
+    if status in ('error', 'stopped'):
+        return 'Stopped — check main chat, then reassign or retry the task.'
+    return 'Waiting on the orchestrator.'
+
 def live_agent_start(name, task, source='agent'):
-    """Start an agent thread under sidebar Agents. The task is its first
+    """Start an agent task under Agent Tasks. The task is its first
     message; activity and the final result append as thread messages.
     Agents share main EVO memory: callers pass memory_path=self.memory_path."""
+    now = time.time()
     row = {'id': secrets.token_hex(6), 'name': str(name)[:80],
            'task': str(task)[:2000], 'source': str(source)[:40],
            'status': 'working', 'activity': 'Starting…', 'result': '',
            'messages': [_agent_msg('task', task)],
-           'started': time.time(), 'updated': time.time()}
+           'timeline': [_timeline_event('spawned', 'Spawned by the orchestrator (' + str(source)[:40] + '), shared main EVO memory'),
+                        _timeline_event('task', 'Task received: ' + str(task)[:300])],
+           'started': now, 'updated': now}
+    row['next'] = _agent_next(row)
     with _LIVE_LOCK:
         rows = [r for r in _live_load() if time.time() - r.get('updated', 0) < 86400]
         rows.append(row); _live_save(rows[-30:])
@@ -217,6 +235,17 @@ def live_agent_update(agent_id, **fields):
                                    for m in msgs):
                     msgs.append(_agent_msg('evo', res))
                 row['messages'] = msgs[-80:]
+                timeline = row.setdefault('timeline', [])
+                if act and act != 'Starting…' and (
+                        not timeline or timeline[-1].get('text') != act):
+                    timeline.append(_timeline_event('activity', act))
+                status = str(fields.get('status') or '').strip()
+                if status and status != 'working':
+                    label = 'Finished — result returned to the orchestrator' if status == 'done' else 'Stopped: ' + status
+                    if not timeline or timeline[-1].get('text') != label:
+                        timeline.append(_timeline_event(status, label))
+                row['timeline'] = timeline[-120:]
+                row['next'] = _agent_next(row)
                 row['updated'] = time.time()
                 _live_save(rows)
                 return
@@ -231,6 +260,12 @@ def live_agents():
             r['messages'] = [_agent_msg('task', r.get('task', ''))]
             if r.get('result'):
                 r['messages'].append(_agent_msg('evo', r['result']))
+        if not isinstance(r.get('timeline'), list) or not r['timeline']:
+            r['timeline'] = [{'kind': m.get('role', 'event'),
+                              'text': str(m.get('text', ''))[:500],
+                              'ts': m.get('ts', r.get('started', 0))}
+                             for m in r['messages']]
+        r['next'] = _agent_next(r)
     return sorted(rows, key=lambda r: r.get('started', 0), reverse=True)
 
 def live_agent_delete(agent_id):
