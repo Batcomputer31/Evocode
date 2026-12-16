@@ -687,26 +687,12 @@ input[type="range"]{width:100%;accent-color:var(--green)}
 .bp-url svg{width:14px;height:14px;flex:0 0 auto;stroke:var(--gold2);fill:none;stroke-width:2}
 .bp-url span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;color:#dff5e5}
-.bp-route{flex:0 0 auto;padding:5px 11px;border-radius:99px;font-size:11px;font-weight:900;
-  letter-spacing:.1em;border:1px solid var(--line2);color:var(--muted);background:rgba(3,16,10,.72)}
-.bp-route.tor{color:#c9b678;border-color:var(--gold)}
-.bp-route.vpn{color:#b9d8c2;border-color:var(--bright)}
 .bp-btn{width:36px;height:36px;flex:0 0 auto;display:grid;place-items:center;border-radius:11px;
   background:rgba(3,16,10,.72);border:1px solid var(--line);color:var(--muted);transition:all .16s}
 .bp-btn:hover{color:var(--text);border-color:var(--gold);transform:translateY(-1px)}
 .bp-btn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2.1;
   stroke-linecap:round;stroke-linejoin:round}
-.bp-tabs{display:flex;gap:7px;padding:10px 14px 0;overflow-x:auto;scrollbar-width:none}
-.bp-tabs::-webkit-scrollbar{display:none}
-.bp-tabs:empty{display:none}
-.bp-tab{flex:0 1 auto;max-width:230px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-  padding:6px 12px;border-radius:10px 10px 4px 4px;font-size:12.5px;font-weight:700;
-  color:var(--muted);background:rgba(3,16,10,.6);border:1px solid var(--line);border-bottom:0}
-.bp-tab.active{color:var(--text);background:rgba(18,53,31,.85);border-color:rgba(154,122,30,.55)}
-.bp-body{flex:1;min-height:0;display:flex;flex-direction:column;padding:12px 14px 14px;gap:10px}
-.bp-title{min-height:20px;font-weight:800;letter-spacing:.01em;white-space:nowrap;
-  overflow:hidden;text-overflow:ellipsis}
-.bp-title small{color:var(--gold2);font-weight:700;margin-left:9px;font-size:12px}
+.bp-body{flex:1;min-height:0;display:flex;flex-direction:column;padding:10px}
 .bp-frame{position:relative;flex:1;min-height:0;border-radius:16px;overflow:hidden;
   background:#020a05;border:1px solid rgba(154,122,30,.45);
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.04),0 18px 44px rgba(0,0,0,.5)}
@@ -720,14 +706,11 @@ input[type="range"]{width:100%;accent-color:var(--green)}
   background:linear-gradient(110deg,transparent 30%,rgba(154,122,30,.09) 50%,transparent 70%);
   background-size:220% 100%;animation:goldflow 2.4s linear infinite}
 .bp-wait[hidden]{display:none}
-.bp-foot{display:flex;align-items:center;gap:9px;color:var(--faint);font-size:12px}
-.bp-foot .grow{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:900px){
-  #browser-panel{left:auto;right:10px;top:10px;width:85vw;height:min(72dvh,calc(100dvh - 20px));
+  #browser-panel{left:auto;right:10px;top:10px;width:75vw;height:75dvh;min-width:0;
     border-radius:20px;transform:translateY(-14px) scale(.985)}
   #browser-panel.open{transform:none}
-  #browser-panel.min{width:min(85vw,380px)}
-  .bp-route{display:none}
+  #browser-panel.min{width:min(75vw,380px)}
 }
 
 /* ---------- responsive ---------- */
@@ -1050,22 +1033,15 @@ input[type="range"]{width:100%;accent-color:var(--green)}
       <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
       <span id="bp-url">about:blank</span>
     </div>
-    <span class="bp-route" id="bp-route">Direct</span>
-    <button class="bp-btn" id="bp-min" type="button" aria-label="Minimise browser panel" title="Minimise">
-      <svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg>
-    </button>
     <button class="bp-btn" id="bp-close" type="button" aria-label="Close browser panel" title="Close">
       <svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
     </button>
   </div>
   <div class="bp-body">
-    <div class="bp-tabs" id="bp-tabs"></div>
-    <div class="bp-title"><span id="bp-title">EVO browser</span><small id="bp-tool"></small></div>
     <div class="bp-frame">
       <div class="bp-wait" id="bp-wait">Waiting for EVO's browser…</div>
       <img id="bp-img" alt="Live view of EVO's browser">
     </div>
-    <div class="bp-foot"><span class="grow" id="bp-foot">Live from EVO's own browser at home.</span><span id="bp-age"></span></div>
   </div>
   <div class="bp-resize" id="bp-resize" aria-hidden="true" title="Drag to resize"></div>
 </section>
@@ -2184,27 +2160,10 @@ $('save-settings').onclick = async e => {
 let bpOpen = false, bpMin = false, bpShotUrl = '', bpShotBusy = false;
 let bpLastActivity = null, bpClosedAt = 0, bpStateTimer = 0, bpShotTimer = 0;
 
-function bpRenderTabs(tabs) {
-  const box = $('bp-tabs');
-  box.innerHTML = (tabs || []).map(t =>
-    `<span class="bp-tab${t.active ? ' active' : ''}" title="${esc(t.url || '')}">${
-      esc(t.title || t.url || 'Tab')}</span>`).join('');
-}
 function bpApplyMeta(m) {
   if (!m) return;
   if (m.url) $('bp-url').textContent = m.url;
-  if (m.title) $('bp-title').textContent = m.title;
-  const route = m.route || 'Direct';
-  const badge = $('bp-route');
-  badge.textContent = route === 'Tor' ? 'TOR' : route.toUpperCase();
-  badge.className = 'bp-route' + (route === 'Tor' ? ' tor' : route === 'VPN' ? ' vpn' : '');
   $('browser-panel').classList.toggle('idle', !m.active);
-  $('bp-tool').textContent = m.active && m.tool ? 'EVO · ' + m.tool.replace(/_/g, ' ') : '';
-  if (m.tabs) bpRenderTabs(m.tabs);
-  if (m.shot_ts) {
-    const age = Math.max(0, Math.round(Date.now() / 1000 - m.shot_ts));
-    $('bp-age').textContent = age <= 2 ? 'live' : age + 's ago';
-  }
 }
 async function bpPollShot() {
   if (!bpOpen || bpMin || bpShotBusy) return;
@@ -2240,6 +2199,8 @@ function bpScheduleShot() {
 function openBrowserPanel() {
   bpOpen = true; bpMin = false;
   const panel = $('browser-panel');
+  panel.style.left = panel.style.top = panel.style.right = '';
+  panel.style.width = panel.style.height = '';
   panel.classList.add('open'); panel.classList.remove('min');
   panel.setAttribute('aria-hidden', 'false');
   bpScheduleShot();
@@ -2253,15 +2214,6 @@ function closeBrowserPanel() {
   clearTimeout(bpShotTimer);
 }
 $('bp-close').onclick = closeBrowserPanel;
-let bpSavedHeight = '';
-$('bp-min').onclick = () => {
-  bpMin = !bpMin;
-  const panel = $('browser-panel');
-  if (bpMin) { bpSavedHeight = panel.style.height; panel.style.height = 'auto'; }
-  else if (bpSavedHeight) panel.style.height = bpSavedHeight;
-  panel.classList.toggle('min', bpMin);
-  if (!bpMin) bpScheduleShot(); else clearTimeout(bpShotTimer);
-};
 /* Floating window: drag by the top bar, resize from the bottom-right corner.
    Position/size reset to the top-right card on reload. */
 (function bpFloat() {
