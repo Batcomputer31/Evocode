@@ -608,7 +608,7 @@ class Agent(MemoryMixin, SpawnMixin):
 
         def reader():
             try:
-                with urllib.request.urlopen(request, timeout=180) as response:
+                with urllib.request.urlopen(request, timeout=600) as response:
                     for raw in response:
                         if self.cancel.is_set():
                             return
@@ -825,10 +825,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         message = self.chat(payload)
                         break
                     except OSError as e:
-                        if attempt == 11 or getattr(e, 'code', 503) != 503:
+                        # Retry transient model failures (503, timeout,
+                        # connection drop) — a cut-out must not kill a turn.
+                        if attempt >= 3:
                             raise
                         self.check()
-                        time.sleep(5)
+                        self.emit('notice', 'Model connection dropped; retrying…')
+                        time.sleep(5 * (attempt + 1))
                 empty_tries = 0
                 while not message.get('content') and not message.get('tool_calls') and empty_tries < 2:
                     empty_tries += 1
@@ -862,7 +865,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             r'\b(but|and|or|the|a|an|to|of|in|on|for|with|'
                             r'because|so|then|however|while|which|that)$',
                             _text.rstrip(' .'), re.I)))
-                    if _continue_retries < 2 and (
+                    if _continue_retries < 4 and (
                             _truncated or (_searched and not _fetched)):
                         _continue_retries += 1
                         self.emit('notice', 'Reply stopped early; reading '

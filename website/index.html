@@ -1507,9 +1507,17 @@ async function ask(text, opts={}) {
   try {
     const {job} = await api('/chat', {method:'POST',
       body:JSON.stringify({prompt, history})});
+    let pollFails = 0;
     while (true) {
       await new Promise(r => setTimeout(r, 1300));
-      const s = await api('/chat/' + job);
+      let s;
+      try { s = await api('/chat/' + job); pollFails = 0; }
+      catch (e) {
+        // Transient drop (wifi/restart) must not abandon a running job.
+        if (/unauthorized|log in/i.test(e.message) || ++pollFails > 90)
+          throw e;
+        continue;
+      }
       if (s.status === 'done') {
         setWorking(false);
         addMessage('evo', s.reply || '(no reply)');

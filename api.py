@@ -40,7 +40,43 @@ from pathlib import Path
 BASE = Path(__file__).resolve().parent
 _jobs = {}
 _lock = threading.Lock()
+JOBS_FILE = BASE / 'data' / 'web-jobs.json'
 _login_fails = {}       # client ip -> [fail epochs]
+
+
+def _save_jobs():
+    # Persist finished replies so a restart/deploy never loses a job
+    # the phone is still polling for.
+    try:
+        data = {k: {f: v.get(f) for f in ('status', 'reply', 'error', 'ts')}
+                for k, v in _jobs.items()}
+        JOBS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = JOBS_FILE.with_suffix('.tmp')
+        tmp.write_text(json.dumps(data), encoding='utf-8')
+        tmp.chmod(0o600)
+        tmp.replace(JOBS_FILE)
+    except OSError:
+        pass
+
+
+def _load_jobs():
+    try:
+        data = json.loads(JOBS_FILE.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return
+    for k, v in (data.items() if isinstance(data, dict) else []):
+        if not isinstance(v, dict):
+            continue
+        job = {'status': v.get('status') or 'error',
+               'reply': v.get('reply') or '', 'error': v.get('error') or '',
+               'approval': None, 'always': set(), 'ts': v.get('ts') or 0}
+        if job['status'] in ('working', 'approval'):
+            job['status'] = 'error'
+            job['error'] = 'EVO restarted mid-reply — send it again.'
+        _jobs[k] = job
+
+
+_load_jobs()
 AUTH_FILE = BASE / 'data' / 'web-auth.json'
 SESSIONS_FILE = BASE / 'data' / 'web-sessions.json'
 SETTINGS_FILE = BASE / 'data' / 'web-settings.json'
@@ -222,8 +258,9 @@ def _start_job(agent_factory, prompt, history=None):
            'always': set(), 'ts': time.time()}
     with _lock:
         _jobs[job_id] = job
-        for old in [k for k, v in _jobs.items() if time.time() - v['ts'] > 3600]:
+        for old in [k for k, v in _jobs.items() if time.time() - v['ts'] > 86400]:
             _jobs.pop(old, None)
+        _save_jobs()
 
     def approve(name, values):
         from security import READ_ONLY_TOOLS, _hard_stopped
@@ -255,9 +292,11 @@ def _start_job(agent_factory, prompt, history=None):
                      if m.get('role') == 'assistant' and m.get('content')]
             job['reply'] = final[-1] if final else ''
             job['status'] = 'done'
+            _save_jobs()
         except Exception as e:
             job['error'] = f'{type(e).__name__}: {e}'[:300]
             job['status'] = 'error'
+            _save_jobs()
 
     threading.Thread(target=work, daemon=True, name='evo-api-' + job_id).start()
     return job_id
