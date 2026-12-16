@@ -549,13 +549,14 @@ body.dragging #drop-overlay{display:grid}
   padding-top:calc(10px + env(safe-area-inset-top));
   background:transparent;pointer-events:none;overscroll-behavior:contain}
 #voice-overlay.open{display:grid}
+body.voice-open .welcome{visibility:hidden}
 .voice-card{width:min(440px,100%);max-height:calc(100dvh - 150px);overflow:visible;
   text-align:center;padding:0;margin:2dvh auto 0;border:none;border-radius:0;
   background:transparent;box-shadow:none;pointer-events:none;
   animation:modalrise .35s ease both}
 #voice-canvas{width:min(320px,76vw,40dvh);height:min(320px,76vw,40dvh);
   display:block;margin:0 auto;pointer-events:none;
-  filter:drop-shadow(0 18px 34px rgba(0,0,0,.65)) drop-shadow(0 0 26px rgba(138,109,20,.28));
+  filter:drop-shadow(0 18px 34px rgba(0,0,0,.65));
   animation:voicefloat 5s ease-in-out infinite}
 @keyframes voicefloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
 @media (max-width:480px){
@@ -2575,100 +2576,96 @@ async function agentsPoll() {
 }
 agentsPoll();
 
-/* ---------- voice face: star-particle canvas ---------- */
+/* ---------- voice face: 3D matrix dot head, nothing else ---------- */
 let voiceMode = 'idle';            // idle | listening | working | speaking
 let voiceSpeakOn = store.get('evo_voice_speak', true);
 let voiceAnim = 0, voiceAudio = null, voiceRec = null;
-const voiceParticles = [];
-(function buildFace() {
-  const cols = ['#ffffff', '#c9b678', '#b9d8c2', '#2a7a4a', '#8a6d14'];
-  const add = (x, y, kind, r) => voiceParticles.push({
-    x, y, kind, r: r || (0.9 + Math.random() * 1.7),
-    c: cols[Math.floor(Math.random() * cols.length)],
-    ph: Math.random() * Math.PI * 2, tw: 0.6 + Math.random() * 2.2});
-  // orb rings
-  for (let ring = 0; ring < 3; ring++) {
-    const n = 90 - ring * 18, rad = 0.94 - ring * 0.09;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2;
-      add(Math.cos(a) * rad, Math.sin(a) * rad * 1.04, 'ring' + ring);
-    }
+const voiceDots = [];
+(function buildHead() {
+  // gold, green, light blue, purple spots mixed
+  const cols = ['#d8b84a','#c9971c','#2a7a4a','#7fd4a8','#7fd8ff','#4aa8e0','#b78cff','#8a5fd0','#ffffff'];
+  const pick = () => cols[Math.floor(Math.random() * cols.length)];
+  const add = (x, y, z, kind, r, c) => voiceDots.push({
+    x, y, z, kind, r: r || (1.0 + Math.random() * 1.5),
+    c: c || pick(), ph: Math.random() * Math.PI * 2});
+  // head surface: fibonacci sphere stretched tall, jaw tapered in
+  const N = 1100, GA = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < N; i++) {
+    const yy = 1 - (i / (N - 1)) * 2, rad = Math.sqrt(Math.max(0, 1 - yy * yy));
+    const th = GA * i;
+    let x = Math.cos(th) * rad * 0.60, z = Math.sin(th) * rad * 0.60;
+    const y = yy * 0.78;
+    if (y > 0.25) { const k = 1 - (y - 0.25) * 0.55; x *= k; z *= 0.92; }  // jaw/chin
+    if (y < -0.55) { const k = 1 - (-y - 0.55) * 0.35; x *= k; }           // crown
+    add(x, y, z, 'head');
   }
-  // face oval
-  for (let i = 0; i < 150; i++) {
-    const a = (i / 150) * Math.PI * 2;
-    add(Math.cos(a) * 0.58, Math.sin(a) * 0.72, 'face');
-  }
-  // scattered inner stars
-  for (let i = 0; i < 130; i++) {
-    const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 0.55;
-    add(Math.cos(a) * r, Math.sin(a) * r * 1.2, 'star', 0.6 + Math.random());
-  }
-  // eyes
-  for (const ex of [-0.24, 0.24])
-    for (let i = 0; i < 42; i++) {
-      const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 0.075;
-      add(ex + Math.cos(a) * r, -0.18 + Math.sin(a) * r * 0.72, 'eye', 1.1 + Math.random() * 1.4);
+  const surfZ = (x, y) => 0.60 * Math.sqrt(Math.max(0.05,
+    1 - (x / 0.60) ** 2 - (y / 0.78) ** 2)) + 0.012;
+  // eyes: bright clusters on the front surface
+  for (const ex of [-0.22, 0.22])
+    for (let i = 0; i < 46; i++) {
+      const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random());
+      const x = ex + Math.cos(a) * r * 0.085, y = -0.16 + Math.sin(a) * r * 0.055;
+      add(x, y, surfZ(x, y), 'eye', 1.3 + Math.random() * 1.5,
+          i % 3 ? '#ffe9a8' : '#7fd8ff');
     }
   // brows
-  for (const ex of [-0.24, 0.24])
-    for (let i = 0; i < 22; i++) {
-      const t = i / 21;
-      add(ex - 0.13 + t * 0.26, -0.34 - Math.sin(t * Math.PI) * 0.035, 'brow');
+  for (const ex of [-0.22, 0.22])
+    for (let i = 0; i < 26; i++) {
+      const t = i / 25, x = ex - 0.13 + t * 0.26;
+      const y = -0.32 - Math.sin(t * Math.PI) * 0.04;
+      add(x, y, surfZ(x, y), 'brow', 1.1 + Math.random(), '#d8b84a');
     }
-  // nose dots
-  for (let i = 0; i < 14; i++) add((Math.random() - 0.5) * 0.03, -0.06 + i * 0.016, 'nose', 0.8);
-  // mouth (arc, opens when speaking)
-  for (let i = 0; i < 64; i++) {
-    const t = i / 63, a = Math.PI * (0.12 + t * 0.76);
-    add(Math.cos(a) * 0.27, 0.30 + Math.sin(a) * 0.10, 'mouth', 1 + Math.random() * 1.3);
+  // nose ridge
+  for (let i = 0; i < 20; i++) {
+    const y = -0.05 + i * 0.014, x = (Math.random() - 0.5) * 0.025;
+    add(x, y, surfZ(x, y) + 0.03, 'nose', 0.9 + Math.random() * 0.7);
+  }
+  // mouth: two lips of dots, opens when speaking
+  for (let i = 0; i < 70; i++) {
+    const t = i / 69, a = Math.PI * (0.08 + t * 0.84);
+    const x = Math.cos(a) * 0.24, y = 0.34 + Math.sin(a) * 0.07;
+    add(x, y, surfZ(x, y), 'mouth', 1.1 + Math.random() * 1.2,
+        i % 4 ? '#ffffff' : '#b78cff');
   }
 })();
 function drawVoiceFace(now) {
   const cv = $('voice-canvas'), ctx = cv.getContext('2d');
-  const W = cv.width, cx = W / 2, cy = W / 2, R = W * 0.44;
+  const W = cv.width, cx = W / 2, cy = W / 2, R = W * 0.46;
   ctx.clearRect(0, 0, W, W);
   const t = now / 1000;
   const amp = voiceMode === 'speaking' ? 0.55 + Math.abs(Math.sin(t * 9)) * 0.75
     : voiceMode === 'listening' ? 0.35 + Math.abs(Math.sin(t * 5)) * 0.4
     : voiceMode === 'working' ? 0.22 + Math.abs(Math.sin(t * 3)) * 0.25 : 0.12;
-  const glow = ctx.createRadialGradient(cx, cy, 10, cx, cy, R * 1.25);
-  glow.addColorStop(0, 'rgba(29,92,52,' + (0.34 + amp * 0.22) + ')');
-  glow.addColorStop(0.62, 'rgba(138,109,20,0.12)');
-  glow.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, W, W);
-  // waveform ring
-  ctx.beginPath();
-  for (let i = 0; i <= 140; i++) {
-    const a = (i / 140) * Math.PI * 2;
-    const w = Math.sin(a * 9 + t * (voiceMode === 'working' ? 7 : 3.4)) * 0.016 * amp * 2.4;
-    const r = R * (1.02 + w);
-    const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r * 1.04;
-    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-  }
-  ctx.strokeStyle = 'rgba(216,195,122,' + (0.35 + amp * 0.4) + ')';
-  ctx.lineWidth = 2.4; ctx.stroke();
+  const yaw = Math.sin(t * 0.55) * 0.30;          // slow 3D turn
+  const pitch = Math.sin(t * 0.4 + 1) * 0.10;
+  const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
+  const cpit = Math.cos(pitch), spit = Math.sin(pitch);
   const blink = (t % 4.6) > 4.42 ? 0.12 : 1;
-  for (const p of voiceParticles) {
-    let {x, y} = p;
-    if (p.kind.startsWith('ring')) {
-      const ring = +p.kind.slice(4);
-      const a = Math.atan2(y / 1.04, x) + t * (0.10 + ring * 0.07) *
-                (voiceMode === 'working' ? 2.4 : 1);
-      const rad = Math.hypot(x, y / 1.04);
-      x = Math.cos(a) * rad; y = Math.sin(a) * rad * 1.04;
-    }
-    if (p.kind === 'mouth') y += amp * 0.075 * Math.sin((x / 0.27) * Math.PI * 0.5 + Math.PI / 2);
-    if (p.kind === 'eye') y = -0.18 + (y + 0.18) * blink;
-    const drift = 0.006 * Math.sin(t * p.tw + p.ph);
-    const px = cx + (x + drift) * R, py = cy + (y + drift * 0.6) * R;
-    const tw = 0.45 + 0.55 * Math.abs(Math.sin(t * p.tw + p.ph));
-    ctx.globalAlpha = Math.min(1, tw + (p.kind === 'eye' || p.kind === 'mouth' ? 0.25 : 0));
+  const pts = [];
+  for (const p of voiceDots) {
+    let {x, y, z} = p;
+    if (p.kind === 'mouth')
+      y += amp * 0.10 * Math.sin((x / 0.24) * Math.PI * 0.5 + Math.PI / 2);
+    if (p.kind === 'eye') y = -0.16 + (y + 0.16) * blink;
+    const x1 = x * cyaw + z * syaw, z1 = -x * syaw + z * cyaw;
+    const y1 = y * cpit - z1 * spit, z2 = y * spit + z1 * cpit;
+    if (z2 < -0.34) continue;                      // hide far back of head
+    const persp = 1 + z2 * 0.38;
+    pts.push({px: cx + x1 * R * persp, py: cy + y1 * R * persp, z: z2,
+              r: p.r * persp * (1 + amp * 0.22), c: p.c, kind: p.kind, ph: p.ph});
+  }
+  pts.sort((a, b) => a.z - b.z);                   // back dots first
+  for (const p of pts) {
+    const depth = 0.30 + 0.70 * ((p.z + 0.6) / 1.2);
+    const tw = 0.75 + 0.25 * Math.sin(t * 2 + p.ph);
+    ctx.globalAlpha = Math.min(1, depth * tw +
+      (p.kind === 'eye' || p.kind === 'mouth' ? 0.3 : 0));
     ctx.fillStyle = p.c;
-    ctx.shadowColor = p.c; ctx.shadowBlur = p.kind === 'star' ? 4 : 9;
+    ctx.shadowColor = p.c;
+    ctx.shadowBlur = p.kind === 'head' ? 5 : 11;
     ctx.beginPath();
-    ctx.arc(px, py, p.r * (1 + amp * 0.35), 0, Math.PI * 2);
+    ctx.arc(p.px, p.py, Math.max(0.6, p.r), 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.globalAlpha = 1; ctx.shadowBlur = 0;
@@ -2684,6 +2681,7 @@ function setVoiceMode(mode, text) {
 }
 function openVoice() {
   $('voice-overlay').classList.add('open');
+  document.body.classList.add('voice-open');
   $('voice-speak-toggle').textContent =
     'Spoken reply: ' + (voiceSpeakOn ? 'on' : 'off');
   setVoiceMode('idle', 'Tap talk, speak, EVO answers out loud.');
@@ -2692,6 +2690,7 @@ function openVoice() {
 }
 function closeVoice() {
   $('voice-overlay').classList.remove('open');
+  document.body.classList.remove('voice-open');
   cancelAnimationFrame(voiceAnim);
   try { voiceRec && voiceRec.stop(); } catch {}
   if (voiceAudio) { voiceAudio.pause(); voiceAudio = null; }
