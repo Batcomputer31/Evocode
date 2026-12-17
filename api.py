@@ -18,6 +18,8 @@ GET  /browser-state   -> live browser panel state (auth)
 GET  /agents          -> spawned-agent threads for sidebar Agents (auth)
 POST /agents/delete   -> remove a finished agent thread (auth)
 GET  /browser-shot    -> live browser frame jpeg + meta headers (auth)
+POST /browser-connect -> phone takeover login start (auth + step-up)
+POST /browser-input   -> forwarded tap/type, never logged (auth + lease)
 Password: evo --web-password stores only a salted PBKDF2 hash in
 data/web-auth.json (0600, git-ignored), never plaintext. Login is
 rate-limited per address. Token alternative: EVO_API_TOKEN env/vault.
@@ -79,8 +81,8 @@ def _load_jobs():
 
 
 _load_jobs()
-AUTH_FILE = BASE / 'data' / 'web-auth.json'
-SESSIONS_FILE = BASE / 'data' / 'web-sessions.json'
+AUTH_FILE = Path(os.environ.get('EVO_WEB_AUTH_FILE') or BASE / 'data' / 'web-auth.json')
+SESSIONS_FILE = Path(os.environ.get('EVO_WEB_SESSIONS_FILE') or BASE / 'data' / 'web-sessions.json')
 SETTINGS_FILE = BASE / 'data' / 'web-settings.json'
 WORKSPACE = Path(os.environ.get('EVO_WEB_WORKSPACE') or BASE / 'workspace')
 SESSION_TTL = 7 * 24 * 3600
@@ -802,6 +804,23 @@ def _action(data):
     raise ValueError('unknown action')
 
 
+
+def _origin_allowed(origin, host, allowed=None):
+    """CORS: same host, or explicit EVO_ALLOWED_ORIGINS list. Never
+    reflect an arbitrary Origin with credentials."""
+    if not origin:
+        return False
+    if allowed is None:
+        allowed = [x.strip() for x in
+                   os.environ.get('EVO_ALLOWED_ORIGINS', '').split(',')
+                   if x.strip()]
+    if origin in allowed:
+        return True
+    try:
+        return urllib.parse.urlparse(origin).netloc == (host or '')
+    except Exception:
+        return False
+
 def serve(agent_factory, port=8765, workspace=None):
     saved_model = _settings().get('model')
     if saved_model:
@@ -821,11 +840,12 @@ def serve(agent_factory, port=8765, workspace=None):
             self.send_header('Content-Type', 'application/json')
             self.send_header('Content-Length', str(len(body)))
             origin = self.headers.get('Origin', '')
-            self.send_header('Access-Control-Allow-Origin', origin or '*')
-            if origin:
+            if _origin_allowed(origin, self.headers.get('Host', '')):
+                self.send_header('Access-Control-Allow-Origin', origin)
                 self.send_header('Access-Control-Allow-Credentials', 'true')
                 self.send_header('Vary', 'Origin')
-            self.send_header('Access-Control-Allow-Headers', 'Authorization, Content-Type')
+            self.send_header('Access-Control-Allow-Headers',
+                             'Authorization, Content-Type, X-Evo-Connect')
             if cookie:
                 self.send_header('Set-Cookie', cookie)
             self.end_headers()
@@ -837,7 +857,7 @@ def serve(agent_factory, port=8765, workspace=None):
             self.send_header('Content-Length', str(len(body)))
             self.send_header('Cache-Control', 'no-store')
             origin = self.headers.get('Origin', '')
-            if origin:
+            if _origin_allowed(origin, self.headers.get('Host', '')):
                 self.send_header('Access-Control-Allow-Origin', origin)
                 self.send_header('Access-Control-Allow-Credentials', 'true')
                 self.send_header('Access-Control-Expose-Headers',
@@ -863,6 +883,33 @@ def serve(agent_factory, port=8765, workspace=None):
                 return True
             given = self.headers.get('Authorization', '').removeprefix('Bearer ').strip()
             return bool(token) and bool(given) and hmac.compare_digest(given, token)
+
+        def _owner(self):
+            sid = self._session()
+            if sid:
+                return 's:' + _sid_hash(sid)
+            given = self.headers.get('Authorization', '').removeprefix('Bearer ').strip()
+            return 't:' + hashlib.sha256(given.encode()).hexdigest() if given else ''
+
+        def _step_up_ok(self, data):
+            # Sensitive connect: re-enter EVO web password when one is set.
+            if self.headers.get('X-Evo-Connect') != '1':
+                return False
+            origin = self.headers.get('Origin', '')
+            if origin and not _origin_allowed(origin, self.headers.get('Host', '')):
+                return False
+            if not has_password():
+                return True  # token-only install: Bearer auth already required
+            ip = self.client_address[0]
+            now = time.time()
+            fails = [t for t in _login_fails.get(ip, []) if now - t < 300]
+            _login_fails[ip] = fails
+            if len(fails) >= 5:
+                return False
+            if not verify_password(data.get('password') or ''):
+                fails.append(now)
+                return False
+            return True
 
         def _body(self, limit=65536):
             length = int(self.headers.get('Content-Length') or 0)
@@ -1010,6 +1057,32 @@ def serve(agent_factory, port=8765, workspace=None):
                 pending['event'].set()
                 return self._send(200, {'ok': True, 'allowed': pending['allow']})
             try:
+                if self.path == '/browser-connect':
+                    import browser
+                    if not self._step_up_ok(data):
+                        return self._send(403, {'error': 'step-up failed — '
+                                                're-enter your EVO password'})
+                    try:
+                        out = browser.takeover_start(
+                            str(data.get('service') or ''), self._owner())
+                    except browser.LeaseConflict as e:
+                        return self._send(409, {'error': str(e)})
+                    return self._send(200, out)
+                if self.path == '/browser-input':
+                    import browser
+                    if self.headers.get('X-Evo-Connect') != '1':
+                        return self._send(403, {'error': 'missing connect header'})
+                    origin = self.headers.get('Origin', '')
+                    if origin and not _origin_allowed(
+                            origin, self.headers.get('Host', '')):
+                        return self._send(403, {'error': 'origin not allowed'})
+                    try:
+                        out = browser.takeover_input(
+                            str(data.get('session') or ''), self._owner(),
+                            data.get('seq'), data.get('action') or {})
+                    except browser.LeaseConflict as e:
+                        return self._send(409, {'error': str(e)})
+                    return self._send(200, out)
                 if self.path == '/agents/delete':
                     from agent import live_agent_delete
                     if not live_agent_delete(str(data.get('id') or '')):

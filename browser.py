@@ -6,6 +6,7 @@ import json
 import os
 import queue
 import re
+import secrets
 import threading
 import urllib.parse
 from pathlib import Path
@@ -99,7 +100,8 @@ def _live_public():
     out = {k: _LIVE[k] for k in
            ('active', 'activity', 'tool', 'url', 'title', 'tabs', 'shot_ts')}
     out.update(route=_route_label(), tor=bool(_TOR[0]),
-               has_shot=bool(_LIVE.get('shot')) or _live_shot_file().is_file())
+               has_shot=bool(_LIVE.get('shot')) or _live_shot_file().is_file(),
+               takeover=takeover_status())
     return out
 
 def _write_live(shot=None):
@@ -604,7 +606,275 @@ def browser_connect_facebook(announce=None, timeout_s=None):
 def browser_connect_messenger(announce=None, timeout_s=None):
     return browser_connect('messenger', announce=announce, timeout_s=timeout_s)
 
+# ---- phone takeover login: Bat drives EVO browser from floating panel ----
+class LeaseConflict(Exception):
+    pass
+
+_TAKEOVER = {'id': '', 'service': '', 'owner': '', 'expires': 0.0,
+             'seq': 0, 'focused_type': '', 'viewport': None,
+             'result': '', 'connected': False}
+_TAKEOVER_LOCK = threading.RLock()
+_DESKTOP_VIEWPORT = {'width': 1280, 'height': 800}
+_PHONE_VIEWPORT = {'width': 430, 'height': 932}
+
+def map_panel_point(px, py, frame_w, frame_h, img_w, img_h):
+    """object-fit:contain, top-centre. Panel px -> normalised page point,
+    or None when the tap lands in the letterbox."""
+    if min(frame_w, frame_h, img_w, img_h) <= 0:
+        return None
+    scale = min(frame_w / img_w, frame_h / img_h)
+    rw, rh = img_w * scale, img_h * scale
+    ox, oy = (frame_w - rw) / 2, 0.0
+    if not (ox <= px <= ox + rw and oy <= py <= oy + rh):
+        return None
+    return ((px - ox) / rw, (py - oy) / rh)
+
+def _lease_decision(active_owner, expires, owner, now):
+    if active_owner and expires > now and active_owner != owner:
+        return 'conflict'
+    if active_owner and expires > now:
+        return 'resume'
+    return 'new'
+
+def _seq_decision(last, seq):
+    return 'duplicate' if seq <= last else 'accept'
+
+def takeover_status():
+    with _TAKEOVER_LOCK:
+        t = dict(_TAKEOVER)
+    now = time.time()
+    active = bool(t['id'] and t['expires'] > now)
+    return {'active': active, 'service': t['service'] if active else '',
+            'focused_type': t['focused_type'] if active else '',
+            'expires_in': max(0, int(t['expires'] - now)) if active else 0,
+            'viewport': t['viewport'], 'connected': bool(t['connected']),
+            'result': t['result']}
+
+def _takeover_clear(result='', connected=False):
+    with _TAKEOVER_LOCK:
+        _TAKEOVER.update(id='', service='', owner='', expires=0.0, seq=0,
+                         focused_type='', result=result,
+                         connected=connected)
+    _live_activity('browser_takeover', False)
+    _write_live()
+
+def _takeover_end(result='', connected=False, restore=True):
+    if restore:
+        def f(page):
+            try:
+                page().set_viewport_size(dict(_DESKTOP_VIEWPORT))
+            except Exception:
+                pass
+            return True
+        try:
+            _b_call(f, timeout=15)
+        except Exception:
+            pass
+        with _TAKEOVER_LOCK:
+            _TAKEOVER['viewport'] = dict(_DESKTOP_VIEWPORT)
+    _takeover_clear(result, connected)
+
+def _focused_type(p):
+    try:
+        return str(p.evaluate(
+            "() => { const e=document.activeElement; "
+            "return e ? (e.type || e.tagName || '').toLowerCase() : ''; }") or '')
+    except Exception:
+        return ''
+
+def _takeover_check_once():
+    """Short watcher job interleaved with input on the browser thread."""
+    with _TAKEOVER_LOCK:
+        t = dict(_TAKEOVER)
+    if not t['id']:
+        return takeover_status()
+    if t['expires'] <= time.time():
+        _takeover_end(f"{t['service'].capitalize()} login timed out — "
+                      'connect again from your phone.')
+        return takeover_status()
+    service = t['service']
+    def f(page):
+        p = page()
+        try:
+            names = [c.get('name', '') for c in p.context.cookies(
+                ['https://www.facebook.com', 'https://www.messenger.com',
+                 p.url])]
+        except Exception:
+            names = []
+        try:
+            signals = p.evaluate(_CONNECT_SIGNALS_JS)
+        except Exception:
+            signals = []
+        if service == 'mock':
+            ok = 'c_user' in names and '/home' in (p.url or '')
+        else:
+            ok = _service_logged_in(service, p.url, names, signals)
+        return ok, _focused_type(p)
+    try:
+        ok, focused = _b_call(f, timeout=15)
+    except Exception:
+        return takeover_status()
+    with _TAKEOVER_LOCK:
+        if _TAKEOVER['id'] == t['id']:
+            _TAKEOVER['focused_type'] = focused
+    if ok:
+        if service in _CONNECT_URLS:
+            _mark_browser_session(service)
+        _takeover_end(f"{service.capitalize()} connected — session saved "
+                      'on EVO (no password stored).', connected=True)
+    else:
+        _write_live()
+    return takeover_status()
+
+def _takeover_watcher(session_id):
+    while True:
+        time.sleep(2)
+        with _TAKEOVER_LOCK:
+            if _TAKEOVER['id'] != session_id:
+                return
+        try:
+            _takeover_check_once()
+        except Exception:
+            pass
+
+def takeover_start(service, owner, url_override=None, timeout_s=None):
+    """Start phone takeover. Headless browser, phone viewport, floating
+    panel on Bat's phone. Password is forwarded as key events only —
+    never stored or logged."""
+    service = str(service or '').strip().lower()
+    mock = service == 'mock' and os.environ.get('EVO_BROWSER_CONNECT_MOCK') == '1'
+    if service not in _CONNECT_URLS and not mock:
+        raise ValueError('Connect: facebook or messenger.')
+    if not owner:
+        raise ValueError('owner required')
+    if timeout_s is None:
+        try:
+            timeout_s = int(os.environ.get('EVO_TAKEOVER_TIMEOUT') or 600)
+        except ValueError:
+            timeout_s = 600
+    timeout_s = max(2, min(int(timeout_s), 1800))
+    now = time.time()
+    with _TAKEOVER_LOCK:
+        decision = _lease_decision(_TAKEOVER['owner'], _TAKEOVER['expires'],
+                                   owner, now)
+        if decision == 'conflict':
+            raise LeaseConflict('Another phone session is controlling '
+                                'the browser login.')
+        if decision == 'resume' and _TAKEOVER['service'] == service:
+            return {'session': _TAKEOVER['id'], 'state': takeover_status()}
+        session_id = secrets.token_urlsafe(24)
+        _TAKEOVER.update(id=session_id, service=service, owner=owner,
+                         expires=now + timeout_s, seq=0, focused_type='',
+                         viewport=dict(_PHONE_VIEWPORT), result='',
+                         connected=False)
+    url = url_override or os.environ.get(
+        f'EVO_{service.upper()}_CONNECT_URL') or _CONNECT_URLS.get(service, '')
+    if not url:
+        _takeover_clear()
+        raise ValueError('No connect URL.')
+    _b_check_url(url)
+    # Headless restart so no computer display is needed; profile persists.
+    if os.environ.get('EVO_BROWSER_HEADED') == '1' or _b_thread is None:
+        browser_close()
+    os.environ['EVO_BROWSER_HEADED'] = '0'
+    os.environ['EVO_BROWSER_VIEWPORT'] = '430x932'
+    _live_activity('browser_takeover_' + service, True)
+    def f(page):
+        p = page()
+        try:
+            p.set_viewport_size(dict(_PHONE_VIEWPORT))
+        except Exception:
+            pass
+        p.goto(url, wait_until='domcontentloaded', timeout=60000)
+        return _focused_type(p)
+    try:
+        focused = _b_call(f, timeout=90)
+    except Exception:
+        _takeover_end('Browser could not open the login page.')
+        raise
+    with _TAKEOVER_LOCK:
+        _TAKEOVER['focused_type'] = focused
+    threading.Thread(target=_takeover_watcher, args=(session_id,),
+                     daemon=True, name='evo-takeover-watch').start()
+    _write_live()
+    return {'session': session_id, 'state': takeover_status()}
+
+def takeover_input(session_id, owner, seq, action):
+    """One forwarded input. Text chunks are used in memory only."""
+    action = action if isinstance(action, dict) else {}
+    kind = str(action.get('kind') or '')
+    with _TAKEOVER_LOCK:
+        t = dict(_TAKEOVER)
+        if not t['id'] or t['id'] != session_id or t['owner'] != owner:
+            raise LeaseConflict('Login session is not yours or has ended.')
+        if t['expires'] <= time.time():
+            raise LeaseConflict('Login session timed out.')
+        try:
+            seq = int(seq)
+        except (TypeError, ValueError):
+            raise ValueError('seq required')
+        if _seq_decision(t['seq'], seq) == 'duplicate':
+            return {'duplicate': True, 'state': takeover_status()}
+        _TAKEOVER['seq'] = seq
+    if kind == 'cancel':
+        _takeover_end('Login cancelled.')
+        return {'state': takeover_status()}
+    def f(page):
+        p = page()
+        cdp = p.context.new_cdp_session(p)
+        try:
+            if kind == 'tap':
+                x = max(0.0, min(1.0, float(action.get('x') or 0)))
+                y = max(0.0, min(1.0, float(action.get('y') or 0)))
+                vp = p.viewport_size or _PHONE_VIEWPORT
+                px, py = x * vp['width'], y * vp['height']
+                for typ in ('mousePressed', 'mouseReleased'):
+                    cdp.send('Input.dispatchMouseEvent',
+                             {'type': typ, 'x': px, 'y': py,
+                              'button': 'left', 'clickCount': 1})
+            elif kind == 'type':
+                text = str(action.get('text') or '')[:128]
+                if text:
+                    cdp.send('Input.insertText', {'text': text})
+            elif kind == 'key':
+                key = str(action.get('key') or '')
+                if key not in ('Enter', 'Backspace', 'Tab', 'Escape',
+                               'ArrowUp', 'ArrowDown', 'ArrowLeft',
+                               'ArrowRight'):
+                    raise ValueError('key not allowed')
+                for typ in ('keyDown', 'keyUp'):
+                    cdp.send('Input.dispatchKeyEvent',
+                             {'type': typ, 'key': key, 'code': key})
+            elif kind == 'scroll':
+                dy = max(-1200, min(1200, int(action.get('dy') or 0)))
+                cdp.send('Input.dispatchMouseEvent',
+                         {'type': 'mouseWheel', 'x': 215, 'y': 466,
+                          'deltaX': 0, 'deltaY': dy})
+            elif kind == 'back':
+                try:
+                    p.go_back(wait_until='domcontentloaded', timeout=15000)
+                except Exception:
+                    pass
+            else:
+                raise ValueError('unknown input kind')
+        finally:
+            try:
+                cdp.detach()
+            except Exception:
+                pass
+        p.wait_for_timeout(250)
+        return _focused_type(p)
+    focused = _b_call(f, timeout=30)
+    with _TAKEOVER_LOCK:
+        if _TAKEOVER['id'] == session_id:
+            _TAKEOVER['focused_type'] = focused
+    state = _takeover_check_once()
+    return {'state': state}
+
 def browser_run(name, args, ws):
+    if takeover_status()['active']:
+        return ('Browser paused: Bat is logging in from his phone. '
+                'Wait for the login to finish.')
     _b_workspace[0] = ws
     _live_activity(name, True)
     try:

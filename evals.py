@@ -192,6 +192,29 @@ def gate_offline():
                         _os.environ[_k] = _v
     except Exception as e:
         checks.append((False, f'caretaker smoke: {e}'))
+    try:
+        import browser as _br, api as _api
+        _c = _br.map_panel_point(200, 100, 400, 800, 430, 932)
+        _corner = _br.map_panel_point(200, 0, 400, 800, 430, 932)
+        _out = _br.map_panel_point(2, 700, 400, 800, 430, 932)
+        checks.append((_c is not None and abs(_c[0] - 0.5) < 0.01
+                       and _corner is not None and _out is None,
+                       'panel tap mapping: centre/corner in, letterbox out'))
+        checks.append((_br._lease_decision('a', 200, 'b', 100) == 'conflict'
+                       and _br._lease_decision('a', 200, 'a', 100) == 'resume'
+                       and _br._lease_decision('a', 50, 'b', 100) == 'new'
+                       and _br._seq_decision(5, 5) == 'duplicate'
+                       and _br._seq_decision(5, 6) == 'accept',
+                       'takeover lease + seq replay guard'))
+        checks.append((_api._origin_allowed('https://evonation.net',
+                                            'evonation.net', [])
+                       and not _api._origin_allowed('https://evil.example',
+                                                    'evonation.net', [])
+                       and _api._origin_allowed('https://x.example', 'h',
+                                                ['https://x.example']),
+                       'CORS reflects same-host/allowlist only'))
+    except Exception as e:
+        checks.append((False, f'takeover smoke: {e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

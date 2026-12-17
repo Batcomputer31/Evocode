@@ -786,6 +786,14 @@ input[type="range"]{width:100%;accent-color:var(--green)}
   background:linear-gradient(110deg,transparent 30%,rgba(154,122,30,.09) 50%,transparent 70%);
   background-size:220% 100%;animation:goldflow 2.4s linear infinite}
 .bp-wait[hidden]{display:none}
+.bp-keys{display:none;gap:7px;padding:10px 2px 0;flex-wrap:wrap;align-items:center}
+#browser-panel.takeover .bp-keys{display:flex}
+.bp-keys input{flex:1 1 130px;min-width:0;padding:10px 12px;border-radius:11px;
+  border:1px solid var(--line2);background:rgba(2,10,5,.82);color:var(--text)}
+.bp-keys button{padding:9px 11px;border-radius:11px;border:1px solid var(--line);
+  background:rgba(3,16,10,.72);color:var(--muted);font-weight:750}
+.bp-keys .bp-status{flex:1 1 100%;color:var(--muted);font-size:13px;font-weight:700}
+.bp-frame.takeover{cursor:pointer}
 @media (max-width:900px){
   #browser-panel{left:auto;right:10px;top:10px;width:75vw;height:75dvh;min-width:0;
     border-radius:20px;transform:translateY(-14px) scale(.985)}
@@ -952,6 +960,13 @@ body .swatch.active{border-color:var(--mood2)}
     <section class="view" id="view-connectors"><div class="panel-scroll"><div class="panel">
       <div class="panel-head"><div><h2>Connectors</h2><p>Only what you connect. Tokens encrypted, logins stay in EVO's browser.</p></div>
       <div class="spacer"></div><button class="btn" data-refresh type="button">Refresh</button></div>
+      <div class="card" style="margin-bottom:14px"><h3>Connect from your phone</h3>
+      <p>Facebook first, then Messenger. The login opens in EVO's browser at home and floats over your chat — never full-screen. You type your password yourself; it is never stored or logged.</p>
+      <div class="row" style="align-items:center">
+        <input class="field" id="connect-password" type="password" placeholder="EVO password (confirm it's you)" autocomplete="current-password" style="max-width:320px">
+        <button class="btn green" id="connect-facebook" type="button">Connect Facebook</button>
+        <button class="btn" id="connect-messenger" type="button">Connect Messenger</button>
+      </div><p id="connect-status" style="margin-top:8px"></p></div>
       <div class="grid" id="connectors-grid"></div>
       <div class="panel-head" style="margin-top:30px"><div><h2 style="font-size:22px">Browser</h2><p>EVO's own persistent browser — tabs, logins and downloads stay at home.</p></div></div>
       <div class="grid">
@@ -1169,6 +1184,17 @@ body .swatch.active{border-color:var(--mood2)}
     <div class="bp-frame">
       <div class="bp-wait" id="bp-wait">EVO's browser is idle. It will appear here when EVO browses.</div>
       <img id="bp-img" alt="Live view of EVO's browser">
+    </div>
+    <div class="bp-keys" id="bp-keys">
+      <span class="bp-status" id="bp-status">Tap a field in the login, then type here.</span>
+      <input id="bp-type" type="text" placeholder="Type here…" autocomplete="off" autocapitalize="off">
+      <button id="bp-send" type="button">Send</button>
+      <button id="bp-enter" type="button">Enter</button>
+      <button id="bp-backspace" type="button">⌫</button>
+      <button id="bp-scroll-up" type="button">↑</button>
+      <button id="bp-scroll-down" type="button">↓</button>
+      <button id="bp-back" type="button">Back</button>
+      <button id="bp-cancel" type="button">Cancel login</button>
     </div>
   </div>
   <div class="bp-resize" id="bp-resize" aria-hidden="true" title="Drag to resize"></div>
@@ -2413,8 +2439,8 @@ $('camera-capture').onclick = () => {
 
 /* ---------- connectors / browser / tor ---------- */
 const CONNECTOR_HELP = {
-  facebook:'At the computer: evo --connect facebook — you log in yourself.',
-  messenger:'At the computer: evo --connect messenger — you log in yourself.',
+  facebook:'Connect from your phone below — login floats over chat, session saves on EVO.',
+  messenger:'Connect from your phone below, after Facebook.',
   gmail:'OAuth app or encrypted token at home. Email tools are ready.',
   google_calendar:'OAuth app or encrypted token at home.',
   google_drive:'OAuth app or encrypted token at home.',
@@ -2605,7 +2631,7 @@ function bpScheduleShot() {
   clearTimeout(bpShotTimer);
   if (!bpOpen || bpMin) return;
   bpPollShot();
-  bpShotTimer = setTimeout(bpScheduleShot, bpIdle ? 2500 : 1000);
+  bpShotTimer = setTimeout(bpScheduleShot, bpTakeover ? 300 : bpIdle ? 2500 : 1000);
 }
 function openBrowserPanel() {
   bpOpen = true; bpMin = false;
@@ -2683,6 +2709,89 @@ $('bp-close').onclick = closeBrowserPanel;
 })();
 $('browser-watch').onclick = () => bpOpen ? closeBrowserPanel() : openBrowserPanel();
 
+
+/* ---------- phone takeover login (floating panel, never full-screen) ---------- */
+let bpTakeover = null, bpSeq = 0;
+function bpMapPoint(ev) {
+  const frame = document.querySelector('.bp-frame'), img = $('bp-img');
+  const r = frame.getBoundingClientRect();
+  const iw = img.naturalWidth || 430, ih = img.naturalHeight || 932;
+  const scale = Math.min(r.width / iw, r.height / ih);
+  const rw = iw * scale, rh = ih * scale;
+  const ox = (r.width - rw) / 2, oy = 0;  // object-fit contain, top centre
+  const px = ev.clientX - r.left, py = ev.clientY - r.top;
+  if (px < ox || px > ox + rw || py < oy || py > oy + rh) return null;
+  return {x:(px - ox) / rw, y:(py - oy) / rh};
+}
+async function bpInput(action) {
+  if (!bpTakeover) return;
+  try {
+    const out = await api('/browser-input', {method:'POST',
+      headers:{'X-Evo-Connect':'1'},
+      body:JSON.stringify({session:bpTakeover, seq:++bpSeq, action})});
+    bpApplyTakeover(out.state);
+    bpPollShot();
+  } catch (err) { $('bp-status').textContent = err.message; }
+}
+function bpApplyTakeover(st) {
+  const panel = $('browser-panel');
+  if (!st || !st.active) {
+    if (bpTakeover && st && st.result) {
+      toast(st.result);
+      const cs = $('connect-status'); if (cs) cs.textContent = st.result;
+      refreshDashboard(false);
+    }
+    bpTakeover = null;
+    panel.classList.remove('takeover');
+    document.querySelector('.bp-frame').classList.remove('takeover');
+    return;
+  }
+  panel.classList.add('takeover');
+  document.querySelector('.bp-frame').classList.add('takeover');
+  $('bp-live-label').textContent = 'LOGIN';
+  $('bp-status').textContent =
+    'Logging into ' + st.service + ' from your phone — tap a field, type below. ' +
+    Math.ceil(st.expires_in / 60) + ' min left.';
+  $('bp-type').type = st.focused_type === 'password' ? 'password' : 'text';
+}
+async function startConnect(service) {
+  const pw = $('connect-password');
+  try {
+    const out = await api('/browser-connect', {method:'POST',
+      headers:{'X-Evo-Connect':'1'},
+      body:JSON.stringify({service, password:pw.value})});
+    pw.value = '';
+    bpTakeover = out.session; bpSeq = 0;
+    openBrowserPanel();  // floating over chat, normal chat stays
+    bpApplyTakeover(out.state);
+    $('connect-status').textContent = 'Login open in the floating panel.';
+  } catch (err) {
+    pw.value = '';
+    $('connect-status').textContent = err.message;
+  }
+}
+$('connect-facebook').onclick = () => startConnect('facebook');
+$('connect-messenger').onclick = () => startConnect('messenger');
+document.querySelector('.bp-frame').addEventListener('click', ev => {
+  if (!bpTakeover) return;
+  const pt = bpMapPoint(ev);
+  if (pt) bpInput({kind:'tap', x:pt.x, y:pt.y});
+});
+$('bp-send').onclick = () => {
+  const input = $('bp-type'), text = input.value;
+  input.value = '';  // cleared immediately, never kept on phone
+  if (text) bpInput({kind:'type', text});
+};
+$('bp-type').addEventListener('keydown', ev => {
+  if (ev.key === 'Enter') { ev.preventDefault(); $('bp-send').click(); }
+});
+$('bp-enter').onclick = () => bpInput({kind:'key', key:'Enter'});
+$('bp-backspace').onclick = () => bpInput({kind:'key', key:'Backspace'});
+$('bp-scroll-up').onclick = () => bpInput({kind:'scroll', dy:-500});
+$('bp-scroll-down').onclick = () => bpInput({kind:'scroll', dy:500});
+$('bp-back').onclick = () => bpInput({kind:'back'});
+$('bp-cancel').onclick = () => bpInput({kind:'cancel'});
+
 async function bpPollState() {
   clearTimeout(bpStateTimer);
   if ($('app').hidden) { bpStateTimer = setTimeout(bpPollState, 2500); return; }
@@ -2697,6 +2806,7 @@ async function bpPollState() {
     }
     if (act > (bpLastActivity || 0)) bpLastActivity = act;
     if (bpOpen) bpApplyMeta(st);
+    if (st.takeover) bpApplyTakeover(st.takeover);
   } catch {}
   bpStateTimer = setTimeout(bpPollState, bpOpen ? 1200 : 1500);
 }

@@ -294,8 +294,9 @@ def _connector_connect(args):
                 f'Then run: evo --store-credential {token_name}')
     steps = [f'{name} is not connected yet.']
     if name in _BROWSER_SESSION_SERVICES:
-        steps.append(f'Guided browser connect: run  evo --connect {name}  at your computer '
-                     'and log in yourself in EVO browser (password/2FA never seen or stored).')
+        steps.append(f'Connect {name} from your phone: Connectors view, '
+                     'Connect button, log in in the floating panel over chat '
+                     '(password/2FA never stored or logged, session saves on EVO).')
     if spec['auth'] == 'oauth2':
         steps.append('Real OAuth needs your own app credentials '
                      f"({name.upper()}_CLIENT_ID env) — no fake login is offered.")
