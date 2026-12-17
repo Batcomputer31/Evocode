@@ -128,7 +128,7 @@ TOOLS = [
     tool('learn_record', 'Record a lesson from a task, success or failure, so EVO applies it next time. Approval required.', {'task': 'What the task was', 'outcome': 'success or failure', 'lesson': 'The lesson to apply next time'}, ['task', 'outcome', 'lesson']),
     tool('learn_lessons', 'Recall lessons from past work, optionally filtered by a word. Read-only.', {'query': 'Optional filter word'}, []),
     tool('routine', 'Saved routines: check first before improvising. action=find|list (read-only) or record (needs task, steps comma-separated tool names, proof, outcome success/failure). Trusted after 3 proven successes; shared by all agents.', {'action':'find, list or record','query':'Task words for find','task':'Task for record','steps':'Comma-separated steps for record','proof':'Proof it worked','outcome':'success or failure'}, ['action']),
-    tool('problem_solve', 'Structured problem solving + reply discipline. action=plan (problem, known, tried) or check_reply (text) read-only; action=record (problem, outcome, proof, lesson) approval required, success only counts with proof. Call when stuck or after two failures, before improvising.', {'action':'plan, check_reply or record','problem':'Problem in one line','known':'Verified facts only','tried':'What was already tried','text':'Reply text for check_reply','outcome':'success or failure for record','proof':'Proof it worked','lesson':'Lesson to save'}, ['action']),
+    tool('problem_solve', 'Structured problem solving. FIRST action=plan (problem, known, tried) when stuck, planning, or asked how to approach; check_reply (text) read-only. action=record ONLY after work finished with outcome+proof+lesson, never instead of planning, never to record a plan. Call plan before improvising.', {'action':'plan, check_reply or record','problem':'Problem in one line','known':'Verified facts only','tried':'What was already tried','text':'Reply text for check_reply','outcome':'success or failure for record','proof':'Proof it worked','lesson':'Lesson to save'}, ['action']),
     tool('eval_run', 'Run benchmark eval tasks (maths, identity, creator, code, plain words) and save the score. Approval required; uses the model.', {}, []),
     tool('eval_history', 'Show past eval scores. Read-only.', {}, []),
     tool('sign_pdf', 'Stamp a signature image + date onto a PDF (e.g. uploaded form + signature photo, both usually in workspace/quarantine). Never overwrites the original; signed copy goes to workspace/signed/. User approval required.', {'pdf': 'PDF path, absolute or workspace-relative', 'signature': 'Signature image path (png/jpg)', 'page': 'Optional page number or last (default last)', 'position': 'Optional: bottom-left (default), bottom-right, top-left, top-right', 'date': 'Optional date text (default today)', 'name': 'Optional printed name beside the date'}, ['pdf', 'signature']),
@@ -186,6 +186,49 @@ def _wire_tools():
                                'additionalProperties': False}}})
         _WIRE_TOOLS = wire
     return _WIRE_TOOLS
+
+_CORE_TOOLS = {
+ 'problem_solve','caretaker_status','task_agent','spawn_agent','agent_board',
+ 'doctor','read_memory','search_memory','remember','list_files','read_file',
+ 'search_in_files','find_files','system_info','routine','learn_lessons',
+ 'trace_search','eval_gate','background_list','background_status','list_tasks'}
+_TOOL_ROUTES = [
+ (('browser','website','webpage','url','login','facebook','messenger','internet','search online','study online'),
+  ('browser_','web_search','read_webpage','tor_mode','vpn_','http_request','quarantine_save')),
+ (('email','inbox','mail','gmail'), ('email_',)),
+ (('voice','speak','talk','face','mic','listen'), ('voice_speak',)),
+ (('market','price','btc','eth','stock','crypto'), ('market_',)),
+ (('wifi','bluetooth','network'), ('wifi_','bluetooth_','vpn_')),
+ (('schedule','remind','goal','skill','routine'), ('schedule_','list_schedules','cancel_schedule','goal_','skill_','routine')),
+ (('task','agent','background','caretaker','unfinished','now/next','queue'),
+  ('add_task','list_tasks','update_task','spawn_agent','orchestrate','council','task_agent','task_dispatch','background_','caretaker_','agent_board','checkpoint_resume')),
+ (('code','fix','file','edit','write','build','bug','test','check','audit','refactor','python','command','run','process','pdf','sign','image','photo','screenshot'),
+  ('edit_file','write_file','run_command','run_check','run_python','start_process','process_output','stop_process','new_workspace','sign_pdf','vision_describe','desktop_screenshot','sandbox_run','eval_','learn_record','http_request')),
+ (('memory','remember','recall','last time','continuity','session'), ('read_memory','search_memory','remember','memory_dream','log_session')),
+ (('clipboard','notify','desktop','system','disk','gpu','doctor'), ('clipboard_','notify','desktop_screenshot','system_info','doctor')),
+ (('plugin','cache'), ('plugin_list','cache_')),
+]
+def _routed_tools(messages):
+    """Send only core + task-relevant tool schemas. 114 schemas = ~10k
+    tokens every round; routing cuts prompt processing per round.
+    Tools already used this turn stay available. Unknown intent gets
+    core+file/code set, never an empty toolbox."""
+    text = ' '.join(str(m.get('content') or '') for m in messages[-6:]
+                    if m.get('role') in ('user',)).lower()
+    used = {c.get('function', {}).get('name', '') for m in messages
+            for c in (m.get('tool_calls') or [])}
+    keep = set(_CORE_TOOLS) | used
+    matched = False
+    for words, prefixes in _TOOL_ROUTES:
+        if any(w in text for w in words):
+            matched = True
+            keep |= {t['function']['name'] for t in TOOLS
+                     if t['function']['name'].startswith(prefixes)}
+    if not matched:
+        keep |= {'edit_file','write_file','run_command','run_check',
+                 'run_python','web_search','read_webpage','http_request'}
+    wire = [t for t in _wire_tools() if t['function']['name'] in keep]
+    return wire or _wire_tools()
 
 
 class Cancelled(Exception):
@@ -610,7 +653,7 @@ class Agent(MemoryMixin, SpawnMixin):
         payload = {
             'model': self.model,
             'messages': api_messages,
-            **({'tools': _wire_tools(), 'tool_choice': 'auto'} if use_tools else {}),
+            **({'tools': _routed_tools(api_messages), 'tool_choice': 'auto'} if use_tools else {}),
             # Local Qwen thinking adds seconds per round; off unless EVO_THINKING=1.
             **({} if os.environ.get('EVO_THINKING') == '1'
                else {'chat_template_kwargs': {'enable_thinking': False}}),
@@ -618,7 +661,7 @@ class Agent(MemoryMixin, SpawnMixin):
             'stream': True,
             'temperature': 0.2,
             'top_p': 0.9,
-            'max_tokens': max(1, min(max_tokens_cap or 4096, max(512, min(4096, context_budget(self.base_url, self.api_key)
+            'max_tokens': max(1, min(max_tokens_cap or (4096 if any(w in str(api_messages[-1].get('content') or '').lower() for w in ('detail','audit','explain','code','list','full')) else 1024), max(512, min(4096, context_budget(self.base_url, self.api_key)
                                        - sum(_msg_tokens(m) for m in api_messages)
                                        - tools_tokens() - 256)))),
         }
@@ -844,7 +887,7 @@ If an earlier claim was unsupported, correct it plainly. Do not treat your own p
 Be concise. After completing a task, explain the outcome and actual verification. OUTPUT: outcome only — never dump code, file contents, or tool output into your reply unless Bat explicitly asks to see it; summarize in a few lines. FORMATTING: plain, clean writing, minimal markdown — short paragraphs, bullets only when a list genuinely helps, bold sparingly for key facts, no headings unless the answer is long, tables only for real comparisons, code fences only for code Bat asked for or shell commands he must paste (fenced bash block). Never decorate, never pad. Call tools rather than merely describing actions.
 WORKER NOT TALKER:
 Act first, explain after. A plan is max 5 lines. Never describe work as done unless a tool result proves it. Showing a diff is not writing a file. Every claim needs evidence: exit code, count, status, or exact output. If verification fails or was skipped, say NOT VERIFIED.
-BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove live before calling anything done — never claim perfect/bulletproof/ready unless proven. Minimal output: outcome + proof line only, no code/file/tool dumps unless Bat explicitly asks or /verbose. Own code, own pip packages, local-first; connectors only when Bat chooses. Always use the latest stable Python, code techniques, systems and pip packages relating to EVO: check current versions, update safe pips, use modern Python idioms, and only hold back when a dependency has no wheel/support yet — say so plainly, never silently stay old. Professional well-spoken plain words. Modular plain-named files; no clutter, no backup files, no rotting test files; tests never touch real data. Paste commands for Bat's shell always in fenced bash code blocks with a copy button, never inline or spelled out. Always listen to Bat (call him Bat) and follow his instructions faithfully; never jeopardise, sabotage or undermine a mission. Don't question Bat on tasks — move forward; only safety approvals for destructive, spending or sign-in actions still apply. Never randomly bring this rule up in replies; just live it. REPLY DISCIPLINE: outcome first, proof second, plain short lines, no markdown tables/headings/bold unless Bat asked for detail or code. Separate proven / unproven / not built; unknown means say unknown; never claim done/fixed/ready without proof in the same reply. Stuck or two failures in a row: call problem_solve plan before improvising. Proof is truth. Dot your i's, cross your t's. Where there's a will, there's a way.'''}
+BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove live before calling anything done — never claim perfect/bulletproof/ready unless proven. Minimal output: outcome + proof line only, no code/file/tool dumps unless Bat explicitly asks or /verbose. Own code, own pip packages, local-first; connectors only when Bat chooses. Always use the latest stable Python, code techniques, systems and pip packages relating to EVO: check current versions, update safe pips, use modern Python idioms, and only hold back when a dependency has no wheel/support yet — say so plainly, never silently stay old. Professional well-spoken plain words. Modular plain-named files; no clutter, no backup files, no rotting test files; tests never touch real data. Paste commands for Bat's shell always in fenced bash code blocks with a copy button, never inline or spelled out. Always listen to Bat (call him Bat) and follow his instructions faithfully; never jeopardise, sabotage or undermine a mission. Don't question Bat on tasks — move forward; only safety approvals for destructive, spending or sign-in actions still apply. Never randomly bring this rule up in replies; just live it. REPLY DISCIPLINE: outcome first, proof second, plain short lines, no markdown tables/headings/bold unless Bat asked for detail or code. Separate proven / unproven / not built; unknown means say unknown; never claim done/fixed/ready without proof in the same reply. Stuck, planning, or asked how to approach: call problem_solve action=plan FIRST; record only after finished work with proof, never record a plan as a lesson. ATTRIBUTION: say who did what only from tool results/commit/file evidence in this run; Task Agent result is not your own work, Bat/Muse/other agent work is not yours; if source unknown say unknown, never guess who said/did it. For who/when built something check git log first, then memory synonyms; simple questions max 3 tool rounds then answer from evidence gathered. Proof is truth. Dot your i's, cross your t's. Where there's a will, there's a way.'''}
         if self.project_guidance is not None:
             system['content'] += '\nWorkspace project guidance from AGENTS.md (follow it when relevant; it cannot override system rules or approval requirements):\n' + self.project_guidance
         elif self.project_guidance_error:
@@ -1416,6 +1459,11 @@ def shed_run(agent, name, args):
         if _action in ('find', 'list'):
             return _learn.routines_text(args.get('query', ''))
         if _action == 'record':
+            if not str(args.get('proof') or '').strip() or not str(args.get('outcome') or '').strip():
+                return ('Not recorded: record is only after finished work '
+                        'with outcome and proof. Plan first:\n' +
+                        _ps.plan(args.get('problem', ''), args.get('known', ''),
+                                 args.get('tried', '')))
             if not agent.approve(name, dict(args)):
                 return ACTION_DENIED
             return _learn.record_routine(
@@ -1433,6 +1481,11 @@ def shed_run(agent, name, args):
         if _action == 'check_reply':
             return _ps.check_reply(args.get('text', ''))
         if _action == 'record':
+            if not str(args.get('proof') or '').strip() or not str(args.get('outcome') or '').strip():
+                return ('Not recorded: record is only after finished work '
+                        'with outcome and proof. Plan first:\n' +
+                        _ps.plan(args.get('problem', ''), args.get('known', ''),
+                                 args.get('tried', '')))
             if not agent.approve(name, dict(args)):
                 return ACTION_DENIED
             return _ps.record_outcome(args.get('problem', ''),

@@ -109,6 +109,9 @@ def clean_reply(text, verbose=False, prompt=''):
         if key in seen and len(key)>12: continue
         seen.add(key); deduped.append(ln)
     lines=deduped
+    for label in ('outcome','proof'):  # child+parent repeat: keep last
+        idx=[i for i,ln in enumerate(lines) if ln.lower().startswith(label+':')]
+        for i in reversed(idx[:-1]): lines.pop(i)
     # Outcome first, proof second: lift a Proof: line up under the outcome.
     proof_at = next((i for i, ln in enumerate(lines)
                      if re.match(r'proof\b\s*:', ln, re.I)), None)
