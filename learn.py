@@ -35,15 +35,15 @@ def _save(items, path=FILE, keep=500):
     tmp.replace(path)
 
 
-def record(task, outcome, lesson):
-    items = _load()
+def record(task, outcome, lesson, path=None):
+    items = _load(Path(path) if path else FILE)
     items.append({
         'ts': datetime.datetime.now().astimezone().isoformat(timespec='seconds'),
         'task': str(task)[:300],
         'outcome': 'success' if str(outcome).lower().startswith(('s', 'ok', 'pass')) else 'failure',
         'lesson': str(lesson)[:500],
     })
-    _save(items)
+    _save(items, Path(path) if path else FILE)
     return f"Lesson saved ({items[-1]['outcome']}): {items[-1]['lesson'][:160]}"
 
 

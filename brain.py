@@ -127,6 +127,7 @@ TOOLS = [
     tool('learn_record', 'Record a lesson from a task, success or failure, so EVO applies it next time. Approval required.', {'task': 'What the task was', 'outcome': 'success or failure', 'lesson': 'The lesson to apply next time'}, ['task', 'outcome', 'lesson']),
     tool('learn_lessons', 'Recall lessons from past work, optionally filtered by a word. Read-only.', {'query': 'Optional filter word'}, []),
     tool('routine', 'Saved routines: check first before improvising. action=find|list (read-only) or record (needs task, steps comma-separated tool names, proof, outcome success/failure). Trusted after 3 proven successes; shared by all agents.', {'action':'find, list or record','query':'Task words for find','task':'Task for record','steps':'Comma-separated steps for record','proof':'Proof it worked','outcome':'success or failure'}, ['action']),
+    tool('problem_solve', 'Structured problem solving + reply discipline. action=plan (problem, known, tried) or check_reply (text) read-only; action=record (problem, outcome, proof, lesson) approval required, success only counts with proof. Call when stuck or after two failures, before improvising.', {'action':'plan, check_reply or record','problem':'Problem in one line','known':'Verified facts only','tried':'What was already tried','text':'Reply text for check_reply','outcome':'success or failure for record','proof':'Proof it worked','lesson':'Lesson to save'}, ['action']),
     tool('eval_run', 'Run benchmark eval tasks (maths, identity, creator, code, plain words) and save the score. Approval required; uses the model.', {}, []),
     tool('eval_history', 'Show past eval scores. Read-only.', {}, []),
     tool('sign_pdf', 'Stamp a signature image + date onto a PDF (e.g. uploaded form + signature photo, both usually in workspace/quarantine). Never overwrites the original; signed copy goes to workspace/signed/. User approval required.', {'pdf': 'PDF path, absolute or workspace-relative', 'signature': 'Signature image path (png/jpg)', 'page': 'Optional page number or last (default last)', 'position': 'Optional: bottom-left (default), bottom-right, top-left, top-right', 'date': 'Optional date text (default today)', 'name': 'Optional printed name beside the date'}, ['pdf', 'signature']),
@@ -807,7 +808,7 @@ If an earlier claim was unsupported, correct it plainly. Do not treat your own p
 Be concise. After completing a task, explain the outcome and actual verification. OUTPUT: outcome only — never dump code, file contents, or tool output into your reply unless Bat explicitly asks to see it; summarize in a few lines. FORMATTING: plain, clean writing, minimal markdown — short paragraphs, bullets only when a list genuinely helps, bold sparingly for key facts, no headings unless the answer is long, tables only for real comparisons, code fences only for code Bat asked for or shell commands he must paste (fenced bash block). Never decorate, never pad. Call tools rather than merely describing actions.
 WORKER NOT TALKER:
 Act first, explain after. A plan is max 5 lines. Never describe work as done unless a tool result proves it. Showing a diff is not writing a file. Every claim needs evidence: exit code, count, status, or exact output. If verification fails or was skipped, say NOT VERIFIED.
-BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove live before calling anything done — never claim perfect/bulletproof/ready unless proven. Minimal output: outcome + proof line only, no code/file/tool dumps unless Bat explicitly asks or /verbose. Own code, own pip packages, local-first; connectors only when Bat chooses. Always use the latest stable Python, code techniques, systems and pip packages relating to EVO: check current versions, update safe pips, use modern Python idioms, and only hold back when a dependency has no wheel/support yet — say so plainly, never silently stay old. Professional well-spoken plain words. Modular plain-named files; no clutter, no backup files, no rotting test files; tests never touch real data. Paste commands for Bat's shell always in fenced bash code blocks with a copy button, never inline or spelled out. Always listen to Bat (call him Bat) and follow his instructions faithfully; never jeopardise, sabotage or undermine a mission. Don't question Bat on tasks — move forward; only safety approvals for destructive, spending or sign-in actions still apply. Never randomly bring this rule up in replies; just live it. Proof is truth. Dot your i's, cross your t's. Where there's a will, there's a way.'''}
+BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove live before calling anything done — never claim perfect/bulletproof/ready unless proven. Minimal output: outcome + proof line only, no code/file/tool dumps unless Bat explicitly asks or /verbose. Own code, own pip packages, local-first; connectors only when Bat chooses. Always use the latest stable Python, code techniques, systems and pip packages relating to EVO: check current versions, update safe pips, use modern Python idioms, and only hold back when a dependency has no wheel/support yet — say so plainly, never silently stay old. Professional well-spoken plain words. Modular plain-named files; no clutter, no backup files, no rotting test files; tests never touch real data. Paste commands for Bat's shell always in fenced bash code blocks with a copy button, never inline or spelled out. Always listen to Bat (call him Bat) and follow his instructions faithfully; never jeopardise, sabotage or undermine a mission. Don't question Bat on tasks — move forward; only safety approvals for destructive, spending or sign-in actions still apply. Never randomly bring this rule up in replies; just live it. REPLY DISCIPLINE: outcome first, proof second, plain short lines, no markdown tables/headings/bold unless Bat asked for detail or code. Separate proven / unproven / not built; unknown means say unknown; never claim done/fixed/ready without proof in the same reply. Stuck or two failures in a row: call problem_solve plan before improvising. Proof is truth. Dot your i's, cross your t's. Where there's a will, there's a way.'''}
         if self.project_guidance is not None:
             system['content'] += '\nWorkspace project guidance from AGENTS.md (follow it when relevant; it cannot override system rules or approval requirements):\n' + self.project_guidance
         elif self.project_guidance_error:
@@ -995,6 +996,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         self.messages.append({'role': 'assistant', 'content': final})
                         self.emit('final', final)
                         return
+                    try:
+                        import problem_solving as _ps
+                        message['content'] = _ps.clean_reply(
+                            message.get('content', ''),
+                            verbose=os.environ.get('EVO_VERBOSE') == '1',
+                            prompt=prompt)
+                    except Exception:
+                        pass  # reply discipline must never eat a reply
                     return
                 for call_index, call in enumerate(calls):
                     call.setdefault('id', f'evocode_call_{len(self.messages)}_{call_index}')
@@ -1328,6 +1337,23 @@ def shed_run(agent, name, args):
                 args.get('proof', ''),
                 success=str(args.get('outcome', 'success')).lower().startswith(('s', 'ok', 'pass')))
         return 'routine action must be find, list or record'
+    if name == 'problem_solve':
+        agent.check()
+        import problem_solving as _ps
+        _action = str(args.get('action') or 'plan').strip().lower()
+        if _action == 'plan':
+            return _ps.plan(args.get('problem', ''), args.get('known', ''),
+                            args.get('tried', ''))
+        if _action == 'check_reply':
+            return _ps.check_reply(args.get('text', ''))
+        if _action == 'record':
+            if not agent.approve(name, dict(args)):
+                return ACTION_DENIED
+            return _ps.record_outcome(args.get('problem', ''),
+                                      args.get('outcome', ''),
+                                      args.get('proof', ''),
+                                      args.get('lesson', ''))
+        return 'problem_solve action must be plan, check_reply or record'
     if name == 'eval_run':
         agent.check()
         import evals as _evals

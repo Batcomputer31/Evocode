@@ -144,12 +144,37 @@ class _GuardedRedirect(urllib.request.HTTPRedirectHandler):
         _guard_url(newurl)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
-def _redact(text):
+_PRIVATE_IP = re.compile(
+    r'\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}'
+    r'|192\.168\.\d{1,3}\.\d{1,3}'
+    r'|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}'
+    r'|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}'
+    r'|127\.\d{1,3}\.\d{1,3}\.\d{1,3})\b')
+_PRIVATE_BITS = [
+    (re.compile(r'[\w.+-]+@[\w-]+\.[\w.-]+'), '[email redacted]'),
+    (re.compile(r'(?<![\w/])/(?:home|Users)/[\w.-]+'), '[home redacted]'),
+    (re.compile(r'\b(?:sk|ghp|gho|xox[baprs])-[\w-]{8,}\b'), '[redacted]'),
+    (re.compile(r'(?i)\bbearer\s+[\w.~-]{8,}'), 'Bearer [redacted]'),
+    (re.compile(r'(?<!\d)(?:\+64|0)[\s-]?\d{2,3}[\s-]?\d{3,4}[\s-]?\d{3,4}(?!\d)'),
+     '[phone redacted]'),
+]
+
+def redact(text):
+    """Strip secrets and private details from any reply leaving EVO:
+    env secret values, key/token assignments, private/tailnet IPs,
+    emails, home paths, phone numbers. Always on, even verbose."""
     out = str(text)
     for k, v in os.environ.items():
         if v and len(v) >= 8 and any(s in k.upper() for s in ('KEY', 'TOKEN', 'SECRET', 'PASSWORD')):
             out = out.replace(v, '[redacted]')
-    return re.sub(r'(?i)(authorization|api[-_]?key|token)(["\' ]*[:=]["\' ]*)[^"\' ,}]+', r'\1\2[redacted]', out)
+    out = re.sub(r'(?i)(authorization|api[-_]?key|token)(["\' ]*[:=]["\' ]*)[^"\' ,}]+',
+                 r'\1\2[redacted]', out)
+    out = _PRIVATE_IP.sub('[private address redacted]', out)
+    for pat, repl in _PRIVATE_BITS:
+        out = pat.sub(repl, out)
+    return out
+
+_redact = redact
 
 def _public_url(url):
     u = urllib.parse.urlparse(url.strip())

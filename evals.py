@@ -107,6 +107,32 @@ def gate_offline():
                            'routine failure demotes trust'))
     except Exception as e:
         checks.append((False,f'routine smoke: {e}'))
+    try:
+        import problem_solving as _ps, tempfile
+        dirty = ('# Report\n**Done** at 192.168.1.50, mail me@test.nz, '
+                 'api_key=abc123secret\n| a | b |\n|---|---|\n| x | y |\n'
+                 + '\n'.join(f'line {i}' for i in range(40)))
+        clean = _ps.clean_reply(dirty)
+        checks.append(('192.168' not in clean and 'me@test' not in clean
+                       and 'abc123secret' not in clean and '**' not in clean
+                       and '#' not in clean and '|' not in clean
+                       and len(clean.splitlines()) <= 16
+                       and 'Not verified' in clean,
+                       'clean_reply strips markdown/private details, flags no-proof done'))
+        plan = _ps.plan('thing broken', 'checked live', 'restart')
+        checks.append(('safest first' in plan and 'unknown' in plan.lower()
+                       and 'unproven' in plan,
+                       'problem plan structured, unknown stays unknown'))
+        with tempfile.TemporaryDirectory() as td:
+            lp = Path(td) / 'learn.json'
+            no = _ps.record_outcome('job', 'success', '', learn_path=lp)
+            yes = _ps.record_outcome('job', 'success', 'doctor PASS',
+                                     learn_path=lp)
+            checks.append(('Not recorded' in no and 'Lesson saved' in yes
+                           and lp.exists(),
+                           'record_outcome proof-only, temp data'))
+    except Exception as e:
+        checks.append((False, f'problem_solving smoke: {e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)
