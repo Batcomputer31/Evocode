@@ -938,6 +938,24 @@ def serve(agent_factory, port=8765, workspace=None):
                     self.wfile.write(body)
                     return
                 return self._send(404, {'error': 'website/index.html missing'})
+            if path in ('/favicon-32.png', '/evo-icon-192.png',
+                        '/evo-icon-512.png', '/apple-touch-icon.png',
+                        '/manifest.webmanifest'):
+                asset = BASE / 'website' / path.lstrip('/')
+                if asset.is_file():
+                    body = asset.read_bytes()
+                    ctype = ('application/manifest+json'
+                             if path.endswith('.webmanifest')
+                             else 'image/png')
+                    self.send_response(200)
+                    self.send_header('Content-Type', ctype)
+                    self.send_header('Content-Length', str(len(body)))
+                    self.send_header('X-Content-Type-Options', 'nosniff')
+                    self.send_header('Cache-Control', 'public, max-age=86400')
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                return self._send(404, {'error': 'icon missing'})
             if path == '/health':
                 return self._send(200, {'ok': True, 'name': 'EVO'})
             if path == '/me':
