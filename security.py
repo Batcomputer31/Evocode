@@ -191,6 +191,7 @@ _PRIVATE_IP = re.compile(
     r'|127\.\d{1,3}\.\d{1,3}\.\d{1,3})\b')
 _PRIVATE_BITS = [
     (re.compile(r'[\w.+-]+@[\w-]+\.[\w.-]+'), '[email redacted]'),
+    (re.compile(r'(?<![\w/])~/[\w.-]+/'), ''),
     (re.compile(r'(?<![\w/])/(?:home|Users)/[\w.-]+(?:/[^\s\'"<>\]\)}]+)*'), '[home redacted]'),
     (re.compile(r'\b(?:sk|ghp|gho|xox[baprs])-[\w-]{8,}\b'), '[redacted]'),
     (re.compile(r'(?i)\bbearer\s+[\w.~-]{8,}'), 'Bearer [redacted]'),

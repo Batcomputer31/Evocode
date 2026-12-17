@@ -96,24 +96,32 @@ def clean_reply(text, verbose=False, prompt=''):
     if not text:
         return text
     prompt = str(prompt or '')
-    if verbose or _DETAIL_ASK.search(prompt):
-        # Detail asked for: keep shape, still no private details.
+    detail = bool(_DETAIL_ASK.search(prompt))
+    if verbose:
         return text
     keep_code = bool(_CODE_ASK.search(prompt))
     text = _strip_markdown(text, keep_code)
     lines = [ln.strip() for ln in text.splitlines()]
     lines = [ln for ln in lines if ln]
+    seen=set(); deduped=[]
+    for ln in lines:  # child+parent synthesis repeats blocks; keep first
+        key=' '.join(ln.lower().split())
+        if key in seen and len(key)>12: continue
+        seen.add(key); deduped.append(ln)
+    lines=deduped
     # Outcome first, proof second: lift a Proof: line up under the outcome.
     proof_at = next((i for i, ln in enumerate(lines)
                      if re.match(r'proof\b\s*:', ln, re.I)), None)
     if proof_at and proof_at > 1:
         lines.insert(1, lines.pop(proof_at))
     trimmed = False
-    if len(lines) > MAX_LINES:
-        lines, trimmed = lines[:MAX_LINES], True
+    cap = 30 if detail else MAX_LINES
+    if len(lines) > cap:
+        lines, trimmed = lines[:cap], True
     text = '\n'.join(lines)
-    if len(text) > MAX_CHARS:
-        text, trimmed = text[:MAX_CHARS].rsplit(' ', 1)[0], True
+    ccap = 4000 if detail else MAX_CHARS
+    if len(text) > ccap:
+        text, trimmed = text[:ccap].rsplit(' ', 1)[0], True
     # Anti-hallucination: a done claim with no proof word gets flagged.
     if _DONE_CLAIM.search(text) and not _PROOF_WORD.search(text):
         text += '\nNot verified: no proof in this reply.'
