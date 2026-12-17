@@ -280,7 +280,7 @@ def _bg_save(item):
                 i.update(item)
         _json_save(_bg_file(), items[-100:])
 
-def run_background_queue(run_task, emit=None, retries=1):
+def run_background_queue(run_task, emit=None, retries=2):
     """Run queued tasks until proof-checked done. Retry once on
     error/no-proof, then escalate (task stays open, Agent Tasks shows
     Now/Next + timeline)."""

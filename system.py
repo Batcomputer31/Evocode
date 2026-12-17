@@ -5,6 +5,7 @@ import shutil as _shutil
 from pathlib import Path
 
 from connectors import _connector_status
+from security import redact
 from memory import _EVO_BASE, _json_load, _sched_file, _goals_file, _skills_dir
 
 
@@ -260,4 +261,4 @@ def doctor(agent=None):
         _pip = 'unknown'
     lines.append(f'✓ python {_sys.version.split()[0]} pip {_pip} on {_pf.system()} {_pf.machine()}'
                  ' — latest stable Python/pips rule: check + update safe pips, hold only for missing wheels')
-    return '\n'.join(lines)
+    return redact('\n'.join(lines))

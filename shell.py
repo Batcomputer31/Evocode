@@ -129,7 +129,7 @@ def main():
         _sp.run(['systemctl', '--user', 'enable', 'evo-api.service'], check=False)
         if _api.has_password() or os.environ.get('EVO_API_TOKEN'):
             _sp.run(['systemctl', '--user', 'restart', 'evo-api.service'], check=False)
-            print('EVO API service installed and started on 127.0.0.1:8765.')
+            print('EVO API service installed and started.')
         else:
             print('EVO API service installed (not started: set evo --web-password first, then systemctl --user start evo-api).')
         return 0

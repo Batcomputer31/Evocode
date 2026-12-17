@@ -116,8 +116,9 @@ def _fit(messages, usable_tokens, per_message_chars=8000):
     for m in messages:
         m = dict(m)
         if isinstance(m.get('content'), str):
-            cap = 22400 if m.get('role') == 'system' else (
-                4800 if m.get('role') == 'tool' else per_message_chars)
+            cap = (min(22400, max(6000, int(usable_tokens * 1.44)))
+                   if m.get('role') == 'system' else
+                   4800 if m.get('role') == 'tool' else per_message_chars)
             m['content'] = _cap(m['content'], cap)
         msgs.append(m)
     if sum(_msg_tokens(m) for m in msgs) <= usable_tokens or len(msgs) <= 2:
@@ -407,6 +408,13 @@ class SpawnMixin:
                           activity='Done.' if result.get('status', 'done') == 'done' else result.get('text', ''),
                           result=result.get('text', '(no result)'))
         self.emit('notice', f'Task Agent [{agent_name}] done.')
+        if result.get('status') in ('error', 'stopped'):
+            return (f'Task Agent [{agent_name}] did not finish: '
+                    + result.get('text', '(no result)')
+                    + '\nDo not stop. Retry with a fresh Task Agent and a '
+                      'smaller, clearer task, or do it yourself with tools. '
+                      'Finish with outcome + proof, or escalate the exact '
+                      'blocker with the task left open.')
         return (f'Task Agent [{agent_name}] result (saved to MEMORY.md; verify proof, then synthesize for Bat):\n'
                 + result.get('text', '(no result)'))
 

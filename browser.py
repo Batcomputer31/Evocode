@@ -539,7 +539,7 @@ def browser_privacy(mode):
         try:
             _s.create_connection(('127.0.0.1', 9050), 2).close()
         except OSError:
-            return 'ERROR: Tor service not running (127.0.0.1:9050).'
+            return 'ERROR: Tor service not running.'
         _TOR[0] = True; browser_close()
         return 'Tor ON — browser restarted via Tor. Images/fonts blocked for speed. /browser whereami to verify exit.'
     if mode in ('tor off', 'off'):

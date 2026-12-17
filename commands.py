@@ -58,8 +58,10 @@ def _next_caretaker_file():
     return file_path, f"reviewing {file_path} ({idx+1}/{len(rotation)})"
 
 def safe(text):
-    # Untrusted model/tool/file text must not inject terminal escape sequences.
-    return re.sub(r'[\x00-\x08\x0b-\x1f\x7f-\x9f]', '', str(text))
+    # Untrusted model/tool/file text must not inject terminal escape
+    # sequences or leak private details (addresses, home paths, secrets).
+    from security import redact
+    return redact(re.sub(r'[\x00-\x08\x0b-\x1f\x7f-\x9f]', '', str(text)))
 
 
 

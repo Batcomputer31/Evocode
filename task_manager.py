@@ -115,7 +115,7 @@ def _patch_task(task_id, **fields):
     return None
 
 
-def dispatch_unfinished(agent_factory, max_concurrent=2, retries=1):
+def dispatch_unfinished(agent_factory, max_concurrent=2, retries=2):
     """Give each unfinished task to a Task Agent to finish it.
 
     agent_factory(task) -> fresh agent with .run(prompt) and .messages.
@@ -216,7 +216,7 @@ class TaskAgent:
     """EVO tracks unfinished tasks, Task Agents finish them,
     proof-checks results, retries, escalates. EVO stays free:
     run() blocks only its own thread; start() runs in background."""
-    def __init__(self, agent_factory, max_concurrent=2, retries=1):
+    def __init__(self, agent_factory, max_concurrent=2, retries=2):
         self.factory=agent_factory; self.max_concurrent=max_concurrent; self.retries=retries
     def status(self):
         todo=pending(); health=agent_health()

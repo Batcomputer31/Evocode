@@ -1,4 +1,5 @@
 """EVO brain: model-agnostic agent harness — chat, tools, context, spawning."""
+import fcntl
 import json
 import platform
 import datetime
@@ -558,6 +559,30 @@ class Agent(MemoryMixin, SpawnMixin):
 
 
     def chat(self, messages, use_tools=True, max_tokens_cap=None):
+        # One model call at a time across every EVO process/agent.
+        # llama.cpp shares one KV pool across slots: concurrent 13k-token
+        # system+tools prompts sum past the context and the server
+        # rejects with 'Context size has been exceeded' mid-task.
+        # Queueing finishes; parallel prompts stop. Parent never holds
+        # this while a Task Agent runs (tools execute after chat returns).
+        lock_path = Path(os.environ.get('EVO_MODEL_LOCK_FILE') or
+                         Path(__file__).resolve().parent / 'data' / 'model-call.lock')
+        lock_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(lock_path, 'a+') as lock_file:
+            while True:
+                self.check()
+                try:
+                    fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    time.sleep(0.2)
+            try:
+                return self._chat_once(messages, use_tools=use_tools,
+                                       max_tokens_cap=max_tokens_cap)
+            finally:
+                fcntl.flock(lock_file, fcntl.LOCK_UN)
+
+    def _chat_once(self, messages, use_tools=True, max_tokens_cap=None):
         """Stream an OpenAI-compatible chat completion (any provider)."""
         import queue
 
@@ -858,7 +883,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _continue_retries = 0
         _clarify_retries = 0
         try:
-            for _ in range(60):
+            for _step in range(240):
                 self.check()
                 payload, est, capacity = self._payload(system)
                 if len(self.messages) < start:
@@ -876,15 +901,38 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         return
                     payload, est, capacity = self._payload(system, budget_scale=0.8)
                 self.emit('status', 'Thinking locally…')
+                _ctx_tries = 0
                 for attempt in range(12):
                     try:
-                        message = self.chat(payload)
+                        message = self.chat(
+                            payload,
+                            max_tokens_cap=(None if _ctx_tries == 0 else
+                                            1024 if _ctx_tries == 1 else 512))
                         break
-                    except OSError as e:
+                    except Exception as e:
+                        _msg = str(e).lower()
+                        if 'context' in _msg and any(
+                                w in _msg for w in ('exceed', 'too large',
+                                                    'maximum', 'too long')):
+                            # Context exceeded must not kill the task:
+                            # shrink history/system, cap output, retry.
+                            _ctx_tries += 1
+                            if _ctx_tries > 4:
+                                raise RuntimeError(
+                                    'Blocked: model context exceeded even '
+                                    'after shrinking to 25% budget. Exact '
+                                    f'blocker: {e}. Task left open; retry '
+                                    'with a fresh Task Agent or smaller task.')
+                            _scale = (0.7, 0.5, 0.35, 0.25)[_ctx_tries - 1]
+                            self.emit('notice',
+                                      'Context full; shrinking and retrying…')
+                            payload, est, capacity = self._payload(
+                                system, budget_scale=_scale)
+                            continue
+                        if not isinstance(e, OSError) or attempt >= 3:
+                            raise
                         # Retry transient model failures (503, timeout,
                         # connection drop) — a cut-out must not kill a turn.
-                        if attempt >= 3:
-                            raise
                         self.check()
                         self.emit('notice', 'Model connection dropped; retrying…')
                         time.sleep(5 * (attempt + 1))
@@ -976,7 +1024,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         r"could you clarify|can you tell me:|which project|"
                         r"what do you need me to|what should i do next)",
                         _text, re.I))
-                    if _clarify_retries < 1 and _actionable and _asking \
+                    if _clarify_retries < 3 and _actionable and _asking \
                             and not _tools_used:
                         _clarify_retries += 1
                         self.messages.append({'role': 'user', 'content':
@@ -1032,7 +1080,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         self.messages.append({'role': 'assistant', 'content': final})
                         self.emit('final', final)
                         return
-            self.emit('final', 'Reached the 60-step task limit. Send a follow-up to continue.')
+            _blocker = ('Blocked: reached the 240-step task limit without '
+                        'finishing. Exact blocker: tool loop did not reach '
+                        'a proof-checked outcome. Task left open; respawn '
+                        'a fresh Task Agent with a smaller task.')
+            self.messages.append({'role': 'assistant', 'content': _blocker})
+            self.emit('final', _blocker)
         except Exception:
             # Remove incomplete turn fragments, preserving prior history and the user's request.
             # Keep completed evidence and close any pending calls instead of forgetting actions.

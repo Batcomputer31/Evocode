@@ -133,6 +133,28 @@ def gate_offline():
                            'record_outcome proof-only, temp data'))
     except Exception as e:
         checks.append((False, f'problem_solving smoke: {e}'))
+    try:
+        import security as _sec, commands as _cmd
+        _home = _sec.redact('see /home/someuser/evocode/secret-notes.txt end')
+        checks.append(('someuser' not in _home and 'evocode' not in _home
+                       and 'secret-notes' not in _home,
+                       'redact removes whole home path, no tail'))
+        _doc = _cmd.safe('model x @ http://192.168.1.50:8081/v1 /home/u/f.py')
+        checks.append(('192.168' not in _doc and '/home/u' not in _doc,
+                       'terminal safe() redacts private address + home path'))
+        import system as _sys
+        _d = _sys.doctor()
+        checks.append(('192.168' not in _d and '100.' not in _d.split('@')[-1][:40]
+                       if '@' in _d else True,
+                       'doctor output carries no private address'))
+        import agent as _ag
+        _big = [{'role': 'system', 'content': 'S' * 22000},
+                {'role': 'user', 'content': 'task ' * 2000}]
+        _small, _, _ = _ag._fit(_big, 4000)
+        checks.append((len(_small[0]['content']) <= 7000,
+                       'context shrink caps system prompt too'))
+    except Exception as e:
+        checks.append((False, f'redaction/context smoke: {e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)
