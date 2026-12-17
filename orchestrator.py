@@ -41,7 +41,8 @@ class Orchestrator:
         board_claim(name, subtask); board_post(name, 'Starting: ' + subtask[:160])
         for attempt in (1, 2):
             try:
-                child = Agent(self.agent.workspace, self.agent.approve,
+                from security import child_approve
+                child = Agent(self.agent.workspace, child_approve(self.agent.approve),
                               live_emit(live_id), model=self.agent.model,
                               memory_path=self.agent.memory_path,
                               base_url=self.agent.base_url, api_key=self.agent.api_key,

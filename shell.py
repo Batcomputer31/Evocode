@@ -247,6 +247,8 @@ def main():
                 busy = False
             if busy and sys.stdout.isatty():
                 _spin_start('Working')
+    approve.auto_yes = bool(args.yes)
+    approve.scope = getattr(_base_approve, 'scope', 'prompt')
 
     if args.base_url:
         os.environ['EVO_BASE_URL'] = args.base_url

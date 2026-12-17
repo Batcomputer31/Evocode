@@ -215,6 +215,23 @@ def gate_offline():
                        'CORS reflects same-host/allowlist only'))
     except Exception as e:
         checks.append((False, f'takeover smoke: {e}'))
+    try:
+        import security as _sec2
+        _deny = lambda n, v: False
+        _child = _sec2.child_approve(_deny)
+        _yes = _sec2.child_approve(_sec2.make_approve(True))
+        checks.append((_child('spawn_agent', {'task': 'check status'})
+                       and _child('caretaker_status', {})
+                       and _child('task_agent', {'action': 'status'})
+                       and _child('agent_board', {'action': 'claim'})
+                       and not _child('write_file', {'path': 'x', 'content': 'y'})
+                       and not _child('run_command', {'command': 'echo hi'})
+                       and not _child('task_agent', {'action': 'run'})
+                       and _yes('write_file', {'path': 'x', 'content': 'y'})
+                       and not _yes('run_command', {'command': 'rm -rf /'}),
+                       'spawn scope: safe child auto, writes parent-gated, hard stop wins'))
+    except Exception as e:
+        checks.append((False, f'spawn scope smoke: {e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

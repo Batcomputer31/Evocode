@@ -369,8 +369,10 @@ class SpawnMixin:
         if not agent_name:
             words = re.findall(r'[A-Za-z0-9]+', task.lower())[:4]
             agent_name = '-'.join(words) or 'agent'
-        if not self.approve('spawn_agent', {'name': agent_name, 'task': task[:200]}):
-            return ACTION_DENIED
+        # No spawn gate: the child inherits a scoped approval (safe/
+        # read-only auto, writes still parent-gated), so spawning can
+        # never bypass Bat. Gating spawn itself broke non-terminal
+        # runs (stdin not a tty = auto-deny before any work started).
         if not type(self)._spawn_slots.acquire(blocking=False):
             return 'Spawn denied: 4 Task Agents already running. Wait for one to finish.'
         self.emit('notice', f'Task Agent [{agent_name}] working…')
@@ -378,7 +380,8 @@ class SpawnMixin:
         result: dict = {}
         def work() -> None:
             try:
-                child = type(self)(self.workspace, self.approve,
+                from security import child_approve
+                child = type(self)(self.workspace, child_approve(self.approve),
                               live_emit(live_id),
                               model=self.model, memory_path=self.memory_path,
                               base_url=self.base_url, api_key=self.api_key,
@@ -388,6 +391,7 @@ class SpawnMixin:
                 child.chat = self.chat  # same endpoint/harness (and testable)
                 child.run('You are a Task Agent. Your one specific task, to the highest standard:\n' + task + '\n\nYou share EVO memory (same MEMORY.md) and tools; your result/lessons save there and EVO synthesizes for Bat. '
                          'Coordinate: agent_board claim your scope first, post findings, read others. No overlap unless needed (force with reason). '
+                         'Own-system status (Agent Tasks, caretaker, Now/Next) comes from internal tools only: task_agent action=status and caretaker_status. NEVER use the browser or http_request against EVO own site/API/private address for that. '
                          'Outcome + proof only. Your result goes back to EVO.')
                 final = [m.get('content', '') for m in child.messages
                          if m.get('role') == 'assistant' and m.get('content')]
@@ -454,7 +458,8 @@ class SpawnMixin:
         def _handoff_emit(kind, value):
             live_emit(live_id)(kind, value); _parent_emit(kind, value)
         try:
-            child = type(self)(self.workspace, self.approve, _handoff_emit,
+            from security import child_approve
+            child = type(self)(self.workspace, child_approve(self.approve), _handoff_emit,
                           model=self.model, memory_path=self.memory_path,
                           base_url=self.base_url, api_key=self.api_key,
                           depth=self.depth + 1)

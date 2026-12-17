@@ -22,6 +22,7 @@ READ_ONLY_TOOLS = {
     'background_list', 'background_status',
     'learn_lessons', 'eval_history', 'eval_gate', 'trace_search', 'vision_describe', 'plugin_list',
     'cache_stats', 'bluetooth_status', 'wifi_status',
+    'agent_board', 'caretaker_status',
 }
 
 _SECRET_PATH = (r"\.config/evocode/env|\.ssh/(id_|authorized_keys)|authorized_keys|"
@@ -88,6 +89,42 @@ def _read_key(prompt: str = '') -> str:
     print(ch if ch else 'n', flush=True)
     return ch.lower()
 
+def is_safe_tool(name: str, values: dict | None = None) -> bool:
+    """Read-only / safe-coordination tools a Task Agent may use without
+    re-asking. Anything that writes, sends, runs or changes state is
+    NOT safe here and still goes through the parent approval scope."""
+    values = values or {}
+    if name in READ_ONLY_TOOLS or name == 'spawn_agent':
+        return True
+    action = str(values.get('action') or '').strip().lower()
+    if name == 'task_agent':
+        return action != 'run'
+    if name == 'problem_solve':
+        return action in ('plan', 'check_reply')
+    if name == 'routine':
+        return action in ('find', 'list')
+    return False
+
+def child_approve(parent):
+    """Approval scope inherited by a spawned Task Agent.
+
+    Safe/read-only work runs without re-prompting (this is what broke
+    non-terminal runs: stdin is not a tty, so every child prompt was
+    auto-denied). Writes/commands/sends still go to the parent scope:
+    --yes auto-approves, a terminal prompts Bat, the web UI asks Bat,
+    and a non-terminal run without --yes denies. Hard stops always win.
+    """
+    def approve(name: str, values: dict) -> bool:
+        if _hard_stopped(name, values):
+            print('\r\033[2K[HARD STOP] ' + name + ': ' + _approval_summary(name, values), flush=True)
+            return False
+        if is_safe_tool(name, values):
+            return True
+        return bool(parent(name, values))
+    approve.auto_yes = bool(getattr(parent, 'auto_yes', False))
+    approve.scope = 'child: safe auto, writes inherit parent'
+    return approve
+
 def make_approve(auto_yes: bool = False):
     always = set()
     def approve(name: str, values: dict) -> bool:
@@ -111,6 +148,8 @@ def make_approve(auto_yes: bool = False):
                 return True
             if key in ('n', ''):
                 return False
+    approve.auto_yes = bool(auto_yes)
+    approve.scope = 'auto-yes' if auto_yes else 'prompt'
     return approve
 
 
