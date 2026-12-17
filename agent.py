@@ -116,7 +116,7 @@ def _fit(messages, usable_tokens, per_message_chars=8000):
     for m in messages:
         m = dict(m)
         if isinstance(m.get('content'), str):
-            cap = (min(22400, max(6000, int(usable_tokens * 1.44)))
+            cap = (min(30000, max(6000, int(usable_tokens * 1.44)))  # system ~25k chars; head/tail cap bust prompt cache
                    if m.get('role') == 'system' else
                    4800 if m.get('role') == 'tool' else per_message_chars)
             m['content'] = _cap(m['content'], cap)

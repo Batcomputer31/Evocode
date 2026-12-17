@@ -21,7 +21,7 @@ _DONE_CLAIM = re.compile(
     r'perfect|bulletproof|all green|passed)\b', re.I)
 _PROOF_WORD = re.compile(
     r'\b(proof|verified|verify|checked|test|tests|exit code|doctor|pass|'
-    r'commit|health|screenshot|output|result|evidence)\b', re.I)
+    r'commit|health|screenshot|output|result|evidence|memory|recorded)\b', re.I)
 
 
 def plan(problem, known='', tried=''):
@@ -108,7 +108,11 @@ def clean_reply(text, verbose=False, prompt=''):
         key=' '.join(ln.lower().split())
         if key in seen and len(key)>12: continue
         seen.add(key); deduped.append(ln)
-    lines=deduped
+    lines=[ln for ln in deduped if ln.lower().rstrip(':') != 'outcome']
+    if 'board' not in prompt.lower():  # internal coordination, not a reply
+        lines=[ln for ln in lines
+               if not re.search(r'agent[_ ]board|board (claim|post|release)',
+                                ln, re.I)]
     for label in ('outcome','proof'):  # child+parent repeat: keep last
         idx=[i for i,ln in enumerate(lines) if ln.lower().startswith(label+':')]
         for i in reversed(idx[:-1]): lines.pop(i)
@@ -126,7 +130,10 @@ def clean_reply(text, verbose=False, prompt=''):
     if len(text) > ccap:
         text, trimmed = text[:ccap].rsplit(' ', 1)[0], True
     # Anti-hallucination: a done claim with no proof word gets flagged.
-    if _DONE_CLAIM.search(text) and not _PROOF_WORD.search(text):
+    _greeting = bool(re.match(r'\s*(hi|hello|hey|thanks|thank you|cheers|'
+                              r'good (morning|afternoon|evening|night)|'
+                              r'how are you)\b', prompt, re.I))
+    if not _greeting and _DONE_CLAIM.search(text) and not _PROOF_WORD.search(text):
         text += '\nNot verified: no proof in this reply.'
     if trimmed:
         text += '\nTrimmed — ask for detail if needed.'
