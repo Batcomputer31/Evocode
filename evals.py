@@ -155,6 +155,43 @@ def gate_offline():
                        'context shrink caps system prompt too'))
     except Exception as e:
         checks.append((False, f'redaction/context smoke: {e}'))
+    try:
+        import os as _os, plans as _plans, task_manager as _tm2, tempfile
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            _env = {k: _os.environ.get(k) for k in
+                    ('EVO_TASKS_FILE', 'EVO_BACKGROUND_FILE',
+                     'EVO_CARETAKER_STATUS_FILE', 'EVO_AGENT_LIVE_FILE',
+                     'EVO_BG_NO_SPAWN')}
+            _os.environ.update({
+                'EVO_TASKS_FILE': str(td / 'tasks.json'),
+                'EVO_BACKGROUND_FILE': str(td / 'background.json'),
+                'EVO_CARETAKER_STATUS_FILE': str(td / 'status.json'),
+                'EVO_AGENT_LIVE_FILE': str(td / 'live.json'),
+                'EVO_BG_NO_SPAWN': '1'})
+            try:
+                _task = _tm2.add_task('temp unfinished job')
+                class _Fake:
+                    messages = []
+                    emit = staticmethod(lambda *a: None)
+                    def run(self, prompt):
+                        self.messages = [{'role': 'assistant', 'content':
+                            'Finished temp job. Proof: verified, exit code: 0, 1 files'}]
+                _lines = _plans.always_working_pass(lambda t: _Fake())
+                _after = _tm2.list_tasks()
+                checks.append((bool(_after) and _after[0]['status'] == 'done',
+                               'caretaker finishes unfinished temp task, proof-checked'))
+                _idle = _plans.caretaker_status()
+                checks.append(('Idle-ready' in _idle['now'] and bool(_idle['next']),
+                               'caretaker idle-ready names next step'))
+            finally:
+                for _k, _v in _env.items():
+                    if _v is None:
+                        _os.environ.pop(_k, None)
+                    else:
+                        _os.environ[_k] = _v
+    except Exception as e:
+        checks.append((False, f'caretaker smoke: {e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

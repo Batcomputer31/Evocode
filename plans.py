@@ -384,6 +384,98 @@ def run_background_queue(run_task, emit=None, retries=2):
             pass
 
 
+def _cooldown_ok(stamp, minutes):
+    try:
+        when = datetime.datetime.fromisoformat(str(stamp))
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=_now().tzinfo)
+        return (_now() - when).total_seconds() >= minutes * 60
+    except Exception:
+        return True
+
+def caretaker_status():
+    """Now/Next always: current work, or idle-ready with next step named."""
+    import task_manager as _tm
+    items = _json_load(_bg_file())
+    running = [i for i in items if i.get('status') == 'running']
+    queued = [i for i in items if i.get('status') == 'queued']
+    failed = [i for i in items if i.get('status') == 'failed']
+    todo = _tm.pending()
+    if running:
+        now = 'Working: ' + str(running[0].get('name') or running[0]['id'])
+        nxt = ('Then: ' + str(queued[0].get('name'))) if queued else \
+            'Proof-check result, then next unfinished task'
+    elif queued:
+        now = 'Starting queued task: ' + str(queued[0].get('name') or queued[0]['id'])
+        nxt = 'Daemon agent runs it until proof-checked done'
+    elif todo:
+        now = 'Resuming unfinished task: ' + str(todo[0].get('title', ''))[:80]
+        nxt = 'Spawn finisher, proof-check, retry or escalate open'
+    elif failed:
+        now = 'Idle-ready. Escalated task needs blocker fixed: ' + \
+            str(failed[-1].get('name') or failed[-1]['id'])
+        nxt = 'Requeue after cooldown, or Bat fixes blocker'
+    else:
+        now = 'Idle-ready. Nothing queued.'
+        nxt = 'Next task Bat gives EVO, or next due schedule'
+    return {'now': now, 'next': nxt, 'ts': _now().isoformat(timespec='seconds'),
+            'queued': len(queued), 'running': len(running),
+            'unfinished': len(todo), 'failed': len(failed)}
+
+def always_working_pass(task_factory):
+    """EVO always working: requeue failed after cooldown (bounded),
+    dispatch unfinished tracker tasks to finishers, else idle-ready.
+    Safe bounds: factory approval decides writes; no busy-loop —
+    escalated work waits out the cooldown instead of burning GPU."""
+    import task_manager as _tm
+    lines = []
+    try:
+        minutes = max(1.0, float(os.environ.get('EVO_REQUEUE_MINUTES', '30')))
+    except ValueError:
+        minutes = 30.0
+    with _store_lock:
+        items = _json_load(_bg_file()); changed = False
+        for i in items:
+            if (i.get('status') == 'failed' and int(i.get('requeues', 0)) < 3
+                    and _cooldown_ok(i.get('finished'), minutes)):
+                i['status'] = 'queued'; i['finished'] = None
+                i['requeues'] = int(i.get('requeues', 0)) + 1
+                _bg_event(i, f"Requeued by caretaker (requeue {i['requeues']}/3)",
+                          now='Requeued by caretaker',
+                          nxt='Background agent resumes it')
+                changed = True
+                lines.append(f"[caretaker] requeued background {i['id']}")
+        if changed:
+            _json_save(_bg_file(), items)
+    if any(i.get('status') in ('queued', 'running')
+           for i in _json_load(_bg_file())):
+        return lines  # bg queue path owns it; run_background_queue next loop
+    linked = {i.get('task_id') for i in _json_load(_bg_file())
+              if i.get('status') in ('queued', 'running')}
+    eligible = []
+    for t in _tm.pending():
+        if t['id'] in linked:
+            continue
+        if str(t.get('result', '')).startswith('ESCALATED') and \
+                not _cooldown_ok(t.get('updated'), minutes):
+            continue  # escalated: wait cooldown, do not burn GPU looping
+        eligible.append(t)
+    if eligible and task_factory is not None:
+        lines.append(_tm.dispatch_unfinished(
+            task_factory, max_concurrent=1, only_ids={eligible[0]['id']}))
+    status = caretaker_status()
+    status_file = _store('EVO_CARETAKER_STATUS_FILE',
+                         _EVO_BASE / 'data' / 'caretaker-status.json')
+    try:
+        old = json.loads(status_file.read_text()) if status_file.is_file() else {}
+    except Exception:
+        old = {}
+    if old.get('now') != status['now'] or old.get('next') != status['next']:
+        status_file.parent.mkdir(parents=True, exist_ok=True)
+        status_file.write_text(json.dumps(status, indent=1))
+        lines.append(f"[caretaker] Now: {status['now']} | Next: {status['next']}")
+    return lines
+
 def goal_add(args):
     title = args['title'].strip()
     if not title:
@@ -515,6 +607,11 @@ def run_daemon(args, agent, run_scheduled, safe):
         final = [m.get('content', '') for m in child.messages
                  if m.get('role') == 'assistant' and m.get('content')]
         return final[-1] if final else '(no result)'
+    def _task_factory(task):
+        from agent import live_emit
+        return Agent(args.workspace, make_approve(args.yes),
+                     live_emit(''), model=args.model,
+                     memory_path=args.memory, base_url=args.base_url, depth=1)
     print(f"EVO daemon {'once' if args.daemon_once else 'running'} (pid {os.getpid()}); "
           'queued tasks + due schedules; writes denied unless task pre-approved.', flush=True)
     try:
@@ -523,6 +620,15 @@ def run_daemon(args, agent, run_scheduled, safe):
                 print(safe(line), flush=True)
             for line in run_due_schedules(run_scheduled):
                 print(safe(line), flush=True)
+            try:
+                for line in always_working_pass(_task_factory):
+                    print(safe(line), flush=True)
+                # requeued items run in the same pass, not next tick
+                for line in run_background_queue(_run_bg):
+                    print(safe(line), flush=True)
+            except Exception as e:
+                print(safe(f'[caretaker] pass error: {type(e).__name__}: {e}'),
+                      flush=True)
             # caretaker pass on interval (default 24h, EVO_CARETAKER_HOURS)
             try:
                 import json as _json, time as _t

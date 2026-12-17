@@ -115,7 +115,7 @@ def _patch_task(task_id, **fields):
     return None
 
 
-def dispatch_unfinished(agent_factory, max_concurrent=2, retries=2):
+def dispatch_unfinished(agent_factory, max_concurrent=2, retries=2, only_ids=None):
     """Give each unfinished task to a Task Agent to finish it.
 
     agent_factory(task) -> fresh agent with .run(prompt) and .messages.
@@ -124,7 +124,7 @@ def dispatch_unfinished(agent_factory, max_concurrent=2, retries=2):
     the failure noted. Max concurrent agents respected.
     """
     import concurrent.futures
-    todo = pending()
+    todo = [t for t in pending() if only_ids is None or t['id'] in only_ids]
     if not todo:
         return 'Task dispatch: no unfinished tasks.'
     max_concurrent = max(1, min(4, int(max_concurrent)))
