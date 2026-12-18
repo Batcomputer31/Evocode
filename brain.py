@@ -16,7 +16,7 @@ import urllib.request
 from memory import MemoryMixin, get_credential, memory_dream, memory_lock
 from agent import (ACTION_DENIED, ApprovalDenied, SpawnMixin, _cap, _msg_tokens,
                    context_budget, tools_tokens)
-from security import _hard_stopped, _touches_secret, is_safe_tool
+from security import READ_ONLY_TOOLS, _hard_stopped, _touches_secret, is_safe_tool
 
 def model_config():
     # Any OpenAI-compatible endpoint works. EVO_* names win, EVOCODE_* are aliases.
@@ -239,6 +239,35 @@ def _routed_tools(messages):
     wire = [t for t in _wire_tools() if t['function']['name'] in keep]
     return wire or _wire_tools()
 
+def tool_registry():
+    """Queryable live registry: name -> permission class + core flag.
+    Single source: TOOLS schemas here, READ_ONLY_TOOLS in security.py.
+    Anything not read-only is approval-gated by default."""
+    return {t['function']['name']: {
+        'read_only': t['function']['name'] in READ_ONLY_TOOLS,
+        'core': t['function']['name'] in _CORE_TOOLS,
+        'description': t['function']['description'].split('. ')[0]}
+        for t in TOOLS}
+
+def registry_audit(read_only=None, core=None):
+    """Drift check: registry vs the hand-listed permission/core/route
+    sets. Stale = listed name/prefix matching no registered tool.
+    Round 11: EVO named 'no tool registry' as its top gap; the registry
+    existed (TOOLS) but nothing checked the hand lists against it."""
+    names = [t['function']['name'] for t in TOOLS]
+    known = set(names)
+    ro = READ_ONLY_TOOLS if read_only is None else set(read_only)
+    co = _CORE_TOOLS if core is None else set(core)
+    return {'total': len(names),
+            'read_only': len(ro & known), 'gated': len(known - ro),
+            'core': len(co & known),
+            'duplicates': sorted({n for n in names if names.count(n) > 1}),
+            'stale_read_only': sorted(ro - known),
+            'stale_core': sorted(co - known),
+            'stale_routes': sorted({p for _w, ps in _TOOL_ROUTES for p in ps
+                                    if not any(n.startswith(p)
+                                               for n in known)})}
+
 
 class Cancelled(Exception):
     pass
@@ -303,6 +332,17 @@ def _missing_part_retry(prompt, reply):
                               r'(modules|\.py)\b'
                               rf'|modules?\s*[:=]\s*{_nmods}\b', out):
         missing.append(f'the module count ({_nmods} modules)')
+    if re.search(r'read[- ]only|gated', text):
+        _reg = registry_audit()
+        if not re.search(rf"\b{_reg['read_only']}\s*read[- ]only\b"
+                         rf"|read[- ]only\s*[:=]\s*{_reg['read_only']}\b",
+                         out):
+            missing.append(f"the read-only tool count "
+                           f"({_reg['read_only']} read-only)")
+        if 'gated' in text and not re.search(
+                rf"\b{_reg['gated']}\s*(gated|approval-gated)\b"
+                rf"|gated\s*[:=]\s*{_reg['gated']}\b", out):
+            missing.append(f"the gated tool count ({_reg['gated']} gated)")
     for svc in ('facebook', 'messenger', 'gmail'):
         if svc in text and svc not in out:
             missing.append(f'whether {svc.title()} is connected')
@@ -1203,7 +1243,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             lines = []
             if _counts:
                 _mods = len(list(Path(__file__).resolve().parent.glob('*.py')))
-                lines.append(f'Modules: {_mods}. Tools: {len(TOOLS)}.')
+                _line = f'Modules: {_mods}. Tools: {len(TOOLS)}.'
+                if re.search(r'read[- ]only|gated', text):
+                    _reg = registry_audit()
+                    _line += (f" {_reg['read_only']} read-only, "
+                              f"{_reg['gated']} gated, "
+                              f"{_reg['core']} core; registry drift: "
+                              f"{'none' if not (_reg['duplicates'] + _reg['stale_read_only'] + _reg['stale_core'] + _reg['stale_routes']) else 'found'}.")
+                lines.append(_line)
             try:
                 import connectors as _conn
                 for _name in _services:

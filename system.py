@@ -200,8 +200,13 @@ def doctor(agent=None):
     lines.append(f"✓ memory {mem.stat().st_size if Path(mem).exists() else 0} bytes core"
                  f" + {len(list((_EVO_BASE / 'notes').glob('*.md'))) if (_EVO_BASE / 'notes').is_dir() else 0} notes")
     import brain as _brain
-    lines.append(f'✓ tools {len(_brain.TOOLS)} registered, no duplicates: '
-                 f"{len(_brain.TOOLS) == len({t['function']['name'] for t in _brain.TOOLS})}")
+    _reg = _brain.registry_audit()
+    _drift = (_reg['duplicates'] + _reg['stale_read_only']
+              + _reg['stale_core'] + _reg['stale_routes'])
+    lines.append(f"{'✓' if not _drift else '✗'} tools {_reg['total']} registered "
+                 f"({_reg['read_only']} read-only, {_reg['gated']} gated, "
+                 f"{_reg['core']} core), registry drift: "
+                 f"{', '.join(_drift) if _drift else 'none'}")
     try:
         conn = _connector_status({}).splitlines()
         lines.append('✓ ' + conn[0][:140])

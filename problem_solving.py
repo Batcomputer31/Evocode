@@ -90,6 +90,24 @@ def _strip_markdown(text, keep_code):
     return '\n'.join(out)
 
 
+def _dedupe_repeated_block(lines):
+    # Round 11 live: model emitted the whole numbered reply twice, the
+    # second copy glued onto the last line of the first ("...it.1) ..."),
+    # so per-line dedupe missed it. Keep the later copy (usually the
+    # complete one, e.g. carries the spawned count), drop the first.
+    for i, ln in enumerate(lines):
+        if not re.match(r'1[).]\s', ln) or i + 1 >= len(lines):
+            continue
+        for j in range(i + 1, len(lines)):
+            pos = lines[j].find(ln)
+            if pos < 0 or j + 1 >= len(lines):
+                continue
+            tail = [lines[j][pos:]] + lines[j + 1:]
+            if ' '.join(tail[1].lower().split()) == \
+                    ' '.join(lines[i + 1].lower().split()):
+                return _dedupe_repeated_block(lines[:i] + tail)
+    return lines
+
 def clean_reply(text, verbose=False, prompt=''):
     """Enforce reply discipline. Redaction always; shape unless verbose."""
     text = redact(str(text or '')).strip()
@@ -103,6 +121,7 @@ def clean_reply(text, verbose=False, prompt=''):
     text = _strip_markdown(text, keep_code)
     lines = [ln.strip() for ln in text.splitlines()]
     lines = [ln for ln in lines if ln]
+    lines = _dedupe_repeated_block(lines)
     seen=set(); deduped=[]
     for ln in lines:  # child+parent synthesis repeats blocks; keep first
         key=' '.join(ln.lower().split())

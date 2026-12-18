@@ -119,6 +119,15 @@ def gate_offline():
                        and len(clean.splitlines()) <= 16
                        and 'Not verified' in clean,
                        'clean_reply strips markdown/private details, flags no-proof done'))
+        _dup = _ps.clean_reply(
+            '1) tools line exact\n2) registry in brain.py\n'
+            '3) newest lesson round 11.1) tools line exact\n'
+            '2) registry in brain.py\n3) newest lesson round 11.\n'
+            '4) Spawned: 0 Task Agents.')
+        checks.append((_dup.count('1) tools') == 1
+                       and _dup.count('3) newest') == 1
+                       and 'Spawned: 0' in _dup,
+                       'clean_reply drops repeated numbered block, keeps complete copy'))
         plan = _ps.plan('thing broken', 'checked live', 'restart')
         checks.append(('safest first' in plan and 'unknown' in plan.lower()
                        and 'unproven' in plan,
@@ -311,6 +320,23 @@ def gate_offline():
                        not in (BASE / 'brain.py').read_text(
                            encoding='utf-8', errors='replace'),
                        'registry audit complete live, no stale tool list'))
+        _split11 = _brain2.Agent._fast_answer(None,
+            'do this yourself, numbered parts in order. spawn task '
+            'agents only if genuinely needed, state how many you '
+            'spawned. 1) how many tools are read-only and how many '
+            'are gated? 2) is facebook connected? 3) caretaker now '
+            'and next?')
+        _reg11 = _brain2.registry_audit()
+        checks.append((bool(_split11)
+                       and f"{_reg11['read_only']} read-only" in _split11
+                       and f"{_reg11['gated']} gated" in _split11
+                       and 'Facebook: not connected' in _split11
+                       and 'spawned: 0' in _split11
+                       and bool(_brain2._missing_part_retry(
+                           '1) how many tools are read-only and gated? '
+                           '2) is facebook connected?',
+                           '1) Tools: 114. 2) Facebook: not connected.')),
+                       'read-only/gated split answered, not dropped for total'))
         _mixed10 = _brain2.Agent._fast_answer(None,
             'do this yourself in order and answer every part: '
             '1) how many python modules and tools do you have, and '
@@ -337,6 +363,19 @@ def gate_offline():
         checks.append((bool(_mp) and 'tool count' in _mp
                        and _mp_ok is None,
                        'dropped part retried by name; complete reply ships'))
+        _reg = _brain2.registry_audit()
+        _drift = _brain2.registry_audit(read_only={'no_such_tool'},
+                                        core={'also_missing'})
+        checks.append((_reg['total'] == len(_brain2.TOOLS)
+                       and _reg['read_only'] + _reg['gated'] == _reg['total']
+                       and not _reg['duplicates']
+                       and not _reg['stale_read_only']
+                       and not _reg['stale_core']
+                       and not _reg['stale_routes']
+                       and _drift['stale_read_only'] == ['no_such_tool']
+                       and _drift['stale_core'] == ['also_missing']
+                       and len(_brain2.tool_registry()) == _reg['total'],
+                       'tool registry audit live; permission/core drift caught'))
         checks.append((bool(_fast) and 'Facebook:' in _fast
                        and 'Messenger:' in _fast and 'Email:' in _fast
                        and 'Wake word:' in _fast and 'Proof:' in _fast

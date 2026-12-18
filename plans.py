@@ -470,7 +470,10 @@ def always_working_pass(task_factory):
         old = json.loads(status_file.read_text()) if status_file.is_file() else {}
     except Exception:
         old = {}
-    if old.get('now') != status['now'] or old.get('next') != status['next']:
+    # Refresh hourly even when unchanged: the status file ts sat 32h
+    # old (round 11) while the daemon was alive and idle-ready.
+    if (old.get('now') != status['now'] or old.get('next') != status['next']
+            or _cooldown_ok(old.get('ts'), 60)):
         status_file.parent.mkdir(parents=True, exist_ok=True)
         status_file.write_text(json.dumps(status, indent=1))
         lines.append(f"[caretaker] Now: {status['now']} | Next: {status['next']}")
