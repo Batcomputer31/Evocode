@@ -171,7 +171,8 @@ CODE_SUFFIXES = {'.py', '.pyi', '.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.
 _WIRE_TOOLS = None
 def _wire_tools():
     """Schemas sent to model: first-sentence descriptions, no param blurbs.
-    103 full schemas were ~9.5k prompt tokens (~22s cold on CPU-MoE)."""
+    Full descriptions cost far more prompt tokens cold on CPU-MoE.
+    Counts here rot fast: read the live registry, never a docstring."""
     global _WIRE_TOOLS
     if _WIRE_TOOLS is None:
         wire = []
@@ -218,8 +219,9 @@ _TOOL_ROUTES = [
    'learn_record')),
 ]
 def _routed_tools(messages):
-    """Send only core + task-relevant tool schemas. 114 schemas = ~10k
-    tokens every round; routing cuts prompt processing per round.
+    """Send only core + task-relevant tool schemas. Every registered
+    schema each round would cost several times the routed core set;
+    routing cuts prompt processing per round.
     Tools already used this turn stay available. Unknown intent gets
     core+file/code set, never an empty toolbox."""
     # Latest user message only: old keywords in history kept flipping
@@ -856,10 +858,12 @@ class Agent(MemoryMixin, SpawnMixin):
             item.pop('tool_name', None)
             api_messages.append(item)
 
+        _sent_tools = _routed_tools(api_messages) if use_tools else []
+        _sent_tokens = tools_tokens(api_messages) if use_tools else 0
         payload = {
             'model': self.model,
             'messages': api_messages,
-            **({'tools': _routed_tools(api_messages), 'tool_choice': 'auto'} if use_tools else {}),
+            **({'tools': _sent_tools, 'tool_choice': 'auto'} if use_tools else {}),
             # Local Qwen thinking adds seconds per round; off unless EVO_THINKING=1.
             **({} if os.environ.get('EVO_THINKING') == '1'
                else {'chat_template_kwargs': {'enable_thinking': False}}),
@@ -869,7 +873,7 @@ class Agent(MemoryMixin, SpawnMixin):
             'top_p': 0.9,
             'max_tokens': max(1, min(max_tokens_cap or (4096 if any(w in str(api_messages[-1].get('content') or '').lower() for w in ('detail','audit','explain','code','list','full')) else 512 if len(str(api_messages[-1].get('content') or '')) < 200 else 1024), max(512, min(4096, context_budget(self.base_url, self.api_key)
                                        - sum(_msg_tokens(m) for m in api_messages)
-                                       - tools_tokens() - 256)))),
+                                       - _sent_tokens - 256)))),
         }
         headers = {
             'Content-Type': 'application/json',

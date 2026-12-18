@@ -36,14 +36,25 @@ def estimate_tokens(text) -> int:
 def _msg_tokens(m) -> int:
     return estimate_tokens(m.get('content')) + estimate_tokens(m.get('tool_calls')) + 8
 
-_TOOLS_TOKENS = None
+_TOOLS_TOKENS = {}
 
-def tools_tokens() -> int:
-    global _TOOLS_TOKENS
-    if _TOOLS_TOKENS is None:
-        import brain as _brain
-        _TOOLS_TOKENS = estimate_tokens(json.dumps(_brain._wire_tools()))  # wire schemas, not full
-    return _TOOLS_TOKENS
+def tools_tokens(messages=None) -> int:
+    """Tokens for the tool schemas actually sent to the model.
+
+    Round 13: budget math counted every registered schema while
+    _chat_once sent only the routed core set, inflating context by
+    thousands of tokens and triggering fresh-agent handoffs (and
+    early summarising) on ordinary audits. Count what is sent:
+    the routed set for these messages, all schemas when no
+    messages are given (conservative floor for unknown endpoints).
+    """
+    import brain as _brain
+    tools = (_brain._routed_tools(messages) if messages
+             else _brain._wire_tools())
+    key = tuple(t['function']['name'] for t in tools)
+    if key not in _TOOLS_TOKENS:
+        _TOOLS_TOKENS[key] = estimate_tokens(json.dumps(tools))
+    return _TOOLS_TOKENS[key]
 
 _BUDGET_CACHE = {}
 
@@ -457,12 +468,13 @@ class SpawnMixin:
         budget = int(context_budget(self.base_url, self.api_key) * budget_scale)
         reserve = min(4096, max(512, budget // 8))
         capacity = max(1024, budget - reserve)
-        usable = max(512, capacity - tools_tokens() - 256)
+        sent = tools_tokens(self.messages)  # routed set, as sent
+        usable = max(512, capacity - sent - 256)
         payload, summary, kept = _fit([system] + self.messages, usable)
         if summary is not None and budget_scale == 1.0:
             # compact in place so the session itself stops growing
             self.messages = [summary] + kept
-        est = sum(_msg_tokens(m) for m in payload) + tools_tokens()
+        est = sum(_msg_tokens(m) for m in payload) + sent
         self.last_context_tokens, self.last_context_capacity = est, capacity
         return payload, est, capacity
 
@@ -514,11 +526,20 @@ class SpawnMixin:
             live_agent_update(live_id, status='error', activity='Agent returned no summary.',
                               result='(agent returned no summary)')
             return False
-        live_agent_update(live_id, status='done', activity='Done.', result=final[-1])
+        # Round 13: a handoff is a fresh agent doing the work, so
+        # say so in the reply itself. Claiming spawned: 0 while a
+        # fresh-agent record was created hid real agent use.
+        _spawned = (len(getattr(self, '_spawned_this_turn', []) or [])
+                    + len(getattr(child, '_spawned_this_turn', []) or []))
+        _reply = (final[-1].rstrip()
+                  + '\nHandoff: 1 fresh agent continued this task '
+                    '(context was filling). Task Agents spawned this '
+                    f'turn: {_spawned}.')
+        live_agent_update(live_id, status='done', activity='Done.', result=_reply)
         self.handoff_count += 1
         # compact parent history so next turn doesn't immediately re-trigger
         self.messages = [{'role': 'user', 'content': summary},
-                         {'role': 'assistant', 'content': final[-1]}]
+                         {'role': 'assistant', 'content': _reply}]
         return True
 
 # ===== traces + checkpoint/resume: replay why, resume exact spot =====

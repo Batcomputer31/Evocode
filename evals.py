@@ -431,6 +431,24 @@ def gate_offline():
                        and _drift['stale_core'] == ['also_missing']
                        and len(_brain2.tool_registry()) == _reg['total'],
                        'tool registry audit live; permission/core drift caught'))
+        _msgs13 = [{'role': 'user',
+                    'content': 'audit modules tools memory caretaker'}]
+        _routed13 = _agent_mod.tools_tokens(_msgs13)
+        _all13 = _agent_mod.tools_tokens()
+        _fake13 = object.__new__(_brain2.Agent)
+        _fake13.messages = list(_msgs13)
+        _fake13.base_url = ''
+        _fake13.api_key = ''
+        _pay13, _est13, _cap13 = _fake13._payload(
+            {'role': 'system', 'content': 'system prompt'})
+        checks.append((_routed13 < _all13
+                       and _est13 == sum(_agent_mod._msg_tokens(m)
+                                         for m in _pay13) + _routed13
+                       and 'fresh agent continued this task' in
+                           (BASE / 'agent.py').read_text(
+                               encoding='utf-8', errors='replace'),
+                       'context budget counts routed tools sent, not '
+                       'all registered; handoff disclosed in reply'))
         checks.append((bool(_fast) and 'Facebook:' in _fast
                        and 'Messenger:' in _fast and 'Email:' in _fast
                        and 'Wake word:' in _fast and 'Proof:' in _fast
