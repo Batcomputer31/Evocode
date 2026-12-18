@@ -16,7 +16,7 @@ import urllib.request
 from memory import MemoryMixin, get_credential, memory_dream, memory_lock
 from agent import (ACTION_DENIED, ApprovalDenied, SpawnMixin, _cap, _msg_tokens,
                    context_budget, tools_tokens)
-from security import _hard_stopped, _touches_secret
+from security import _hard_stopped, _touches_secret, is_safe_tool
 
 def model_config():
     # Any OpenAI-compatible endpoint works. EVO_* names win, EVOCODE_* are aliases.
@@ -87,7 +87,7 @@ TOOLS = [
     tool('list_files', 'List a directory. Absolute, ~ or workspace-relative path.', {'path': 'Relative directory; use . for workspace'}, ['path']),
     tool('read_file', 'Read a UTF-8 text file anywhere. Absolute, ~ or workspace-relative path (up to 48000 characters). Use optional start and end line numbers to read a slice of a big file.', {'path': 'Relative file path', 'start': 'Optional first line number (1-based) to read a slice of a big file', 'end': 'Optional last line number'}, ['path']),
     tool('write_file', 'Create or replace a UTF-8 file. User approval required; show complete intended contents.', {'path': 'Relative file path', 'content': 'Complete new file contents'}, ['path', 'content']),
-    tool('run_command', 'Run a general Bash command on this computer, starting in the workspace. User approval required. This is NOT sandboxed. For code verification, use run_check.', {'command': 'Exact bash command'}, ['command']),
+    tool('run_command', 'Run a general Bash command on this computer, starting in the workspace. User approval required, so never use it for read-only checks: read_file, list_files, search_in_files and find_files need no approval and answer most file questions. This is NOT sandboxed. For code verification, use run_check.', {'command': 'Exact bash command'}, ['command']),
     tool('run_check', 'Run a project test, lint, build, or syntax check after a code change. User approval required. Its exit result is recorded to prevent unverified completion claims.', {'command': 'Exact project check command'}, ['command']),
     tool('run_python', 'Execute Python code using the current Python interpreter, with the selected workspace as the working directory. User approval required. Can access host files and installed modules with your account permissions; not sandboxed.', {'code': 'Complete Python source code to execute'}, ['code']),
     tool('find_files', 'Search for files matching a name/glob substring under a root directory (read-only). Caps output to avoid huge trees.', {'root': 'Starting directory path (e.g. . or /home/you)', 'pattern': 'Case-insensitive substring or glob pattern (use * for all)'}, ['root', 'pattern']),
@@ -243,6 +243,25 @@ def _routed_tools(messages):
 class Cancelled(Exception):
     pass
 
+def _unavailable_guidance(result, kind, name):
+    """Approval unavailable (non-terminal run, web timeout) is not Bat
+    declining. Convert that one denial into guidance so the turn keeps
+    going with read-only tools instead of abandoning the whole task.
+    A real decline, hard stop or secret block still ends the turn."""
+    if result is ACTION_DENIED and kind == 'unavailable':
+        return (f'Approval unavailable for {name}: nobody could approve it '
+                'in this run (not a refusal by Bat). Approval tools are '
+                'now blocked for the rest of this turn: do not call '
+                'run_command, run_python, write_file, edit_file or any '
+                'other approval tool again. Your next step must be a '
+                'read-only tool (read_file, list_files, search_in_files, '
+                'find_files, doctor, status tools) or your final reply. '
+                'Finish the current task with read-only evidence, reply '
+                'outcome + proof, and name the exact part left blocked. '
+                'Do not report previous sessions or Agent Tasks state '
+                'unless Bat asked about them.')
+    return None
+
 class Agent(MemoryMixin, SpawnMixin):
     _spawn_slots = threading.BoundedSemaphore(4)  # max 4 concurrent child agents
 
@@ -327,7 +346,20 @@ class Agent(MemoryMixin, SpawnMixin):
 
     def execute(self, name, args):
         try:
-            result = self._execute(name, args)
+            self.approve.last_denial_kind = ''
+        except Exception:
+            pass
+        try:
+            if getattr(self, '_approval_unavailable', False) and not is_safe_tool(
+                    name, args if isinstance(args, dict) else {}):
+                result = _unavailable_guidance(ACTION_DENIED, 'unavailable', name)
+            else:
+                result = self._execute(name, args)
+                _guidance = _unavailable_guidance(
+                    result, getattr(self.approve, 'last_denial_kind', ''), name)
+                if _guidance is not None:
+                    self._approval_unavailable = True
+                    result = _guidance
         except Exception as e:
             self._audit(name, args if isinstance(args, dict) else {}, f'error: {type(e).__name__}')
             raise
@@ -879,7 +911,7 @@ Make the smallest complete change that solves the request. Reuse existing files,
 CAPABILITIES AND INITIATIVE:
 You can act, not just explain. For a clear request, choose the smallest useful action and do it with available tools; don't make the user spell out routine steps. If the request is vague (for example, "what do you know?" or "look at this project"), make a quick, relevant scan first, then summarize what you found and offer a focused next step. Ask a question only when a missing choice blocks useful progress or an action needs user approval.
 For project or coding requests, begin with lightweight reconnaissance: list the workspace root and inspect relevant README, instructions, and likely source/config files. If the requested files may be in the selected workspace, use list_files/read_file to check before asking the user to paste or locate them. Use targeted file reads or an approved, read-only search command when it will answer the question faster. Avoid dumping the entire tree, reading unrelated files, or running costly broad scans. For a system question, use the startup snapshot or system_info; refresh only when current evidence is needed. For current factual questions, search the web and read a relevant source.
-When asked what you can do, explain practical abilities and limits in plain language, grouped around local files/code, host checks and public web research. Mention approvals for writes/commands and the lack of screen/account access. Never imply that you can freely act without consent: read-only file inspection is direct; file changes, memory updates and shell commands require approval. A denied action ends that attempt; do not retry or work around it.
+When asked what you can do, explain practical abilities and limits in plain language, grouped around local files/code, host checks and public web research. Mention approvals for writes/commands and the lack of screen/account access. Never imply that you can freely act without consent: read-only file inspection is direct; file changes, memory updates and shell commands require approval. An action Bat declines ends that attempt; do not retry or work around it. If approval is simply unavailable in this run, do not retry that action either, but finish everything possible with read-only tools and name the exact blocked part.
 Prefer short, fast scans: one targeted listing or search, then open only the promising files. If this is enough, report findings immediately instead of doing a full audit. State what was checked and what remains unknown. For broad requests such as "scan everything", clarify the intended scope only if it affects safety or a useful result; otherwise start with a bounded overview and explain its limits.
 Your actual tools are web_search, read_webpage, system_info, read_memory, search_memory, remember, spawn_agent, find_files, new_workspace, list_files, read_file, write_file, run_command, run_check, run_python, edit_file, search_in_files, start_process, process_output, stop_process, http_request, tor_mode, schedule_task/list_schedules/cancel_schedule, goal_*, skill_*, notify, voice_speak, clipboard_*, desktop_screenshot, doctor and the browser_* tools. After code edits the host auto-verifies syntax (and EVO_VERIFY_CMD if set) and reports proof. Use tor_mode on when the user asks for private or anonymous browsing, and turn it off afterwards. Prefer edit_file over write_file for small changes. For coding tasks, use run_check for test/build/lint/syntax verification; use run_python for short exploratory checks. These commands run with the user's account permissions and require approval. Never claim execution without a successful tool result.
 File tools accept any path on this computer (~, absolute, or relative to the workspace). Use new_workspace to create and switch to your own scratch directory for tests. system_info inspects the host operating system. You CAN audit this computer: for broad system audit requests, call system_info first and report evidence and unchecked areas; use approved commands for deeper checks. Never claim all access is workspace-only. Commands run on the host computer with the user's account and require approval each time.
@@ -892,6 +924,7 @@ When evidence is insufficient, say "I don't know yet" and use an available tool 
 Label any inference explicitly and identify the observations supporting it. A user's preference is not an independently verified system fact.
 Live system details require current observations; saved memory may be stale. Never call a system healthy, secure, or running smoothly based only on load or free memory.
 An audit must separate observed findings, limitations/failed checks, and suggested next checks. A partial inspection is never an audit of everything.
+Numbered task parts: answer every part in order, exactly as asked; never rename, merge or reinterpret a part. Audit/check claims must cite the exact file and line or quote actually read this turn; counts must be counted from a listing or tool result this turn, never guessed; a file exists only if a listing or read this turn showed it. If you did not read it this turn, say not checked instead of describing it from memory.
 Process lists reflect the visible process namespace, which can be restricted. Missing tools, permissions, or data mean unknown, not absent or safe.
 Do not invent a reason for denied access; report the actual tool error. Do not claim a command or edit succeeded unless its tool result confirms it.
 If an earlier claim was unsupported, correct it plainly. Do not treat your own prior answer as evidence.
@@ -945,7 +978,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         try:  # continuity: resume at end of last conversation, not start
             _last = self.memory_path.parent / 'notes' / 'last-session.md'
             if _last.is_file():
-                parts.append('Last session (resume from here):\n' + _last.read_text(encoding='utf-8')[:600])
+                parts.append('Last session (background only, not the current task; do not report it unless asked):\n' + _last.read_text(encoding='utf-8')[:600])
             import plans as _plans
             _cs = _plans.caretaker_status()
             # No timestamp: it changed every second and bust the cache.
@@ -1095,6 +1128,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         else:
             self.model = self.base_model
         self._spawned_this_turn = []  # spawn budget resets each turn
+        self._approval_unavailable = False
         self.code_revision = 0
         self.check_revision = None
         self.last_check_result = None

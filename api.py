@@ -268,7 +268,9 @@ def _start_job(agent_factory, prompt, history=None):
 
     def approve(name, values):
         from security import READ_ONLY_TOOLS, _hard_stopped
+        approve.last_denial_kind = ''
         if _hard_stopped(name, values):
+            approve.last_denial_kind = 'hard_stop'
             return False
         if name in READ_ONLY_TOOLS or name in job['always']:
             return True
@@ -277,10 +279,13 @@ def _start_job(agent_factory, prompt, history=None):
                    'summary': _summary(name, values), 'event': event, 'allow': False}
         job['approval'] = pending
         job['status'] = 'approval'
-        event.wait(timeout=300)  # no answer in 5 min = denied
+        answered = event.wait(timeout=300)  # no answer in 5 min = unavailable
         job['approval'] = None
         job['status'] = 'working'
+        if not pending['allow']:
+            approve.last_denial_kind = 'declined' if answered else 'unavailable'
         return bool(pending['allow'])
+    approve.last_denial_kind = ''
 
     def work():
         try:

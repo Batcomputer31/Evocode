@@ -239,7 +239,9 @@ def main():
     def approve(name, values):
         _spin_stop()  # spinner must never garble the approval prompt
         try:
-            return _base_approve(name, values)
+            ok = _base_approve(name, values)
+            approve.last_denial_kind = getattr(_base_approve, 'last_denial_kind', '')
+            return ok
         finally:
             try:
                 busy = _busy[0]
@@ -247,6 +249,7 @@ def main():
                 busy = False
             if busy and sys.stdout.isatty():
                 _spin_start('Working')
+    approve.last_denial_kind = ''
     approve.auto_yes = bool(args.yes)
     approve.scope = getattr(_base_approve, 'scope', 'prompt')
 

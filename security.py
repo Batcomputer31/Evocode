@@ -115,12 +115,18 @@ def child_approve(parent):
     and a non-terminal run without --yes denies. Hard stops always win.
     """
     def approve(name: str, values: dict) -> bool:
+        approve.last_denial_kind = ''
         if _hard_stopped(name, values):
+            approve.last_denial_kind = 'hard_stop'
             print('\r\033[2K[HARD STOP] ' + name + ': ' + _approval_summary(name, values), flush=True)
             return False
         if is_safe_tool(name, values):
             return True
-        return bool(parent(name, values))
+        ok = bool(parent(name, values))
+        if not ok:
+            approve.last_denial_kind = getattr(parent, 'last_denial_kind', '') or 'declined'
+        return ok
+    approve.last_denial_kind = ''
     approve.auto_yes = bool(getattr(parent, 'auto_yes', False))
     approve.scope = 'child: safe auto, writes inherit parent'
     return approve
@@ -128,7 +134,9 @@ def child_approve(parent):
 def make_approve(auto_yes: bool = False):
     always = set()
     def approve(name: str, values: dict) -> bool:
+        approve.last_denial_kind = ''
         if _hard_stopped(name, values):
+            approve.last_denial_kind = 'hard_stop'
             print('\r\033[2K[HARD STOP] ' + name + ': ' + _approval_summary(name, values), flush=True)
             return False
         if name in READ_ONLY_TOOLS or name in always:
@@ -136,6 +144,7 @@ def make_approve(auto_yes: bool = False):
         if auto_yes or os.environ.get('EVO_AUTO_APPROVE') == '1':
             return True
         if not sys.stdin.isatty():
+            approve.last_denial_kind = 'unavailable'
             print(f'\r\033[2K[denied: {name} needs approval but stdin is not a terminal; rerun with --yes to auto-approve]', flush=True)
             return False
         print(f"\r\033[2K\nApprove {name}: {_approval_summary(name, values)}", flush=True)
@@ -147,7 +156,9 @@ def make_approve(auto_yes: bool = False):
                 always.add(name)
                 return True
             if key in ('n', ''):
+                approve.last_denial_kind = 'declined'
                 return False
+    approve.last_denial_kind = ''
     approve.auto_yes = bool(auto_yes)
     approve.scope = 'auto-yes' if auto_yes else 'prompt'
     return approve

@@ -230,6 +230,20 @@ def gate_offline():
                        and _yes('write_file', {'path': 'x', 'content': 'y'})
                        and not _yes('run_command', {'command': 'rm -rf /'}),
                        'spawn scope: safe child auto, writes parent-gated, hard stop wins'))
+        import sys as _sys2
+        import brain as _brain3
+        from agent import ACTION_DENIED as _AD
+        _unavail = _sec2.make_approve(False)
+        _kind_ok = True
+        if not _sys2.stdin.isatty():
+            _kind_ok = (not _unavail('run_command', {'command': 'ls'})
+                        and _unavail.last_denial_kind == 'unavailable')
+        checks.append((_kind_ok
+                       and _brain3._unavailable_guidance(_AD, 'unavailable', 'run_command')
+                       and 'read-only' in _brain3._unavailable_guidance(_AD, 'unavailable', 'run_command')
+                       and _brain3._unavailable_guidance(_AD, 'declined', 'run_command') is None
+                       and _brain3._unavailable_guidance(_AD, 'hard_stop', 'run_command') is None,
+                       'approval unavailable: continue read-only; declined/hard-stop still ends turn'))
     except Exception as e:
         checks.append((False, f'spawn scope smoke: {e}'))
     try:
