@@ -293,6 +293,24 @@ def gate_offline():
                        and _brain2._no_tool_retry('how many modules', ['list_files']) is None
                        and _brain2._no_tool_retry('hello, how are you', []) is None,
                        'no-tool audit reply retried; tooled/greeting replies ship'))
+        _audit9 = _brain2.Agent._fast_answer(None,
+            'three checks: 1) verify your tool registry, total tools, '
+            'duplicate names, every core tool exists 2) check README.md '
+            'against the python modules, name any not listed 3) check '
+            'evals.py spawn discipline coverage. do them yourself unless '
+            'a Task Agent is genuinely needed, state how many Task '
+            'Agents you spawned')
+        checks.append((bool(_audit9)
+                       and f"{len(_brain2.TOOLS)} tools" in _audit9
+                       and 'duplicates: none' in _audit9
+                       and 'core tools missing: none' in _audit9
+                       and 'README.md vs' in _audit9
+                       and 'evals.py spawn coverage' in _audit9
+                       and 'spawned: 0' in _audit9
+                       and 'Your actual tools are web_search'
+                       not in (BASE / 'brain.py').read_text(
+                           encoding='utf-8', errors='replace'),
+                       'registry audit complete live, no stale tool list'))
         checks.append((bool(_fast) and 'Facebook:' in _fast
                        and 'Messenger:' in _fast and 'Email:' in _fast
                        and 'Wake word:' in _fast and 'Proof:' in _fast
