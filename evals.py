@@ -311,6 +311,32 @@ def gate_offline():
                        not in (BASE / 'brain.py').read_text(
                            encoding='utf-8', errors='replace'),
                        'registry audit complete live, no stale tool list'))
+        _mixed10 = _brain2.Agent._fast_answer(None,
+            'do this yourself in order and answer every part: '
+            '1) how many python modules and tools do you have, and '
+            'is facebook connected? 2) read readme.md and give its '
+            'exact first heading line. 3) count the lines in '
+            'license. spawn task agents only if genuinely needed, '
+            'and state how many you spawned.')
+        checks.append((_mixed10 is None and bool(_audit9)
+                       and bool(_round6),
+                       'mixed compound not swallowed by fast answer; '
+                       'pure audit/status still instant'))
+        _mp = _brain2._missing_part_retry(
+            '1) how many python modules and tools, is facebook '
+            'connected? 2) readme heading 3) count lines in '
+            'license. state how many you spawned',
+            '1) 26 .py files. Facebook is not connected. '
+            '2) # EVO heading. 3) LICENSE 21 lines. spawned: 0')
+        _mp_ok = _brain2._missing_part_retry(
+            '1) how many python modules and tools, is facebook '
+            'connected? 2) readme heading 3) count lines in '
+            'license. state how many you spawned',
+            '1) 26 modules, 114 tools. Facebook is not connected. '
+            '2) # EVO heading. 3) LICENSE 21 lines. spawned: 0')
+        checks.append((bool(_mp) and 'tool count' in _mp
+                       and _mp_ok is None,
+                       'dropped part retried by name; complete reply ships'))
         checks.append((bool(_fast) and 'Facebook:' in _fast
                        and 'Messenger:' in _fast and 'Email:' in _fast
                        and 'Wake word:' in _fast and 'Proof:' in _fast
