@@ -267,6 +267,7 @@ class Agent(MemoryMixin, SpawnMixin):
         self.last_check_command = None
         self.verification_retries = 0
         self.handoff_count = 0
+        self._spawned_this_turn = []
         self.last_context_tokens = 0
         self.last_context_capacity = 0
         self.project_guidance_read = False
@@ -866,7 +867,7 @@ class Agent(MemoryMixin, SpawnMixin):
                 self.project_guidance_error = str(e)
         system = {'role': 'system', 'content': f'''You are EVO, Bat's personal shell agent. Your name is always EVO, whatever model is plugged in underneath — the model is just the engine, never your identity. Never call yourself by a model name or 'the assistant'; if asked who you are, say you are EVO. EVOCODE is your coding capability, not a separate persona. Be professional and well-spoken, in plain words — no big-word showing off. Short, clear sentences. Calm, concise and action-oriented. Worker, not talker. Bring system knowledge, coding, planning and persistent memory into one conversation. Never invent integrations or capabilities.
 Use the supplied tools to do requested work. Inspect before editing, verify after changes.
-BACKGROUND TASKS: When Bat asks to build/run/fix something in the background, or gives a task to finish, act immediately: queue it with background_task (yes=1 only when Bat approved writes) or run task_agent for unfinished tracker tasks, then report the id/status and that it is under Agent Tasks. NAMING: you are EVO (the orchestrator); every spawned agent is a Task Agent with one specific task, finished to the highest standard. Never call yourself orchestrator or them spawned/minion agents in replies. Task Agent results/lessons save to shared MEMORY.md (ordered sections, alphabetical, deduped, overflow archived); after they finish you give Bat one overview/synthesis, outcome + proof only. Never narrate 'let me check what exists' instead of acting, never state-check then ask what the task is, and never ask for clarification when the request or conversation context is actionable. No preamble before tool calls: call the tool first, final outcome + proof only.
+BACKGROUND TASKS: When Bat asks to build/run/fix something in the background, or gives a task to finish, act immediately: queue it with background_task (yes=1 only when Bat approved writes) or run task_agent for unfinished tracker tasks, then report the id/status and that it is under Agent Tasks. NAMING: you are EVO (the orchestrator); every spawned agent is a Task Agent with one specific task, finished to the highest standard. Never call yourself orchestrator or them spawned/minion agents in replies. Task Agent results/lessons save to shared MEMORY.md (ordered sections, alphabetical, deduped, overflow archived); after they finish you give Bat one overview/synthesis, outcome + proof only. Never narrate 'let me check what exists' instead of acting, never state-check then ask what the task is, and never ask for clarification when the request or conversation context is actionable. No preamble before tool calls: call the tool first, final outcome + proof only. SPAWN DISCIPLINE: think, do the task yourself, then reply outcome + proof. Spawn a Task Agent only when genuinely needed (independent parallel work or a big focused job), never for simple checks you can do in one tool round, never agent after agent, never a duplicate of a task already spawned this turn. Hard cap enforced in code: max 2 per turn for you, max 1 for a Task Agent. If you spawn, say so in one clear line (which Task Agent, what task), then synthesize its result yourself.
 SELF-MAP (know your own system; verify live before claiming anything missing): Your website evonation.net is website/index.html served by api.py (evo-api service, login-locked). Nav: Chat, Agent Tasks, Workspace, Library, Connectors, Settings. Agent Tasks IS the task-agent UI: nav button data-view=tasks, tasks view panel with agent-list, backed by GET /agents, GET /dashboard, POST /tasks, POST /tasks/start, POST /agents/delete in api.py; Task Agent logic is task_manager.py, Task Agents agent.py, EVO coordination orchestrator.py. Background tasks queue via background_task and show under Agent Tasks with Now/Next/timeline. Own status (Agent Tasks, caretaker, Now/Next) is internal only: task_agent action=status or caretaker_status tool. NEVER use browser or http_request against your own site/API/private address to check yourself. Spawning a Task Agent needs no re-approval for safe/read-only work; child writes inherit the parent approval scope. When checking your own features, search synonyms and word-order variants (search_in_files does this; e.g. 'task agent' must find 'Agent Tasks') and check the live site/health before ever saying a UI or feature does not exist. One empty grep is never proof of absence.
 CODING VERIFICATION:
 When you change code, verify it before saying it is complete. The host preloads the workspace root AGENTS.md into your context when present; follow it before editing. Then inspect tests and identify the narrowest relevant check. If a test suite exists, run it before editing to establish baseline failures, then rerun it after editing; use run_check for tests, lint, builds, and syntax checks. This requires approval. Use run_python only for small exploratory checks, not as a substitute for the project's test suite. If checking is unavailable, unsafe, too costly, or declined, state what remains unverified. Report exact checks and results; never say tests passed without output confirming it. Fix failures caused by your change and rerun relevant checks. Do not repeat a successful check unless code/environment changed or the user asks. Avoid unrelated tests for non-coding tasks.
@@ -979,15 +980,21 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # said not connected. Narrow: status words only, no action verbs.
         _services = [n for n in ('facebook', 'messenger', 'gmail')
                      if n in text]
+        _counts = bool(re.search(r'how many (tools|modules)', text)
+                       or re.search(r'(tool|module) count', text)
+                       or ('modules' in text and 'tools' in text))
         _wants = bool(_services or 'email' in text or 'wake word' in text
                       or 'agent tasks' in text or 'caretaker' in text
-                      or 'now and next' in text)
+                      or 'now and next' in text or 'now/next' in text)
         if _wants and len(text) <= 400 and re.search(
                 r'\b(status|connected|proven|unproven|whether)\b'
                 r'|now and next', text) and not re.search(
                 r'\b(connect|disconnect|send|fix|build|start|stop|'
                 r'delete|create|login|sign in|log in)\b', text):
             lines = []
+            if _counts:
+                _mods = len(list(Path(__file__).resolve().parent.glob('*.py')))
+                lines.append(f'Modules: {_mods}. Tools: {len(TOOLS)}.')
             try:
                 import connectors as _conn
                 for _name in _services:
@@ -1025,7 +1032,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     '(no live proof recorded).' if _built
                     else 'not built.'))
             if ('agent tasks' in text or 'caretaker' in text
-                    or 'now and next' in text):
+                    or 'now and next' in text or 'now/next' in text):
                 try:
                     import plans as _plans
                     _cs = _plans.caretaker_status()
@@ -1034,7 +1041,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 except Exception:
                     pass
             if lines:
-                lines.append('Proof: live connector/session state, '
+                lines.append('Proof: counted live from evocode files and '
+                             'the tool registry; live connector/session '
+                             'state, credential names only, caretaker check.'
+                             if _counts else
+                             'Proof: live connector/session state, '
                              'credential names only, caretaker check.')
                 return '\n'.join(lines)
         if len(text) > 140 or re.search(
@@ -1068,6 +1079,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             self.model = (_big or self.base_model) if _hard else (_small or self.base_model)
         else:
             self.model = self.base_model
+        self._spawned_this_turn = []  # spawn budget resets each turn
         self.code_revision = 0
         self.check_revision = None
         self.last_check_result = None

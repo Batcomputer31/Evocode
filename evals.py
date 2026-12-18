@@ -239,6 +239,23 @@ def gate_offline():
             'connected, whether wake word is proven, and Agent Tasks '
             'Now and Next')
         _action = _brain2.Agent._fast_answer(None, 'connect facebook now')
+        _compound = _brain2.Agent._fast_answer(None,
+            'check four things: (1) how many modules, (2) how many '
+            'tools, (3) caretaker Now/Next, (4) are Facebook, '
+            'Messenger and Gmail connected')
+        import agent as _agent_mod
+        _sd = _agent_mod.spawn_decision
+        checks.append((bool(_compound) and 'Modules:' in _compound
+                       and 'Tools:' in _compound
+                       and 'Facebook: not connected' in _compound
+                       and 'Gmail: not connected' in _compound
+                       and 'Now:' in _compound
+                       and _sd(0, [], 'check x') is None
+                       and _sd(0, ['a', 'b'], 'c') is not None
+                       and _sd(1, ['a'], 'b') is not None
+                       and _sd(2, [], 'b') is not None
+                       and _sd(0, ['check x'], 'Check  X') is not None,
+                       'compound status complete; spawn cap 2/1/0, no duplicates'))
         checks.append((bool(_fast) and 'Facebook:' in _fast
                        and 'Messenger:' in _fast and 'Email:' in _fast
                        and 'Wake word:' in _fast and 'Proof:' in _fast

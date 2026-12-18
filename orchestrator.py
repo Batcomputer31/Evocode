@@ -27,12 +27,15 @@ class Orchestrator:
             text = msg.get('content', '')
             start, end = text.find('['), text.rfind(']')
             parts = json.loads(text[start:end + 1]) if start >= 0 and end > start else []
-            parts = [str(x).strip() for x in parts if str(x).strip()][:4]
+            parts = list(dict.fromkeys(
+                ' '.join(str(x).lower().split()) for x in parts
+                if str(x).strip()))[:4]
             if len(parts) >= 2:
                 return parts
         except Exception:
             pass
         parts = [s.strip() for s in re.split(r'(?:;|\band then\b|\n)', task) if len(s.strip()) > 8]
+        parts = list(dict.fromkeys(' '.join(s.lower().split()) for s in parts))
         return (parts or [task])[:4]
 
     def _run_one(self, idx: int, subtask: str, context: str) -> str:

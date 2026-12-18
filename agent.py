@@ -355,6 +355,24 @@ def board(action, agent='evo', scope='', text='', to='all', force=False):
     if action == 'post': return board_post(agent, text, to)
     return board_read(agent)
 
+def spawn_decision(depth, spawned_tasks, task):
+    """Spawn discipline (Bat 2026-12-18, training round 5): do it
+    yourself first. Per turn: EVO max 2 Task Agents, a Task Agent
+    max 1, depth 2 none, never the same task twice. Returns a
+    denial string, or None to allow. Pure, so evals can prove it
+    without spawning anything."""
+    if depth >= 2:
+        return 'Spawn denied: agent depth limit (2) reached. Do this task yourself.'
+    norm = ' '.join(str(task).lower().split())
+    if norm in spawned_tasks:
+        return ('Spawn denied: a Task Agent already did that exact task '
+                'this turn. Reuse its result; do not spawn a duplicate.')
+    cap = 2 if depth == 0 else 1
+    if len(spawned_tasks) >= cap:
+        return (f'Spawn denied: {cap} Task Agent(s) already used this '
+                'turn. Finish it yourself and reply outcome + proof.')
+    return None
+
 class SpawnMixin:
     """Mixed into brain.Agent: spawn_agent + fresh-agent handoff."""
 
@@ -363,8 +381,13 @@ class SpawnMixin:
         task = str(task).strip()
         if not task:
             raise ValueError('spawn task must not be empty')
-        if self.depth >= 2:
-            return 'Spawn denied: agent depth limit (2) reached. Do this task yourself.'
+        _spawned = getattr(self, '_spawned_this_turn', None)
+        if _spawned is None:
+            _spawned = self._spawned_this_turn = []
+        _denied = spawn_decision(self.depth, _spawned, task)
+        if _denied:
+            return _denied
+        _spawned.append(' '.join(task.lower().split()))
         agent_name = re.sub(r'[^A-Za-z0-9_-]+', '-', str(name or '').strip()).strip('-')
         if not agent_name:
             words = re.findall(r'[A-Za-z0-9]+', task.lower())[:4]
@@ -392,7 +415,7 @@ class SpawnMixin:
                 child.run('You are a Task Agent. Your one specific task, to the highest standard:\n' + task + '\n\nYou share EVO memory (same MEMORY.md) and tools; your result/lessons save there and EVO synthesizes for Bat. '
                          'Coordinate: agent_board claim your scope first, post findings, read others. No overlap unless needed (force with reason). '
                          'Own-system status (Agent Tasks, caretaker, Now/Next) comes from internal tools only: task_agent action=status and caretaker_status. NEVER use the browser or http_request against EVO own site/API/private address for that. '
-                         'Outcome + proof only. Your result goes back to EVO.')
+                         'Do the task yourself; spawn at most one Task Agent and only if genuinely needed, never a duplicate. Outcome + proof only. Your result goes back to EVO.')
                 final = [m.get('content', '') for m in child.messages
                          if m.get('role') == 'assistant' and m.get('content')]
                 result['text'] = final[-1] if final else '(agent returned no summary)'
