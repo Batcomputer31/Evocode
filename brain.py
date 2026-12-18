@@ -981,9 +981,20 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # said not connected. Narrow: status words only, no action verbs.
         _services = [n for n in ('facebook', 'messenger', 'gmail')
                      if n in text]
-        _counts = bool(re.search(r'how many (tools|modules)', text)
-                       or re.search(r'(tool|module) count', text)
+        # Round 6: "how many python modules" slipped past the old
+        # exact regex, so a compound answer silently dropped that
+        # part. Allow words between "how many" and the noun.
+        _counts = bool(re.search(r'how many\b[^?.]{0,30}\b(tools|modules)\b', text)
+                       or re.search(r'\b(tools?|modules?) count\b', text)
                        or ('modules' in text and 'tools' in text))
+        # Never fast-answer past an unconditional spawn order: the
+        # model must obey it. Conditional ("if you need to") is a
+        # discipline test — simple checks stay direct, zero spawned.
+        _spawn_asked = 'spawn' in text
+        _spawn_conditional = bool(re.search(
+            r'if (you )?(need|needed|necessary)', text))
+        if _spawn_asked and not _spawn_conditional:
+            return None
         _wants = bool(_services or 'email' in text or 'wake word' in text
                       or 'agent tasks' in text or 'caretaker' in text
                       or 'now and next' in text or 'now/next' in text)
@@ -1042,6 +1053,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 except Exception:
                     pass
             if lines:
+                if _spawn_asked:
+                    lines.append('Task Agents spawned: 0 '
+                                 '(simple checks done directly).')
                 lines.append('Proof: counted live from evocode files and '
                              'the tool registry; live connector/session '
                              'state, credential names only, caretaker check.'
@@ -1053,8 +1067,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 r'\b(spawn|fix|start|add|create|build|run|send|delete|'
                 r'cancel|change|update|then|and also)\b', text):
             return None
-        if re.search(r'how many (tools|modules)', text) or \
-                re.search(r'(tool|module) count', text):
+        if re.search(r'how many\b[^?.]{0,30}\b(tools|modules)\b', text) or \
+                re.search(r'\b(tools?|modules?) count\b', text):
             mods = len(list(Path(__file__).resolve().parent.glob('*.py')))
             return (f"EVO has {len(TOOLS)} tools and {mods} Python modules.\n"
                     "Proof: counted live from the tool registry and evocode files.")

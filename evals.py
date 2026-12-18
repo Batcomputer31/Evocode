@@ -243,6 +243,13 @@ def gate_offline():
             'check four things: (1) how many modules, (2) how many '
             'tools, (3) caretaker Now/Next, (4) are Facebook, '
             'Messenger and Gmail connected')
+        _round6 = _brain2.Agent._fast_answer(None,
+            'do three small checks: 1) how many python modules in '
+            'evocode, 2) is the caretaker idle or busy and what is '
+            'Now/Next, 3) are Facebook and Messenger connected. '
+            'Spawn a Task Agent for each one if you need to.')
+        _spawn_order = _brain2.Agent._fast_answer(None,
+            'spawn a Task Agent to check whether Facebook is connected')
         import agent as _agent_mod
         _sd = _agent_mod.spawn_decision
         checks.append((bool(_compound) and 'Modules:' in _compound
@@ -254,7 +261,13 @@ def gate_offline():
                        and _sd(0, ['a', 'b'], 'c') is not None
                        and _sd(1, ['a'], 'b') is not None
                        and _sd(2, [], 'b') is not None
-                       and _sd(0, ['check x'], 'Check  X') is not None,
+                       and _sd(0, ['check x'], 'Check  X') is not None
+                       and bool(_round6) and 'Modules:' in _round6
+                       and 'Facebook: not connected' in _round6
+                       and 'Messenger: not connected' in _round6
+                       and 'Now:' in _round6
+                       and 'spawned: 0' in _round6
+                       and _spawn_order is None,
                        'compound status complete; spawn cap 2/1/0, no duplicates'))
         checks.append((bool(_fast) and 'Facebook:' in _fast
                        and 'Messenger:' in _fast and 'Email:' in _fast
