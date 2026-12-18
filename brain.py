@@ -973,6 +973,70 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         only, short prompt, no action words — anything else goes to
         the model. Facts come from live code, never memory."""
         text = ' '.join(str(prompt or '').lower().split())
+        # Own-status: answer from live state, never code-search guessing.
+        # Training round 4: a status audit took 129s searching code and
+        # called Facebook/Messenger "unproven" when live state already
+        # said not connected. Narrow: status words only, no action verbs.
+        _services = [n for n in ('facebook', 'messenger', 'gmail')
+                     if n in text]
+        _wants = bool(_services or 'email' in text or 'wake word' in text
+                      or 'agent tasks' in text or 'caretaker' in text
+                      or 'now and next' in text)
+        if _wants and len(text) <= 400 and re.search(
+                r'\b(status|connected|proven|unproven|whether)\b'
+                r'|now and next', text) and not re.search(
+                r'\b(connect|disconnect|send|fix|build|start|stop|'
+                r'delete|create|login|sign in|log in)\b', text):
+            lines = []
+            try:
+                import connectors as _conn
+                for _name in _services:
+                    _state = _conn._catalog_state(_name)
+                    lines.append(
+                        f"{_name.title()}: connected."
+                        if _state.startswith('CONNECTED') else
+                        f"{_name.title()}: not connected "
+                        "(built; no live session or token).")
+                if 'email' in text:
+                    try:
+                        _names = set(_conn.list_credentials())
+                    except Exception:
+                        _names = set()
+                    _configured = bool(
+                        (os.environ.get('EVO_EMAIL')
+                         or 'EVO_EMAIL' in _names)
+                        and (os.environ.get('EVO_EMAIL_PASSWORD')
+                             or 'EVO_EMAIL_PASSWORD' in _names))
+                    lines.append('Email: ' + (
+                        'configured (built; send/receive not proven here).'
+                        if _configured else
+                        'not connected (built; no account configured).'))
+            except Exception:
+                return None
+            if 'wake word' in text:
+                try:
+                    import voice as _voice
+                    _built = (hasattr(_voice, '_voice_wake')
+                              and hasattr(_voice, '_wake_detected'))
+                except Exception:
+                    _built = False
+                lines.append('Wake word: ' + (
+                    'built, unproven with a real voice '
+                    '(no live proof recorded).' if _built
+                    else 'not built.'))
+            if ('agent tasks' in text or 'caretaker' in text
+                    or 'now and next' in text):
+                try:
+                    import plans as _plans
+                    _cs = _plans.caretaker_status()
+                    lines.append(f"Agent Tasks Now: {_cs.get('now')} "
+                                 f"Next: {_cs.get('next')}")
+                except Exception:
+                    pass
+            if lines:
+                lines.append('Proof: live connector/session state, '
+                             'credential names only, caretaker check.')
+                return '\n'.join(lines)
         if len(text) > 140 or re.search(
                 r'\b(spawn|fix|start|add|create|build|run|send|delete|'
                 r'cancel|change|update|then|and also)\b', text):

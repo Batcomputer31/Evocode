@@ -232,6 +232,22 @@ def gate_offline():
                        'spawn scope: safe child auto, writes parent-gated, hard stop wins'))
     except Exception as e:
         checks.append((False, f'spawn scope smoke: {e}'))
+    try:
+        import brain as _brain2
+        _fast = _brain2.Agent._fast_answer(None,
+            'check live whether Facebook, Messenger and email are '
+            'connected, whether wake word is proven, and Agent Tasks '
+            'Now and Next')
+        _action = _brain2.Agent._fast_answer(None, 'connect facebook now')
+        checks.append((bool(_fast) and 'Facebook:' in _fast
+                       and 'Messenger:' in _fast and 'Email:' in _fast
+                       and 'Wake word:' in _fast and 'Proof:' in _fast
+                       and '@' not in _fast
+                       and len(_fast.splitlines()) <= 8
+                       and _action is None,
+                       'own-status fast answer live, action prompts excluded'))
+    except Exception as e:
+        checks.append((False, f'own-status smoke: {e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)
