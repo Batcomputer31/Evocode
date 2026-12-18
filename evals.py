@@ -162,16 +162,18 @@ def gate_offline():
             _env = {k: _os.environ.get(k) for k in
                     ('EVO_TASKS_FILE', 'EVO_BACKGROUND_FILE',
                      'EVO_CARETAKER_STATUS_FILE', 'EVO_AGENT_LIVE_FILE',
-                     'EVO_BG_NO_SPAWN')}
+                     'EVO_BG_NO_SPAWN', 'EVO_MEMORY_FILE')}
             _os.environ.update({
                 'EVO_TASKS_FILE': str(td / 'tasks.json'),
                 'EVO_BACKGROUND_FILE': str(td / 'background.json'),
                 'EVO_CARETAKER_STATUS_FILE': str(td / 'status.json'),
                 'EVO_AGENT_LIVE_FILE': str(td / 'live.json'),
+                'EVO_MEMORY_FILE': str(td / 'MEMORY.md'),
                 'EVO_BG_NO_SPAWN': '1'})
             try:
                 _task = _tm2.add_task('temp unfinished job')
                 class _Fake:
+                    memory_path = td / 'MEMORY.md'
                     messages = []
                     emit = staticmethod(lambda *a: None)
                     def run(self, prompt):
@@ -179,8 +181,11 @@ def gate_offline():
                             'Finished temp job. Proof: verified, exit code: 0, 1 files'}]
                 _lines = _plans.always_working_pass(lambda t: _Fake())
                 _after = _tm2.list_tasks()
-                checks.append((bool(_after) and _after[0]['status'] == 'done',
-                               'caretaker finishes unfinished temp task, proof-checked'))
+                _mem = (td / 'MEMORY.md')
+                checks.append((bool(_after) and _after[0]['status'] == 'done'
+                               and _mem.is_file()
+                               and 'temp unfinished job' in _mem.read_text(),
+                               'caretaker finishes temp task; result in temp memory, real MEMORY.md untouched'))
                 _idle = _plans.caretaker_status()
                 checks.append(('Idle-ready' in _idle['now'] and bool(_idle['next']),
                                'caretaker idle-ready names next step'))
@@ -283,6 +288,11 @@ def gate_offline():
                        and 'spawned: 0' in _round6
                        and _spawn_order is None,
                        'compound status complete; spawn cap 2/1/0, no duplicates'))
+        checks.append((_brain2._no_tool_retry(
+                           '1) how many modules, cite files read this turn', [])
+                       and _brain2._no_tool_retry('how many modules', ['list_files']) is None
+                       and _brain2._no_tool_retry('hello, how are you', []) is None,
+                       'no-tool audit reply retried; tooled/greeting replies ship'))
         checks.append((bool(_fast) and 'Facebook:' in _fast
                        and 'Messenger:' in _fast and 'Email:' in _fast
                        and 'Wake word:' in _fast and 'Proof:' in _fast

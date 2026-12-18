@@ -12,7 +12,8 @@ context), `memory.py` (memory + encrypted vault), `system.py`,
 `voice.py` (ears, voice, picker), `connectors.py` (catalog, web,
 email), `markets.py` (watchlist, price patterns, alerts), `agent.py` (spawned agents + handoff), `orchestrator.py`
 (parallel agents, council, caretaker), `frontend.py` (banner/startup),
-`learn.py` (lessons), `evals.py` (benchmarks), `vision.py` (image
+`learn.py` (lessons), `problem_solving.py` (plan-first, reply discipline),
+`evals.py` (benchmarks), `vision.py` (image
 describe), `api.py` (phone web chat), `plugins.py` (drop-in tools),
 `cache.py` (tool cache), `bluetooth.py`, `wifi.py`, `vpn.py`, and
 `website/index.html` (evonation.net, single file, no external assets).

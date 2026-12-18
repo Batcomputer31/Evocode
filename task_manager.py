@@ -133,7 +133,7 @@ def dispatch_unfinished(agent_factory, max_concurrent=2, retries=2, only_ids=Non
         name = 'task-' + task['id']
         last_error = ''
         from agent import live_agent_start, live_agent_update, live_emit
-        live_id = live_agent_start(name, task['title'], source='task')
+        live_id = None  # started after factory: agent memory_path owns the result
         for attempt in range(1, retries + 2):
             _patch_task(task['id'], status='in-progress', assigned=name,
                         attempts=attempt)
@@ -142,6 +142,10 @@ def dispatch_unfinished(agent_factory, max_concurrent=2, retries=2, only_ids=Non
                    nxt='Proof-check result, then done or retry')
             try:
                 agent = agent_factory(task)  # same memory_path as main EVO
+                if live_id is None:
+                    live_id = live_agent_start(
+                        name, task['title'], source='task',
+                        memory_path=getattr(agent, 'memory_path', None))
                 agent.emit = live_emit(live_id)
                 agent.run('Finish this task to the highest standard. Report outcome WITH proof '
                           '(test/exit code/file/count/URL evidence) or it does not count as done: '

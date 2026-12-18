@@ -85,7 +85,7 @@ TOOLS = [
     tool('email_inbox', 'List recent inbox messages (id, from, subject, date) via IMAP. Read-only.', {'limit': 'Optional max messages, default 10'}, []),
     tool('email_read', 'Read one inbox message by id from email_inbox. Attachments are quarantined, never executed. Read-only.', {'id': 'Message id from email_inbox'}, ['id']),
     tool('list_files', 'List a directory. Absolute, ~ or workspace-relative path.', {'path': 'Relative directory; use . for workspace'}, ['path']),
-    tool('read_file', 'Read a UTF-8 text file anywhere. Absolute, ~ or workspace-relative path (up to 48000 characters). Use optional start and end line numbers to read a slice of a big file.', {'path': 'Relative file path', 'start': 'Optional first line number (1-based) to read a slice of a big file', 'end': 'Optional last line number'}, ['path']),
+    tool('read_file', 'Read a UTF-8 text file anywhere. Absolute, ~ or workspace-relative path. For big files use start/end line slices or search_in_files first; whole-file reads burn context and trigger handoffs.', {'path': 'Relative file path', 'start': 'Optional first line number (1-based) to read a slice of a big file', 'end': 'Optional last line number'}, ['path']),
     tool('write_file', 'Create or replace a UTF-8 file. User approval required; show complete intended contents.', {'path': 'Relative file path', 'content': 'Complete new file contents'}, ['path', 'content']),
     tool('run_command', 'Run a general Bash command on this computer, starting in the workspace. User approval required, so never use it for read-only checks: read_file, list_files, search_in_files and find_files need no approval and answer most file questions. This is NOT sandboxed. For code verification, use run_check.', {'command': 'Exact bash command'}, ['command']),
     tool('run_check', 'Run a project test, lint, build, or syntax check after a code change. User approval required. Its exit result is recorded to prevent unverified completion claims.', {'command': 'Exact project check command'}, ['command']),
@@ -262,6 +262,23 @@ def _unavailable_guidance(result, kind, name):
                 'unless Bat asked about them.')
     return None
 
+def _no_tool_retry(prompt, tools_used):
+    """Check/count/cite prompts must be answered from tools read this
+    turn. Training round 8: a 2-part audit got a 5-word identity
+    fragment with zero tool calls and shipped as the final reply."""
+    if tools_used:
+        return None
+    if re.search(r'\b(cite|read this turn|how many|check|audit|count|'
+                 r'which .*not mentioned|requirements\.txt|readme)\b',
+                 str(prompt or ''), re.I):
+        return ('You answered without using any tool, so nothing was '
+                'checked this turn. Do the task now with read-only '
+                'tools (list_files, search_in_files, sliced read_file), '
+                'answer every numbered part in order, cite exact files '
+                'read this turn, outcome + proof. Do not spawn unless '
+                'genuinely needed.')
+    return None
+
 class Agent(MemoryMixin, SpawnMixin):
     _spawn_slots = threading.BoundedSemaphore(4)  # max 4 concurrent child agents
 
@@ -279,7 +296,7 @@ class Agent(MemoryMixin, SpawnMixin):
         self.api_key = api_key if api_key is not None else _key
         self.cancel = threading.Event()
         self.messages = []
-        self.memory_path = Path(memory_path) if memory_path else Path(__file__).resolve().parent / "MEMORY.md"
+        self.memory_path = Path(memory_path or os.environ.get("EVO_MEMORY_FILE") or Path(__file__).resolve().parent / "MEMORY.md").expanduser()
         self.code_revision = 0
         self.check_revision = None
         self.last_check_result = None
@@ -924,7 +941,7 @@ When evidence is insufficient, say "I don't know yet" and use an available tool 
 Label any inference explicitly and identify the observations supporting it. A user's preference is not an independently verified system fact.
 Live system details require current observations; saved memory may be stale. Never call a system healthy, secure, or running smoothly based only on load or free memory.
 An audit must separate observed findings, limitations/failed checks, and suggested next checks. A partial inspection is never an audit of everything.
-Numbered task parts: answer every part in order, exactly as asked; never rename, merge or reinterpret a part. Audit/check claims must cite the exact file and line or quote actually read this turn; counts must be counted from a listing or tool result this turn, never guessed; a file exists only if a listing or read this turn showed it. If you did not read it this turn, say not checked instead of describing it from memory.
+Numbered task parts: answer every part in order, exactly as asked; never rename, merge or reinterpret a part. Audit/check claims must cite the exact file and line or quote actually read this turn; counts must be counted from a listing or tool result this turn, never guessed; a file exists only if a listing or read this turn showed it. If you did not read it this turn, say not checked instead of describing it from memory. Audit efficiency: search_in_files or a sliced read first, never whole large modules for a count/list question, and stop tool rounds as soon as every part is answered with evidence.
 Process lists reflect the visible process namespace, which can be restricted. Missing tools, permissions, or data mean unknown, not absent or safe.
 Do not invent a reason for denied access; report the actual tool error. Do not claim a command or edit succeeded unless its tool result confirms it.
 If an earlier claim was unsupported, correct it plainly. Do not treat your own prior answer as evidence.
@@ -1313,6 +1330,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             'actionable from context. Execute it now with '
                             'tools; for background work use background_task '
                             'or task_agent. Final outcome + proof only.'})
+                        continue
+                    _retry = _no_tool_retry(prompt, _tools_used)
+                    if _retry and _clarify_retries < 2:
+                        _clarify_retries += 1
+                        self.messages.append({'role': 'user',
+                                              'content': _retry})
                         continue
                     problem = self.verification_problem()
                     if problem:

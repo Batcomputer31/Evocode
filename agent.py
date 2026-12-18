@@ -162,6 +162,12 @@ def trim_messages(messages, max_chars=30000, per_message=6000):
 
 
 # ===== agent tasks: threads under Agent Tasks; web UI polls this =====
+def _memory_file(memory_path=None):
+    # EVO_MEMORY_FILE lets checks run on temp memory: a check must
+    # never write Task Agent results into Bat's real MEMORY.md.
+    return str(Path(memory_path or os.environ.get('EVO_MEMORY_FILE') or
+                    Path(__file__).resolve().parent / 'MEMORY.md').expanduser())
+
 def _live_file():
     return Path(os.environ.get('EVO_AGENT_LIVE_FILE') or
                 Path(__file__).resolve().parent / 'data' / 'agent-live.json').expanduser()
@@ -210,7 +216,7 @@ def live_agent_start(name, task, source='agent', memory_path=None):
            'task': str(task)[:2000], 'source': str(source)[:40],
            'status': 'working', 'activity': 'Starting…', 'result': '',
            'messages': [_agent_msg('task', task)],
-           '_memory': str(memory_path or (Path(__file__).resolve().parent / 'MEMORY.md')),
+           '_memory': _memory_file(memory_path),
            'timeline': [_timeline_event('spawned', 'Task Agent started by EVO, shared MEMORY.md'),
                         _timeline_event('task', 'Task received: ' + str(task)[:300])],
            'started': now, 'updated': now}
@@ -256,7 +262,7 @@ def live_agent_update(agent_id, **fields):
                 if status in ('done', 'error', 'stopped') and res and row.get('source') != 'handoff':
                     try:
                         from memory import append_memory
-                        append_memory(row.get('_memory') or (Path(__file__).resolve().parent / 'MEMORY.md'),
+                        append_memory(_memory_file(row.get('_memory')),
                                       f"[{row.get('name')}] {str(row.get('task') or '')[:160]} -> {res[:500]}",
                                       section='Task Agent results')
                     except Exception:
