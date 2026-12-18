@@ -95,6 +95,23 @@ def _dedupe_repeated_block(lines):
     # second copy glued onto the last line of the first ("...it.1) ..."),
     # so per-line dedupe missed it. Keep the later copy (usually the
     # complete one, e.g. carries the spawned count), drop the first.
+    # Round 12: retry after a wrong-task reply shipped BOTH blocks
+    # glued (wrong first, corrected second, different text, so the
+    # identical-copy check below missed it). Two numbered blocks
+    # each reaching 3) = keep the later, corrected one only.
+    for i, ln in enumerate(lines):
+        if not re.match(r'1[).]\s', ln):
+            continue
+        for j in range(i + 1, len(lines)):
+            m = re.search(r'(?<![0-9])1[).]\s', lines[j])
+            if not m:
+                continue
+            tail = [lines[j][m.start():]] + lines[j + 1:]
+            def _has(block, n):
+                return any(re.match(rf'{n}[).]\s', b) for b in block)
+            if _has(lines[i:j], 2) and _has(lines[i:j], 3) \
+                    and _has(tail, 2) and _has(tail, 3):
+                return _dedupe_repeated_block(lines[:i] + tail)
     for i, ln in enumerate(lines):
         if not re.match(r'1[).]\s', ln) or i + 1 >= len(lines):
             continue

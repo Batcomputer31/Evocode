@@ -343,8 +343,10 @@ def _missing_part_retry(prompt, reply):
                 rf"\b{_reg['gated']}\s*(gated|approval-gated)\b"
                 rf"|gated\s*[:=]\s*{_reg['gated']}\b", out):
             missing.append(f"the gated tool count ({_reg['gated']} gated)")
+    _svc_text = re.sub(r'(?:^|[-,]\s*)not\s+(?:the\s+)?[a-z][a-z/ ]{2,30}?(?=,|\.|$)',
+                       ' ', text, flags=re.M)
     for svc in ('facebook', 'messenger', 'gmail'):
-        if svc in text and svc not in out:
+        if svc in _svc_text and svc not in out:
             missing.append(f'whether {svc.title()} is connected')
     if re.search(r'licen[cs]e', text) and not re.search(
             r'licen[cs]e', out):
@@ -354,6 +356,63 @@ def _missing_part_retry(prompt, reply):
     if re.search(r'state how many.*spawned|how many.*spawned', text) \
             and 'spawned' not in out:
         missing.append('how many Task Agents you spawned')
+    # Round 12: a handed-off agent answered a PREVIOUS task's
+    # numbered parts (tools/Facebook/caretaker/LICENSE) instead of
+    # this task's (lesson/caretaker/Projects/gap) and shipped,
+    # because the checks above only know specific topics. General
+    # rule: each numbered part's own keywords must show up in the
+    # matching numbered segment of the reply, in order.
+    _body = text.split('original/latest request from bat:')[-1]
+    _body = re.split(r'handoff summary|continue and execute', _body)[0]
+    _parts = re.split(r'(?:^|\s)\(?(\d+)\)\s', _body)
+    _segs = re.split(r'(?:^|\s)\(?(\d+)\)\s', out)
+    _segmap = {}
+    for _i in range(1, len(_segs) - 1, 2):
+        _segmap.setdefault(int(_segs[_i]), _segs[_i + 1])
+    _stop = {'the', 'and', 'for', 'with', 'what', 'how', 'many', 'much',
+             'your', 'you', 'are', 'does', 'did', 'this', 'that', 'then',
+             'than', 'from', 'into', 'about', 'give', 'name', 'state',
+             'answer', 'parts', 'part', 'order', 'short', 'plain',
+             'training', 'task', 'tasks', 'agents', 'yourself',
+             'spawn', 'spawned',
+             'only', 'genuinely', 'needed', 'check', 'real', 'one',
+             'any', 'all', 'each', 'per', 'via', 'using', 'use', 'used'}
+    for _i in range(1, len(_parts) - 1, 2):
+        _num = int(_parts[_i])
+        _chunk = _parts[_i + 1][:320]
+        _excl = re.findall(
+            r'(?:^|[-,]\s*)not\s+(?:the\s+)?([a-z][a-z/ ]{2,30}?)(?=,|\.|$)',
+            _chunk)
+        _chunk = re.sub(r'\bnot\s+(?:the\s+)?[a-z][a-z/ -]{0,40}?(?=,|\.|$)',
+                        ' ', _chunk)
+        _kws = []
+        for _w in re.findall(r'[a-z][a-z0-9_.-]*', _chunk):
+            _w = _w.strip('.-')
+            if len(_w) >= 3 and _w not in _stop and _w not in _kws:
+                _kws.append(_w)
+        if not _kws:
+            continue
+        _seg = _segmap.get(_num, out if not _segmap else '')
+        _swords = [w.strip('.-') for w in
+                   re.findall(r'[a-z][a-z0-9_.-]*', _seg)]
+        _swords += [part for w in list(_swords)
+                    for part in w.replace('_', '-').split('-') if part]
+        _hits = sum(1 for kw in _kws if any(
+            len(sw) >= 3 and (sw.startswith(kw[:5])
+                              or kw.startswith(sw[:5]))
+            for sw in _swords))
+        if _hits < (1 if len(_kws) <= 3 else 2):
+            missing.append(f'part {_num} (about '
+                           + ', '.join(_kws[:4]) + ')')
+        # Round 12 retest: gap part chose wake word after the task
+        # said not wake word. Excluded topics must not be the answer.
+        for _phrase in _excl:
+            _ew = [w for w in re.findall(r'[a-z]{4,}', _phrase)
+                   if w not in _stop]
+            if _ew and all(any(sw.startswith(w[:5]) for sw in _swords)
+                           for w in _ew):
+                missing.append(f'part {_num} chose excluded topic '
+                               f'{_phrase.strip()}; pick another')
     if not missing:
         return None
     return ('Your reply dropped part of the task: missing '

@@ -124,10 +124,25 @@ def gate_offline():
             '3) newest lesson round 11.1) tools line exact\n'
             '2) registry in brain.py\n3) newest lesson round 11.\n'
             '4) Spawned: 0 Task Agents.')
+        _dup2 = _ps.clean_reply(
+            '1) Tools 114 wrong task\n2) Facebook not connected\n'
+            '3) LICENSE 21 lines\n4) Spawned: 0 directly.'
+            '1) Newest lesson round 12\n2) Caretaker idle-ready\n'
+            '3) Projects 26 modules\n4) Gap in brain.py. Spawned: 0.')
+        checks.append(('wrong task' not in _dup2
+                       and 'Newest lesson' in _dup2
+                       and _dup2.count('1)') == 1,
+                       'clean_reply keeps corrected block, drops wrong-task block'))
         checks.append((_dup.count('1) tools') == 1
                        and _dup.count('3) newest') == 1
                        and 'Spawned: 0' in _dup,
                        'clean_reply drops repeated numbered block, keeps complete copy'))
+        _shell_src = (BASE / 'shell.py').read_text(
+            encoding='utf-8', errors='replace')
+        checks.append(('final_shown' in _shell_src
+                       and 'agent.messages' in _shell_src
+                       and '_spoken = _flush_reply()' in _shell_src,
+                       'shell prints cleaned final once, not streamed drafts'))
         plan = _ps.plan('thing broken', 'checked live', 'restart')
         checks.append(('safest first' in plan and 'unknown' in plan.lower()
                        and 'unproven' in plan,
@@ -363,6 +378,46 @@ def gate_offline():
         checks.append((bool(_mp) and 'tool count' in _mp
                        and _mp_ok is None,
                        'dropped part retried by name; complete reply ships'))
+        _p12 = ('1) what is your newest training lesson in your own '
+                'memory, date and topic? 2) caretaker now/next and how '
+                'many unfinished tasks? 3) check the projects section '
+                'of memory.md against the actual python files: name '
+                'listed files that do not exist, real module count. '
+                '4) name one real gap versus a claude-like agent '
+                'system, proven from a file read this turn. state how '
+                'many task agents you spawned')
+        _wrong12 = _brain2._missing_part_retry(_p12,
+            '1) Tools: 114 registered, registry drift: none. '
+            '2) Facebook: not connected. Messenger: not connected. '
+            '3) Caretaker Now/Next: idle-ready, unfinished 0. '
+            '4) LICENSE: MIT License, 21 lines. '
+            'Task Agents spawned: 0.')
+        _right12 = _brain2._missing_part_retry(_p12,
+            '1) Newest lesson 2026-12-19, tool registry drift, in '
+            'memory. 2) Caretaker Now idle-ready, Next task Bat '
+            'gives, unfinished 0. 3) Projects section lists cli.py '
+            'core.py tools.py, none exist; real module count 26 '
+            'python files. 4) Gap versus Muse: no per-part reply '
+            'coverage, proven in brain.py read this turn. '
+            'Task Agents spawned: 0.')
+        _wrong12h = _brain2._missing_part_retry(
+            'handoff summary (background only): old work. '
+            'original/latest request from bat: ' + _p12 +
+            ' continue and execute the request now',
+            '1) Tools: 114. 2) Facebook: not connected. '
+            '3) LICENSE 21 lines. 4) Agent Tasks idle. '
+            'Spawned: 0.')
+        checks.append((bool(_wrong12) and bool(_wrong12h)
+                       and 'part 1' in _wrong12h
+                       and 'part 1' in _wrong12
+                       and 'part 4' in _wrong12 and _right12 is None
+                       and bool(_brain2._missing_part_retry(
+                           '1) caretaker now next? 2) name a gap - '
+                           'not wake word.',
+                           '1) Caretaker Now idle, Next task. '
+                           '2) Gap: no wake-word listening.')),
+                       'wrong-task numbered reply caught per part; '
+                       'on-task reply ships'))
         _reg = _brain2.registry_audit()
         _drift = _brain2.registry_audit(read_only={'no_such_tool'},
                                         core={'also_missing'})

@@ -155,6 +155,7 @@ def main():
     last_tool: list = [('', {})]
     collapser = [_CodeCollapser()]
     flushed = [0]
+    final_shown = [False]
     _spin = {'stop': None, 'thread': None}
     def _spin_stop():
         if _spin['stop'] is not None:
@@ -186,11 +187,22 @@ def main():
                     reply_started[0] = True
                 print(safe(tail), end='', flush=True)
             return
-        text = ''.join(reply_text[flushed[0]:])
+        # Round 12: reply_text is every streamed token, including
+        # drafts the reply guard rejected and retried - printing it
+        # shipped three glued attempts and bypassed clean_reply.
+        # Print only the cleaned final assistant message, once.
+        if final_shown[0]:
+            reply_text.clear(); flushed[0] = 0
+            reply_started[0] = False
+            return ''
+        _final = [str(m.get('content', '')) for m in agent.messages
+                  if m.get('role') == 'assistant' and m.get('content')]
+        text = _final[-1] if _final else ''.join(reply_text[flushed[0]:])
         flushed[0] = len(reply_text)
         if text.strip():
             print(chr(10) + 'EVO › ' + render_markdown(safe(_collapse_code(text, show_code[0]))), flush=True)
         reply_started[0] = False
+        return text
     def emit(kind, value):
         if kind != 'status':
             _spin_stop()
@@ -229,6 +241,7 @@ def main():
                 _spin_start('Working')  # quiet: no narration/handoff lines
         elif kind == 'final':
             _spin_stop()
+            final_shown[0] = True
             reply_text.clear(); flushed[0] = 0
             print('\nEVO › ' + render_markdown(
                 safe(_collapse_code(str(value), show_code[0]))), flush=True)
@@ -489,6 +502,7 @@ def main():
                 print(_summarize_result('remember', {}, str(agent.execute('remember', {'note': prompt[len('/remember '):]}))) if not verbose[0] else safe(agent.execute('remember', {'note': prompt[len('/remember '):]})))
             else:
                 reply_started[0] = False
+                final_shown[0] = False
                 reply_text.clear(); flushed[0] = 0
                 show_code[0] = _asked_for_code(prompt)
                 collapser[0] = _CodeCollapser(show=show_code[0])
@@ -498,10 +512,10 @@ def main():
                 finally:
                     _busy[0] = False
                 _spin_stop()
-                _flush_reply()
-                if _voice._voice_state['speak'] and reply_text:
+                _spoken = _flush_reply()
+                if _voice._voice_state['speak'] and _spoken:
                     try:
-                        _voice._voice_speak(''.join(reply_text))
+                        _voice._voice_speak(_spoken)
                     except Exception as e:
                         print('\nVoice error: ' + str(e)[:300])
             print()
