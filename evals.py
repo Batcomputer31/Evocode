@@ -442,7 +442,7 @@ def gate_offline():
         checks.append((bool(_round19)
                        and _round19.startswith(
                            '1) Guest invite login: built')
-                       and 'invited yet' in _round19
+                       and ('invited yet' in _round19 or 'invite(s) created' in _round19)
                        and '2) Agent Tasks Now:' in _round19
                        and ('3) Doctor model endpoint: healthy'
                             in _round19
@@ -837,6 +837,23 @@ def gate_offline():
                        'faults + approval-gated fixes, nothing applied'))
     except Exception as _e:
         checks.append((False, f'system scan smoke: {_e}'))
+    try:
+        import connectors as _conn
+        _rows = _conn.connector_catalog_rows()
+        _by = {r['name']: r for r in _rows}
+        _html3 = (BASE / 'website' / 'index.html').read_text(encoding='utf-8')
+        checks.append((len(_rows) >= 50
+                       and _by['facebook']['action'] == 'Connect'
+                       and _by['messenger']['support'] == 'ready'
+                       and _by['gmail']['support'] in ('setup', 'connected')
+                       and _by['spotify']['support'] == 'coming' and _by['cloudflare']['support'] in ('setup','connected') and _by['huggingface']['support'] in ('setup','connected') and _by['linkedin']['support'] == 'coming' and _by['canvas']['support'] == 'coming'
+                       and not _by['spotify']['connected']
+                       and 'coming — not built yet' in _conn._connector_connect({'name': 'spotify'})
+                       and 'connector-card' in _html3
+                       and 'startConnect(c.name)' in _html3 and 'connector-token' in _html3 and len(_conn.connector_catalog_rows(guest=True))>=50 and {r['name']:r for r in _conn.connector_catalog_rows(guest=True)}['facebook']['support']=='coming',
+                       'connectors catalog honest: FB/Messenger ready phone flow, Gmail/GitHub setup, Spotify etc coming no fake'))
+    except Exception as _e:
+        checks.append((False, f'connectors catalog smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

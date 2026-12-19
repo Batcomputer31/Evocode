@@ -533,14 +533,7 @@ def _save_collection(name, items):
 def _connectors():
     try:
         import connectors as _c
-        out = []
-        for name, spec in sorted(_c.CONNECTOR_CATALOG.items()):
-            state = _c._catalog_state(name)
-            out.append({'name': name, 'state': state,
-                        'connected': state != 'not connected',
-                        'auth': spec.get('auth', ''),
-                        'scopes': spec.get('scopes') or []})
-        return out
+        return _c.connector_catalog_rows()
     except Exception as e:
         return [{'name': 'connectors', 'state': f'error: {e}'[:160],
                  'connected': False, 'auth': '', 'scopes': []}]
@@ -644,6 +637,32 @@ def _workspace_summary(root_path=None):
             'recent': recent[:12]}
 
 
+
+def _guest_token_store(invite):
+    from cryptography.fernet import Fernet
+    ws = guest_workspace(invite)
+    key_path, store_path = ws / '.connector-key', ws / '.connectors.enc'
+    if not key_path.exists():
+        key_path.write_bytes(Fernet.generate_key()); key_path.chmod(0o600)
+    return Fernet(key_path.read_bytes()), store_path
+
+def guest_connector_tokens(invite):
+    try:
+        f, store_path = _guest_token_store(invite)
+        if not store_path.exists(): return {}
+        return json.loads(f.decrypt(store_path.read_bytes()))
+    except Exception:
+        return {}
+
+def save_guest_connector_token(invite, name, token):
+    f, store_path = _guest_token_store(invite)
+    tokens = guest_connector_tokens(invite); tokens[name] = token
+    store_path.write_bytes(f.encrypt(json.dumps(tokens).encode())); store_path.chmod(0o600)
+
+def _guest_connectors(invite):
+    import connectors as _c
+    return _c.connector_catalog_rows(guest=True, guest_connected=set(guest_connector_tokens(invite)))
+
 def _dashboard(role='owner', invite=''):
     tasks, goals = [], []
     try:
@@ -686,7 +705,7 @@ def _dashboard(role='owner', invite=''):
         ws = guest_workspace(invite)
         files = _list_files('workspace', '', root_path=ws)
         return {'role': 'guest', 'tasks': [], 'background': [],
-                'goals': [], 'markets': markets, 'connectors': [],
+                'goals': [], 'markets': markets, 'connectors': _guest_connectors(invite),
                 'notes': [], 'skills': [],
                 'browser': {'mode': 'Guest sandbox', 'route': ''},
                 'vpn': {'text': '', 'exit_nodes': [], 'current_exit': ''},
@@ -1317,8 +1336,22 @@ def serve(agent_factory, port=8765, workspace=None):
                 return self._send(201, {'ok': True, 'invite': made,
                                         'invites': list_guest_invites()})
             if role == 'guest' and self.path not in (
-                    '/chat', '/approve', '/upload', '/action'):
+                    '/chat', '/approve', '/upload', '/action', '/connector-token'):
                 return self._send(403, {'error': 'guest sandbox: owner only'})
+            if self.path == '/connector-token':
+                import connectors as _conn
+                name = str(data.get('name') or '').strip().lower()
+                token = str(data.get('token') or '').strip()
+                rows = {r['name']: r for r in _conn.connector_catalog_rows(guest=(role == 'guest'))}
+                if name not in rows or rows[name]['support'] != 'setup' or not token:
+                    return self._send(400, {'error': 'setup connector + token required'})
+                if role == 'guest':
+                    save_guest_connector_token(invite, name, token)
+                else:
+                    import memory as _mem
+                    _mem.store_credential(name.upper() + '_TOKEN', token)
+                    _conn._catalog_register(name)
+                return self._send(200, {'ok': True, 'name': name, 'connected': True})
             if self.path == '/chat':
                 prompt = str(data.get('prompt') or '').strip()
                 if not prompt:

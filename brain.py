@@ -899,6 +899,19 @@ class Agent(MemoryMixin, SpawnMixin):
     def _guest_guard(self, name, args):
         if not getattr(self, 'guest', False):
             return None
+        if name == 'connector_catalog':
+            import connectors as _gc
+            _names = set()
+            try:
+                import api as _gapi, json as _gj
+                from cryptography.fernet import Fernet as _GF
+                _ws = self.workspace
+                _kp, _sp = _ws / '.connector-key', _ws / '.connectors.enc'
+                if _kp.exists() and _sp.exists():
+                    _names = set(_gj.loads(_GF(_kp.read_bytes()).decrypt(_sp.read_bytes())))
+            except Exception:
+                pass
+            return '\n'.join(f"{r['label']}: {r['support']}" + (' connected (your guest token)' if r['connected'] else '') for r in _gc.connector_catalog_rows(guest=True, guest_connected=_names))
         if (name in self._GUEST_DENIED or name.startswith(
                 ('browser_','connector_','wifi_','bluetooth_'))):
             return ApprovalDenied(

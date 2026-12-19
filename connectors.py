@@ -241,7 +241,123 @@ CONNECTOR_CATALOG = {
         'scopes': ['device status/notifications (least privilege)'],
         'auth_url': '',
         'endpoints': {'status': ('GET', '/status')}},
+    'cloudflare': {
+        'base_url': 'https://api.cloudflare.com/client/v4', 'auth': 'token',
+        'scopes': ['account/zones (scoped API token)'],
+        'auth_url': 'https://dash.cloudflare.com/profile/api-tokens',
+        'endpoints': {'accounts': ('GET', '/accounts'), 'zones': ('GET', '/zones')}},
+    'huggingface': {
+        'base_url': 'https://huggingface.co/api', 'auth': 'token',
+        'scopes': ['whoami/models (read token)'],
+        'auth_url': 'https://huggingface.co/settings/tokens',
+        'endpoints': {'whoami': ('GET', '/whoami-v2'), 'models': ('GET', '/models')}},
+    # Coming: listed honestly, no endpoints/tools until a real flow is built.
+    'spotify': {'base_url': '', 'auth': 'coming', 'scopes': ['music library/playlists'], 'auth_url': '', 'endpoints': {}},
+    'instagram': {'base_url': '', 'auth': 'coming', 'scopes': ['profile/posts'], 'auth_url': '', 'endpoints': {}},
+    'threads': {'base_url': '', 'auth': 'coming', 'scopes': ['profile/posts'], 'auth_url': '', 'endpoints': {}},
+    'whatsapp': {'base_url': '', 'auth': 'coming', 'scopes': ['messages'], 'auth_url': '', 'endpoints': {}},
+    'youtube': {'base_url': '', 'auth': 'coming', 'scopes': ['videos/subscriptions'], 'auth_url': '', 'endpoints': {}},
+    'notion': {'base_url': '', 'auth': 'coming', 'scopes': ['pages/notes'], 'auth_url': '', 'endpoints': {}},
+    'slack': {'base_url': '', 'auth': 'coming', 'scopes': ['channels/messages'], 'auth_url': '', 'endpoints': {}},
+    'discord': {'base_url': '', 'auth': 'coming', 'scopes': ['servers/messages'], 'auth_url': '', 'endpoints': {}},
+    'outlook': {'base_url': '', 'auth': 'coming', 'scopes': ['mail/calendar'], 'auth_url': '', 'endpoints': {}},
 }
+
+for _coming_name in ('yahoo_mail','icloud_mail','linkedin','x','tiktok','reddit','pinterest','snapchat','telegram','signal','teams','zoom','google_meet','outlook_calendar','apple_calendar','google_docs','google_sheets','google_photos','onedrive','dropbox','box','gitlab','bitbucket','vercel','netlify','aws','azure','google_cloud','canvas','trello','asana','jira','linear','airtable','apple_music','soundcloud','stripe','paypal','shopify'):
+    CONNECTOR_CATALOG.setdefault(_coming_name, {'base_url': '', 'auth': 'coming', 'scopes': [], 'auth_url': '', 'endpoints': {}})
+
+CONNECTOR_DISPLAY = {
+    'gmail': ('Gmail', 'Mail', 'Read and search mail', 'Email'),
+    'outlook': ('Outlook', 'O', 'Mail and calendar', 'Email'),
+    'yahoo_mail': ('Yahoo Mail', 'Y!', 'Mail', 'Email'),
+    'icloud_mail': ('iCloud Mail', 'iC', 'Mail', 'Email'),
+    'facebook': ('Facebook', 'f', 'Posts, pages and profile', 'Social'),
+    'messenger': ('Messenger', 'M', 'Chats and messages', 'Social'),
+    'instagram': ('Instagram', 'IG', 'Profile and posts', 'Social'),
+    'threads': ('Threads', '@', 'Profile and posts', 'Social'),
+    'linkedin': ('LinkedIn', 'in', 'Profile and work', 'Social'),
+    'x': ('X', 'X', 'Posts and profile', 'Social'),
+    'tiktok': ('TikTok', 'TT', 'Videos and profile', 'Social'),
+    'reddit': ('Reddit', 'R', 'Posts and communities', 'Social'),
+    'pinterest': ('Pinterest', 'P', 'Boards and pins', 'Social'),
+    'snapchat': ('Snapchat', 'Sn', 'Snaps and stories', 'Social'),
+    'whatsapp': ('WhatsApp', 'WA', 'Messages', 'Messages'),
+    'telegram': ('Telegram', 'Tg', 'Chats and channels', 'Messages'),
+    'signal': ('Signal', 'Sg', 'Messages', 'Messages'),
+    'slack': ('Slack', '#', 'Channels and messages', 'Work'),
+    'discord': ('Discord', 'D', 'Servers and messages', 'Work'),
+    'teams': ('Microsoft Teams', 'Tm', 'Chats and meetings', 'Work'),
+    'zoom': ('Zoom', 'Z', 'Meetings', 'Work'),
+    'google_meet': ('Google Meet', 'GM', 'Meetings', 'Work'),
+    'google_calendar': ('Google Calendar', 'Cal', 'Events and schedule', 'Calendar'),
+    'outlook_calendar': ('Outlook Calendar', 'OC', 'Events and schedule', 'Calendar'),
+    'apple_calendar': ('Apple Calendar', 'AC', 'Events and schedule', 'Calendar'),
+    'google_drive': ('Google Drive', 'Drive', 'Files and documents', 'Files'),
+    'google_docs': ('Google Docs', 'Docs', 'Documents', 'Files'),
+    'google_sheets': ('Google Sheets', 'Sheets', 'Spreadsheets', 'Files'),
+    'google_photos': ('Google Photos', 'Photos', 'Photos and albums', 'Files'),
+    'onedrive': ('OneDrive', 'OD', 'Files and documents', 'Files'),
+    'dropbox': ('Dropbox', 'Db', 'Files and folders', 'Files'),
+    'box': ('Box', 'Box', 'Files and folders', 'Files'),
+    'github': ('GitHub', 'GH', 'Repos, issues and code', 'Dev'),
+    'gitlab': ('GitLab', 'GL', 'Repos and pipelines', 'Dev'),
+    'bitbucket': ('Bitbucket', 'Bb', 'Repos and pull requests', 'Dev'),
+    'cloudflare': ('Cloudflare', 'CF', 'Domains, DNS and sites', 'Dev'),
+    'huggingface': ('Hugging Face', 'HF', 'Models and datasets', 'Dev'),
+    'vercel': ('Vercel', 'V', 'Deployments and sites', 'Dev'),
+    'netlify': ('Netlify', 'Nt', 'Deployments and sites', 'Dev'),
+    'aws': ('AWS', 'AWS', 'Cloud services', 'Dev'),
+    'azure': ('Azure', 'Az', 'Cloud services', 'Dev'),
+    'google_cloud': ('Google Cloud', 'GCP', 'Cloud services', 'Dev'),
+    'canvas': ('Canvas', 'Cv', 'Courses and assignments', 'School'),
+    'notion': ('Notion', 'N', 'Pages and notes', 'Work'),
+    'trello': ('Trello', 'Tr', 'Boards and cards', 'Work'),
+    'asana': ('Asana', 'As', 'Tasks and projects', 'Work'),
+    'jira': ('Jira', 'J', 'Issues and projects', 'Work'),
+    'linear': ('Linear', 'L', 'Issues and projects', 'Work'),
+    'airtable': ('Airtable', 'At', 'Bases and records', 'Work'),
+    'spotify': ('Spotify', 'S', 'Music and playlists', 'Music'),
+    'apple_music': ('Apple Music', 'AM', 'Music and playlists', 'Music'),
+    'youtube': ('YouTube', 'YT', 'Videos and subscriptions', 'Music'),
+    'soundcloud': ('SoundCloud', 'SC', 'Music and tracks', 'Music'),
+    'stripe': ('Stripe', 'St', 'Payments and customers', 'Money'),
+    'paypal': ('PayPal', 'PP', 'Payments', 'Money'),
+    'shopify': ('Shopify', 'Sh', 'Store and orders', 'Money'),
+    'phone': ('Phone', 'Ph', 'Device status', 'Device'),
+}
+CONNECTOR_ORDER = list(CONNECTOR_DISPLAY)
+
+def connector_catalog_rows(guest=False, guest_connected=()):
+    rows = []
+    for name in CONNECTOR_ORDER:
+        spec = CONNECTOR_CATALOG[name]
+        label, icon, blurb, category = CONNECTOR_DISPLAY[name]
+        coming = spec.get('auth') == 'coming'
+        state = 'coming' if coming else ('CONNECTED (guest token)' if name in guest_connected else 'not connected' if guest else _catalog_state(name))
+        connected = (not coming) and state != 'not connected'
+        if connected:
+            support, action, nxt = 'connected', 'Connected', 'Connected on EVO.'
+        elif name in _BROWSER_SESSION_SERVICES and guest:
+            support, action, nxt = 'coming', 'Coming', 'Guest browser login not built yet. Owner accounts are never shared with guests.'
+        elif name in _BROWSER_SESSION_SERVICES:
+            support, action, nxt = 'ready', 'Connect', 'Enter your EVO password above, then Connect. Login opens in the floating panel; password and 2FA are never stored.'
+        elif coming:
+            support, action, nxt = 'coming', 'Coming', 'Not built yet. No fake connect.'
+        elif name in ('cloudflare', 'huggingface'):
+            support, action, nxt = 'setup', 'Setup', f'Paste your own scoped {label} token below. Stored encrypted ' + ('in your guest sandbox only.' if guest else 'on EVO.') + ' Nothing connects without you.'
+        elif name == 'canvas':
+            support, action, nxt = 'coming', 'Coming', 'Not built yet: needs your Canvas instance address plus a token flow. No fake connect.'
+        elif name == 'github':
+            support, action, nxt = 'setup', 'Setup', 'Paste your own fine-grained GitHub token below. Stored encrypted ' + ('in your guest sandbox only.' if guest else 'on EVO.')
+        elif name == 'phone':
+            support, action, nxt = 'setup', 'Setup', 'Needs EVO_PHONE_URL set to your phone service, then an encrypted token.'
+        else:
+            support, action, nxt = 'setup', 'Setup', 'Needs your own Google OAuth app credentials, then paste the token below. Stored encrypted ' + ('in your guest sandbox only.' if guest else 'on EVO.') + ' No one-click login yet.'
+        rows.append({'name': name, 'label': label, 'icon': icon, 'blurb': blurb,
+                     'state': state, 'connected': connected, 'support': support,
+                     'action': action, 'next': nxt, 'category': category, 'auth': spec.get('auth', ''),
+                     'scopes': spec.get('scopes') or []})
+    return rows
 
 def _catalog_token_name(name: str) -> str:
     return name.upper() + '_TOKEN'
@@ -273,6 +389,8 @@ def _connector_connect(args):
     if name not in CONNECTOR_CATALOG:
         return 'Unknown connector. Catalog: ' + ', '.join(sorted(CONNECTOR_CATALOG))
     spec = CONNECTOR_CATALOG[name]
+    if spec.get('auth') == 'coming':
+        return f'{name} is coming — not built yet, no fake connect.'
     token_name = _catalog_token_name(name)
     import browser as _b
     if name in _BROWSER_SESSION_SERVICES and _b._browser_session_connected(name) \

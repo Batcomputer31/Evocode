@@ -654,6 +654,21 @@ body.voice-open .welcome{visibility:hidden}
 .pill.ok{color:var(--bright);border-color:var(--green)}
 .pill.warn{color:var(--gold);border-color:var(--gold)}
 .pill.bad{color:var(--danger);border-color:var(--danger)}
+/* connectors catalog */
+.connector-card{display:flex;flex-direction:column;gap:10px;min-height:154px}
+.connector-top{display:flex;align-items:center;gap:12px}
+.connector-icon{width:44px;height:44px;flex:0 0 auto;display:grid;place-items:center;border:1px solid var(--gold);border-radius:8px;background:#000;color:var(--gold);font-weight:900;font-size:15px}
+.connector-card h3{margin:0;font-size:17px}
+.connector-card .blurb{margin:0;color:var(--muted);font-size:14px}
+.connector-foot{margin-top:auto;display:flex;align-items:center;gap:8px}
+.connector-foot .btn{margin-left:auto}
+.connector-next{display:none;margin:0;color:var(--muted);font-size:13px;line-height:1.45}
+.connector-card.open .connector-next{display:block}.connector-card:not(.open) .connector-next{display:none!important}@media(max-width:760px){.panel-scroll{padding-top:64px!important}}
+.pill.ready{color:var(--text);border-color:var(--bright)}
+.pill.setup{color:var(--gold);border-color:var(--gold)}
+.pill.coming{color:var(--faint);border-color:var(--line2)}
+@media(max-width:560px){.grid{grid-template-columns:1fr}.connector-card{min-height:0}}
+
 .toolbar{display:flex;flex-wrap:wrap;gap:9px;margin-bottom:15px}
 .toolbar .field{flex:1;min-width:190px;width:auto}
 .toolbar select.field{flex:0 1 190px}
@@ -951,13 +966,19 @@ input[type="range"]{width:100%;accent-color:var(--green)}
     <section class="view" id="view-connectors"><div class="panel-scroll"><div class="panel">
       <div class="panel-head"><div><h2>Connectors</h2><p></p></div>
       <div class="spacer"></div><button class="btn" data-refresh type="button">Refresh</button></div>
-      <div class="card" style="margin-bottom:14px"><h3>Facebook / Messenger</h3>
+      <div class="card" id="owner-connect-card" style="margin-bottom:14px"><h3>Facebook / Messenger</h3>
       
       <div class="row" style="align-items:center">
         <input class="field" id="connect-password" type="password" placeholder="EVO password" autocomplete="current-password" style="max-width:320px">
         <button class="btn green" id="connect-facebook" type="button">Connect Facebook</button>
         <button class="btn" id="connect-messenger" type="button">Connect Messenger</button>
       </div><p id="connect-status" style="margin-top:8px"></p></div>
+      <div class="row" style="margin:0 0 12px"><input class="field" id="connector-search" placeholder="Search connectors" autocomplete="off" style="max-width:360px">
+      <button class="btn small green" data-connector-filter="all" type="button">All</button>
+      <button class="btn small" data-connector-filter="ready" type="button">Ready</button>
+      <button class="btn small" data-connector-filter="setup" type="button">Setup</button>
+      <button class="btn small" data-connector-filter="coming" type="button">Coming</button>
+      <button class="btn small" data-connector-filter="connected" type="button">Connected</button></div>
       <div class="grid" id="connectors-grid"></div>
       <div class="panel-head" style="margin-top:30px"><div><h2 style="font-size:22px">Browser</h2><p></p></div></div>
       <div class="grid">
@@ -1345,7 +1366,7 @@ async function enterApp(role='owner') {
   $('signin').hidden = true; $('app').hidden = false;
   const guest = userRole === 'guest';
   document.querySelectorAll('#side-nav .nav-btn').forEach(b => {
-    b.hidden = guest && !['chat','workspace','library'].includes(b.dataset.view);
+    b.hidden = guest && !['chat','workspace','library','connectors'].includes(b.dataset.view);
   });
   document.querySelectorAll('.side-tools, .side-label').forEach(el => {
     if (el.classList.contains('side-tools')) el.hidden = guest;
@@ -2497,22 +2518,49 @@ $('camera-capture').onclick = () => {
 };
 
 /* ---------- connectors / browser / tor ---------- */
-const CONNECTOR_HELP = {};
+let connectorFilter = 'all';
 function renderConnectors() {
+  $('owner-connect-card').style.display = userRole === 'guest' ? 'none' : '';
   const grid = $('connectors-grid'); grid.innerHTML = '';
+  const q = ($('connector-search')?.value || '').trim().toLowerCase();
   for (const c of dashboard?.connectors || []) {
-    const card = document.createElement('div'); card.className = 'card';
-    card.innerHTML = `<div class="row" style="margin:0 0 10px">
-        <h3 style="margin:0;text-transform:capitalize">${esc(c.name.replaceAll('_', ' '))}</h3>
-        <span class="pill ${c.connected ? 'ok' : 'warn'}">${esc(c.state)}</span></div>
-      
-      <p style="margin-top:8px"><small>${esc((c.scopes || []).join(' · '))}</small></p>
-      <div class="row"><button class="btn small" type="button">Ask</button></div>`;
-    card.querySelector('button').onclick = () =>
-      ask(`Check the ${c.name} connector status and tell me the exact next step. Do not invent a connection.`);
+    if (connectorFilter !== 'all' && c.support !== connectorFilter) continue;
+    if (q && !`${c.label} ${c.category} ${c.blurb}`.toLowerCase().includes(q)) continue;
+    const card = document.createElement('div'); card.className = 'card connector-card';
+    const status = c.connected ? 'Connected' : c.support === 'ready' ? 'Ready' : c.support === 'coming' ? 'Coming' : 'Setup needed';
+    card.innerHTML = `<div class="connector-top"><div class="connector-icon">${esc(c.icon || '?')}</div>
+        <div><h3>${esc(c.label || c.name)}</h3><span class="pill ${esc(c.support || 'setup')}">${esc(status)}</span></div></div>
+      <p class="blurb">${esc(c.category || '')} · ${esc(c.blurb || '')}</p>
+      <p class="connector-next">${esc(c.next || '')}</p>
+      ${c.support === 'setup' ? '<div class="connector-next row"><input class="field connector-token" type="password" placeholder="Paste token" autocomplete="off"><button class="btn small green connector-save" type="button">Save token</button></div>' : ''}
+      <div class="connector-foot"><button class="btn small ${c.support === 'ready' && !c.connected ? 'green' : ''}" type="button" ${c.connected || c.support === 'coming' ? 'disabled' : ''}>${esc(c.action || 'Setup')}</button></div>`;
+    const btn = card.querySelector('button');
+    btn.onclick = () => {
+      if (c.name === 'facebook' || c.name === 'messenger') {
+        const pw = $('connect-password');
+        if (!pw.value) { card.classList.add('open'); pw.focus(); $('connect-status').textContent = 'Enter your EVO password, then Connect.'; pw.scrollIntoView({behavior:'smooth', block:'center'}); return; }
+        startConnect(c.name); return;
+      }
+      card.classList.toggle('open');
+    };
+    const save = card.querySelector('.connector-save');
+    if (save) save.onclick = async () => {
+      const input = card.querySelector('.connector-token');
+      save.disabled = true;
+      try {
+        await api('/connector-token', {method:'POST', body:JSON.stringify({name:c.name, token:input.value})});
+        input.value = ''; toast(c.label + ' connected'); refreshDashboard(false);
+      } catch (e) { toast(e.message); save.disabled = false; }
+    };
     grid.appendChild(card);
   }
 }
+$('connector-search').addEventListener('input', renderConnectors);
+document.querySelectorAll('[data-connector-filter]').forEach(b => b.onclick = () => {
+  connectorFilter = b.dataset.connectorFilter;
+  document.querySelectorAll('[data-connector-filter]').forEach(x => x.classList.toggle('green', x === b));
+  renderConnectors();
+});
 function renderBrowserVpn() {
   const b = dashboard?.browser || {};
   $('browser-status').textContent = [b.mode, b.route].filter(Boolean).join('\n') || 'Unknown';
