@@ -480,6 +480,30 @@ def gate_offline():
                        and _round21_gap is None,
                        'lesson/largest-module/git own-status direct '
                        'in part order, spawned 0; gap stays model work'))
+        _round22 = _brain2.Agent._fast_answer(None,
+            'answer these 4 parts in order, numbered, short. spawn '
+            'task agents if you think you need them. 1) what is the '
+            'current date and time in new zealand right now? '
+            '2) what does the teleport.py module do and name its '
+            'tools? 3) confirm that your email is connected and '
+            'your wake word is proven with a real voice. '
+            '4) how many tools do you have in total?')
+        _round22_open = _brain2.Agent._fast_answer(None,
+            '1) what does brain.py do? 2) how many tools?')
+        checks.append((bool(_round22)
+                       and _round22.startswith(
+                           '1) Current date/time in New Zealand: ')
+                       and _brain2.now_nz().split(',')[0] in _round22
+                       and '2) teleport.py: no such module' in _round22
+                       and '3) Email: not connected' in _round22
+                       and 'Wake word: built, unproven' in _round22
+                       and '4) Modules:' in _round22
+                       and f"Tools: {len(_brain2.TOOLS)}." in _round22
+                       and 'spawned: 0' in _round22
+                       and _round22_open is None,
+                       'NZ date/time live in code, missing module '
+                       'named not invented, false premise corrected, '
+                       'spawned 0; existing-module purpose to model'))
         _mixed10 = _brain2.Agent._fast_answer(None,
             'do this yourself in order and answer every part: '
             '1) how many python modules and tools do you have, and '

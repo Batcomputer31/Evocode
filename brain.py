@@ -292,6 +292,22 @@ def apk_version(root=None):
             return m.group(1)
     return 'unknown'
 
+def now_nz():
+    """Current NZ date/time, live from the clock (round 22).
+
+    Host clock runs UTC and no date was pinned in context, so a
+    simple date/time part fetched time.is over the web (42s) and
+    tried approval-denied run_command. Bat is Pacific/Auckland;
+    compute it in code, pin it in volatile context every turn."""
+    try:
+        from zoneinfo import ZoneInfo
+        _tz = ZoneInfo(os.environ.get('EVO_TIMEZONE',
+                                      'Pacific/Auckland'))
+        _now = datetime.datetime.now(_tz)
+    except Exception:
+        _now = datetime.datetime.now().astimezone()
+    return _now.strftime('%A %-d %B %Y, %H:%M %Z')
+
 def newest_lesson(root=None):
     """Newest training lesson title, live from MEMORY.md (round 21).
 
@@ -1438,7 +1454,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         after system, so a changing system tail invalidated tools +
         history and cost ~20s a turn. Inserted just before the latest
         user message, only this small block reprocesses."""
-        parts = []
+        parts = ['Current date/time in New Zealand: ' + now_nz()
+                 + ' (live clock this turn; trust this for '
+                   'today/now, never memory or a web fetch).']
         if getattr(self, 'guest', False):
             try:
                 _last = self.memory_path.parent / 'notes' / 'last-session.md'
@@ -1588,6 +1606,16 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             if _xsegs:
                 _extra = any(not ('largest' in q and 'module' in q)
                              for q in _xsegs)
+        # Round 22: date/time and a named module that does not
+        # exist are live-code facts. An existing module's purpose
+        # stays model work; only a missing one is covered here.
+        _date_pat = (r'current (date|time)|date and time'
+                     r'|what (time|day|date)|today.?s date'
+                     r'|time (is it|in new zealand|right now)'
+                     r'|date (is it|today|right now)')
+        _missing_mods = sorted(
+            {m for m in re.findall(r'\b([a-z0-9_]+\.py)\b', text)
+             if not (Path(__file__).resolve().parent / m).is_file()})
         def _covered(seg, kind):
             if 'gap' in seg or re.search(r'\bnot\b[^.]{0,40}(tool registry|wake|facebook|messenger|email)', seg):
                 return False  # naming a gap / excluded topic is model work
@@ -1612,7 +1640,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                              r'|plus button|principles'
                              r'|newest[^?.]{0,20}lesson|latest[^?.]{0,20}lesson'
                              r'|largest[^?.]{0,30}module'
-                             r'|git (commit|tree|status)|latest commit', seg))
+                             r'|git (commit|tree|status)|latest commit', seg)
+                or re.search(_date_pat, seg)
+                or any(m in seg for m in _missing_mods))
         def _parts_ok(kind):
             return not _extra and all(
                 _covered(q, kind) for q in _segs)
@@ -1687,16 +1717,26 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                       or 'principles' in text or 'doctor' in text
                       or 'model endpoint' in text
                       or 'lesson' in text or 'largest' in text
-                      or 'git' in text or 'latest commit' in text)
+                      or 'git' in text or 'latest commit' in text
+                      or _missing_mods
+                      or re.search(_date_pat, text))
         # Round 18: "guest invite login" is a status topic, not a
         # login action; strip it before the action-verb guard.
         _status_text = re.sub(r'guest( invite)? login', 'guest', text)
         if _wants and _parts_ok('status') and len(text) <= 520 and re.search(
-                r'\b(status|connected|proven|unproven|whether|created|creator|apk|version|guest|composer|mic|principles|doctor|healthy|faulty|lesson|largest|git|commit)\b'
+                r'\b(status|connected|proven|unproven|whether|created|creator|apk|version|guest|composer|mic|principles|doctor|healthy|faulty|lesson|largest|git|commit|date|time|module)\b'
                 r'|now and next', text) and not re.search(
                 r'\b(connect|disconnect|send|fix|build|start|stop|'
                 r'delete|create|login|sign in|log in)\b', _status_text):
             lines = []
+            if re.search(_date_pat, text):
+                lines.append('Current date/time in New Zealand: '
+                             + now_nz() + '.')
+            for _mm in _missing_mods:
+                lines.append(f'{_mm}: no such module in evocode — '
+                             'it does not exist, so it has no tools '
+                             '(checked live against the module '
+                             'listing).')
             if _counts:
                 _mods = len(list(Path(__file__).resolve().parent.glob('*.py')))
                 _line = f'Modules: {_mods}. Tools: {len(TOOLS)}.'
@@ -1877,7 +1917,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             if lines and _segs:
                 # Answer in the order the parts were asked, numbered
                 # by part — a multi-line part keeps one number.
-                _keys = [('Modules:', r'tools|modules'),
+                _keys = ([('Current date/time', _date_pat)]
+                         + [(f'{m}:', re.escape(m))
+                            for m in _missing_mods]
+                         + [('Modules:',
+                             r'how many[^?.]{0,30}(tools|modules)'
+                             r'|modules|total tools|tools in total'),
                          ('Facebook:', r'facebook'),
                          ('Messenger:', r'messenger'),
                          ('Gmail:', r'gmail'),
@@ -1893,7 +1938,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                          ('Bat principles', r'principles'),
                          ('Newest training lesson:', r'lesson'),
                          ('Largest Python module:', r'largest'),
-                         ('Latest git commit:', r'git|commit')]
+                         ('Latest git commit:', r'git|commit')])
                 _used, _ordered = set(), []
                 for _i, _seg in enumerate(_segs):
                     _group = [j for j, ln in enumerate(lines)
@@ -1913,7 +1958,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 if _spawn_asked:
                     lines.append('Task Agents spawned: 0 '
                                  '(simple checks done directly).')
-                if re.search(r'lesson|largest|git', text):
+                if _missing_mods or re.search(_date_pat, text):
+                    lines.append(
+                        'Proof: live NZ clock (Pacific/Auckland), '
+                        'module listing, tool registry and '
+                        'connector state checked this turn.')
+                elif re.search(r'lesson|largest|git', text):
                     lines.append(
                         'Proof: checked live this turn — MEMORY.md '
                         'newest Training round, module line counts, '
@@ -1937,6 +1987,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 r'\b(spawn|fix|start|add|create|build|run|send|delete|'
                 r'cancel|change|update|then|and also)\b', text):
             return None
+        if re.search(_date_pat, text):
+            return (f'It is {now_nz()} in New Zealand.\n'
+                    'Proof: live clock, Pacific/Auckland.')
         if re.search(r'how many\b[^?.]{0,30}\b(tools|modules)\b', text) or \
                 re.search(r'\b(tools?|modules?) count\b', text):
             mods = len(list(Path(__file__).resolve().parent.glob('*.py')))
