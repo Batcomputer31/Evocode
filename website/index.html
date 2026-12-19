@@ -410,7 +410,27 @@ aside{background:rgba(0,0,0,.58);backdrop-filter:blur(22px) saturate(1.3);
 .mic-btn:hover{filter:brightness(1.14)} .mic-btn:active{transform:scale(.94)}
 .mic-btn:disabled{opacity:.45;cursor:wait}
 .mic-btn:focus-visible{outline:1px solid var(--gold);outline-offset:2px}
-.plus-menu{position:absolute;right:10px;bottom:calc(100% + 10px);z-index:40;min-width:196px;
+.plus-btn{width:36px;height:44px;flex:0 0 auto;display:grid;place-items:center;
+  border:1px solid #9a7a24;border-radius:12px;background:transparent;color:#c9b678;
+  font-size:24px;font-weight:300;line-height:1;padding:0 0 3px;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation}
+@media(max-width:560px){.composer .plus-btn{width:34px;height:42px}}
+.plus-btn:hover{filter:brightness(1.2)} .plus-btn:active{transform:scale(.94)}
+.plus-btn:focus-visible{outline:1px solid var(--gold);outline-offset:2px}
+.voice-send,.voice-cancel{display:none;flex:0 0 auto;height:42px;border-radius:12px;
+  cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.voice-send{padding:0 16px;border:1px solid #9a7a24;background:#9a7a24;color:#000;
+  font-size:15px;font-weight:800}
+.voice-cancel{width:34px;padding:0;border:1px solid rgba(154,122,36,.65);
+  background:transparent;color:#cfd8d2;font-size:15px}
+.composer.voice-on .voice-send,.composer.voice-on .voice-cancel{display:block;
+  animation:voice-slide .22s ease-out}
+@keyframes voice-slide{from{opacity:0;transform:translateX(26px)}to{opacity:1;transform:none}}
+.composer.recording .mic-btn{box-shadow:0 0 0 3px rgba(154,122,36,.35);
+  animation:mic-pulse 1.1s ease-in-out infinite}
+@keyframes mic-pulse{50%{box-shadow:0 0 0 6px rgba(154,122,36,.14)}}
+.composer.recording textarea::placeholder{color:#9a7a24}
+.plus-menu{position:absolute;left:10px;bottom:calc(100% + 10px);z-index:40;min-width:196px;
   display:none;flex-direction:column;gap:4px;padding:7px;border-radius:17px;
   border:1px solid rgba(154,122,36,.55);background:rgba(0,0,0,.94);
   backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
@@ -893,9 +913,12 @@ input[type="range"]{width:100%;accent-color:var(--green)}
       <div id="working"><span class="spinner"></span><span>Working<span class="working-dots"></span></span><small id="working-time"></small></div>
       <div class="composer-wrap">
         <div id="attach-tray" aria-label="Attachments"></div>
-        <div class="composer">
+        <div class="composer" id="composer">
+          <button class="plus-btn" id="plus" type="button" aria-label="File, picture or camera" aria-haspopup="menu" aria-expanded="false" title="File, picture, camera">+</button>
           <textarea id="prompt" rows="1" placeholder="Ask…  (Enter sends)" autocomplete="off"></textarea>
-          <button class="mic-btn" id="mic" type="button" aria-label="Microphone voice chat. Hold for file, picture or camera" aria-haspopup="menu" aria-expanded="false" title="Microphone — hold for file, picture, camera">
+          <button class="voice-cancel" id="voice-cancel" type="button" aria-label="Cancel voice" title="Cancel">✕</button>
+          <button class="voice-send" id="voice-send" type="button" aria-label="Send voice message">Send</button>
+          <button class="mic-btn" id="mic" type="button" aria-label="Microphone — tap to talk" aria-pressed="false" title="Microphone — tap to talk">
             <svg viewBox="0 0 24 36" aria-hidden="true">
               <rect x="6" y="1.5" width="12" height="19" rx="6" fill="#c9a227" stroke="#9a7a24" stroke-width="1.2"/>
               <path d="M8.2 6h7.6M7.6 9.4h8.8M7.6 12.8h8.8M8.2 16.2h7.6" stroke="#072716" stroke-width="1.7" stroke-linecap="round"/>
@@ -1879,7 +1902,13 @@ function autoGrow() {
 }
 $('prompt').addEventListener('input', autoGrow);
 $('prompt').addEventListener('keydown', e => {
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); }
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    if ($('composer').classList.contains('voice-on')) $('voice-send').click();
+    else ask();
+  }
+  if (e.key === 'Escape' && $('composer').classList.contains('voice-on'))
+    $('voice-cancel').click();
 });
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -2273,30 +2302,16 @@ $('attach').onclick = () => pickUpload(true);
 $('picture-btn').onclick = () => $('photos-input').click();
 function setPlusMenu(open) {
   $('plus-menu').classList.toggle('open', open);
-  $('mic').setAttribute('aria-expanded', String(open));
+  $('plus').setAttribute('aria-expanded', String(open));
 }
-/* Tiny gold mic: tap = voice, hold / right-click = file, picture, camera. */
-let micHoldTimer = 0, micHeld = false;
-$('mic').addEventListener('pointerdown', e => {
-  micHeld = false;
-  clearTimeout(micHoldTimer);
-  micHoldTimer = setTimeout(() => {
-    micHeld = true;
-    setPlusMenu(true);
-    if (navigator.vibrate) navigator.vibrate(12);
-  }, 450);
-});
-['pointerup','pointerleave','pointercancel'].forEach(ev =>
-  $('mic').addEventListener(ev, () => clearTimeout(micHoldTimer)));
-$('mic').addEventListener('contextmenu', e => {
-  e.preventDefault(); micHeld = true; setPlusMenu(true);
-});
-$('mic').addEventListener('keydown', e => {
-  if (e.key === 'ArrowDown') { e.preventDefault(); setPlusMenu(true); }
-});
+/* Plus left opens file, picture, camera. Mic right records. */
+$('plus').onclick = e => {
+  e.stopPropagation();
+  setPlusMenu(!$('plus-menu').classList.contains('open'));
+};
 $('plus-menu').addEventListener('click', () => setPlusMenu(false));
 document.addEventListener('click', e => {
-  if (!$('plus-menu').contains(e.target)) setPlusMenu(false);
+  if (!$('plus-menu').contains(e.target) && e.target !== $('plus')) setPlusMenu(false);
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') setPlusMenu(false);
@@ -3046,7 +3061,75 @@ async function voiceAsk(text) {
   if (reply) await speakReply(reply);
   else { setVoiceMode('idle', 'No reply — tap talk to retry.'); setMood('error', 4000); }
 }
-$('mic').onclick = e => { e.stopPropagation(); if (micHeld) { micHeld = false; return; } setPlusMenu(false); openVoice(); };
+/* Mic: tap records, Send + Cancel slide out from behind the mic.
+   Tap Send submits the transcript; Cancel throws it away. */
+let micRec = null, micState = 'idle', micBase = '', micHeard = '';
+function setMicState(state) {
+  micState = state;
+  const c = $('composer');
+  c.classList.toggle('voice-on', state !== 'idle');
+  c.classList.toggle('recording', state === 'recording');
+  $('mic').setAttribute('aria-pressed', String(state === 'recording'));
+  $('mic').setAttribute('aria-label', state === 'recording'
+    ? 'Recording — tap to stop, then Send' : 'Microphone — tap to talk');
+  $('prompt').placeholder = state === 'recording'
+    ? 'Listening… tap Send when done'
+    : state === 'review' ? 'Tap Send, or Cancel'
+    : 'Ask…  (Enter sends)';
+}
+function stopMic() {
+  const rec = micRec; micRec = null;
+  if (rec) { rec.onend = null; rec.onerror = null; try { rec.stop(); } catch {} }
+}
+function endMic(restore) {
+  stopMic(); setMicState('idle');
+  if (restore !== undefined) { $('prompt').value = restore; autoGrow(); }
+  micBase = ''; micHeard = '';
+}
+function startMic() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { toast('Voice input is not supported in this browser — type instead.'); return; }
+  setPlusMenu(false);
+  micBase = $('prompt').value.trim() ? $('prompt').value.replace(/\s+$/, '') + ' ' : '';
+  micHeard = '';
+  micRec = new SR();
+  micRec.lang = 'en-NZ'; micRec.interimResults = true; micRec.continuous = true;
+  micRec.onresult = e => {
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) micHeard += r[0].transcript;
+      else interim += r[0].transcript;
+    }
+    $('prompt').value = micBase + (micHeard + interim).trim();
+    autoGrow();
+  };
+  micRec.onerror = e => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+      endMic(micBase.trim()); toast('Mic blocked — allow microphone access.');
+    }
+  };
+  micRec.onend = () => {  // browser pauses on silence; keep listening
+    if (micState === 'recording' && micRec) { try { micRec.start(); } catch {} }
+  };
+  setMicState('recording');
+  try { micRec.start(); }
+  catch { endMic(micBase.trim()); toast('Mic blocked — allow microphone access.'); }
+}
+$('mic').onclick = e => {
+  e.stopPropagation();
+  if (micState === 'recording') { stopMic(); setMicState('review'); }
+  else if (micState === 'review') startMic();
+  else startMic();
+};
+$('voice-cancel').onclick = () => endMic(micBase.trim());
+$('voice-send').onclick = async () => {
+  const text = $('prompt').value.trim();
+  if (!text) { toast('Nothing heard yet — keep talking, then Send.'); return; }
+  endMic();
+  const reply = await ask();
+  if (reply) speakReply(reply);
+};
 $('voice-close').onclick = closeVoice;
 $('voice-speak-toggle').onclick = () => {
   voiceSpeakOn = !voiceSpeakOn;
@@ -3054,30 +3137,7 @@ $('voice-speak-toggle').onclick = () => {
   $('voice-speak-toggle').textContent =
     'Spoken reply: ' + (voiceSpeakOn ? 'on' : 'off');
 };
-$('voice-talk').onclick = () => {
-  const SR2 = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR2) {
-    setVoiceMode('idle',
-      'Voice input is not supported in this browser — type in chat instead.');
-    return;
-  }
-  voiceRec = new SR2();
-  voiceRec.lang = 'en-NZ'; voiceRec.interimResults = true;
-  setVoiceMode('listening', 'Listening');
-  voiceRec.onresult = e => {
-    const text = [...e.results].map(r => r[0].transcript).join(' ').trim();
-    if (text) $('voice-text').textContent = '“' + text + '”';
-    if (e.results[e.results.length - 1].isFinal && text) voiceAsk(text);
-  };
-  voiceRec.onerror = () => {
-    setVoiceMode('idle', 'Did not catch that — tap talk and try again.');
-    setMood('error', 3000); };
-  voiceRec.onend = () => {
-    if (voiceMode === 'listening') setVoiceMode('idle', 'Tap talk, speak, EVO answers.');
-  };
-  try { voiceRec.start(); }
-  catch { setVoiceMode('idle', 'Mic blocked — allow microphone access.'); }
-};
+$('voice-talk').onclick = () => { closeVoice(); startMic(); };
 
 /* ---------- start ---------- */
 if (!chats.length) newChat(false);
@@ -3104,7 +3164,7 @@ body{color:#cfd8d2}
 .top-title strong{color:#9a7a24}.top-title small{display:none}
 .primary,.btn.green{background:#072716!important;border-color:#9a7a24!important;color:#cfd8d2!important}
 .plus-item{color:#cfd8d2!important}.plus-item:hover{color:#cfd8d2!important}.plus-item .ico{color:#9a7a24}
-.composer textarea{order:1}.composer .mic-btn{order:2}
+.composer .plus-btn{order:1}.composer textarea{order:2}.composer .voice-cancel{order:3}.composer .voice-send{order:4}.composer .mic-btn{order:5}
 .composer{flex-direction:row!important}
 .card,.list-item,.modal-card,.composer,.attach-chip{background:rgba(7,39,22,.45)!important;border-color:rgba(154,122,36,.35)!important}
 aside{background:rgba(0,0,0,.55)!important}.topbar{background:rgba(0,0,0,.45)!important}

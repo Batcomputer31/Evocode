@@ -582,6 +582,16 @@ def gate_offline():
                        'owner paths/connectors denied (temp)'))
     except Exception as e:
         checks.append((False, f'guest sandbox smoke: {e}'))
+    try:
+        _html = (BASE / 'website' / 'index.html').read_text(encoding='utf-8')
+        checks.append((all(x in _html for x in (
+            'id="plus"', 'id="voice-send"', 'id="voice-cancel"',
+            'function startMic()', "setMicState('recording')",
+            "$('voice-send').onclick", "$('voice-cancel').onclick",
+            '.composer .plus-btn{order:1}', '.composer .mic-btn{order:5}')),
+            'composer plus left, mic right, Send/Cancel appear when recording'))
+    except Exception as _e:
+        checks.append((False, f'composer mic smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)
