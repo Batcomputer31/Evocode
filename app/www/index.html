@@ -402,18 +402,14 @@ aside{background:rgba(0,0,0,.58);backdrop-filter:blur(22px) saturate(1.3);
 .composer .icon-btn{width:44px;height:44px;border-radius:13px}
 .side-tools{display:grid;grid-template-columns:1fr 1fr;gap:7px}
 .side-tools .action-btn{justify-content:flex-start;padding:10px 11px}
-@media(max-width:560px){.composer .send-btn,.composer .plus-btn{width:40px;height:40px}}
-.send-btn{width:44px;height:44px;flex:0 0 auto;display:grid;place-items:center;border-radius:14px;
-  border:1px solid var(--gold);background:linear-gradient(180deg,#072716,#072716);color:#cfd8d2;
-  box-shadow:0 6px 16px rgba(0,0,0,.35);transition:all .16s}
-.send-btn:hover{filter:brightness(1.08)} .send-btn:active{transform:scale(.96)}
-.send-btn:disabled{opacity:.45;cursor:wait}
-.plus-btn{width:44px;height:44px;flex:0 0 auto;display:grid;place-items:center;border-radius:14px;
-  border:1px solid rgba(154,122,36,.65);background:rgba(0,0,0,.72);color:#9a7a24;
-  transition:all .16s}
-.plus-btn:hover{border-color:var(--gold);color:#cfd8d2}
-.plus-btn:active{transform:scale(.96)}
-.plus-btn[aria-expanded="true"]{border-color:var(--gold);color:#cfd8d2;background:linear-gradient(180deg,#072716,#072716)}
+@media(max-width:560px){.composer .mic-btn{width:34px;height:42px}}
+.mic-btn{width:36px;height:44px;flex:0 0 auto;display:grid;place-items:center;
+  border:0;border-radius:12px;background:transparent;padding:0;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.mic-btn svg{width:16px;height:25px;display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.65))}
+.mic-btn:hover{filter:brightness(1.14)} .mic-btn:active{transform:scale(.94)}
+.mic-btn:disabled{opacity:.45;cursor:wait}
+.mic-btn:focus-visible{outline:1px solid var(--gold);outline-offset:2px}
 .plus-menu{position:absolute;right:10px;bottom:calc(100% + 10px);z-index:40;min-width:196px;
   display:none;flex-direction:column;gap:4px;padding:7px;border-radius:17px;
   border:1px solid rgba(154,122,36,.55);background:rgba(0,0,0,.94);
@@ -898,17 +894,18 @@ input[type="range"]{width:100%;accent-color:var(--green)}
       <div class="composer-wrap">
         <div id="attach-tray" aria-label="Attachments"></div>
         <div class="composer">
-          <textarea id="prompt" rows="1" placeholder="Ask…" autocomplete="off"></textarea>
-          <button class="plus-btn" id="plus-btn" type="button" aria-label="Add voice, file, picture or camera" aria-haspopup="menu" aria-expanded="false" title="Add">
-            <svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          <textarea id="prompt" rows="1" placeholder="Ask…  (Enter sends)" autocomplete="off"></textarea>
+          <button class="mic-btn" id="mic" type="button" aria-label="Microphone voice chat. Hold for file, picture or camera" aria-haspopup="menu" aria-expanded="false" title="Microphone — hold for file, picture, camera">
+            <svg viewBox="0 0 24 36" aria-hidden="true">
+              <rect x="6" y="1.5" width="12" height="19" rx="6" fill="#c9a227" stroke="#9a7a24" stroke-width="1.2"/>
+              <path d="M8.2 6h7.6M7.6 9.4h8.8M7.6 12.8h8.8M8.2 16.2h7.6" stroke="#072716" stroke-width="1.7" stroke-linecap="round"/>
+              <circle cx="12" cy="11.1" r="1.45" fill="#9a7a24" stroke="#072716" stroke-width=".7"/>
+              <path d="M8.6 20.4c.8 2 2 3 3.4 3s2.6-1 3.4-3M12 23.4v5" fill="none" stroke="#c9a227" stroke-width="2.2" stroke-linecap="round"/>
+              <rect x="9.2" y="27.2" width="5.6" height="4.6" rx="1" fill="#c9a227" stroke="#9a7a24"/>
+              <ellipse cx="12" cy="33.4" rx="6.4" ry="1.7" fill="#c9a227" stroke="#9a7a24"/>
+            </svg>
           </button>
-          <button class="send-btn" id="send" type="button" aria-label="Send">
-            <svg class="ico" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
-          </button>
-          <div class="plus-menu" id="plus-menu" role="menu" aria-label="Add">
-            <button class="plus-item" id="mic" type="button" role="menuitem" aria-label="Microphone voice chat" title="Microphone">
-              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2.5" width="8" height="12" rx="4"/><path d="M4.5 11a7.5 7.5 0 0 0 15 0M12 18.5V22M8.5 22h7"/></svg>Microphone
-            </button>
+          <div class="plus-menu" id="plus-menu" role="menu" aria-label="File, picture or camera">
             <button class="plus-item" id="attach" type="button" role="menuitem">
               <svg class="ico" viewBox="0 0 24 24"><path d="m20 12.5-8.2 8.2a5.5 5.5 0 0 1-7.8-7.8L12 5a3.7 3.7 0 0 1 5.2 5.2l-7.7 7.7a1.8 1.8 0 0 1-2.6-2.6L14 8.2"/></svg>File
             </button>
@@ -1394,7 +1391,7 @@ function showView(name) {
   const ag = name === 'chat' ? activeAgent() : null;
   $('view-title').textContent='EVO';
   
-  $('prompt').placeholder = ag ? 'Ask main EVO about [' + ag.name + ']…' : 'Ask…';
+  $('prompt').placeholder = ag ? 'Ask main EVO about [' + ag.name + ']…' : 'Ask…  (Enter sends)';
   document.body.classList.remove('drawer-open');
   if (name === 'chat') setTimeout(() => $('prompt').focus(), 80);
 }
@@ -1759,7 +1756,7 @@ let workTimer = 0, workStart = 0, pendingRetry = '';
 function setWorking(on) {
   if (on) setMood('thinking'); else if (moodState === 'thinking' || moodState === 'working') setMood('idle');
   $('working').classList.toggle('on', on);
-  $('send').disabled = on; busy = on;
+  $('mic').disabled = on; busy = on;
   clearInterval(workTimer);
   if (on) {
     workStart = Date.now(); $('working-time').textContent = '';
@@ -1875,7 +1872,6 @@ async function ask(text, opts={}) {
     }
   }
 }
-$('send').onclick = () => ask();
 function autoGrow() {
   const el = $('prompt');
   el.style.height = 'auto';
@@ -2277,12 +2273,27 @@ $('attach').onclick = () => pickUpload(true);
 $('picture-btn').onclick = () => $('photos-input').click();
 function setPlusMenu(open) {
   $('plus-menu').classList.toggle('open', open);
-  $('plus-btn').setAttribute('aria-expanded', String(open));
+  $('mic').setAttribute('aria-expanded', String(open));
 }
-$('plus-btn').onclick = e => {
-  e.stopPropagation();
-  setPlusMenu(!$('plus-menu').classList.contains('open'));
-};
+/* Tiny gold mic: tap = voice, hold / right-click = file, picture, camera. */
+let micHoldTimer = 0, micHeld = false;
+$('mic').addEventListener('pointerdown', e => {
+  micHeld = false;
+  clearTimeout(micHoldTimer);
+  micHoldTimer = setTimeout(() => {
+    micHeld = true;
+    setPlusMenu(true);
+    if (navigator.vibrate) navigator.vibrate(12);
+  }, 450);
+});
+['pointerup','pointerleave','pointercancel'].forEach(ev =>
+  $('mic').addEventListener(ev, () => clearTimeout(micHoldTimer)));
+$('mic').addEventListener('contextmenu', e => {
+  e.preventDefault(); micHeld = true; setPlusMenu(true);
+});
+$('mic').addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown') { e.preventDefault(); setPlusMenu(true); }
+});
 $('plus-menu').addEventListener('click', () => setPlusMenu(false));
 document.addEventListener('click', e => {
   if (!$('plus-menu').contains(e.target)) setPlusMenu(false);
@@ -3035,7 +3046,7 @@ async function voiceAsk(text) {
   if (reply) await speakReply(reply);
   else { setVoiceMode('idle', 'No reply — tap talk to retry.'); setMood('error', 4000); }
 }
-$('mic').onclick = openVoice;
+$('mic').onclick = e => { e.stopPropagation(); if (micHeld) { micHeld = false; return; } setPlusMenu(false); openVoice(); };
 $('voice-close').onclick = closeVoice;
 $('voice-speak-toggle').onclick = () => {
   voiceSpeakOn = !voiceSpeakOn;
@@ -3085,9 +3096,7 @@ body{color:#cfd8d2}
 .msg strong{color:#cfd8d2;font-weight:600}.msg em{color:#cfd8d2}
 .msg li::marker{color:#cfd8d2}.msg a{color:#cfd8d2}.msg a:hover{color:#9a7a24}
 .msg th{background:rgba(7,39,22,.6);color:#cfd8d2}
-.send-btn,.plus-btn{background:#072716!important;border:1px solid #9a7a24!important;color:#cfd8d2!important}
-.send-btn:hover,.plus-btn:hover{border-color:#9a7a24!important;color:#cfd8d2!important;filter:none}
-.plus-btn[aria-expanded="true"]{background:#072716!important;border-color:#9a7a24!important;color:#cfd8d2!important}
+.mic-btn{background:transparent!important;border:0!important}
 .brand-mark{border-color:#9a7a24!important;color:#9a7a24!important;background:#072716!important}
 .nav-btn.active{border-color:#9a7a24!important}
 .composer:focus-within{border-color:#9a7a24!important;box-shadow:none!important}
@@ -3095,7 +3104,7 @@ body{color:#cfd8d2}
 .top-title strong{color:#9a7a24}.top-title small{display:none}
 .primary,.btn.green{background:#072716!important;border-color:#9a7a24!important;color:#cfd8d2!important}
 .plus-item{color:#cfd8d2!important}.plus-item:hover{color:#cfd8d2!important}.plus-item .ico{color:#9a7a24}
-.composer textarea{order:1}.composer .plus-btn{order:2}.composer .send-btn{order:3}
+.composer textarea{order:1}.composer .mic-btn{order:2}
 .composer{flex-direction:row!important}
 .card,.list-item,.modal-card,.composer,.attach-chip{background:rgba(7,39,22,.45)!important;border-color:rgba(154,122,36,.35)!important}
 aside{background:rgba(0,0,0,.55)!important}.topbar{background:rgba(0,0,0,.45)!important}
