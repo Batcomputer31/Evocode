@@ -617,6 +617,22 @@ def gate_offline():
             'composer plus left, mic right, Send/Cancel appear when recording'))
     except Exception as _e:
         checks.append((False, f'composer mic smoke: {_e}'))
+    try:
+        import problem_solving as _ps2
+        _fix = _ps2.self_fix('def total(a, b):\n    return a - b\n',
+                             'assert total(2, 3) == 5')
+        _fix2 = _ps2.self_fix('def greet(nme):\n    return "hi " + name\n',
+                              'assert greet("Bat") == "hi Bat"')
+        _brain_src2 = (BASE / 'brain.py').read_text(encoding='utf-8')
+        checks.append(('Fault spotted' in _fix and 'Proof:' in _fix
+                       and 'return a + b' in _fix
+                       and 'Fault spotted' in _fix2
+                       and 'HOW EVO WORKS (soul' in _brain_src2
+                       and 'self_fix' in _brain_src2,
+                       'self-fix loop spots fault, patches, proves in '
+                       'sandbox (temp); soul in system prompt'))
+    except Exception as _e:
+        checks.append((False, f'self-fix smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

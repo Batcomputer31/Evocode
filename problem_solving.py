@@ -195,3 +195,131 @@ def check_reply(text, prompt=''):
         return 'Reply clean: short, plain, no private details, proof present or no done claim.'
     return 'Reply problems: ' + '; '.join(issues) + '.\nClean version:\n' + \
         clean_reply(raw, prompt=prompt)
+
+
+# --- Self-fix loop -------------------------------------------------------
+# Spot the fault from the exact error, reproduce on temp data in the
+# sandbox, try targeted repairs, rerun the same check, claim fixed only
+# with passing proof. Never touches real data; never edits real files.
+import ast as _ast
+import difflib as _difflib
+
+_STDLIB = {'math', 're', 'json', 'os', 'sys', 'time', 'random',
+           'statistics', 'itertools', 'collections', 'datetime'}
+
+
+def _sandbox_check(code, check):
+    from security import sandbox_run
+    out = sandbox_run(str(code) + '\n' + str(check) + "\nprint('SELF-FIX-CHECK-PASS')")
+    return 'SELF-FIX-CHECK-PASS' in out and 'exit code: 0' in out, out
+
+
+def _defined_names(code):
+    names = set()
+    try:
+        tree = _ast.parse(code)
+    except SyntaxError:
+        return names
+    for node in _ast.walk(tree):
+        if isinstance(node, (_ast.FunctionDef, _ast.AsyncFunctionDef,
+                             _ast.ClassDef)):
+            names.add(node.name)
+        elif isinstance(node, _ast.arg):
+            names.add(node.arg)
+        elif isinstance(node, _ast.Name) and isinstance(node.ctx, _ast.Store):
+            names.add(node.id)
+        elif isinstance(node, (_ast.Import, _ast.ImportFrom)):
+            for a in node.names:
+                names.add((a.asname or a.name).split('.')[0])
+    return names
+
+
+def _repair_candidates(code, err):
+    """Targeted candidate patches, most likely first. Each is tested;
+    only a candidate whose check passes is ever accepted."""
+    cands, seen = [], {code}
+    def add(c, why):
+        if c and c not in seen and len(cands) < 80:
+            seen.add(c); cands.append((c, why))
+    m = re.search(r"NameError: name '([A-Za-z_]\w*)'", err)
+    if m:
+        name = m.group(1)
+        if name in _STDLIB:
+            add(f'import {name}\n' + code, f'missing import {name}')
+        for close in _difflib.get_close_matches(name, _defined_names(code),
+                                                n=3, cutoff=0.6):
+            add(re.sub(rf'\b{re.escape(name)}\b', close, code),
+                f'typo {name} -> {close}')
+    m = re.search(r"AttributeError: .* has no attribute '([A-Za-z_]\w*)'", err)
+    if m:
+        attrs = set(re.findall(r'\.([A-Za-z_]\w*)', code))
+        for close in _difflib.get_close_matches(m.group(1), attrs, n=3,
+                                                cutoff=0.6):
+            add(code.replace('.' + m.group(1), '.' + close),
+                f'attribute typo {m.group(1)} -> {close}')
+    if 'SyntaxError' in err or 'IndentationError' in err:
+        lines = code.splitlines()
+        for i, ln in enumerate(lines):
+            s = ln.rstrip()
+            if re.match(r'\s*(def |if |elif |else|for |while |try|except|'
+                        r'finally|class |with )', s) and not s.endswith(':'):
+                fixed = lines[:]; fixed[i] = s + ':'
+                add('\n'.join(fixed) + '\n', f'missing colon line {i + 1}')
+        if '\t' in code:
+            add(code.expandtabs(4), 'tabs expanded')
+    # Wrong-result faults: single operator / constant mutations, each
+    # proven or rejected by the same check. Smallest change wins.
+    for a, b in ((' - ', ' + '), (' + ', ' - '), (' * ', ' + '),
+                 (' < ', ' > '), (' > ', ' < '), (' <= ', ' < '),
+                 (' >= ', ' > '), (' == ', ' != ')):
+        for mm in re.finditer(re.escape(a), code):
+            add(code[:mm.start()] + b + code[mm.end():],
+                f'operator {a.strip()} -> {b.strip()}')
+    for mm in re.finditer(r'(?<![\w.])(\d+)(?![\w.])', code):
+        n = int(mm.group(1))
+        for d in (1, -1):
+            if n + d >= 0:
+                add(code[:mm.start()] + str(n + d) + code[mm.end():],
+                    f'off-by-one {n} -> {n + d}')
+    return cands
+
+
+def self_fix(code, check, max_rounds=3):
+    """EVO self-fix: fault -> sandbox repro -> patch -> same check proof."""
+    code, check = str(code or ''), str(check or '')
+    if not code.strip() or not check.strip():
+        return ('Self-fix needs code and a check that must pass. '
+                'No check, no proof, nothing claimed.')
+    ok, out = _sandbox_check(code, check)
+    if ok:
+        return ('No fault found: the check already passes in the sandbox. '
+                'Proof: sandbox exit code 0, temp data only.')
+    fault = [ln for ln in out.splitlines()
+             if re.search(r'(Error|error|assert)', ln)]
+    fault = fault[-1].strip()[:200] if fault else 'check failed, no error line'
+    current, tried = code, 0
+    for _round in range(max(1, min(5, int(max_rounds)))):
+        ok, out = _sandbox_check(current, check)
+        if ok:
+            break
+        progressed = False
+        for cand, why in _repair_candidates(current, out):
+            tried += 1
+            ok2, _out2 = _sandbox_check(cand, check)
+            if ok2:
+                diff = '\n'.join(_difflib.unified_diff(
+                    code.splitlines(), cand.splitlines(),
+                    'faulty', 'fixed', lineterm=''))
+                return ('Fault spotted: ' + fault + '\n'
+                        'Fix: ' + why + f' (tried {tried} candidate(s) '
+                        'in the sandbox, temp data only)\n' + diff + '\n'
+                        'Proof: same check now passes, sandbox exit code 0. '
+                        'Fixed code:\n' + cand.rstrip() + '\n'
+                        'Lesson: record this fault and fix with '
+                        'problem_solve action=record so it does not repeat.')
+        if not progressed:
+            break
+    return ('Not fixed, unproven. Fault: ' + fault + f'. Tried {tried} '
+            'targeted repair(s) in the sandbox, none passed the check. '
+            'Blocker: needs a human/model patch, then rerun the same check. '
+            'Task left open, nothing claimed done.')
