@@ -644,10 +644,10 @@ def gate_offline():
             "$('voice-send').onclick", "$('voice-cancel').onclick",
             '.composer .plus-btn{order:1}', '.composer .mic-btn{order:5}',
             'placeholder="Ask…"', 'min-height:38px!important',
-            'calc(28px + env(safe-area-inset-bottom))', 'calc(9px + env(safe-area-inset-top))', '.topbar{background:#041a0e!important;border-bottom:1px solid #9a7a24!important}'))
+            'calc(64px + env(safe-area-inset-bottom))', 'calc(4px + env(safe-area-inset-top))', '.topbar{background:#041a0e!important;border-bottom:1px solid #9a7a24!important}'))
             and 'id="view-title"' not in _html
             and '(Enter sends)' not in _html,
-            'composer plus left, mic right, thin bar raised Ask only, no top EVO title, darker green top bar gold delineating line, safe-area top/bottom, Send/Cancel when recording'))
+            'composer plus left, mic right, thin bar raised high, thin top bar, Ask only, no top EVO title, darker green top bar gold delineating line, safe-area top/bottom, Send/Cancel when recording'))
     except Exception as _e:
         checks.append((False, f'composer mic smoke: {_e}'))
     try:
