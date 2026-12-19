@@ -13,14 +13,10 @@
 <style>
 :root{
   --bg:#000000;--bg2:#071a0f;--panel:#0a2114;--panel2:#0d2a19;--raise:#12351f;
-  --line:#1d4029;--line2:#2a5a3a;--text:#eef7f0;--muted:#9db8a6;--faint:#6f8f7b;
-  --green:#0f4023;--bright:#17452a;--gold:#6d5514;--gold2:#856a24;
-  --me:#0e3a20;--danger:#ff7a6b;--shadow:0 24px 70px rgba(0,0,0,.5);
+  --line:#1d4029;--line2:#2a5a3a;--text:#cfd8d2;--muted:#9db8a6;--faint:#6f8f7b;
+  --green:#072716;--bright:#125c34;--gold:#9a7a24;--gold2:#9a7a24;
+  --me:transparent;--danger:#ff7a6b;--shadow:0 24px 70px rgba(0,0,0,.5);
   --radius:16px;--side:292px;
-}
-body[data-theme="midnight"]{
-  --bg:#030806;--bg2:#06100b;--panel:#081711;--panel2:#0b2016;--raise:#102b1d;
-  --line:#173626;--line2:#24513a;--me:#0f3d24;
 }
 /* ---------- mood colors: face + UI shift with feeling/state, or your pick ---------- */
 @property --mood{syntax:"<color>";inherits:true;initial-value:#2a7a4a}
@@ -38,17 +34,8 @@ body[data-mood="happy"]{--mood:#c9971c;--mood2:#ffe9a8}
 body[data-mood="alert"]{--mood:#b0483a;--mood2:#ffb0a3}
 body[data-state="error"]{--mood:#c23b2e;--mood2:#ffb0a3}
 .dot{background:var(--mood);box-shadow:0 0 12px var(--mood)}
-.brand-mark{border-color:var(--mood2);color:var(--mood2)}
-.nav-btn.active{border-color:var(--mood)}
-#working{color:var(--mood2)}
-.spinner{border-top-color:var(--mood2)}
-.composer:focus-within{border-color:var(--mood);box-shadow:0 0 0 4px color-mix(in srgb,var(--mood) 22%,transparent),var(--shadow)}
-.send-btn,.plus-btn{border-color:var(--mood2);color:var(--mood2)}
-.avatar{border-color:var(--mood2)!important;color:var(--mood2)!important}
-.msg-row .msg.evo{border-color:color-mix(in srgb,var(--mood2) 65%,transparent)}
 .voice-state{color:var(--mood2)}
 .voice-talk{border-color:var(--mood2);box-shadow:0 14px 34px rgba(0,0,0,.4),0 0 26px color-mix(in srgb,var(--mood) 45%,transparent)}
-.agent-dot.working{background:var(--mood)}
 .mood-row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
 .mood-custom{display:flex;gap:8px;align-items:center;color:var(--muted);font-weight:750}
 .mood-custom input[type="color"]{width:46px;height:38px;padding:2px;border:1px solid var(--line);
@@ -90,7 +77,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   display:flex;flex-direction:column;align-items:center;gap:12px}
 .signin-bottom .field,.signin-bottom .primary{width:min(420px,100%)}
 .signin-bottom .primary{background:linear-gradient(180deg,#0c2f1a,#061f10);border:1px solid var(--gold);
-  color:#c9b678;box-shadow:0 12px 30px rgba(0,0,0,.55),inset 0 1px 0 rgba(216,195,122,.18)}
+  color:#9a7a24;box-shadow:0 12px 30px rgba(0,0,0,.55),inset 0 1px 0 rgba(216,195,122,.18)}
 .signin-bottom .primary:hover{filter:brightness(1.12)}
 .field{width:100%;background:rgba(3,16,10,.82);border:1px solid var(--line2);border-radius:14px;
   padding:15px 17px;text-align:center;transition:border-color .18s,box-shadow .18s}
@@ -224,7 +211,7 @@ svg.ico{width:18px;height:18px;flex:0 0 auto;stroke:currentColor;fill:none;strok
 /* ---------- space-futuristic skin: black space, dotty stars, glass ---------- */
 :root{
   --bg:#000000;--bg2:#020604;--panel:#06110a;--panel2:#08170e;--raise:#0c2114;
-  --line:#17301f;--line2:#235134;--gold:#8a6d14;--gold2:#b08d2a;
+  --line:#17301f;--line2:#235134;--gold:#9a7a24;--gold2:#9a7a24;
   --shadow:0 28px 80px rgba(0,0,0,.72);
 }
 body{
@@ -348,7 +335,7 @@ aside{background:rgba(4,14,8,.58);backdrop-filter:blur(22px) saturate(1.3);
 .signin-bottom .field{backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .brand-mark,.avatar{box-shadow:0 0 20px rgba(20,83,45,.4),inset 0 0 0 1px rgba(255,255,255,.14)}
 </style>
-<script>if(!localStorage.getItem("evo_api_base"))localStorage.setItem("evo_api_base","https://evonation.net");</script></head>
+</head>
 <body data-theme="evo" data-mood="auto" data-state="idle">
 <style>
 /* ---------- chat ---------- */
@@ -426,7 +413,7 @@ aside{background:rgba(4,14,8,.58);backdrop-filter:blur(22px) saturate(1.3);
 .send-btn:hover{filter:brightness(1.08)} .send-btn:active{transform:scale(.96)}
 .send-btn:disabled{opacity:.45;cursor:wait}
 .plus-btn{width:44px;height:44px;flex:0 0 auto;display:grid;place-items:center;border-radius:14px;
-  border:1px solid rgba(154,122,30,.65);background:rgba(4,16,9,.72);color:#c9b678;
+  border:1px solid rgba(154,122,30,.65);background:rgba(4,16,9,.72);color:#9a7a24;
   transition:all .16s}
 .plus-btn:hover{border-color:var(--gold);color:#fff}
 .plus-btn:active{transform:scale(.96)}
@@ -441,7 +428,7 @@ aside{background:rgba(4,14,8,.58);backdrop-filter:blur(22px) saturate(1.3);
   border:0;border-radius:11px;background:transparent;color:#e8dcc0;
   font-size:15px;font-weight:700;text-align:left;cursor:pointer}
 .plus-item:hover{background:rgba(20,83,45,.35);color:#fff}
-.plus-item .ico{width:21px;height:21px;flex:0 0 auto;color:#c9b678}
+.plus-item .ico{width:21px;height:21px;flex:0 0 auto;color:#9a7a24}
 .composer-hint{max-width:860px;margin:7px auto 0;text-align:center;color:var(--faint);font-size:12px}
 
 
@@ -450,13 +437,13 @@ aside{background:rgba(4,14,8,.58);backdrop-filter:blur(22px) saturate(1.3);
 .msg>*:first-child{margin-top:0}.msg>*:last-child{margin-bottom:0}
 .msg p{margin:0 0 10px}
 .msg h1,.msg h2,.msg h3,.msg h4{margin:16px 0 7px;line-height:1.3;letter-spacing:-.01em}
-.msg h1{font-size:21px}.msg h2{font-size:18.5px}.msg h3{font-size:16.5px;color:#c9b678}
+.msg h1{font-size:21px}.msg h2{font-size:18.5px}.msg h3{font-size:16.5px;color:#9a7a24}
 .msg h4{font-size:15.5px;color:var(--muted)}
 .msg strong{color:#fff;font-weight:800}
 .msg em{color:#dff5e5}
 .msg a{color:#b9d8c2;text-decoration:underline;text-decoration-color:rgba(154,122,30,.7);
   text-underline-offset:3px;overflow-wrap:anywhere}
-.msg a:hover{color:#c9b678}
+.msg a:hover{color:#9a7a24}
 .msg ul,.msg ol{margin:7px 0 11px;padding-left:23px}
 .msg li{margin:4px 0;padding-left:2px}
 .msg li::marker{color:#7dd3fc;font-weight:800}
@@ -470,7 +457,7 @@ aside{background:rgba(4,14,8,.58);backdrop-filter:blur(22px) saturate(1.3);
 .msg table{border-collapse:collapse;width:100%;font-size:14px}
 .msg th,.msg td{padding:9px 12px;text-align:left;vertical-align:top;
   border-bottom:1px solid rgba(35,81,52,.55)}
-.msg th{background:rgba(18,53,31,.75);color:#c9b678;font-weight:800;white-space:nowrap}
+.msg th{background:rgba(18,53,31,.75);color:#9a7a24;font-weight:800;white-space:nowrap}
 .msg tr:last-child td{border-bottom:0}
 .msg tbody tr:nth-child(even) td{background:rgba(255,255,255,.025)}
 .msg .code-block{position:relative;margin:11px 0}
@@ -480,11 +467,11 @@ aside{background:rgba(4,14,8,.58);backdrop-filter:blur(22px) saturate(1.3);
   letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}
 .msg .code-block.has-lang pre{padding-top:30px}
 .code-copy{position:absolute;top:7px;right:8px;padding:5px 11px;border-radius:9px;
-  border:1px solid rgba(154,122,30,.5);background:rgba(4,16,9,.85);color:#c9b678;
+  border:1px solid rgba(154,122,30,.5);background:rgba(4,16,9,.85);color:#9a7a24;
   font-size:12px;font-weight:800;transition:all .15s}
 .code-copy:hover{border-color:var(--gold);transform:translateY(-1px)}
 .msg details{margin:11px 0}
-.msg summary{cursor:pointer;color:#c9b678;font-weight:800}
+.msg summary{cursor:pointer;color:#9a7a24;font-weight:800}
 
 
 .composer{position:relative}
@@ -494,7 +481,7 @@ aside{background:rgba(4,14,8,.58);backdrop-filter:blur(22px) saturate(1.3);
 .thread{max-width:760px;gap:14px}
 .msg-row{gap:0;position:relative}
 .avatar{width:28px;height:28px;border-radius:9px;font-size:8.5px;letter-spacing:.04em;
-  color:#c9b678;border-color:rgba(154,122,30,.55);margin-top:1px;
+  color:#9a7a24;border-color:rgba(154,122,30,.55);margin-top:1px;
   background:linear-gradient(145deg,#0a2e18,#030d06);box-shadow:none}
 .msg{position:relative;font-size:16px;line-height:1.58;color:#edf2ec;letter-spacing:0}
 .msg-row .msg.evo{flex:0 1 auto;min-width:0;width:fit-content;max-width:min(88%,680px);padding:10px 14px 11px;
@@ -555,7 +542,7 @@ aside{background:rgba(4,14,8,.58);backdrop-filter:blur(22px) saturate(1.3);
 }
 
 /* ---------- attachments + camera ---------- */
-#attach,#camera-btn{border-color:rgba(154,122,30,.65);color:#c9b678;
+#attach,#camera-btn{border-color:rgba(154,122,30,.65);color:#9a7a24;
   background:rgba(4,16,9,.72);box-shadow:0 0 18px rgba(138,109,20,.18)}
 #attach:hover,#camera-btn:hover{border-color:var(--gold);color:#fff}
 #attach-tray{max-width:860px;margin:0 auto 9px;display:flex;gap:9px;flex-wrap:wrap}
@@ -568,7 +555,7 @@ aside{background:rgba(4,14,8,.58);backdrop-filter:blur(22px) saturate(1.3);
 .attach-chip img{width:52px;height:52px;object-fit:cover;border-radius:11px;
   border:1px solid rgba(154,122,30,.45);flex:0 0 auto}
 .attach-chip .file-badge{width:52px;height:52px;flex:0 0 auto;display:grid;place-items:center;
-  border-radius:11px;background:var(--raise);border:1px solid var(--line);color:#c9b678;
+  border-radius:11px;background:var(--raise);border:1px solid var(--line);color:#9a7a24;
   font-size:11px;font-weight:900;letter-spacing:.06em}
 .attach-chip .meta{min-width:0}
 .attach-chip .meta strong{display:block;white-space:nowrap;overflow:hidden;
@@ -581,7 +568,7 @@ aside{background:rgba(4,14,8,.58);backdrop-filter:blur(22px) saturate(1.3);
 #drop-overlay{position:fixed;inset:14px;z-index:65;display:none;place-items:center;
   border-radius:26px;border:2px dashed var(--gold);pointer-events:none;
   background:rgba(2,10,5,.72);backdrop-filter:blur(8px);
-  color:#c9b678;font-size:24px;font-weight:900;letter-spacing:.04em;text-align:center}
+  color:#9a7a24;font-size:24px;font-weight:900;letter-spacing:.04em;text-align:center}
 body.dragging #drop-overlay{display:grid}
 .msg .msg-thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:9px}
 .msg .msg-thumbs img{max-width:min(280px,100%);max-height:240px;object-fit:cover;
@@ -625,7 +612,7 @@ body.voice-open .welcome{visibility:hidden}
   #voice-canvas{width:min(280px,74vw,36dvh);height:min(280px,74vw,36dvh)}
   .voice-text{min-height:0}}
 .voice-state{font-size:12px;font-weight:900;letter-spacing:.24em;text-transform:uppercase;
-  color:#c9b678;margin-top:4px}
+  color:#9a7a24;margin-top:4px}
 .voice-text{min-height:0;margin:8px auto 2px;max-width:400px;color:#eaffef;
   font-size:16px;line-height:1.45;text-shadow:0 2px 14px #000,0 0 22px rgba(0,0,0,.9)}
 .voice-row{display:flex;gap:9px;justify-content:center;flex-wrap:wrap;margin-top:12px;pointer-events:auto}
@@ -636,7 +623,7 @@ body.voice-open .welcome{visibility:hidden}
   transition:all .16s}
 .voice-talk:hover{filter:brightness(1.12);transform:translateY(-1px)}
 .voice-talk:disabled{opacity:.55;cursor:wait}
-#mic{border-color:rgba(154,122,30,.65);color:#c9b678;background:rgba(4,16,9,.72)}
+#mic{border-color:rgba(154,122,30,.65);color:#9a7a24;background:rgba(4,16,9,.72)}
 
 /* ---------- panels ---------- */
 .panel-scroll{flex:1;min-height:0;overflow:auto;padding:24px 18px 34px}
@@ -759,7 +746,7 @@ input[type="range"]{width:100%;accent-color:var(--green)}
   background:linear-gradient(180deg,rgba(18,53,31,.55),rgba(4,18,10,.25))}
 .bp-live{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto;
   padding:5px 11px;border-radius:99px;border:1px solid rgba(154,122,30,.7);
-  background:rgba(3,16,10,.72);color:#c9b678;font-size:11px;font-weight:900;letter-spacing:.18em}
+  background:rgba(3,16,10,.72);color:#9a7a24;font-size:11px;font-weight:900;letter-spacing:.18em}
 .bp-live i{width:8px;height:8px;border-radius:50%;background:#2a7a4a;
   box-shadow:0 0 0 0 rgba(53,208,127,.55);animation:livepulse 1.6s ease-out infinite}
 #browser-panel.idle .bp-live i{background:var(--gold2);animation:none;box-shadow:none}
@@ -840,21 +827,6 @@ input[type="range"]{width:100%;accent-color:var(--green)}
     scroll-behavior:auto!important}
 }
 
-/* mood accents win over base skin */
-body .dot{background:var(--mood);box-shadow:0 0 12px var(--mood)}
-body .brand-mark{border-color:var(--mood2);color:var(--mood2)}
-body .nav-btn.active{border-color:var(--mood)}
-body #working{color:var(--mood2)}
-body .spinner{border-top-color:var(--mood2)}
-body .composer:focus-within{border-color:var(--mood);
-  box-shadow:0 0 0 4px color-mix(in srgb,var(--mood) 22%,transparent),var(--shadow)}
-body .send-btn,body .plus-btn{border-color:var(--mood2);color:var(--mood2)}
-body .msg-row .msg.evo{border-color:color-mix(in srgb,var(--mood2) 65%,transparent)}
-body .voice-state{color:var(--mood2)}
-body .voice-talk{border-color:var(--mood2);
-  box-shadow:0 14px 34px rgba(0,0,0,.4),0 0 26px color-mix(in srgb,var(--mood) 45%,transparent)}
-body .agent-dot.working{background:var(--mood)}
-body .swatch.active{border-color:var(--mood2)}
 </style>
 </head>
 <body data-theme="evo" data-mood="auto" data-state="idle">
@@ -862,7 +834,7 @@ body .swatch.active{border-color:var(--mood2)}
 <!-- First screen: banner + password at the bottom, nothing else -->
 <section id="signin" aria-label="Sign in">
   <div class="signin-banner" aria-hidden="true">
-    <div class="logo" role="img" aria-label="EVO-CODE"><svg viewBox="0 0 640 118" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M27 8 L97 8 L97 35 L54 35 L54 42.5 L89 42.5 L89 69.5 L54 69.5 L54 77 L97 77 L97 104 L27 104 Z" fill="#083d1e" fill-rule="evenodd" stroke="#a8842f" stroke-width="3" stroke-linejoin="miter"/><path d="M105 8 L134 8 L140 65 L146 8 L175 8 L153.5 104 L126.5 104 Z" fill="#083d1e" fill-rule="evenodd" stroke="#a8842f" stroke-width="3" stroke-linejoin="miter"/><path d="M183 8 L253 8 L253 104 L183 104 Z M210 35 L226 35 L226 77 L210 77 Z" fill="#083d1e" fill-rule="evenodd" stroke="#a8842f" stroke-width="3" stroke-linejoin="miter"/><path d="M261 48 L301 48 L301 64 L261 64 Z" fill="#8f6f24" stroke="#a8842f" stroke-width="3" stroke-linejoin="miter"/><path d="M379 8 L309 8 L309 104 L379 104 L379 77 L336 77 L336 35 L379 35 Z" fill="#083d1e" fill-rule="evenodd" stroke="#a8842f" stroke-width="3" stroke-linejoin="miter"/><path d="M387 8 L457 8 L457 104 L387 104 Z M414 35 L430 35 L430 77 L414 77 Z" fill="#083d1e" fill-rule="evenodd" stroke="#a8842f" stroke-width="3" stroke-linejoin="miter"/><path d="M465 8 L515 8 L535 28 L535 84 L515 104 L465 104 Z M492 35 L503 35 L508 47 L508 65 L503 77 L492 77 Z" fill="#083d1e" fill-rule="evenodd" stroke="#a8842f" stroke-width="3" stroke-linejoin="miter"/><path d="M543 8 L613 8 L613 35 L570 35 L570 42.5 L605 42.5 L605 69.5 L570 69.5 L570 77 L613 77 L613 104 L543 104 Z" fill="#083d1e" fill-rule="evenodd" stroke="#a8842f" stroke-width="3" stroke-linejoin="miter"/></svg></div>
+    <div class="logo" role="img" aria-label="EVO-CODE"><svg viewBox="0 0 640 118" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M27 8 L97 8 L97 35 L54 35 L54 42.5 L89 42.5 L89 69.5 L54 69.5 L54 77 L97 77 L97 104 L27 104 Z" fill="#072716" fill-rule="evenodd" stroke="#9a7a24" stroke-width="3" stroke-linejoin="miter"/><path d="M105 8 L134 8 L140 65 L146 8 L175 8 L153.5 104 L126.5 104 Z" fill="#072716" fill-rule="evenodd" stroke="#9a7a24" stroke-width="3" stroke-linejoin="miter"/><path d="M183 8 L253 8 L253 104 L183 104 Z M210 35 L226 35 L226 77 L210 77 Z" fill="#072716" fill-rule="evenodd" stroke="#9a7a24" stroke-width="3" stroke-linejoin="miter"/><path d="M261 48 L301 48 L301 64 L261 64 Z" fill="#9a7a24" stroke="#9a7a24" stroke-width="3" stroke-linejoin="miter"/><path d="M379 8 L309 8 L309 104 L379 104 L379 77 L336 77 L336 35 L379 35 Z" fill="#072716" fill-rule="evenodd" stroke="#9a7a24" stroke-width="3" stroke-linejoin="miter"/><path d="M387 8 L457 8 L457 104 L387 104 Z M414 35 L430 35 L430 77 L414 77 Z" fill="#072716" fill-rule="evenodd" stroke="#9a7a24" stroke-width="3" stroke-linejoin="miter"/><path d="M465 8 L515 8 L535 28 L535 84 L515 104 L465 104 Z M492 35 L503 35 L508 47 L508 65 L503 77 L492 77 Z" fill="#072716" fill-rule="evenodd" stroke="#9a7a24" stroke-width="3" stroke-linejoin="miter"/><path d="M543 8 L613 8 L613 35 L570 35 L570 42.5 L605 42.5 L605 69.5 L570 69.5 L570 77 L613 77 L613 104 L543 104 Z" fill="#072716" fill-rule="evenodd" stroke="#9a7a24" stroke-width="3" stroke-linejoin="miter"/></svg></div>
     <div class="goldline"></div><div class="gold2"></div><div class="gold3"></div>
   </div>
   <form class="signin-bottom" id="login-form">
@@ -870,6 +842,7 @@ body .swatch.active{border-color:var(--mood2)}
     <input class="field" type="password" id="password" placeholder="Password"
            aria-label="Password" autocomplete="current-password" autofocus>
     <button class="primary" id="login-btn" type="submit">Sign in</button>
+    <a href="/download" style="color:#9a7a24;font-weight:700;text-decoration:none">Download app</a>
     <input type="hidden" id="base" value="">
     <input type="hidden" id="token" value="">
     <button id="save-connection" type="button" hidden></button>
@@ -882,18 +855,18 @@ body .swatch.active{border-color:var(--mood2)}
   <aside aria-label="EVO menu">
     <div class="brand">
       <div class="brand-mark">EVO</div>
-      <div><strong>EVO<b>-</b>CODE</strong><small id="side-status">Your agent</small></div>
+      <div><strong>EVO<b>-</b>CODE</strong><small id="side-status"></small></div>
     </div>
     <button class="new-chat" id="new-chat" type="button">
       <svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New chat
     </button>
     <label class="search">
       <svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <input id="chat-search" type="search" placeholder="Search chats" autocomplete="off">
+      <input id="chat-search" type="search" placeholder="Search" autocomplete="off">
     </label>
     <div class="side-label">Chats</div>
     <div id="chat-list"></div>
-    <div class="side-label">Menu</div>
+    <div class="side-label"></div>
     <nav class="side-nav" id="side-nav" style="grid-template-columns:1fr">
       <button class="nav-btn active" data-view="chat" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/></svg>Chat</button>
       <button class="nav-btn" data-view="tasks" type="button"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="m8 13 2.5 2.5L16 10"/></svg>Agent Tasks<span class="count" id="task-count" hidden>0</span></button>
@@ -902,8 +875,8 @@ body .swatch.active{border-color:var(--mood2)}
       <button class="nav-btn" data-view="connectors" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg>Connectors</button>
       <button class="nav-btn" data-view="settings" type="button"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>Settings</button>
     </nav>
-    <div class="side-label">AI tools</div>
-    <div class="side-tools" aria-label="AI tools">
+    <div class="side-label">Tools</div>
+    <div class="side-tools" aria-label="Tools">
       <button class="action-btn" data-action="doctor" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6h5"/></svg><span>Doctor</span></button>
       <button class="action-btn" id="browser-watch" type="button" title="Watch EVO browse"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/></svg><span>Browser</span></button>
       <button class="action-btn" data-action="vpn_status" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 5 5.8v5.4c0 4.6 2.9 7.8 7 9.8 4.1-2 7-5.2 7-9.8V5.8z"/></svg><span>VPN</span></button>
@@ -920,16 +893,16 @@ body .swatch.active{border-color:var(--mood2)}
       <button class="icon-btn" id="menu-btn" type="button" aria-label="Open menu">
         <svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
-      <div class="top-title"><strong id="view-title">EVO</strong><small id="view-subtitle">Quiet. Outcome + proof.</small></div>
+      <div class="top-title"><strong id="view-title">EVO</strong></div>
     </header>
 
     <section class="view active" id="view-chat" aria-label="Chat">
       <div id="log"><div class="thread" id="thread"></div></div>
       <div id="working"><span class="spinner"></span><span>Working<span class="working-dots"></span></span><small id="working-time"></small></div>
       <div class="composer-wrap">
-        <div id="attach-tray" aria-label="Attachments ready to send"></div>
+        <div id="attach-tray" aria-label="Attachments"></div>
         <div class="composer">
-          <textarea id="prompt" rows="1" placeholder="Ask EVO…" autocomplete="off"></textarea>
+          <textarea id="prompt" rows="1" placeholder="Ask…" autocomplete="off"></textarea>
           <button class="plus-btn" id="plus-btn" type="button" aria-label="Add voice, file, picture or camera" aria-haspopup="menu" aria-expanded="false" title="Add">
             <svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
           </button>
@@ -951,7 +924,7 @@ body .swatch.active{border-color:var(--mood2)}
             </button>
           </div>
         </div>
-        <div class="composer-hint">Enter to send · + for voice, file, picture, camera · uploads go to quarantine</div>
+        
       </div>
     </section>
 
@@ -962,48 +935,48 @@ body .swatch.active{border-color:var(--mood2)}
 
 
     <section class="view" id="view-connectors"><div class="panel-scroll"><div class="panel">
-      <div class="panel-head"><div><h2>Connectors</h2><p>Only what you connect. Tokens encrypted, logins stay in EVO's browser.</p></div>
+      <div class="panel-head"><div><h2>Connectors</h2><p></p></div>
       <div class="spacer"></div><button class="btn" data-refresh type="button">Refresh</button></div>
-      <div class="card" style="margin-bottom:14px"><h3>Connect from your phone</h3>
-      <p>Facebook first, then Messenger. The login opens in EVO's browser at home and floats over your chat — never full-screen. You type your password yourself; it is never stored or logged.</p>
+      <div class="card" style="margin-bottom:14px"><h3>Facebook / Messenger</h3>
+      <p>Your password is never stored.</p>
       <div class="row" style="align-items:center">
-        <input class="field" id="connect-password" type="password" placeholder="EVO password (confirm it's you)" autocomplete="current-password" style="max-width:320px">
+        <input class="field" id="connect-password" type="password" placeholder="EVO password" autocomplete="current-password" style="max-width:320px">
         <button class="btn green" id="connect-facebook" type="button">Connect Facebook</button>
         <button class="btn" id="connect-messenger" type="button">Connect Messenger</button>
       </div><p id="connect-status" style="margin-top:8px"></p></div>
       <div class="grid" id="connectors-grid"></div>
-      <div class="panel-head" style="margin-top:30px"><div><h2 style="font-size:22px">Browser</h2><p>EVO's own persistent browser — tabs, logins and downloads stay at home.</p></div></div>
+      <div class="panel-head" style="margin-top:30px"><div><h2 style="font-size:22px">Browser</h2><p></p></div></div>
       <div class="grid">
         <div class="card"><h3>Status</h3><p id="browser-status">Checking…</p>
           <div class="row">
             <button class="btn small" data-action="browser_tabs" data-target="browser-result" type="button">Tabs</button>
-            <button class="btn small" data-action="browser_whereami" data-target="browser-result" type="button">Where am I?</button>
+            <button class="btn small" data-action="browser_whereami" data-target="browser-result" type="button">Page</button>
             <button class="btn small" data-action="browser_screenshot" data-target="browser-result" type="button">Screenshot</button>
-            <button class="btn small" data-action="browser_headed" data-target="browser-result" type="button">Headed</button>
-            <button class="btn small" data-action="browser_headless" data-target="browser-result" type="button">Headless</button>
+            <button class="btn small" data-action="browser_headed" data-target="browser-result" type="button">Show</button>
+            <button class="btn small" data-action="browser_headless" data-target="browser-result" type="button">Hide</button>
           </div></div>
-        <div class="card"><h3>Open or search</h3><p>Results show here. Downloads go to quarantine.</p>
+        <div class="card"><h3>Open</h3><p></p>
           <form class="toolbar" id="browser-form" style="margin:12px 0 0">
-            <input class="field" id="browser-value" placeholder="URL or search…" autocomplete="off" required>
+            <input class="field" id="browser-value" placeholder="Address or search" autocomplete="off" required>
             <button class="btn green" type="submit" name="mode" value="open">Open</button>
             <button class="btn" type="submit" name="mode" value="search">Search</button>
           </form></div>
       </div>
       <div class="result-box" id="browser-result" hidden></div>
-      <div class="panel-head" style="margin-top:30px"><div><h2 style="font-size:22px">Tor / VPN</h2><p>Free routes only: your tailnet, Tor on demand, your own proxies. Fast by default.</p></div></div>
+      <div class="panel-head" style="margin-top:30px"><div><h2 style="font-size:22px">Tor / VPN</h2><p></p></div></div>
       <div class="grid">
         <div class="card"><h3>Route</h3><p id="vpn-status" style="white-space:pre-wrap">Checking…</p>
           <div class="row">
-            <button class="btn small" data-action="browser_whereami" data-target="vpn-result" type="button">Where am I?</button>
-            <button class="btn small" data-action="vpn_proxy" data-target="vpn-result" type="button">Best proxy</button>
-            <button class="btn small danger" data-action="vpn_off" data-target="vpn-result" type="button">Route off</button>
+            <button class="btn small" data-action="browser_whereami" data-target="vpn-result" type="button">Page</button>
+            <button class="btn small" data-action="vpn_proxy" data-target="vpn-result" type="button">Best</button>
+            <button class="btn small danger" data-action="vpn_off" data-target="vpn-result" type="button">Off</button>
           </div></div>
-        <div class="card"><h3>Tor</h3><p>Private, slower. Images and fonts blocked for speed.</p>
+        <div class="card"><h3>Tor</h3><p></p>
           <div class="row">
-            <button class="btn small gold" data-action="tor_on" data-target="vpn-result" type="button">Tor on</button>
-            <button class="btn small" data-action="tor_off" data-target="vpn-result" type="button">Tor off</button>
+            <button class="btn small gold" data-action="tor_on" data-target="vpn-result" type="button">On</button>
+            <button class="btn small" data-action="tor_off" data-target="vpn-result" type="button">Off</button>
           </div></div>
-        <div class="card"><h3>Tailscale exit nodes</h3><p>Send traffic out through one of your own machines.</p>
+        <div class="card"><h3>Exit nodes</h3><p></p>
           <div class="row" id="exit-nodes"></div></div>
       </div>
       <div class="result-box" id="vpn-result" hidden></div>
@@ -1013,7 +986,7 @@ body .swatch.active{border-color:var(--mood2)}
       <div class="panel-head"><div><h2>Agent Tasks</h2></div>
       <div class="spacer"></div><button class="btn" data-refresh type="button">Refresh</button></div>
       <form class="toolbar" id="task-form">
-        <input class="field" id="task-title" placeholder="New task…" maxlength="300" required>
+        <input class="field" id="task-title" placeholder="Task" maxlength="300" required>
         <button class="btn green" type="submit">Add</button>
         <button class="btn gold" id="dispatch-tasks" type="button">Assign</button>
       </form>
@@ -1022,8 +995,8 @@ body .swatch.active{border-color:var(--mood2)}
       <div class="list" id="tasks-list"></div>
       
       <form class="toolbar" id="goal-form">
-        <input class="field" id="goal-title" placeholder="New goal…" maxlength="300" required>
-        <input class="field" id="goal-detail" placeholder="Goal detail…" maxlength="1000">
+        <input class="field" id="goal-title" placeholder="Goal" maxlength="300" required>
+        <input class="field" id="goal-detail" placeholder="Detail" maxlength="1000">
         <button class="btn green" type="submit">Add</button>
       </form>
       <div class="list" id="goals-list"></div>
@@ -1032,36 +1005,36 @@ body .swatch.active{border-color:var(--mood2)}
 
 
     <section class="view" id="view-workspace"><div class="panel-scroll"><div class="panel">
-      <div class="panel-head"><div><h2>Workspace</h2><p id="workspace-subtitle">Where EVO does the work.</p></div>
+      <div class="panel-head"><div><h2>Workspace</h2><p id="workspace-subtitle"></p></div>
       <div class="spacer"></div><button class="btn" data-refresh type="button">Refresh</button></div>
       <div class="grid" id="workspace-cards"></div>
-      <div class="panel-head" style="margin-top:28px"><div><h2 style="font-size:22px">Recent files</h2><p>Newest first, straight from the workspace.</p></div>
-      <div class="spacer"></div><button class="btn green" id="workspace-library" type="button">Open Library</button></div>
+      <div class="panel-head" style="margin-top:28px"><div><h2 style="font-size:22px">Recent</h2><p></p></div>
+      <div class="spacer"></div><button class="btn green" id="workspace-library" type="button">Library</button></div>
       <div class="list" id="workspace-recent"></div>
     </div></div></section>
 
     <section class="view" id="view-library"><div class="panel-scroll"><div class="panel">
-      <div class="panel-head"><div><h2>Library</h2><p>Files, notes and skills. Uploads land in quarantine and never run by themselves.</p></div>
+      <div class="panel-head"><div><h2>Library</h2><p></p></div>
       <div class="spacer"></div>
       <button class="btn green" id="upload-btn" type="button">Upload</button>
       <button class="btn" id="files-refresh" type="button">Refresh</button></div>
       <div class="toolbar">
-        <select class="field" id="file-root" aria-label="File root">
+        <select class="field" id="file-root" aria-label="Folder">
           <option value="workspace">Workspace</option>
           <option value="quarantine">Quarantine</option>
-          <option value="code">EVO code</option>
+          <option value="code">Code</option>
         </select>
-        <input class="field" id="file-filter" type="search" placeholder="Filter this folder">
+        <input class="field" id="file-filter" type="search" placeholder="Filter">
       </div>
       <div class="breadcrumbs" id="breadcrumbs"></div>
       <div class="list" id="files-list"></div>
-      <div class="card" style="margin-top:24px"><h3>Sign a PDF</h3>
-        <p>Upload the PDF and a photo or scan of your signature. Both land in quarantine first; the original is never changed and the signed copy is saved for download.</p>
+      <div class="card" style="margin-top:24px"><h3>Sign PDF</h3>
+        <p></p>
         <label>PDF <input class="field" id="sign-pdf" type="file" accept="application/pdf,.pdf"></label>
-        <label style="display:block;margin-top:9px">Signature image <input class="field" id="sign-sig" type="file" accept="image/*"></label>
+        <label style="display:block;margin-top:9px">Signature <input class="field" id="sign-sig" type="file" accept="image/*"></label>
         <div class="row" style="margin-top:9px">
-          <input class="field" id="sign-date" type="text" placeholder="Date (blank = today)" autocomplete="off" style="flex:1">
-          <select class="field" id="sign-pos" aria-label="Signature position">
+          <input class="field" id="sign-date" type="text" placeholder="Date" autocomplete="off" style="flex:1">
+          <select class="field" id="sign-pos" aria-label="Signature">
             <option value="bottom-left">Bottom left</option>
             <option value="bottom-right">Bottom right</option>
             <option value="top-left">Top left</option>
@@ -1071,41 +1044,35 @@ body .swatch.active{border-color:var(--mood2)}
         </div>
         <div class="result-box" id="sign-result" hidden></div>
       </div>
-      <div class="panel-head" style="margin-top:30px"><div><h2 style="font-size:22px">Notes</h2><p>From EVO at home. Private creator notes stay private.</p></div></div>
+      <div class="panel-head" style="margin-top:30px"><div><h2 style="font-size:22px">Notes</h2><p></p></div></div>
       <div class="grid" id="notes-grid"></div>
-      <div class="panel-head" style="margin-top:30px"><div><h2 style="font-size:22px">Skills</h2><p>Playbooks EVO loads on demand.</p></div></div>
+      <div class="panel-head" style="margin-top:30px"><div><h2 style="font-size:22px">Skills</h2><p></p></div></div>
       <div class="grid" id="skills-grid"></div>
     </div></div></section>
 
     <section class="view" id="view-settings"><div class="panel-scroll"><div class="panel">
-      <div class="panel-head"><div><h2>Settings</h2><p>Voice, model, quiet output and theme. Saved at home.</p></div></div>
+      <div class="panel-head"><div><h2>Settings</h2><p></p></div></div>
       <div class="settings-grid">
-        <div class="card setting"><label for="set-voice">EVO voice</label>
-          <small>Professional, well-spoken, plain words.</small>
+        <div class="card setting"><label for="set-voice">Voice</label>
+          
           <select class="field" id="set-voice"></select>
           <div class="range-row"><span>Pitch</span><input id="set-pitch" type="range" min="0.5" max="2" step="0.05"><output id="pitch-out">1.00</output></div>
           <div class="range-row"><span>Speed</span><input id="set-speed" type="range" min="0.5" max="2" step="0.05"><output id="speed-out">1.00</output></div>
-          <div class="row"><button class="btn small" id="voice-sample" type="button">Play sample</button></div>
+          <div class="row"><button class="btn small" id="voice-sample" type="button">Play</button></div>
         </div>
         <div class="card setting"><label for="set-model">Model</label>
-          <small>Any model plugged into the harness. The agent stays EVO.</small>
+          
           <input class="field" id="set-model" type="text" autocomplete="off" placeholder="evo">
-          <div class="row"><span class="pill ok" id="model-pill">model: evo</span></div>
+          
         </div>
         <div class="card setting"><label>Output</label>
-          <small>Quiet shows the outcome and proof. Code stays folded unless you ask.</small>
-          <div class="switch-row"><div class="grow"><strong>Quiet mode</strong><small style="margin:0">Working spinner, then the result.</small></div>
+          
+          <div class="switch-row"><div class="grow"><strong>Quiet</strong></div>
           <label class="switch"><input id="set-quiet" type="checkbox"><i></i></label></div>
         </div>
-        <div class="card setting"><label>Theme</label>
-          <small>EVO colors, your way.</small>
-          <div class="theme-row" id="theme-row">
-            <button class="swatch" data-theme="evo" type="button"><i style="background:linear-gradient(135deg,#0a2114,#14532d 65%,#8a6d14)"></i>EVO</button>
-            <button class="swatch" data-theme="midnight" type="button"><i style="background:linear-gradient(135deg,#030806,#0f3d24 65%,#8a6d14)"></i>Midnight</button>
-          </div>
-        </div>
-        <div class="card setting"><label>Mood colors</label>
-          <small>EVO face and accents change with feeling. Auto follows listening, thinking, working, speaking, done and error — or pick your own.</small>
+        
+        <div class="card setting"><label>Face colour</label>
+          
           <div class="mood-row" id="mood-row">
             <button class="swatch" data-mood="auto" type="button"><i style="background:linear-gradient(135deg,#4aa8e0,#8a5fd0 40%,#2a7a4a 70%,#d8b84a)"></i>Auto</button>
             <button class="swatch" data-mood="evo" type="button"><i style="background:linear-gradient(135deg,#0a2114,#2a7a4a 65%,#d8b84a)"></i>EVO</button>
@@ -1115,17 +1082,16 @@ body .swatch.active{border-color:var(--mood2)}
             <button class="swatch" data-mood="alert" type="button"><i style="background:linear-gradient(135deg,#380f0a,#b0483a 65%,#ffb0a3)"></i>Alert</button>
             <label class="mood-custom"><input id="set-mood-color" type="color" value="#2a7a4a">Custom</label>
           </div>
-          <small style="margin:10px 0 0">Now: <span id="mood-now">idle</span></small>
-        </div>
+          </div>
         <div class="card setting"><label>Connection</label>
-          <small>Blank address uses this site. Token is optional when signed in.</small>
-          <input class="field" id="set-base" type="text" placeholder="EVO address" autocomplete="off">
-          <input class="field" id="set-token" type="password" placeholder="Token (optional)" autocomplete="off" style="margin-top:9px">
+          
+          <input class="field" id="set-base" type="text" placeholder="Address" autocomplete="off">
+          <input class="field" id="set-token" type="password" placeholder="Token" autocomplete="off" style="margin-top:9px">
         </div>
         <div class="card setting"><label>System</label>
-          <small id="settings-status">Doctor checks model, tools, voice, browser and security.</small>
+          <small id="settings-status"></small>
           <div class="row">
-            <button class="btn small" data-action="doctor" data-target="settings-result" type="button">Run doctor</button>
+            <button class="btn small" data-action="doctor" data-target="settings-result" type="button">Doctor</button>
             <button class="btn small" data-action="markets" data-target="settings-result" type="button">Markets</button>
             <button class="btn small" data-action="market_patterns" data-target="settings-result" type="button">Patterns</button>
           </div>
@@ -1133,7 +1099,7 @@ body .swatch.active{border-color:var(--mood2)}
         </div>
       </div>
       <div class="row" style="margin-top:16px">
-        <button class="btn green" id="save-settings" type="button">Save settings</button>
+        <button class="btn green" id="save-settings" type="button">Save</button>
         <span id="settings-note" style="color:var(--muted)"></span>
       </div>
     </div></div></section>
@@ -1143,7 +1109,7 @@ body .swatch.active{border-color:var(--mood2)}
 <input type="file" id="file-input" hidden multiple>
 <input type="file" id="photos-input" hidden multiple accept="image/*">
 <input type="file" id="camera-input" hidden accept="image/*" capture="environment">
-<div id="drop-overlay">Drop it for EVO<br><small style="font-size:14px;color:var(--muted)">Saved to quarantine, never auto-run</small></div>
+<div id="drop-overlay">Drop file<br><small style="font-size:14px;color:var(--muted)">Saved</small></div>
 <div class="modal" id="camera-modal" hidden role="dialog" aria-modal="true" aria-label="Camera">
   <div class="modal-card">
     <div class="modal-head"><strong>Camera</strong>
@@ -1151,23 +1117,23 @@ body .swatch.active{border-color:var(--mood2)}
         <svg class="ico" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
     <div class="modal-body">
       <video id="camera-video" autoplay playsinline muted></video>
-      <div id="camera-state">Starting camera…</div>
+      <div id="camera-state">Camera</div>
     </div>
     <div class="modal-foot">
-      <button class="btn green" id="camera-capture" type="button">Capture photo</button>
-      <button class="btn" id="camera-file" type="button">Use device camera / file</button>
+      <button class="btn green" id="camera-capture" type="button">Capture</button>
+      <button class="btn" id="camera-file" type="button">Device camera / file</button>
     </div>
   </div>
 </div>
-<div class="modal" id="preview-modal" hidden role="dialog" aria-modal="true" aria-label="File preview">
+<div class="modal" id="preview-modal" hidden role="dialog" aria-modal="true" aria-label="Preview">
   <div class="modal-card">
     <div class="modal-head"><strong id="preview-title">File</strong>
-      <button class="icon-btn" id="preview-close" type="button" aria-label="Close preview">
+      <button class="icon-btn" id="preview-close" type="button" aria-label="Close">
         <svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="modal-body"><pre id="preview-body"></pre></div>
     <div class="modal-foot">
-      <button class="btn green" id="preview-ask" type="button">Ask EVO about this file</button>
-      <button class="btn" id="preview-copy" type="button">Copy text</button>
+      <button class="btn green" id="preview-ask" type="button">Ask about this file</button>
+      <button class="btn" id="preview-copy" type="button">Copy</button>
     </div>
   </div>
 </div>
@@ -1175,7 +1141,7 @@ body .swatch.active{border-color:var(--mood2)}
 <!-- Live browser panel: watch EVO browse, chat stays usable beside it -->
 <section id="browser-panel" aria-label="EVO live browser" aria-hidden="true">
   <div class="bp-bar">
-    <span class="bp-live"><i></i><span id="bp-live-label">IDLE</span></span>
+    <span class="bp-live"><i></i><span id="bp-live-label">Idle</span></span>
     <div class="bp-url">
       <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
       <span id="bp-url">about:blank</span>
@@ -1186,11 +1152,11 @@ body .swatch.active{border-color:var(--mood2)}
   </div>
   <div class="bp-body">
     <div class="bp-frame">
-      <div class="bp-wait" id="bp-wait">EVO's browser is idle. It will appear here when EVO browses.</div>
+      <div class="bp-wait" id="bp-wait"></div>
       <img id="bp-img" alt="Live view of EVO's browser">
     </div>
     <div class="bp-keys" id="bp-keys">
-      <span class="bp-status" id="bp-status">Tap a field in the login, then type here.</span>
+      <span class="bp-status" id="bp-status">Tap a field, then type.</span>
       <input id="bp-type" type="text" placeholder="Type here…" autocomplete="off" autocapitalize="off">
       <button id="bp-send" type="button">Send</button>
       <button id="bp-enter" type="button">Enter</button>
@@ -1198,7 +1164,7 @@ body .swatch.active{border-color:var(--mood2)}
       <button id="bp-scroll-up" type="button">↑</button>
       <button id="bp-scroll-down" type="button">↓</button>
       <button id="bp-back" type="button">Back</button>
-      <button id="bp-cancel" type="button">Cancel login</button>
+      <button id="bp-cancel" type="button">Cancel</button>
     </div>
   </div>
   <div class="bp-resize" id="bp-resize" aria-hidden="true" title="Drag to resize"></div>
@@ -1206,14 +1172,14 @@ body .swatch.active{border-color:var(--mood2)}
 
 
 <!-- Voice face -->
-<div id="voice-overlay" role="dialog" aria-modal="true" aria-label="EVO voice">
+<div id="voice-overlay" role="dialog" aria-modal="true" aria-label="Voice">
   <div class="voice-card">
     <canvas id="voice-canvas" width="760" height="760"></canvas>
     <div class="voice-state" id="voice-state">EVO</div>
-    <div class="voice-text" id="voice-text">Tap talk, speak, EVO answers out loud.</div>
+    <div class="voice-text" id="voice-text"></div>
     <div class="voice-row">
       <button class="voice-talk" id="voice-talk" type="button">Talk</button>
-      <button class="btn" id="voice-speak-toggle" type="button">Spoken reply: on</button>
+      <button class="btn" id="voice-speak-toggle" type="button">Voice on</button>
       <button class="btn" id="voice-close" type="button">Close</button>
     </div>
   </div>
@@ -1243,7 +1209,7 @@ let busy = false;
 
 $('base').value = localStorage.getItem('evo_api_base') || '';
 $('token').value = localStorage.getItem('evo_token') || '';
-document.body.dataset.theme = store.get('evo_theme', 'evo');
+try{localStorage.removeItem('evo_theme')}catch(e){} document.body.dataset.theme='evo';
 /* ---------- mood colors ---------- */
 const MOOD_PALETTES = {
   idle:['#2a7a4a','#d8b84a','#7fd4a8','#ffffff'],
@@ -1358,13 +1324,13 @@ async function enterApp() {
 }
 $('login-form').addEventListener('submit', async e => {
   e.preventDefault();
-  const btn = $('login-btn'); btn.disabled = true; btn.textContent = 'Signing in…';
+  const btn = $('login-btn'); btn.disabled = true; btn.textContent = 'Signing in';
   try {
     await api('/login', {method:'POST',
       body:JSON.stringify({password:$('password').value})});
     $('password').value = '';
     await enterApp();
-    toast('Signed in. EVO is ready.');
+    toast('Signed in');
     if (pendingRetry) { const p = pendingRetry; pendingRetry = '';
       ask(p, {skipAdd:true}); }
   } catch (err) {
@@ -1385,7 +1351,7 @@ $('logout').onclick = async () => {
 
 /* ---------- views ---------- */
 const VIEW_META = {
-  chat:['EVO','Quiet. Outcome + proof.'],
+  chat:['EVO',''],
   tasks:['Agent Tasks',''],
   workspace:['Workspace','Where EVO does the work'],
   library:['Library','Files, notes and skills'],
@@ -1400,12 +1366,9 @@ function showView(name) {
     b.classList.toggle('active', b.dataset.view === name));
   const meta = VIEW_META[name] || VIEW_META.chat;
   const ag = name === 'chat' ? activeAgent() : null;
-  $('view-title').textContent = ag ? 'Agent Task [' + ag.name + ']'
-    : name === 'chat' && activeChat() ? activeChat().title : meta[0];
-  $('view-subtitle').textContent = ag
-    ? agentStatusText(ag) + ' · shares main EVO memory · result goes to main chat'
-    : meta[1];
-  $('prompt').placeholder = ag ? 'Ask main EVO about [' + ag.name + ']…' : 'Ask EVO…';
+  $('view-title').textContent='EVO';
+  
+  $('prompt').placeholder = ag ? 'Ask main EVO about [' + ag.name + ']…' : 'Ask…';
   document.body.classList.remove('drawer-open');
   if (name === 'chat') setTimeout(() => $('prompt').focus(), 80);
 }
@@ -1451,7 +1414,7 @@ function renderChats() {
   const q = $('chat-search').value.trim().toLowerCase();
   const list = $('chat-list'); list.innerHTML = '';
   const shown = chats.filter(c => chatMatches(c, q)).slice(0, 30);
-  if (!shown.length) list.innerHTML = '<div class="empty-note">No chats yet.</div>';
+  if (!shown.length) list.innerHTML = '<div class="empty-note">No chats</div>';
   for (const chat of shown) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -1650,7 +1613,7 @@ document.addEventListener('click', async e => {
     await navigator.clipboard.writeText(code ? code.textContent : '');
     btn.textContent = 'Copied';
     setTimeout(() => btn.textContent = 'Copy', 1600);
-  } catch { toast('Copy blocked by the browser.'); }
+  } catch { toast('Copy failed'); }
 });
 function messageEl(msg) {
   if (msg.role === 'status') {
@@ -1673,7 +1636,7 @@ function messageEl(msg) {
   copy.type = 'button'; copy.className = 'copy-btn'; copy.textContent = 'Copy';
   copy.onclick = async () => {
     try { await navigator.clipboard.writeText(msg.text); toast('Copied.'); }
-    catch { toast('Copy blocked by the browser.'); }
+    catch { toast('Copy failed'); }
   };
   meta.appendChild(copy); bubble.appendChild(meta); row.appendChild(bubble);
   row.addEventListener('click', e => {
@@ -1705,8 +1668,7 @@ function renderThread() {
     const events = (ag.timeline && ag.timeline.length) ? ag.timeline
       : (ag.messages || []).map(m => ({kind:m.role, text:m.text, ts:m.ts}));
     tl.innerHTML = '<div class="now-next">' +
-      '<span><strong>Now:</strong> ' + esc(agentStatusText(ag)) +
-      (ag.activity ? ' · ' + esc(ag.activity) : '') + '</span>' +
+      '<span><strong>' +
       '<span><strong>Next:</strong> ' + esc(ag.next || 'Done.') + '</span></div>' +
       '<ol>' + events.map(e => '<li><time>' + esc(fmtTime((e.ts || 0) * 1000)) +
         '</time>' + esc(e.text || '') + '</li>').join('') + '</ol>';
@@ -1726,7 +1688,7 @@ function renderThread() {
   const chat = activeChat();
   if (!chat || !chat.messages.length) {
     thread.innerHTML = `<div class="welcome"><div class="mark">
-      <div class="logo" role="img" aria-label="EVO-CODE"><svg viewBox="0 0 640 118" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M27 8 L97 8 L97 35 L54 35 L54 42.5 L89 42.5 L89 69.5 L54 69.5 L54 77 L97 77 L97 104 L27 104 Z" fill="#083d1e" fill-rule="evenodd" stroke="#a8842f" stroke-width="3" stroke-linejoin="miter"/><path d="M105 8 L134 8 L140 65 L146 8 L175 8 L153.5 104 L126.5 104 Z" fill="#083d1e" fill-rule="evenodd" stroke="#a8842f" stroke-width="3" stroke-linejoin="miter"/><path d="M183 8 L253 8 L253 104 L183 104 Z M210 35 L226 35 L226 77 L210 77 Z" fill="#083d1e" fill-rule="evenodd" stroke="#a8842f" stroke-width="3" stroke-linejoin="miter"/><path d="M261 48 L301 48 L301 64 L261 64 Z" fill="#8f6f24" stroke="#a8842f" stroke-width="3" stroke-linejoin="miter"/><path d="M379 8 L309 8 L309 104 L379 104 L379 77 L336 77 L336 35 L379 35 Z" fill="#083d1e" fill-rule="evenodd" stroke="#a8842f" stroke-width="3" stroke-linejoin="miter"/><path d="M387 8 L457 8 L457 104 L387 104 Z M414 35 L430 35 L430 77 L414 77 Z" fill="#083d1e" fill-rule="evenodd" stroke="#a8842f" stroke-width="3" stroke-linejoin="miter"/><path d="M465 8 L515 8 L535 28 L535 84 L515 104 L465 104 Z M492 35 L503 35 L508 47 L508 65 L503 77 L492 77 Z" fill="#083d1e" fill-rule="evenodd" stroke="#a8842f" stroke-width="3" stroke-linejoin="miter"/><path d="M543 8 L613 8 L613 35 L570 35 L570 42.5 L605 42.5 L605 69.5 L570 69.5 L570 77 L613 77 L613 104 L543 104 Z" fill="#083d1e" fill-rule="evenodd" stroke="#a8842f" stroke-width="3" stroke-linejoin="miter"/></svg></div>
+      <div class="logo" role="img" aria-label="EVO-CODE"><svg viewBox="0 0 640 118" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M27 8 L97 8 L97 35 L54 35 L54 42.5 L89 42.5 L89 69.5 L54 69.5 L54 77 L97 77 L97 104 L27 104 Z" fill="#072716" fill-rule="evenodd" stroke="#9a7a24" stroke-width="3" stroke-linejoin="miter"/><path d="M105 8 L134 8 L140 65 L146 8 L175 8 L153.5 104 L126.5 104 Z" fill="#072716" fill-rule="evenodd" stroke="#9a7a24" stroke-width="3" stroke-linejoin="miter"/><path d="M183 8 L253 8 L253 104 L183 104 Z M210 35 L226 35 L226 77 L210 77 Z" fill="#072716" fill-rule="evenodd" stroke="#9a7a24" stroke-width="3" stroke-linejoin="miter"/><path d="M261 48 L301 48 L301 64 L261 64 Z" fill="#9a7a24" stroke="#9a7a24" stroke-width="3" stroke-linejoin="miter"/><path d="M379 8 L309 8 L309 104 L379 104 L379 77 L336 77 L336 35 L379 35 Z" fill="#072716" fill-rule="evenodd" stroke="#9a7a24" stroke-width="3" stroke-linejoin="miter"/><path d="M387 8 L457 8 L457 104 L387 104 Z M414 35 L430 35 L430 77 L414 77 Z" fill="#072716" fill-rule="evenodd" stroke="#9a7a24" stroke-width="3" stroke-linejoin="miter"/><path d="M465 8 L515 8 L535 28 L535 84 L515 104 L465 104 Z M492 35 L503 35 L508 47 L508 65 L503 77 L492 77 Z" fill="#072716" fill-rule="evenodd" stroke="#9a7a24" stroke-width="3" stroke-linejoin="miter"/><path d="M543 8 L613 8 L613 35 L570 35 L570 42.5 L605 42.5 L605 69.5 L570 69.5 L570 77 L613 77 L613 104 L543 104 Z" fill="#072716" fill-rule="evenodd" stroke="#9a7a24" stroke-width="3" stroke-linejoin="miter"/></svg></div>
       <div class="goldline"></div><div class="gold2"></div><div class="gold3"></div></div></div>`;
     return;
   }
@@ -1751,7 +1713,7 @@ function addMessage(role, text, thumbs) {
     const welcome = $('thread').querySelector('.welcome');
     if (welcome) renderThread();
     else { $('thread').appendChild(messageEl(msg)); scrollLog(); }
-    if (currentView === 'chat') $('view-title').textContent = chat.title;
+    if (currentView === 'chat') $('view-title').textContent='EVO';
   }
   return msg;
 }
@@ -1903,12 +1865,12 @@ if (SR) {
   $('mic').onclick = () => {
     const r = new SR(); r.lang = 'en-NZ';
     r.onresult = e => { $('prompt').value = e.results[0][0].transcript; ask(); };
-    r.onerror = () => { setMood('error', 3000); toast('Voice input did not catch that.'); };
+    r.onerror = () => { setMood('error', 3000); toast('Did not catch that.'); };
     r.onend = () => { if (moodState === 'listening') setMood('idle'); };
-    setMood('listening'); r.start(); toast('Listening…');
+    setMood('listening'); r.start(); toast('Listening');
   };
 } else {
-  $('mic').onclick = () => toast('Voice input is not supported in this browser.');
+  $('mic').onclick = () => toast('Voice not supported.');
 }
 
 /* ---------- actions ---------- */
@@ -1936,7 +1898,7 @@ async function runAction(action, targetId, value, btn) {
     if (!target) setMood('done', 2600);
     if (out.audio_b64) {
       const audio = new Audio('data:audio/wav;base64,' + out.audio_b64);
-      audio.play().catch(() => toast('Tap Play sample again to hear it.'));
+      audio.play().catch(() => toast('Tap Play again to hear it.'));
     }
     if (['tor_on','tor_off','vpn_off','vpn_proxy','vpn_exit',
          'browser_headed','browser_headless'].includes(action))
@@ -1956,7 +1918,7 @@ document.querySelectorAll('[data-action]').forEach(btn =>
   btn.onclick = () => runAction(btn.dataset.action, btn.dataset.target, '', btn));
 document.querySelectorAll('[data-refresh]').forEach(btn =>
   btn.onclick = async () => { btn.disabled = true;
-    await refreshDashboard(); btn.disabled = false; toast('Refreshed.'); });
+    await refreshDashboard(); btn.disabled = false; toast('Done'); });
 $('browser-form').addEventListener('submit', e => {
   e.preventDefault();
   const mode = e.submitter && e.submitter.value === 'search'
@@ -2003,7 +1965,7 @@ function renderTasks() {
   for (const t of tasks) {
     const row = document.createElement('div'); row.className = 'list-item';
     row.innerHTML = `<div class="grow"><strong>${esc(t.title)}</strong>
-      ${t.now ? `<small><strong>Now:</strong> ${esc(t.now)}</small>` : ''}
+      ${t.now ? `<small><strong>` : ''}
       ${t.next ? `<small><strong>Next:</strong> ${esc(t.next)}</small>` : ''}
       ${t.result ? `<small>${esc(String(t.result).slice(0, 160))}</small>` : ''}</div>
       ${statusPill(t.status)}
@@ -2020,7 +1982,7 @@ function renderTasks() {
         } else {
           await api('/tasks/update', {method:'POST', body:JSON.stringify(
             {id:t.id, status:'done'})});
-          toast('Task updated.');
+          toast('Saved');
         }
         await refreshDashboard(false);
       } catch (e) { toast(e.message); b.disabled = false; }
@@ -2058,7 +2020,7 @@ function renderGoals() {
       try {
         await api('/goals/update', {method:'POST',
           body:JSON.stringify({id:g.id, status})});
-        await refreshDashboard(false); toast('Goal updated.');
+        await refreshDashboard(false); toast('Saved');
       } catch (err) { toast(err.message); b.disabled = false; }
     });
     list.appendChild(row);
@@ -2070,7 +2032,7 @@ $('goal-form').addEventListener('submit', async e => {
     await api('/goals', {method:'POST', body:JSON.stringify(
       {title:$('goal-title').value.trim(), detail:$('goal-detail').value.trim()})});
     $('goal-title').value = ''; $('goal-detail').value = '';
-    await refreshDashboard(false); toast('Goal added.');
+    await refreshDashboard(false); toast('Saved');
   } catch (err) { toast(err.message); }
 });
 
@@ -2089,24 +2051,24 @@ function renderWorkspace() {
   $('workspace-cards').innerHTML = cards.map(([title, value, body]) =>
     `<div class="card"><p style="font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase">${esc(title)}</p>
      <h3 style="font-size:34px;margin:4px 0">${esc(value)}</h3><p>${esc(body)}</p></div>`).join('') +
-    `<div class="card"><h3>Quick actions</h3><p>Check the system or put EVO to work.</p>
+    `<div class="card"><h3></h3><p></p>
      <div class="row">
        <button class="btn small" type="button" id="ws-doctor">Doctor</button>
        <button class="btn small" type="button" id="ws-markets">Markets</button>
-       <button class="btn small green" type="button" id="ws-chat">Ask EVO</button>
+       <button class="btn small green" type="button" id="ws-chat">Ask</button>
      </div></div>`;
   $('ws-doctor').onclick = e => runAction('doctor', '', '', e.currentTarget);
   $('ws-markets').onclick = e => runAction('markets', '', '', e.currentTarget);
   $('ws-chat').onclick = () => { showView('chat'); $('prompt').focus(); };
   const list = $('workspace-recent'); list.innerHTML = '';
   const recent = w.recent || [];
-  if (!recent.length) list.innerHTML = '<div class="empty-note">No files yet.</div>';
+  if (!recent.length) list.innerHTML = '<div class="empty-note">No files</div>';
   for (const item of recent) {
     const row = document.createElement('div'); row.className = 'list-item';
     row.innerHTML = `<div class="file-icon">▤</div>
       <div class="grow"><strong>${esc(item.path)}</strong>
       <small>${fmtSize(item.size)} · ${esc(fmtTime(item.modified * 1000))}</small></div>
-      <button class="btn small" type="button">Ask EVO</button>`;
+      <button class="btn small" type="button">Ask</button>`;
     row.querySelector('button').onclick = () =>
       ask(`Look at workspace/${item.path} and tell me what it is. Outcome + proof only.`);
     list.appendChild(row);
@@ -2118,25 +2080,25 @@ $('workspace-library').onclick = () => showView('library');
 function renderLibraryNotes() {
   const notes = $('notes-grid'); notes.innerHTML = '';
   const items = dashboard?.notes || [];
-  if (!items.length) notes.innerHTML = '<div class="empty-note">No notes yet.</div>';
+  if (!items.length) notes.innerHTML = '<div class="empty-note">No notes</div>';
   for (const n of items) {
     const card = document.createElement('div'); card.className = 'card';
     card.innerHTML = `<span class="pill">${esc(n.kind)}</span>
       <h3 style="margin-top:10px">${esc(n.title)}</h3><p>${esc(n.body)}</p>
       <div class="row"><small style="color:var(--faint)">${esc(n.source)}</small>
-      <button class="btn small" type="button">Ask EVO</button></div>`;
+      <button class="btn small" type="button">Ask</button></div>`;
     card.querySelector('button').onclick = () =>
       ask(`Summarize this note and tell me anything I should act on: ${n.title}. ${n.body}`);
     notes.appendChild(card);
   }
   const skills = $('skills-grid'); skills.innerHTML = '';
   const list = dashboard?.skills || [];
-  if (!list.length) skills.innerHTML = '<div class="empty-note">No skills yet — ask EVO to save one.</div>';
+  if (!list.length) skills.innerHTML = '<div class="empty-note">No skills</div>';
   for (const s of list) {
     const card = document.createElement('div'); card.className = 'card';
     card.innerHTML = `<h3>${esc(s.title)}</h3><p>${esc(s.body || s.name)}</p>
       <div class="row"><span class="pill ok">${esc(s.name)}</span>
-      <button class="btn small" type="button">Run in chat</button></div>`;
+      <button class="btn small" type="button">Run</button></div>`;
     card.querySelector('button').onclick = () =>
       ask(`Run the ${s.name} skill. Report outcome + proof only.`);
     skills.appendChild(card);
@@ -2168,7 +2130,7 @@ function renderFiles() {
   if (fileState.path) {
     const up = document.createElement('div'); up.className = 'list-item';
     up.innerHTML = `<div class="file-icon">↑</div><div class="grow"><strong>..</strong>
-      <small>Up one folder</small></div><button class="btn small" type="button">Open</button>`;
+      <small>Up</small></div><button class="btn small" type="button">Open</button>`;
     up.querySelector('button').onclick = () =>
       loadFiles(fileState.root, fileState.parent || '');
     list.appendChild(up);
@@ -2185,7 +2147,7 @@ function renderFiles() {
         esc(fmtTime(item.modified * 1000))}</small></div>
       <button class="btn small ${item.dir ? 'green' : ''}" type="button">${
         item.dir ? 'Open' : 'Preview'}</button>
-      ${item.dir ? '' : '<button class="btn small" type="button">Ask EVO</button>'}`;
+      ${item.dir ? '' : '<button class="btn small" type="button">Ask</button>'}`;
     const buttons = row.querySelectorAll('button');
     buttons[0].onclick = () => item.dir
       ? loadFiles(fileState.root, item.path) : previewFile(item);
@@ -2202,7 +2164,7 @@ async function previewFile(item) {
     const out = await api('/file?root=' + encodeURIComponent(fileState.root) +
                           '&path=' + encodeURIComponent(item.path));
     previewState = {...out, root:fileState.root};
-    $('preview-title').textContent = out.path;
+    $('preview-title').textContent = name || 'File';
     $('preview-body').textContent = out.text +
       (out.truncated ? '\n\n[truncated]' : '');
     $('preview-modal').hidden = false;
@@ -2215,7 +2177,7 @@ $('preview-modal').addEventListener('click', e => {
 $('preview-copy').onclick = async () => {
   if (!previewState) return;
   try { await navigator.clipboard.writeText(previewState.text); toast('Copied.'); }
-  catch { toast('Copy blocked by the browser.'); }
+  catch { toast('Copy failed'); }
 };
 $('preview-ask').onclick = () => {
   if (!previewState) return;
@@ -2322,11 +2284,11 @@ $('upload-btn').onclick = () => pickUpload(false);
 $('sign-btn').onclick = async () => {
   const pdf = $('sign-pdf').files[0], sig = $('sign-sig').files[0];
   const box = $('sign-result'); box.hidden = false;
-  if (!pdf || !sig) { box.textContent = 'Pick the PDF and your signature image first.'; return; }
+  if (!pdf || !sig) { box.textContent = 'Pick PDF and signature.'; return; }
   if (pdf.size > 8 * 1024 * 1024 || sig.size > 8 * 1024 * 1024) {
-    box.textContent = 'Files must be 8 MB or under.'; return;
+    box.textContent = 'Max 8 MB.'; return;
   }
-  const btn = $('sign-btn'); btn.disabled = true; box.textContent = 'Signing…';
+  const btn = $('sign-btn'); btn.disabled = true; box.textContent = 'Signing';
   try {
     const pdfOut = await uploadToQuarantine(pdf);
     const sigOut = await uploadToQuarantine(sig);
@@ -2338,11 +2300,11 @@ $('sign-btn').onclick = async () => {
     box.textContent = out.text || 'Signed.';
     if (out.download) {
       const a = document.createElement('a');
-      a.href = base() + out.download; a.textContent = 'Download signed PDF';
+      a.href = base() + out.download; a.textContent = 'Download';
       a.className = 'btn green'; a.style.marginTop = '9px';
       box.appendChild(document.createElement('br')); box.appendChild(a);
     }
-    toast('Signed PDF ready.');
+    toast('Done');
   } catch (err) { box.textContent = 'Error: ' + err.message; }
   finally { btn.disabled = false; }
 };
@@ -2352,7 +2314,7 @@ $('file-input').addEventListener('change', async e => {
   if (uploadFromChat) { await addAttachments(files); return; }
   for (const file of files) {
     if (file.size > 8 * 1024 * 1024) { toast(file.name + ' is over 8 MB.'); continue; }
-    toast('Uploading to quarantine…');
+    toast('Uploading');
     try {
       const out = await uploadToQuarantine(file);
       toast('Quarantined: ' + out.name);
@@ -2393,7 +2355,7 @@ async function openCamera() {
   setPlusMenu(false);
   if (document.activeElement) document.activeElement.blur();
   $('camera-modal').hidden = false;
-  $('camera-state').textContent = 'Starting camera…';
+  $('camera-state').textContent = 'Camera';
   if (!navigator.mediaDevices?.getUserMedia) {
     $('camera-state').textContent =
       'Live camera not available here — use the device camera button below.';
@@ -2403,7 +2365,7 @@ async function openCamera() {
     cameraStream = await navigator.mediaDevices.getUserMedia(
       {video:{facingMode:'environment'}, audio:false});
     $('camera-video').srcObject = cameraStream;
-    $('camera-state').textContent = 'Point, capture, send it to EVO vision.';
+    $('camera-state').textContent = '';
   } catch {
     $('camera-state').textContent =
       'Camera permission blocked — use the device camera button below.';
@@ -2427,14 +2389,14 @@ $('camera-input').addEventListener('change', async e => {
 $('camera-capture').onclick = () => {
   const video = $('camera-video');
   if (!cameraStream || !video.videoWidth) {
-    toast('Camera is not live — use the device camera button.');
+    toast('Use device camera.');
     return;
   }
   const c = document.createElement('canvas');
   c.width = video.videoWidth; c.height = video.videoHeight;
   c.getContext('2d').drawImage(video, 0, 0);
   c.toBlob(async blob => {
-    if (!blob) { toast('Capture failed.'); return; }
+    if (!blob) { toast('Failed.'); return; }
     const name = 'photo-' + new Date().toISOString().replace(/[:.]/g, '-') + '.jpg';
     closeCamera();
     await addAttachments([new File([blob], name, {type:'image/jpeg'})]);
@@ -2443,8 +2405,8 @@ $('camera-capture').onclick = () => {
 
 /* ---------- connectors / browser / tor ---------- */
 const CONNECTOR_HELP = {
-  facebook:'Connect from your phone below — login floats over chat, session saves on EVO.',
-  messenger:'Connect from your phone below, after Facebook.',
+  facebook:'Facebook / Messenger below — login floats over chat, session saves on EVO.',
+  messenger:'Facebook / Messenger below, after Facebook.',
   gmail:'OAuth app or encrypted token at home. Email tools are ready.',
   google_calendar:'OAuth app or encrypted token at home.',
   google_drive:'OAuth app or encrypted token at home.',
@@ -2460,7 +2422,7 @@ function renderConnectors() {
         <span class="pill ${c.connected ? 'ok' : 'warn'}">${esc(c.state)}</span></div>
       <p>${esc(CONNECTOR_HELP[c.name] || 'Connect at home; tokens stay encrypted.')}</p>
       <p style="margin-top:8px"><small>${esc((c.scopes || []).join(' · '))}</small></p>
-      <div class="row"><button class="btn small" type="button">Ask EVO</button></div>`;
+      <div class="row"><button class="btn small" type="button">Ask</button></div>`;
     card.querySelector('button').onclick = () =>
       ask(`Check the ${c.name} connector status and tell me the exact next step. Do not invent a connection.`);
     grid.appendChild(card);
@@ -2474,7 +2436,7 @@ function renderBrowserVpn() {
   $('vpn-status').textContent = v.text || 'Unknown';
   const exits = $('exit-nodes'); exits.innerHTML = '';
   const nodes = v.exit_nodes || [];
-  if (!nodes.length) exits.innerHTML = '<span class="pill warn">No exit nodes offered</span>';
+  if (!nodes.length) exits.innerHTML = '<span class="pill warn">None</span>';
   for (const node of nodes) {
     const b2 = document.createElement('button');
     b2.type = 'button';
@@ -2484,7 +2446,7 @@ function renderBrowserVpn() {
     exits.appendChild(b2);
   }
   const off = document.createElement('button');
-  off.type = 'button'; off.className = 'btn small'; off.textContent = 'Exit off';
+  off.type = 'button'; off.className = 'btn small'; off.textContent = 'Off';
   off.onclick = () => runAction('vpn_exit', 'vpn-result', 'off', off);
   exits.appendChild(off);
 }
@@ -2506,7 +2468,6 @@ function applySettings() {
   $('pitch-out').textContent = Number(settings.pitch || 1).toFixed(2);
   $('speed-out').textContent = Number(settings.speed || 1).toFixed(2);
   $('set-model').value = settings.model || 'evo';
-  $('model-pill').textContent = 'model: ' + (settings.model || 'evo');
   $('set-quiet').checked = !!settings.quiet;
   $('set-base').value = $('base').value;
   $('set-token').value = $('token').value;
@@ -2561,8 +2522,8 @@ $('save-settings').onclick = async e => {
     })});
     settings = {...settings, ...out.settings};
     applySettings();
-    $('settings-note').textContent = 'Saved at home.';
-    toast('Settings saved.');
+    $('settings-note').textContent = 'Saved';
+    toast('Saved');
     refreshDashboard(false);
   } catch (err) {
     $('settings-note').textContent = err.message;
@@ -2585,7 +2546,7 @@ function bpApplyMeta(m) {
   if ($('bp-img').classList.contains('on')) { wait.hidden = true; return; }
   wait.hidden = false;
   wait.textContent = (m.state === 'closed' || !m.has_shot)
-    ? "EVO's browser is idle. It will appear here when EVO browses."
+    ? ""
     : 'Loading the last browser frame…';
 }
 async function bpPollShot() {
@@ -2601,7 +2562,7 @@ async function bpPollShot() {
         const wait = $('bp-wait');
         if (!$('bp-img').classList.contains('on')) {
           wait.hidden = false;
-          wait.textContent = 'Sign in again to watch EVO browse.';
+          wait.textContent = 'Sign in again.';
         }
       } else bpApplyMeta(state || {active:false, has_shot:false, state:'closed'});
     } else {
@@ -2626,7 +2587,7 @@ async function bpPollShot() {
     const wait = $('bp-wait');
     if (!$('bp-img').classList.contains('on')) {
       wait.hidden = false;
-      wait.textContent = 'Browser view reconnecting…';
+      wait.textContent = 'Reconnecting';
     }
   }
   bpShotBusy = false;
@@ -2646,7 +2607,7 @@ function openBrowserPanel() {
   panel.setAttribute('aria-hidden', 'false');
   if (!$('bp-img').classList.contains('on')) {
     const wait = $('bp-wait');
-    wait.hidden = false; wait.textContent = 'Checking EVO browser…';
+    wait.hidden = false; wait.textContent = 'Checking';
   }
   bpPollState();
   bpScheduleShot();
@@ -2768,7 +2729,7 @@ async function startConnect(service) {
     bpTakeover = out.session; bpSeq = 0;
     openBrowserPanel();  // floating over chat, normal chat stays
     bpApplyTakeover(out.state);
-    $('connect-status').textContent = 'Login open in the floating panel.';
+    $('connect-status').textContent = 'Login open.';
   } catch (err) {
     pw.value = '';
     $('connect-status').textContent = err.message;
@@ -2851,9 +2812,8 @@ async function agentsPoll() {
           renderThread();
           const ag = activeAgent();
           if (ag) {
-            $('view-title').textContent = 'Agent Task [' + ag.name + ']';
-            $('view-subtitle').textContent = agentStatusText(ag) +
-              ' · shares main EVO memory · result goes to main chat';
+            $('view-title').textContent='EVO';
+            
           }
           if (!nearBottom) requestAnimationFrame(() => { log.scrollTop = keepTop; });
         }
@@ -2984,7 +2944,7 @@ function openVoice() {
   document.body.classList.add('voice-open');
   $('voice-speak-toggle').textContent =
     'Spoken reply: ' + (voiceSpeakOn ? 'on' : 'off');
-  setVoiceMode('idle', 'Tap talk, speak, EVO answers out loud.');
+  setVoiceMode('idle', '');
   cancelAnimationFrame(voiceAnim);
   voiceAnim = requestAnimationFrame(drawVoiceFace);
 }
@@ -3041,7 +3001,7 @@ $('voice-talk').onclick = () => {
   }
   voiceRec = new SR2();
   voiceRec.lang = 'en-NZ'; voiceRec.interimResults = true;
-  setVoiceMode('listening', 'Listening…');
+  setVoiceMode('listening', 'Listening');
   voiceRec.onresult = e => {
     const text = [...e.results].map(r => r[0].transcript).join(' ').trim();
     if (text) $('voice-text').textContent = '“' + text + '”';
@@ -3063,5 +3023,28 @@ if (!chats.some(c => c.id === activeId)) activeId = chats[0].id;
 renderChats(); renderAgents(); renderThread(); autoGrow();
 checkLogin();
 </script>
+<style id="locked-polish">
+:root{--bg:#000;--green:#072716;--gold:#9a7a24;--gold2:#9a7a24;--bright:#125c34;--text:#cfd8d2;--line:rgba(154,122,36,.35);--line2:#125c34}
+body{color:#cfd8d2}
+.msg{background:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important;color:#cfd8d2!important}
+.msg.evo{border:1px solid #9a7a24!important}
+.msg.me{border:1px solid #125c34!important}
+.msg h1,.msg h2,.msg h3,.msg h4{font-size:15.5px;color:#cfd8d2;font-weight:600}
+.msg strong{color:#cfd8d2;font-weight:600}.msg em{color:#cfd8d2}
+.msg li::marker{color:#cfd8d2}.msg a{color:#cfd8d2}.msg a:hover{color:#9a7a24}
+.msg th{background:rgba(7,39,22,.6);color:#cfd8d2}
+.send-btn,.plus-btn{background:#072716!important;border:1px solid #9a7a24!important;color:#cfd8d2!important}
+.send-btn:hover,.plus-btn:hover{border-color:#9a7a24!important;color:#cfd8d2!important;filter:none}
+.plus-btn[aria-expanded="true"]{background:#072716!important;border-color:#9a7a24!important;color:#cfd8d2!important}
+.avatar,.brand-mark{border-color:#9a7a24!important;color:#9a7a24!important;background:#072716!important}
+.nav-btn.active{border-color:#9a7a24!important}
+.composer:focus-within{border-color:#9a7a24!important;box-shadow:none!important}
+#working{color:#9a7a24!important}.spinner{border-top-color:#9a7a24!important}
+.top-title strong{color:#9a7a24}.top-title small{display:none}
+.primary,.btn.green{background:#072716!important;border-color:#9a7a24!important;color:#cfd8d2!important}
+.plus-item{color:#cfd8d2!important}.plus-item:hover{color:#cfd8d2!important}.plus-item .ico{color:#9a7a24}
+.composer textarea{order:1}.composer .plus-btn{order:2}.composer .send-btn{order:3}
+.composer{flex-direction:row!important}
+</style>
 </body>
 </html>

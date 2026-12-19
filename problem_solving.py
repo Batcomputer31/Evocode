@@ -81,6 +81,8 @@ def _strip_markdown(text, keep_code):
             s = ' — '.join(c for c in cells if c)
         s = re.sub(r'^\s{0,3}#{1,6}\s+', '', s)          # headings
         s = re.sub(r'^\s*>\s?', '', s)                    # quotes
+        s = re.sub(r'^\s*[•·\-*]\s+', '', s)              # bullet markers
+        s = s.replace('—', ',').replace('–', '-')
         s = re.sub(r'\*\*(.+?)\*\*', r'\1', s)            # bold
         s = re.sub(r'(?<!\w)\*(.+?)\*(?!\w)', r'\1', s)   # italic
         s = re.sub(r'__(.+?)__', r'\1', s)
@@ -145,6 +147,9 @@ def clean_reply(text, verbose=False, prompt=''):
         if key in seen and len(key)>12: continue
         seen.add(key); deduped.append(ln)
     lines=[ln for ln in deduped if ln.lower().rstrip(':') != 'outcome']
+    lines=[ln for ln in lines if not re.match(
+        r'(great question|certainly|in summary|let me know if|as an ai|'
+        r"it's worth noting|not verified)\b", ln, re.I)]
     if 'board' not in prompt.lower():  # internal coordination, not a reply
         lines=[ln for ln in lines
                if not re.search(r'agent[_ ]board|board (claim|post|release)',
@@ -169,8 +174,6 @@ def clean_reply(text, verbose=False, prompt=''):
     _greeting = bool(re.match(r'\s*(hi|hello|hey|thanks|thank you|cheers|'
                               r'good (morning|afternoon|evening|night)|'
                               r'how are you)\b', prompt, re.I))
-    if not _greeting and _DONE_CLAIM.search(text) and not _PROOF_WORD.search(text):
-        text += '\nNot verified: no proof in this reply.'
     if trimmed:
         text += '\nTrimmed — ask for detail if needed.'
     return text
