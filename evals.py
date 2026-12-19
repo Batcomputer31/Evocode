@@ -643,10 +643,11 @@ def gate_offline():
             'function startMic()', "setMicState('recording')",
             "$('voice-send').onclick", "$('voice-cancel').onclick",
             '.composer .plus-btn{order:1}', '.composer .mic-btn{order:5}',
-            'placeholder="Ask…"', 'min-height:38px!important'))
+            'placeholder="Ask…"', 'min-height:38px!important',
+            'calc(28px + env(safe-area-inset-bottom))'))
             and 'id="view-title"' not in _html
             and '(Enter sends)' not in _html,
-            'composer plus left, mic right, thin bar Ask only, no top EVO title, Send/Cancel when recording'))
+            'composer plus left, mic right, thin bar raised Ask only, no top EVO title, Send/Cancel when recording'))
     except Exception as _e:
         checks.append((False, f'composer mic smoke: {_e}'))
     try:
