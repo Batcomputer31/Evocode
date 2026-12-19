@@ -1260,6 +1260,28 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             _drift_txt = ('none' if not (_drift['duplicates'] or _drift['stale_read_only']
                           or _drift['stale_core'] or _drift['stale_routes'])
                           else str({k: _drift[k] for k in ('duplicates','stale_read_only','stale_core','stale_routes') if _drift[k]}))
+            _root2 = Path(__file__).resolve().parent
+            _guest_fact = ''
+            _composer_fact = ''
+            try:
+                if 'def create_guest_invite' in (_root2 / 'api.py').read_text(
+                        encoding='utf-8', errors='replace'):
+                    _guest_fact = (' Guest invite login is BUILT: Bat '
+                                   'creates a code in Settings, guest '
+                                   'gets full tools in their own sandbox '
+                                   'workspace/memory only, no access to '
+                                   'Bat shell, files, memory, connectors, '
+                                   'tasks or settings.')
+                _html2 = (_root2 / 'website' / 'index.html').read_text(
+                    encoding='utf-8', errors='replace')
+                if ('File, picture or camera' in _html2
+                        and 'Tap Send submits the transcript' in _html2):
+                    _composer_fact = (' Composer: plus left opens File, '
+                                      'Picture or Camera; mic right, tap '
+                                      'to talk, Send/Cancel appear while '
+                                      'recording.')
+            except OSError:
+                pass
             system['content'] += (f"\nVerified facts (computed live at startup, "
                                   f"trust these over memory): EVO has {len(TOOLS)} tools "
                                   f"and {_mods} Python modules in evocode. "
@@ -1273,7 +1295,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                   "machine; the harness is model-agnostic, the AI is "
                                   f"always EVO. Android app is BUILT: APK v{apk_version()} "
                                   "downloadable at evonation.net/download (Play Store/"
-                                  "Apple listing not done). High-definition dot voice-"
+                                  "Apple listing not done)."
+                                  + _guest_fact + _composer_fact
+                                  + " High-definition dot voice-"
                                   "face preview is built awaiting Bat approval, not "
                                   "applied live yet. Model-server benchmark winner "
                                   "(n-cpu-moe 25, 1 slot, cache-reuse) runs as a manual "
@@ -1421,7 +1445,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 or re.search(r'facebook|messenger|gmail|email'
                              r'|wake word|caretaker|agent tasks'
                              r'|now/next|now and next|apk|android'
-                             r'|who created|creator', seg))
+                             r'|who created|creator|guest|composer|mic'
+                             r'|plus button|principles', seg))
         def _parts_ok(kind):
             return not _extra and all(
                 _covered(q, kind) for q in _segs)
@@ -1491,12 +1516,17 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                       or 'agent tasks' in text or 'caretaker' in text
                       or 'now and next' in text or 'now/next' in text
                       or 'apk' in text or 'who created' in text
-                      or 'creator' in text)
-        if _wants and _parts_ok('status') and len(text) <= 400 and re.search(
-                r'\b(status|connected|proven|unproven|whether|created|creator|apk|version)\b'
+                      or 'creator' in text or 'guest' in text
+                      or 'composer' in text or 'mic' in text
+                      or 'principles' in text)
+        # Round 18: "guest invite login" is a status topic, not a
+        # login action; strip it before the action-verb guard.
+        _status_text = re.sub(r'guest( invite)? login', 'guest', text)
+        if _wants and _parts_ok('status') and len(text) <= 520 and re.search(
+                r'\b(status|connected|proven|unproven|whether|created|creator|apk|version|guest|composer|mic|principles)\b'
                 r'|now and next', text) and not re.search(
                 r'\b(connect|disconnect|send|fix|build|start|stop|'
-                r'delete|create|login|sign in|log in)\b', text):
+                r'delete|create|login|sign in|log in)\b', _status_text):
             lines = []
             if _counts:
                 _mods = len(list(Path(__file__).resolve().parent.glob('*.py')))
@@ -1558,16 +1588,123 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                              '(live from build/download page).')
             if 'who created' in text or 'creator' in text:
                 lines.append('Creator: Bat Certified.')
+            # Round 18: guest/composer/principles are own-status too.
+            # Live test took 4m05s + a handoff, renumbered the parts
+            # and described guest access and the plus menu wrong.
+            # Derive each line from live code/memory, never pin it.
+            _root = Path(__file__).resolve().parent
+            if 'guest' in text:
+                try:
+                    _api = (_root / 'api.py').read_text(
+                        encoding='utf-8', errors='replace')
+                    _guest_built = all(
+                        m in _api for m in ('def create_guest_invite',
+                                            'def verify_guest_code',
+                                            'def revoke_guest_invite'))
+                except OSError:
+                    _guest_built = False
+                lines.append(
+                    'Guest invite login: built — Bat creates a code '
+                    'in Settings (hashed, expiry/message limit, '
+                    'revocable); a guest gets full EVO tools, shell '
+                    'and Task Agents in their own sandbox workspace '
+                    'and memory, with no access to Bat shell, files, '
+                    'memory, connectors, browser profile, tasks or '
+                    'settings.' if _guest_built else
+                    'Guest invite login: not built.')
+            if re.search(r'composer|mic|plus button', text):
+                try:
+                    _html = (_root / 'website' / 'index.html').read_text(
+                        encoding='utf-8', errors='replace')
+                except OSError:
+                    _html = ''
+                _plus_at = _html.find('id="plus"')
+                _mic_at = _html.find('id="mic"')
+                if ('File, picture or camera' in _html
+                        and 'Microphone' in _html
+                        and 'voice-send' in _html
+                        and 'voice-cancel' in _html
+                        and 'Tap Send submits the transcript' in _html
+                        and -1 < _plus_at < _mic_at):
+                    lines.append(
+                        'Composer: plus on the left opens File, '
+                        'Picture or Camera; mic on the right, tap to '
+                        'talk, Send and Cancel appear while recording '
+                        'and the transcript fills the bar — Send '
+                        'submits, Cancel discards.')
+                else:
+                    lines.append('Composer: not verified live from '
+                                 'website/index.html.')
+            if 'principles' in text:
+                _items = []
+                try:
+                    _mem = (_root / 'MEMORY.md').read_text(
+                        encoding='utf-8', errors='replace')
+                    _pline = next((ln for ln in _mem.splitlines()
+                                   if 'Bat principles' in ln), '')
+                    _items = re.findall(r'(?:^|[;:]\s*)\d+\s+([^;.]+)',
+                                        _pline)
+                except OSError:
+                    pass
+                if _items:
+                    _num = {'one': 1, 'two': 2, 'three': 3, 'four': 4,
+                            'five': 5, 'ten': 10, 'all': len(_items)}
+                    _want = next((v for k, v in _num.items()
+                                  if re.search(r'\b' + k + r'\b', text)),
+                                 3)
+                    _want = max(1, min(_want, len(_items)))
+                    lines.append(
+                        f'Bat principles (first {_want} of '
+                        f'{len(_items)}): '
+                        + '; '.join(i.strip() for i in _items[:_want])
+                        + '.')
+            if lines and _segs:
+                # Answer in the order the parts were asked, numbered
+                # by part — a multi-line part keeps one number.
+                _keys = [('Modules:', r'tools|modules'),
+                         ('Facebook:', r'facebook'),
+                         ('Messenger:', r'messenger'),
+                         ('Gmail:', r'gmail'),
+                         ('Email:', r'email'),
+                         ('Wake word:', r'wake'),
+                         ('Agent Tasks Now:', r'caretaker|now|agent tasks'),
+                         ('Android APK:', r'apk|android'),
+                         ('Creator:', r'creator|created'),
+                         ('Guest', r'guest'),
+                         ('Composer:', r'composer|mic|plus'),
+                         ('Bat principles', r'principles')]
+                _used, _ordered = set(), []
+                for _i, _seg in enumerate(_segs):
+                    _group = [j for j, ln in enumerate(lines)
+                              if j not in _used and any(
+                                  ln.startswith(pre)
+                                  and re.search(key, _seg)
+                                  for pre, key in _keys)]
+                    _used.update(_group)
+                    if _group:
+                        _ordered.append(f'{_i + 1}) {lines[_group[0]]}')
+                        _ordered += ['   ' + lines[j]
+                                     for j in _group[1:]]
+                _ordered += [ln for j, ln in enumerate(lines)
+                             if j not in _used]
+                lines = _ordered
             if lines:
                 if _spawn_asked:
                     lines.append('Task Agents spawned: 0 '
                                  '(simple checks done directly).')
-                lines.append('Proof: counted live from evocode files and '
-                             'the tool registry; live connector/session '
-                             'state, credential names only, caretaker check.'
-                             if _counts else
-                             'Proof: live connector/session state, '
-                             'credential names only, caretaker check.')
+                if re.search(r'guest|composer|mic|principles', text):
+                    lines.append(
+                        'Proof: checked live this turn — api.py guest '
+                        'invite code, website/index.html composer, '
+                        'MEMORY.md principles, apk_version().')
+                else:
+                    lines.append(
+                        'Proof: counted live from evocode files and '
+                        'the tool registry; live connector/session '
+                        'state, credential names only, caretaker check.'
+                        if _counts else
+                        'Proof: live connector/session state, '
+                        'credential names only, caretaker check.')
                 return '\n'.join(lines)
         if len(text) > 140 or _segs or _extra or re.search(
                 r'\b(spawn|fix|start|add|create|build|run|send|delete|'

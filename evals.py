@@ -395,6 +395,31 @@ def gate_offline():
                        and _spawn_order is None,
                        'spawn-per-part trivial checks direct, spawned 0; '
                        'uncovered parts and single spawn order to model'))
+        _round18 = _brain2.Agent._fast_answer(None,
+            'spawn a separate Task Agent for each of these and report '
+            'back: 1) is guest invite login built, and what can a '
+            'guest access and not access? 2) what is the current '
+            'Android APK version? 3) how does the chat composer mic '
+            'and plus button work now? 4) name three of Bat '
+            'principles in your core values. keep it short, outcome '
+            'and proof only.')
+        _round18_open = _brain2.Agent._fast_answer(None,
+            'spawn a separate Task Agent for each: 1) is guest invite '
+            'login built? 2) read readme.md first heading line')
+        checks.append((bool(_round18)
+                       and _round18.startswith(
+                           '1) Guest invite login: built')
+                       and 'no access to Bat shell' in _round18
+                       and f"2) Android APK: v{_brain2.apk_version()}"
+                       in _round18
+                       and '3) Composer: plus on the left' in _round18
+                       and '4) Bat principles (first 3 of 10)'
+                       in _round18
+                       and 'pick your battles' in _round18
+                       and 'spawned: 0' in _round18
+                       and _round18_open is None,
+                       'guest/composer/principles own-status direct in '
+                       'part order, spawned 0; uncovered part to model'))
         _mixed10 = _brain2.Agent._fast_answer(None,
             'do this yourself in order and answer every part: '
             '1) how many python modules and tools do you have, and '
