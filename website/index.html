@@ -812,7 +812,7 @@ input[type="range"]{width:100%;accent-color:var(--green)}
     opacity:0;pointer-events:none;transition:opacity .25s}
   body.drawer-open #scrim{opacity:1;pointer-events:auto}
   #menu-btn{display:grid}
-  .topbar{min-height:44px;padding:calc(4px + env(safe-area-inset-top)) 10px 4px} #menu-btn{width:34px;height:34px;border-radius:9px}
+  .topbar{min-height:38px;padding:calc(3px + env(safe-area-inset-top)) 8px 3px} #menu-btn{width:30px;height:30px;border-radius:8px}
   #log{padding:18px 12px 12px}
   .composer-wrap{padding:8px max(12px,env(safe-area-inset-right)) calc(64px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
   .composer{padding:9px 10px 10px;border-radius:20px}
@@ -3222,6 +3222,14 @@ body{color:#cfd8d2}
 aside{background:rgba(0,0,0,.55)!important}.topbar{background:#041a0e!important;border-bottom:1px solid #9a7a24!important}
 .nav-btn,.action-btn,.icon-btn{background:rgba(0,0,0,.35)!important}
 .nav-btn.active,.chat-item.active{background:rgba(7,39,22,.75)!important}
+@media(max-width:900px){
+.composer{padding:3px 6px!important;border-radius:13px!important;gap:5px!important}
+.composer textarea{min-height:28px!important;padding:3px 4px 2px!important;font-size:15px!important;line-height:1.3!important}
+.composer .plus-btn,.composer .mic-btn{width:30px!important;height:30px!important;border-radius:9px!important}
+.composer .plus-btn{font-size:20px!important;padding:0 0 2px!important}
+.composer .mic-btn svg{width:12px!important;height:19px!important}
+.composer .voice-send,.composer .voice-cancel{height:30px!important;border-radius:9px!important}
+}
 </style>
 </body>
 </html>
