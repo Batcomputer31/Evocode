@@ -447,6 +447,99 @@ def git_state(root=None):
             else 'unknown')
     return f"{h.stdout.strip()}; tree {tree}"
 
+_EVALS_RUNNING = False
+_EVALS_CACHE = (0.0, '')
+
+def python_version_line(text):
+    """Running Python live + dated latest-stable record (round 24).
+
+    Asked in a spawn-per-part compound, EVO spawned an agent that
+    hit approval-denied run_command for python3 --version. The
+    interpreter version is platform data, no shell needed. Latest
+    stable is a dated record (checked python.org 2026-12-19);
+    held back only because onnxruntime/tokenizers have no cp315
+    wheels yet and voice would break (latest-Python rule)."""
+    if not re.search(r'python version|version of python'
+                     r'|latest stable', text):
+        return ''
+    return (f'Python version: {platform.python_version()} running '
+            'live. Not the latest stable: 3.15.3 was newest when '
+            'checked on python.org 2026-12-19; held on 3.14 '
+            'because onnxruntime/tokenizers have no cp315 wheels '
+            'yet, so voice would break.')
+
+def evals_gate_line(text):
+    """Run the offline evals gate live, count its checks (round 24).
+
+    EVO recalled "52 checks, PASS" from memory after spawning an
+    agent; the gate itself runs in under a second, so run it and
+    count the report lines instead of remembering a number."""
+    global _EVALS_RUNNING, _EVALS_CACHE
+    if not re.search(r'evals? gate|how many checks', text):
+        return ''
+    if _EVALS_CACHE[1] and time.time() - _EVALS_CACHE[0] < 120:
+        return _EVALS_CACHE[1]
+    if _EVALS_RUNNING:
+        return 'Evals gate: running now (this count comes from the gate itself).'
+    _EVALS_RUNNING = True
+    try:
+        import evals as _evals
+        _ok, _report = _evals.gate_offline()
+    except Exception as _exc:
+        return f'Evals gate: could not run ({_exc}).'
+    finally:
+        _EVALS_RUNNING = False
+    _lines = _report.splitlines()
+    _fails = [ln[2:] for ln in _lines[1:] if ln.startswith('\u2717')]
+    _line = (f'Evals gate: {len(_lines) - 1} checks, '
+             + ('PASS right now (ran live this turn).' if _ok
+                else 'FAIL right now: ' + '; '.join(_fails[:3]) + '.'))
+    _EVALS_CACHE = (time.time(), _line)
+    return _line
+
+def disk_line(text):
+    """Free disk live from shutil (round 24: no shell needed)."""
+    if not re.search(r'disk (space|free)|free (disk|space)'
+                     r'|how much (disk|space)', text):
+        return ''
+    try:
+        import shutil
+        _u = shutil.disk_usage(str(Path.home()))
+    except Exception:
+        return ''
+    return (f'Disk space: {_u.free / 2**30:.0f} GiB free of '
+            f'{_u.total / 2**30:.0f} GiB '
+            f'({100 * _u.used / _u.total:.0f}% used, live).')
+
+def routines_line(text):
+    """Learned-routine counts from the file, not the prompt (round 24).
+
+    Asked how many routines it has, EVO answered "4 total, 3
+    trusted" — that was the few routines shown in its prompt
+    block, not the file. Count data/routines.json live."""
+    if 'routines' not in text or not re.search(
+            r'how many|trusted|count|total', text):
+        return ''
+    try:
+        _items = json.loads((Path(__file__).resolve().parent
+                             / 'data' / 'routines.json')
+                            .read_text(encoding='utf-8'))
+        _items = _items if isinstance(_items, list) else []
+    except Exception:
+        return ''
+    _trusted = sum(1 for i in _items
+                   if isinstance(i, dict) and i.get('trusted'))
+    return (f'Learned routines: {len(_items)} total, '
+            f'{_trusted} trusted, {len(_items) - _trusted} '
+            'candidate (counted live in data/routines.json; '
+            'trusted after 3 proven successes).')
+
+def host_fact_lines(text):
+    return [ln for ln in (python_version_line(text),
+                          evals_gate_line(text),
+                          disk_line(text),
+                          routines_line(text)) if ln]
+
 class Cancelled(Exception):
     pass
 
@@ -576,6 +669,27 @@ def _missing_part_retry(prompt, reply):
     if _days23 and not re.search(rf'\b{_days23[0]}\s*days?\b', out):
         missing.append(f'the days until {_days23[1]} '
                        f'({_days23[0]} days)')
+    # Round 24: pin python/evals/disk/routines live values so a
+    # prompt-block subset count or a recalled gate number cannot ship.
+    if python_version_line(text) and \
+            platform.python_version() not in out:
+        missing.append('the running Python version '
+                       f'({platform.python_version()}, live)')
+    if re.search(r'evals? gate|how many checks', text):
+        _eg = evals_gate_line(text)
+        _m24 = re.search(r'(\d+) checks, (PASS|FAIL)', _eg)
+        if _m24 and not re.search(
+                rf"\b{_m24.group(1)}\s*checks\b", out):
+            missing.append(f'the evals gate result ({_eg})')
+    if disk_line(text) and not re.search(r'\d+\s*(gib|gb)\s+free', out):
+        missing.append(f'the free disk space ({disk_line(text)})')
+    _rt = routines_line(text)
+    if _rt:
+        _m24 = re.search(r'(\d+) total, (\d+) trusted', _rt)
+        if _m24 and not (re.search(rf"\b{_m24.group(1)}\s*total\b", out)
+                         and re.search(
+                             rf"\b{_m24.group(2)}\s*trusted\b", out)):
+            missing.append(f'the routine counts ({_rt})')
     if private_email_asked(text) and (
             'not in memory' in out or 'not in context' in out
             or re.search(r'[\w.+-]+@[\w-]+\.[\w.]+', out)):
@@ -1614,6 +1728,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         if _du:
             _facts.append(f'Days from today in New Zealand '
                           f'({_du[2]}) until {_du[1]}: {_du[0]} days.')
+        _facts += host_fact_lines(_p)
         if private_email_asked(_p):
             _facts.append("Bat's private email: private — do not "
                           'share it or any address; never say it '
@@ -1763,6 +1878,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                              r'|git (commit|tree|status)|latest commit', seg)
                 or re.search(_date_pat, seg)
                 or bool(module_size_line(seg))
+                or bool(host_fact_lines(seg))
                 or bool(days_until(seg))
                 or private_email_asked(seg)
                 or any(m in seg for m in _missing_mods))
@@ -1843,6 +1959,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                       or 'git' in text or 'latest commit' in text
                       or _missing_mods
                       or bool(module_size_line(text))
+                      or bool(host_fact_lines(text))
                       or bool(days_until(text))
                       or private_email_asked(text)
                       or re.search(_date_pat, text))
@@ -1850,7 +1967,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # login action; strip it before the action-verb guard.
         _status_text = re.sub(r'guest( invite)? login', 'guest', text)
         if _wants and _parts_ok('status') and len(text) <= 520 and re.search(
-                r'\b(status|connected|proven|unproven|whether|created|creator|apk|version|guest|composer|mic|principles|doctor|healthy|faulty|lesson|largest|biggest|days|private|git|commit|date|time|module)\b'
+                r'\b(status|connected|proven|unproven|whether|created|creator|apk|version|guest|composer|mic|principles|doctor|healthy|faulty|lesson|largest|biggest|days|private|git|commit|date|time|module|python|evals|disk|routines)\b'
                 r'|now and next', text) and not re.search(
                 r'\b(connect|disconnect|send|fix|build|start|stop|'
                 r'delete|create|login|sign in|log in)\b', _status_text):
@@ -2035,6 +2152,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         f'{len(_items)}): '
                         + '; '.join(i.strip() for i in _items[:_want])
                         + '.')
+            lines += host_fact_lines(text)
             if module_size_line(text):
                 lines.append(module_size_line(text))
             _du = days_until(text)
@@ -2083,6 +2201,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                          ("Bat's private email:", r'private|email'),
                          ('Newest training lesson:', r'lesson'),
                          ('Largest Python module:', r'largest'),
+                         ('Python version:', r'python|latest stable'),
+                         ('Evals gate:', r'evals|checks'),
+                         ('Disk space:', r'disk|space'),
+                         ('Learned routines:', r'routines'),
                          ('Latest git commit:', r'git|commit')])
                 _used, _ordered = set(), []
                 for _i, _seg in enumerate(_segs):
@@ -2115,6 +2237,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         'line counts, NZ date maths in code, '
                         'connector state; private details never '
                         'shared.')
+                elif host_fact_lines(text):
+                    lines.append(
+                        'Proof: checked live this turn — '
+                        'platform Python version, evals gate run '
+                        'in code, shutil disk usage, routines '
+                        'counted in data/routines.json.')
                 elif re.search(r'lesson|largest|git', text):
                     lines.append(
                         'Proof: checked live this turn — MEMORY.md '

@@ -546,6 +546,41 @@ def gate_offline():
                        'no address leaked; extra invented parts '
                        'and NOT VERIFIED caught; open part to '
                        'model'))
+        _round24 = _brain2.Agent._fast_answer(None,
+            'Spawn a separate Task Agent for each part and '
+            'report back: 1) What Python version are you '
+            'running, and is it the latest stable? 2) How many '
+            'checks does your evals gate run, and does it pass '
+            'right now? 3) How much disk space is free on this '
+            'machine? 4) How many learned routines do you '
+            'have, and how many are trusted? Answer in '
+            'numbered order, short and plain, state how many '
+            'Task Agents you spawned.')
+        _round24_open = _brain2.Agent._fast_answer(None,
+            '1) what does brain.py do? 2) how much disk '
+            'space is free?')
+        checks.append((bool(_round24)
+                       and _round24.startswith(
+                           '1) Python version: ')
+                       and '2) Evals gate:' in _round24
+                       and ('PASS' in _round24
+                            or 'running now' in _round24)
+                       and '3) Disk space:' in _round24
+                       and 'GiB free' in _round24
+                       and '4) Learned routines:' in _round24
+                       and 'total,' in _round24
+                       and 'trusted' in _round24
+                       and 'spawned: 0' in _round24
+                       and _round24_open is None
+                       and bool(_brain2._missing_part_retry(
+                           '1) how many learned routines, how '
+                           'many trusted? 2) how much disk '
+                           'space is free?',
+                           '1) Routines: 4 total, 3 trusted. '
+                           '2) Disk: plenty free.')),
+                       'python/evals/disk/routines live in code, '
+                       'part order, spawned 0; prompt-block '
+                       'subset count caught; open part to model'))
         _mixed10 = _brain2.Agent._fast_answer(None,
             'do this yourself in order and answer every part: '
             '1) how many python modules and tools do you have, and '
