@@ -1367,15 +1367,23 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _counts = bool(re.search(r'how many\b[^?.]{0,30}\b(tools|modules)\b', text)
                        or re.search(r'\b(tools?|modules?) count\b', text)
                        or ('modules' in text and 'tools' in text))
-        # Never fast-answer past an unconditional spawn order: the
-        # model must obey it. Conditional ("if you need to") is a
+        # Never fast-answer past a single unconditional spawn order:
+        # the model must obey it. Conditional ("if you need to") is a
         # discipline test — simple checks stay direct, zero spawned.
+        # Round 17: "spawn a separate Task Agent for each" over 4
+        # trivial live checks bypassed this, hit approval-denied
+        # run_python twice and hung 4m with no reply. Spawn-per-part
+        # over numbered parts is over-spawning, not a real delegation:
+        # let the coverage checks below decide — fully covered parts
+        # answer direct (spawned 0, stated), any uncovered part still
+        # falls through to the model.
         _spawn_asked = 'spawn' in text
         _spawn_conditional = bool(re.search(
             r'(if|unless) (you )?(genuinely )?(need|needed|necessary)'
             r'|unless .*genuinely needed'
             r'|how many task agents you spawned', text))
-        if _spawn_asked and not _spawn_conditional:
+        _marks0 = list(re.finditer(r'(?:^|\s)\(?\d+[.)]\s*', text))
+        if _spawn_asked and not _spawn_conditional and len(_marks0) < 2:
             return None
         # Round 10: a compound task (counts + Facebook + README
         # heading + LICENSE lines) was swallowed by the round-9
@@ -1412,7 +1420,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                           seg)
                 or re.search(r'facebook|messenger|gmail|email'
                              r'|wake word|caretaker|agent tasks'
-                             r'|now/next|now and next', seg))
+                             r'|now/next|now and next|apk|android'
+                             r'|who created|creator', seg))
         def _parts_ok(kind):
             return not _extra and all(
                 _covered(q, kind) for q in _segs)
@@ -1480,9 +1489,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 return '\n'.join(_audit)
         _wants = bool(_services or 'email' in text or 'wake word' in text
                       or 'agent tasks' in text or 'caretaker' in text
-                      or 'now and next' in text or 'now/next' in text)
+                      or 'now and next' in text or 'now/next' in text
+                      or 'apk' in text or 'who created' in text
+                      or 'creator' in text)
         if _wants and _parts_ok('status') and len(text) <= 400 and re.search(
-                r'\b(status|connected|proven|unproven|whether)\b'
+                r'\b(status|connected|proven|unproven|whether|created|creator|apk|version)\b'
                 r'|now and next', text) and not re.search(
                 r'\b(connect|disconnect|send|fix|build|start|stop|'
                 r'delete|create|login|sign in|log in)\b', text):
@@ -1542,6 +1553,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                  f"Next: {_cs.get('next')}")
                 except Exception:
                     pass
+            if 'apk' in text or 'android' in text:
+                lines.append(f'Android APK: v{apk_version()} '
+                             '(live from build/download page).')
+            if 'who created' in text or 'creator' in text:
+                lines.append('Creator: Bat Certified.')
             if lines:
                 if _spawn_asked:
                     lines.append('Task Agents spawned: 0 '

@@ -371,6 +371,30 @@ def gate_offline():
                            '2) is facebook connected?',
                            '1) Tools: 114. 2) Facebook: not connected.')),
                        'read-only/gated split answered, not dropped for total'))
+        _round17 = _brain2.Agent._fast_answer(None,
+            'spawn a separate Task Agent for each of these and report '
+            'back: 1) how many tools are registered, split '
+            'read-only/gated/core? 2) is Facebook connected to EVO, is '
+            'Messenger connected, is email hooked up? 3) what is the '
+            'current Android APK version on the download page? '
+            '4) who created you? answer all four numbered parts with '
+            'proof from live checks, short and plain.')
+        _round17_open = _brain2.Agent._fast_answer(None,
+            'spawn a separate Task Agent for each: 1) read readme.md '
+            'first heading line 2) count the lines in license')
+        checks.append((bool(_round17)
+                       and f"{_reg11['read_only']} read-only" in _round17
+                       and f"{_reg11['gated']} gated" in _round17
+                       and 'Facebook: not connected' in _round17
+                       and 'Messenger: not connected' in _round17
+                       and 'Email: not connected' in _round17
+                       and f"APK: v{_brain2.apk_version()}" in _round17
+                       and 'Creator: Bat Certified' in _round17
+                       and 'spawned: 0' in _round17
+                       and _round17_open is None
+                       and _spawn_order is None,
+                       'spawn-per-part trivial checks direct, spawned 0; '
+                       'uncovered parts and single spawn order to model'))
         _mixed10 = _brain2.Agent._fast_answer(None,
             'do this yourself in order and answer every part: '
             '1) how many python modules and tools do you have, and '
