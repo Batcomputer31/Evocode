@@ -636,9 +636,13 @@ def gate_offline():
     try:
         _html2=(BASE/'website'/'index.html').read_text(encoding='utf-8')
         checks.append((all(x in _html2 for x in (
-            'scheduleAuto', 'autoFailed', 'guest-row',
-            'EVO-[0-9a-f]{8}-[A-Za-z0-9_-]{24}')),
-            'sign-in auto-activates owner pause + complete guest code, compact guest row'))
+            'scheduleAuto', 'autoFailed',
+            "Hi there, my name's EVO. How can I help?",
+            'EVO-[0-9a-f]{8}-[A-Za-z0-9_-]{24}'))
+            and 'guest-btn' not in _html2
+            and 'Guest sign in' not in _html2,
+            'sign-in auto-activates owner + guest code, no guest button, '
+            'guest greeting is first message'))
     except Exception as _e:
         checks.append((False, f'auto sign-in smoke: {_e}'))
     try:
