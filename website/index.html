@@ -193,9 +193,6 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 }
 .icon-btn:hover{color:var(--text);border-color:var(--gold);background:var(--panel2)}
 #menu-btn{display:none}
-.top-title{min-width:0;margin-right:auto}
-.top-title strong{display:block;color:#9a7a24;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.top-title small{display:block;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .action-btn{
   display:inline-flex;align-items:center;gap:7px;white-space:nowrap;padding:9px 12px;border-radius:11px;
   background:var(--panel);border:1px solid var(--line);color:var(--muted);font-weight:750;
@@ -829,7 +826,6 @@ input[type="range"]{width:100%;accent-color:var(--green)}
   .panel-head h2{font-size:24px}
 }
 @media (max-width:480px){
-  .top-title small{display:none}
   .welcome{padding-top:4vh}
   .list-item{align-items:flex-start;flex-wrap:wrap}
   .list-item .btn{padding:7px 9px}
@@ -908,7 +904,6 @@ input[type="range"]{width:100%;accent-color:var(--green)}
       <button class="icon-btn" id="menu-btn" type="button" aria-label="Open menu">
         <svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
-      <div class="top-title"><strong id="view-title">EVO</strong></div>
     </header>
 
     <section class="view active" id="view-chat" aria-label="Chat">
@@ -918,7 +913,7 @@ input[type="range"]{width:100%;accent-color:var(--green)}
         <div id="attach-tray" aria-label="Attachments"></div>
         <div class="composer" id="composer">
           <button class="plus-btn" id="plus" type="button" aria-label="File, picture or camera" aria-haspopup="menu" aria-expanded="false" title="File, picture, camera">+</button>
-          <textarea id="prompt" rows="1" placeholder="Ask…  (Enter sends)" autocomplete="off"></textarea>
+          <textarea id="prompt" rows="1" placeholder="Ask…" autocomplete="off"></textarea>
           <button class="voice-cancel" id="voice-cancel" type="button" aria-label="Cancel voice" title="Cancel">✕</button>
           <button class="voice-send" id="voice-send" type="button" aria-label="Send voice message">Send</button>
           <button class="mic-btn" id="mic" type="button" aria-label="Microphone — tap to talk" aria-pressed="false" title="Microphone — tap to talk">
@@ -1472,9 +1467,8 @@ function showView(name) {
     b.classList.toggle('active', b.dataset.view === name));
   const meta = VIEW_META[name] || VIEW_META.chat; void meta;
   const ag = name === 'chat' ? activeAgent() : null;
-  $('view-title').textContent='EVO';
   
-  $('prompt').placeholder = ag ? 'Ask main EVO about [' + ag.name + ']…' : 'Ask…  (Enter sends)';
+  $('prompt').placeholder = ag ? 'Ask main EVO about [' + ag.name + ']…' : 'Ask…';
   document.body.classList.remove('drawer-open');
   if (name === 'chat') setTimeout(() => $('prompt').focus(), 80);
 }
@@ -1827,7 +1821,6 @@ function addMessage(role, text, thumbs) {
     const welcome = $('thread').querySelector('.welcome');
     if (welcome) renderThread();
     else { $('thread').appendChild(messageEl(msg)); scrollLog(); }
-    if (currentView === 'chat') $('view-title').textContent='EVO';
   }
   return msg;
 }
@@ -2949,8 +2942,7 @@ async function agentsPoll() {
           renderThread();
           const ag = activeAgent();
           if (ag) {
-            $('view-title').textContent='EVO';
-            
+                      
           }
           if (!nearBottom) requestAnimationFrame(() => { log.scrollTop = keepTop; });
         }
@@ -3135,7 +3127,7 @@ function setMicState(state) {
   $('prompt').placeholder = state === 'recording'
     ? 'Listening… tap Send when done'
     : state === 'review' ? 'Tap Send, or Cancel'
-    : 'Ask…  (Enter sends)';
+    : 'Ask…';
 }
 function stopMic() {
   const rec = micRec; micRec = null;
@@ -3221,11 +3213,11 @@ body{color:#cfd8d2}
 .nav-btn.active{border-color:#9a7a24!important}
 .composer:focus-within{border-color:#9a7a24!important;box-shadow:none!important}
 #working{color:#9a7a24!important}.spinner{border-top-color:#9a7a24!important}
-.top-title strong{color:#9a7a24}.top-title small{display:none}
 .primary,.btn.green{background:#072716!important;border-color:#9a7a24!important;color:#cfd8d2!important}
 .plus-item{color:#cfd8d2!important}.plus-item:hover{color:#cfd8d2!important}.plus-item .ico{color:#9a7a24}
 .composer .plus-btn{order:1}.composer textarea{order:2}.composer .voice-cancel{order:3}.composer .voice-send{order:4}.composer .mic-btn{order:5}
 .composer{flex-direction:row!important}
+.composer{padding:6px 8px!important;border-radius:16px!important}.composer textarea{min-height:38px!important;padding:7px 5px 3px!important}.composer .plus-btn,.composer .mic-btn{height:38px!important}
 .card,.list-item,.modal-card,.composer,.attach-chip{background:rgba(7,39,22,.45)!important;border-color:rgba(154,122,36,.35)!important}
 aside{background:rgba(0,0,0,.55)!important}.topbar{background:rgba(0,0,0,.45)!important}
 .nav-btn,.action-btn,.icon-btn{background:rgba(0,0,0,.35)!important}
