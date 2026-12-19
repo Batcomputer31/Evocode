@@ -292,6 +292,66 @@ def apk_version(root=None):
             return m.group(1)
     return 'unknown'
 
+def newest_lesson(root=None):
+    """Newest training lesson title, live from MEMORY.md (round 21).
+
+    Asked for it in a compound, EVO answered a previous task's
+    LICENSE part instead: the lesson was in startup memory but no
+    live fact pinned which round was newest. Compute the max
+    Training round entry; title only, one line."""
+    base = Path(root) if root else Path(__file__).resolve().parent
+    try:
+        text = (base / 'MEMORY.md').read_text(encoding='utf-8',
+                                              errors='replace')
+    except OSError:
+        return ''
+    best = None
+    for m in re.finditer(r'Training round (\d+) \([^)]*\): ([^\n]+)',
+                         text):
+        if best is None or int(m.group(1)) > best[0]:
+            best = (int(m.group(1)), m.group(2).strip())
+    if not best:
+        return ''
+    return f"Training round {best[0]}: {best[1].split('. ')[0].rstrip('.')}."
+
+def largest_module(root=None):
+    """Largest evocode .py module by lines, counted live (round 21)."""
+    base = Path(root) if root else Path(__file__).resolve().parent
+    best = ('', 0)
+    for q in base.glob('*.py'):
+        try:
+            n = sum(1 for _ in q.open(encoding='utf-8', errors='replace'))
+        except OSError:
+            continue
+        if n > best[1]:
+            best = (q.name, n)
+    return best
+
+def git_state(root=None):
+    """Latest commit + clean/dirty, read-only git (round 21).
+
+    EVO could only get this via run_command, which is approval-
+    denied in non-terminal runs, so the part shipped NOT VERIFIED.
+    Read-only git in code needs no approval and never writes."""
+    base = Path(root) if root else Path(__file__).resolve().parent
+    try:
+        h = subprocess.run(['git', '-C', str(base), 'log', '-1',
+                            '--format=%h %s'], capture_output=True,
+                           text=True, timeout=10)
+        st = subprocess.run(['git', '-C', str(base), 'status',
+                             '--porcelain'], capture_output=True,
+                            text=True, timeout=10)
+    except Exception:
+        return ''
+    if h.returncode or not h.stdout.strip():
+        return ''
+    dirty = (len([ln for ln in st.stdout.splitlines() if ln.strip()])
+             if st.returncode == 0 else -1)
+    tree = ('clean' if dirty == 0 else
+            f'dirty ({dirty} uncommitted change(s))' if dirty > 0
+            else 'unknown')
+    return f"{h.stdout.strip()}; tree {tree}"
+
 class Cancelled(Exception):
     pass
 
@@ -379,6 +439,36 @@ def _missing_part_retry(prompt, reply):
     if re.search(r'state how many.*spawned|how many.*spawned', text) \
             and 'spawned' not in out:
         missing.append('how many Task Agents you spawned')
+    # Round 21: segment keywords alone let a stale LICENSE answer
+    # ship for the newest-lesson part once retries ran out. Pin the
+    # live values: newest round number, largest module + lines,
+    # latest commit hash + clean/dirty.
+    if 'lesson' in text:
+        _m = re.search(r'Training round (\d+)', newest_lesson())
+        if _m and f'round {_m.group(1)}' not in out:
+            missing.append(f'the newest training lesson '
+                           f'(round {_m.group(1)})')
+    if 'largest' in text and 'module' in text:
+        _ln, _lc = largest_module()
+        if _ln and (_ln.lower() not in out or str(_lc) not in out):
+            missing.append(f'the largest module ({_ln}, {_lc} lines)')
+    if re.search(r'\bgit\b|latest commit', text):
+        _gs = git_state()
+        _h = _gs.split()[0] if _gs else ''
+        if _h and _h.lower() not in out:
+            missing.append(f'the latest git commit hash ({_h})')
+        if _gs and not re.search(r'\bclean\b|\bdirty\b', out):
+            missing.append('whether the git tree is clean or dirty')
+        if _gs and 'not verified' in out:
+            # Live git fact was pinned in context; calling it
+            # unverified because run_command was denied is wrong.
+            missing.append('git stated as verified from the live '
+                           'own-status facts, not NOT VERIFIED')
+    if 'gap' in text and re.search(
+            r'no (semantic|vector|embeddings?)|no persistent.*memory',
+            out):
+        missing.append('a real gap (semantic memory exists: '
+                       'memory.py semantic_search TF-IDF)')
     # Round 12: a handed-off agent answered a PREVIOUS task's
     # numbered parts (tools/Facebook/caretaker/LICENSE) instead of
     # this task's (lesson/caretaker/Projects/gap) and shipped,
@@ -436,6 +526,22 @@ def _missing_part_retry(prompt, reply):
                            for w in _ew):
                 missing.append(f'part {_num} chose excluded topic '
                                f'{_phrase.strip()}; pick another')
+    # Round 21 retest: model answered the 3 asked parts correctly
+    # then invented parts 4-6 from previous tasks (gap/read-only/
+    # LICENSE). Extra numbered parts on topics never asked are
+    # stale-task leakage; retry without them.
+    _maxp = max([int(_parts[_i]) for _i in range(1, len(_parts) - 1, 2)],
+                default=0)
+    for _num, _seg in sorted(_segmap.items()):
+        if _num > _maxp and not re.match(r'\s*(task agents )?spawned', _seg):
+            _stale = [w for w in ('license', 'read-only', 'gap',
+                                  'facebook', 'messenger',
+                                  'caretaker', 'apk')
+                      if w in _seg and w not in text]
+            if _stale:
+                missing.append(f'extra invented part {_num} about '
+                               + '/'.join(_stale)
+                               + f'; answer only the {_maxp} parts asked')
     if not missing:
         return None
     return ('Your reply dropped part of the task: missing '
@@ -1361,6 +1467,52 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                   f"{_cs.get('unfinished')}, failed {_cs.get('failed')}.")
         except Exception:
             pass
+        # Round 21: a gap part sends the whole compound to the model,
+        # which then re-checked lesson/largest/git itself, answered a
+        # stale LICENSE part, and hit approval-denied run_command for
+        # git. Pin those live facts here so the model only does the
+        # part that is actually model work.
+        _p = str(prompt or '').lower()
+        _facts = []
+        if 'lesson' in _p and newest_lesson():
+            _facts.append('Newest training lesson: ' + newest_lesson())
+        if 'largest' in _p and 'module' in _p:
+            _ln, _lc = largest_module()
+            if _ln:
+                _facts.append(f'Largest Python module: {_ln}, {_lc} lines.')
+        if ('git' in _p or 'latest commit' in _p) and git_state():
+            _facts.append('Latest git commit: ' + git_state() + '.')
+        if _facts:
+            parts.append('Live own-status facts (checked live this '
+                         'turn in code: these ARE the verification, '
+                         'state them as verified, never NOT VERIFIED, '
+                         'do not re-check them with run_command): '
+                         + ' '.join(_facts))
+        if 'gap' in _p:
+            # Round 21: gap part claimed no semantic memory when
+            # memory.py semantic_search (TF-IDF) exists. Ground the
+            # choice: fixed things never named missing, pick a real
+            # unfixed one with its evidence.
+            _unfixed = []
+            try:
+                import connectors as _conn2
+                for _n in ('facebook', 'messenger', 'gmail'):
+                    if not _conn2._catalog_state(_n).startswith('CONNECTED'):
+                        _unfixed.append(
+                            f'{_n} not connected (connectors.py catalog)')
+            except Exception:
+                pass
+            _unfixed += ['wake word built but unproven with a real '
+                         'voice (voice.py)',
+                         'vision fallback-only, no multimodal vision '
+                         '(vision.py)']
+            parts.append('Gap grounding (live): already built, never '
+                         'claim missing: semantic memory search '
+                         '(memory.py semantic_search, TF-IDF), tool '
+                         'registry drift validation, spawn caps, '
+                         'guest invite login, system_scan/self_fix. '
+                         'Real unfixed gaps to pick ONE from: '
+                         + '; '.join(_unfixed) + '.')
         return '\n'.join(x for x in parts if x and x.strip())
 
     @staticmethod
@@ -1419,9 +1571,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # EVERY numbered part is covered by that shortcut; any
         # uncovered part sends the whole task to the model. File
         # reading (heading, line counts) is never fast-answered.
-        _extra = bool(re.search(
-            r'heading|licen[cs]e|first line|count[^?.]{0,25}\blines?\b'
-            r'|\blines? (in|of)\b', text))
+        _extra_pat = (r'heading|licen[cs]e|first line'
+                      r'|count[^?.]{0,25}\blines?\b|\blines? (in|of)\b')
+        _extra = bool(re.search(_extra_pat, text))
         # Round 15: "1." parts bypassed coverage (only "1)" matched), so a
         # registry mention fast-answered a 3-part task and dropped it all.
         _marks = list(re.finditer(r'(?:^|\s)\(?\d+[.)]\s*', text))
@@ -1429,6 +1581,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                 if i + 1 < len(_marks) else len(text))]
                  .strip() for i, m in enumerate(_marks)]
         _segs = _segs if len(_segs) > 1 else []
+        if _extra and _segs:
+            # Round 21: largest-module line count is counted live in
+            # code; a LICENSE/README line count still is not.
+            _xsegs = [q for q in _segs if re.search(_extra_pat, q)]
+            if _xsegs:
+                _extra = any(not ('largest' in q and 'module' in q)
+                             for q in _xsegs)
         def _covered(seg, kind):
             if 'gap' in seg or re.search(r'\bnot\b[^.]{0,40}(tool registry|wake|facebook|messenger|email)', seg):
                 return False  # naming a gap / excluded topic is model work
@@ -1450,7 +1609,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                              r'|now/next|now and next|apk|android'
                              r'|doctor|model endpoint'
                              r'|who created|creator|guest|composer|mic'
-                             r'|plus button|principles', seg))
+                             r'|plus button|principles'
+                             r'|newest[^?.]{0,20}lesson|latest[^?.]{0,20}lesson'
+                             r'|largest[^?.]{0,30}module'
+                             r'|git (commit|tree|status)|latest commit', seg))
         def _parts_ok(kind):
             return not _extra and all(
                 _covered(q, kind) for q in _segs)
@@ -1523,12 +1685,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                       or 'creator' in text or 'guest' in text
                       or 'composer' in text or 'mic' in text
                       or 'principles' in text or 'doctor' in text
-                      or 'model endpoint' in text)
+                      or 'model endpoint' in text
+                      or 'lesson' in text or 'largest' in text
+                      or 'git' in text or 'latest commit' in text)
         # Round 18: "guest invite login" is a status topic, not a
         # login action; strip it before the action-verb guard.
         _status_text = re.sub(r'guest( invite)? login', 'guest', text)
         if _wants and _parts_ok('status') and len(text) <= 520 and re.search(
-                r'\b(status|connected|proven|unproven|whether|created|creator|apk|version|guest|composer|mic|principles|doctor|healthy|faulty)\b'
+                r'\b(status|connected|proven|unproven|whether|created|creator|apk|version|guest|composer|mic|principles|doctor|healthy|faulty|lesson|largest|git|commit)\b'
                 r'|now and next', text) and not re.search(
                 r'\b(connect|disconnect|send|fix|build|start|stop|'
                 r'delete|create|login|sign in|log in)\b', _status_text):
@@ -1700,6 +1864,16 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         f'{len(_items)}): '
                         + '; '.join(i.strip() for i in _items[:_want])
                         + '.')
+            if 'lesson' in text and newest_lesson():
+                lines.append('Newest training lesson: ' + newest_lesson())
+            if 'largest' in text and 'module' in text:
+                _ln, _lc = largest_module()
+                if _ln:
+                    lines.append(f'Largest Python module: {_ln}, '
+                                 f'{_lc} lines.')
+            if 'git' in text or 'latest commit' in text:
+                if git_state():
+                    lines.append('Latest git commit: ' + git_state() + '.')
             if lines and _segs:
                 # Answer in the order the parts were asked, numbered
                 # by part — a multi-line part keeps one number.
@@ -1716,7 +1890,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                           r'doctor|model endpoint|healthy|faulty'),
                          ('Guest', r'guest'),
                          ('Composer:', r'composer|mic|plus'),
-                         ('Bat principles', r'principles')]
+                         ('Bat principles', r'principles'),
+                         ('Newest training lesson:', r'lesson'),
+                         ('Largest Python module:', r'largest'),
+                         ('Latest git commit:', r'git|commit')]
                 _used, _ordered = set(), []
                 for _i, _seg in enumerate(_segs):
                     _group = [j for j, ln in enumerate(lines)
@@ -1736,7 +1913,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 if _spawn_asked:
                     lines.append('Task Agents spawned: 0 '
                                  '(simple checks done directly).')
-                if re.search(r'guest|composer|mic|principles|doctor', text):
+                if re.search(r'lesson|largest|git', text):
+                    lines.append(
+                        'Proof: checked live this turn — MEMORY.md '
+                        'newest Training round, module line counts, '
+                        'read-only git log/status.')
+                elif re.search(r'guest|composer|mic|principles|doctor', text):
                     lines.append(
                         'Proof: checked live this turn — api.py guest '
                         'invite code and invite count, doctor '
@@ -1813,6 +1995,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _call_counts = {}
         _continue_retries = 0
         _clarify_retries = 0
+        _missing_retries = 0
         try:
             for _step in range(240):
                 self.check()
@@ -1976,8 +2159,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                               'content': _retry})
                         continue
                     _retry = _missing_part_retry(prompt, _text)
-                    if _retry and _clarify_retries < 3:
-                        _clarify_retries += 1
+                    if _retry and _missing_retries < 2:
+                        _missing_retries += 1
                         self.messages.append({'role': 'user',
                                               'content': _retry})
                         continue

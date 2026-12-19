@@ -455,6 +455,31 @@ def gate_offline():
                        'guest-invited/caretaker/doctor/APK own-status '
                        'direct in part order, spawned 0; uncovered '
                        'part to model'))
+        _round21 = _brain2.Agent._fast_answer(None,
+            'Spawn a Task Agent for each part and report back: '
+            '1) What is your newest training lesson, one line? '
+            '2) What is your largest Python module by line count, '
+            'and how many lines? 3) What is your latest git commit '
+            'short hash and is the git tree clean or dirty? '
+            'State how many Task Agents you spawned in total.')
+        _round21_gap = _brain2.Agent._fast_answer(None,
+            'Spawn a Task Agent for each part and report back: '
+            '1) What is your newest training lesson, one line? '
+            '2) Name one real gap between you and Muse-style agent '
+            'systems that is not already fixed, with evidence. '
+            'State how many Task Agents you spawned in total.')
+        _ln21, _lc21 = _brain2.largest_module()
+        _gs21 = _brain2.git_state()
+        checks.append((bool(_round21)
+                       and _round21.startswith(
+                           '1) Newest training lesson: Training round ')
+                       and f'2) Largest Python module: {_ln21}, '
+                           f'{_lc21} lines.' in _round21
+                       and f'3) Latest git commit: {_gs21}.' in _round21
+                       and 'spawned: 0' in _round21
+                       and _round21_gap is None,
+                       'lesson/largest-module/git own-status direct '
+                       'in part order, spawned 0; gap stays model work'))
         _mixed10 = _brain2.Agent._fast_answer(None,
             'do this yourself in order and answer every part: '
             '1) how many python modules and tools do you have, and '
@@ -496,7 +521,7 @@ def gate_offline():
             '4) LICENSE: MIT License, 21 lines. '
             'Task Agents spawned: 0.')
         _right12 = _brain2._missing_part_retry(_p12,
-            '1) Newest lesson 2026-12-19, tool registry drift, in '
+            '1) Newest lesson ' + _brain2.newest_lesson() + ' in '
             'memory. 2) Caretaker Now idle-ready, Next task Bat '
             'gives, unfinished 0. 3) Projects section lists cli.py '
             'core.py tools.py, none exist; real module count 26 '
