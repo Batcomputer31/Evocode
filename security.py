@@ -100,7 +100,10 @@ def is_safe_tool(name: str, values: dict | None = None) -> bool:
     if name == 'task_agent':
         return action != 'run'
     if name == 'problem_solve':
-        return action in ('plan', 'check_reply')
+        # plan/check_reply are pure text, system_scan is read-only and
+        # self_fix runs only in the temp-dir sandbox; record writes
+        # memory and stays approval-gated.
+        return action in ('plan', 'check_reply', 'self_fix', 'system_scan')
     if name == 'routine':
         return action in ('find', 'list')
     return False
@@ -139,7 +142,7 @@ def make_approve(auto_yes: bool = False):
             approve.last_denial_kind = 'hard_stop'
             print('\r\033[2K[HARD STOP] ' + name + ': ' + _approval_summary(name, values), flush=True)
             return False
-        if name in READ_ONLY_TOOLS or name in always:
+        if name in READ_ONLY_TOOLS or is_safe_tool(name, values) or name in always:
             return True
         if auto_yes or os.environ.get('EVO_AUTO_APPROVE') == '1':
             return True

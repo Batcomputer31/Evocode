@@ -275,6 +275,12 @@ def gate_offline():
                        and not _child('write_file', {'path': 'x', 'content': 'y'})
                        and not _child('run_command', {'command': 'echo hi'})
                        and not _child('task_agent', {'action': 'run'})
+                       and _child('problem_solve', {'action': 'system_scan'})
+                       and _child('problem_solve', {'action': 'self_fix'})
+                       and _child('problem_solve', {'action': 'plan'})
+                       and not _child('problem_solve', {'action': 'record'})
+                       and _sec2.make_approve(False)('problem_solve', {'action': 'system_scan'})
+                       and _sec2.make_approve(False)('problem_solve', {'action': 'self_fix'})
                        and _yes('write_file', {'path': 'x', 'content': 'y'})
                        and not _yes('run_command', {'command': 'rm -rf /'}),
                        'spawn scope: safe child auto, writes parent-gated, hard stop wins'))
@@ -584,6 +590,18 @@ def gate_offline():
                        and 'Training round 9' not in _core15 and 'Training round 13' in _core15
                        and len(_core15) <= 11000,
                        'memory overflow archives oldest, newest lesson stays in core (temp)'))
+        # Round 20: over-cap core must still surface Recent notes at
+        # startup; head+tail alone omits the mid-file newest lesson.
+        with _tf15.TemporaryDirectory() as _td20:
+            _mp20 = Path(_td20) / 'MEMORY.md'
+            _mp20.write_text('# EVO AI memory\n\n## Architecture\n' + 'a' * 7000 +
+                             '\n\n## Recent notes\n- Training round 20 newest lesson marker\n' +
+                             '\n## User preferences\n' + 'b' * 7000 + '\n')
+            _mix20 = _mem15.MemoryMixin(); _mix20.memory_path = _mp20
+            _read20 = _mix20.read_memory()
+        checks.append(('Training round 20 newest lesson marker' in _read20
+                       and len(_read20) <= 12500,
+                       'over-cap memory read still carries newest Recent notes lesson (temp)'))
         _gap15 = _brain2.Agent._fast_answer(None,
             '1. newest saved lesson in core memory? 2. caretaker now/next? '
             '3. one gap, not wake word, not tool registry validation. '

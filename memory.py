@@ -334,7 +334,16 @@ class MemoryMixin:
                 f.seek(0, 2); size = f.tell()
                 f.seek(max(0, size - 6000))
                 tail = f.read().decode('utf-8', 'replace')[-6000:]
-            return data[:6000] + '\n[Middle omitted: compact MEMORY.md]\n' + tail
+            # Recent notes sits mid-file (sections are alphabetical), so
+            # head+tail alone omits the newest lessons at startup once
+            # core passes the cap (round 20: round 20 lesson at 7296 of
+            # 12377 chars was invisible). Always carry its tail.
+            m = re.search(r'(?ms)^## Recent notes\n(.*?)(?=^## |\Z)',
+                          self.memory_path.read_text(encoding='utf-8'))
+            recent = ('\n## Recent notes (newest lessons)\n'
+                      + m.group(1).strip()[-3000:] + '\n') if m else ''
+            return (data[:4500] + '\n[Middle omitted: compact MEMORY.md]\n'
+                    + recent + tail[-4500:])
         return data
 
     def _rotate_memory(self, limit: int = 6000) -> None:
