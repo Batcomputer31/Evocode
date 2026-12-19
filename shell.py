@@ -135,7 +135,13 @@ def main():
         return 0
     if args.api is not None:
         import api as _api
-        def _api_factory(approve, emit):
+        def _api_factory(approve, emit, role='owner', invite=''):
+            if role == 'guest':
+                import api as _api2
+                ws = _api2.guest_workspace(invite)
+                return Agent(ws, approve, emit, model=args.model,
+                             memory_path=ws / 'MEMORY.md',
+                             base_url=args.base_url, guest=True)
             return Agent(args.workspace, approve, emit, model=args.model,
                          memory_path=args.memory, base_url=args.base_url)
         print(_api.serve(_api_factory, port=args.api, workspace=args.workspace))

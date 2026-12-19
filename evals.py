@@ -521,6 +521,43 @@ def gate_offline():
                        'own-status fast answer live, action prompts excluded'))
     except Exception as e:
         checks.append((False, f'own-status smoke: {e}'))
+    try:
+        import api as _api_g, tempfile as _tf_g
+        with _tf_g.TemporaryDirectory() as _td_g:
+            _old_g = (_api_g.GUEST_FILE, _api_g.GUEST_ROOT)
+            _api_g.GUEST_FILE = Path(_td_g) / 'invites.json'
+            _api_g.GUEST_ROOT = Path(_td_g) / 'guests'
+            try:
+                _made = _api_g.create_guest_invite('Eval guest', 1, 2)
+                _stored = _api_g.GUEST_FILE.read_text()
+                _ok_code = _api_g.verify_guest_code(_made['code']) is not None
+                _ws = _api_g.guest_workspace(_made['id'])
+                import brain as _brain_g
+                _ga = _brain_g.Agent(_ws, lambda n, v: True,
+                                     lambda k, v: None,
+                                     memory_path=_ws / 'MEMORY.md', guest=True)
+                _write = _ga.execute('write_file', {'path': 'hello.txt',
+                                                    'content': 'guest-ok'})
+                _shell = _ga.execute('run_command',
+                                     {'command': 'cat hello.txt; ls /home 2>&1'})
+                try:
+                    _ga.path('../MEMORY.md'); _escape = False
+                except ValueError:
+                    _escape = True
+                _denied = str(_ga.execute('connector_status', {}))
+                _revoked = _api_g.revoke_guest_invite(_made['id'])
+                _after = _api_g.verify_guest_code(_made['code'])
+            finally:
+                _api_g.GUEST_FILE, _api_g.GUEST_ROOT = _old_g
+        checks.append((_ok_code and _made['code'] not in _stored
+                       and 'hello.txt' in _write and 'guest-ok' in _shell
+                       and 'No such file' in _shell and _escape
+                       and 'Guest sandbox' in _denied and _revoked
+                       and _after is None,
+                       'guest invite hashed/revocable; tools work in sandbox, '
+                       'owner paths/connectors denied (temp)'))
+    except Exception as e:
+        checks.append((False, f'guest sandbox smoke: {e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

@@ -835,6 +835,9 @@ input[type="range"]{width:100%;accent-color:var(--green)}
     <input class="field" type="password" id="password" placeholder="Password"
            aria-label="Password" autocomplete="current-password" autofocus>
     <button class="primary" id="login-btn" type="submit">Sign in</button>
+    <input class="field" type="text" id="guest-code" placeholder="Guest code"
+           aria-label="Guest code" autocomplete="off">
+    <button class="primary" id="guest-btn" type="button">Guest sign in</button>
     <a href="/download" style="color:#9a7a24;font-weight:700;text-decoration:none">Download app</a>
     <input type="hidden" id="base" value="">
     <input type="hidden" id="token" value="">
@@ -903,8 +906,8 @@ input[type="range"]{width:100%;accent-color:var(--green)}
             <svg class="ico" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
           </button>
           <div class="plus-menu" id="plus-menu" role="menu" aria-label="Add">
-            <button class="plus-item" id="mic" type="button" role="menuitem">
-              <svg class="ico" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Voice
+            <button class="plus-item" id="mic" type="button" role="menuitem" aria-label="Microphone voice chat" title="Microphone">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2.5" width="8" height="12" rx="4"/><path d="M4.5 11a7.5 7.5 0 0 0 15 0M12 18.5V22M8.5 22h7"/></svg>Microphone
             </button>
             <button class="plus-item" id="attach" type="button" role="menuitem">
               <svg class="ico" viewBox="0 0 24 24"><path d="m20 12.5-8.2 8.2a5.5 5.5 0 0 1-7.8-7.8L12 5a3.7 3.7 0 0 1 5.2 5.2l-7.7 7.7a1.8 1.8 0 0 1-2.6-2.6L14 8.2"/></svg>File
@@ -1081,6 +1084,16 @@ input[type="range"]{width:100%;accent-color:var(--green)}
           <input class="field" id="set-base" type="text" placeholder="Address" autocomplete="off">
           <input class="field" id="set-token" type="password" placeholder="Token" autocomplete="off" style="margin-top:9px">
         </div>
+        <div class="card setting" id="guest-card"><label>Guest invites</label>
+          <input class="field" id="guest-label" type="text" placeholder="Name" autocomplete="off">
+          <div class="row" style="margin-top:9px">
+            <input class="field" id="guest-hours" type="number" value="24" min="1" max="720" aria-label="Hours" style="flex:1">
+            <input class="field" id="guest-max" type="number" value="50" min="1" max="500" aria-label="Messages" style="flex:1">
+            <button class="btn green" id="guest-create" type="button">Create code</button>
+          </div>
+          <p id="guest-new-code" style="word-break:break-all"></p>
+          <div class="list" id="guest-list"></div>
+        </div>
         <div class="card setting"><label>System</label>
           <small id="settings-status"></small>
           <div class="row">
@@ -1199,6 +1212,7 @@ let currentView = 'chat';
 let fileState = {root:'workspace', path:'', parent:'', items:[]};
 let previewState = null;
 let busy = false;
+let userRole = 'owner';
 
 $('base').value = localStorage.getItem('evo_api_base') || '';
 $('token').value = localStorage.getItem('evo_token') || '';
@@ -1292,7 +1306,7 @@ function fmtSize(n) {
 async function checkLogin() {
   try {
     const d = await api('/me');
-    if (d.logged_in) { await enterApp(); return true; }
+    if (d.logged_in) { await enterApp(d.role); return true; }
     showSignin(d.password_set ? '' :
       'No password set yet — run evo --web-password at home.');
     return false;
@@ -1308,8 +1322,20 @@ function showSignin(note, isError=false) {
   el.classList.toggle('error', isError);
   setTimeout(() => $('password').focus(), 60);
 }
-async function enterApp() {
+async function enterApp(role='owner') {
+  loadChatsForRole(role);
   $('signin').hidden = true; $('app').hidden = false;
+  const guest = userRole === 'guest';
+  document.querySelectorAll('#side-nav .nav-btn').forEach(b => {
+    b.hidden = guest && !['chat','workspace','library'].includes(b.dataset.view);
+  });
+  document.querySelectorAll('.side-tools, .side-label').forEach(el => {
+    if (el.classList.contains('side-tools')) el.hidden = guest;
+  });
+  const codeOpt = document.querySelector('#file-root option[value="code"]');
+  if (codeOpt) codeOpt.hidden = guest;
+  if (guest && $('file-root').value === 'code') $('file-root').value = 'workspace';
+  $('login-pill').textContent = guest ? 'Guest' : 'Signed in';
   if (!chats.length) newChat(false);
   if (!chats.some(c => c.id === activeId)) activeId = chats[0].id;
   renderChats(); renderAgents(); renderThread(); showView('chat');
@@ -1322,7 +1348,7 @@ $('login-form').addEventListener('submit', async e => {
     await api('/login', {method:'POST',
       body:JSON.stringify({password:$('password').value})});
     $('password').value = '';
-    await enterApp();
+    await enterApp('owner');
     toast('Signed in');
     if (pendingRetry) { const p = pendingRetry; pendingRetry = '';
       ask(p, {skipAdd:true}); }
@@ -1332,6 +1358,20 @@ $('login-form').addEventListener('submit', async e => {
     btn.disabled = false; btn.textContent = 'Sign in';
   }
 });
+$('guest-btn').onclick = async () => {
+  const btn = $('guest-btn'); btn.disabled = true; btn.textContent = 'Signing in';
+  try {
+    await api('/guest-login', {method:'POST',
+      body:JSON.stringify({code:$('guest-code').value.trim()})});
+    $('guest-code').value = '';
+    await enterApp('guest');
+    toast('Guest signed in');
+  } catch (err) {
+    showSignin(err.message, true);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Guest sign in';
+  }
+};
 $('save-connection').onclick = () => {
   localStorage.setItem('evo_api_base', $('base').value.trim().replace(/\/$/, ''));
   localStorage.setItem('evo_token', $('token').value.trim());
@@ -1366,8 +1406,16 @@ $('scrim').onclick = () => document.body.classList.remove('drawer-open');
 /* ---------- chats ---------- */
 function activeChat() { return chats.find(c => c.id === activeId); }
 function saveChats() {
-  store.set('evo_chats_v2', chats.slice(0, 80));
-  store.set('evo_active_chat', activeId);
+  const suffix = userRole === 'guest' ? '_guest' : '';
+  store.set('evo_chats_v2' + suffix, chats.slice(0, 80));
+  store.set('evo_active_chat' + suffix, activeId);
+}
+function loadChatsForRole(role) {
+  userRole = role || 'owner';
+  const suffix = userRole === 'guest' ? '_guest' : '';
+  chats = store.get('evo_chats_v2' + suffix, []);
+  activeId = store.get('evo_active_chat' + suffix, '');
+  activeAgentId = ''; agents = [];
 }
 function newChat(show=true) {
   const chat = {id:Date.now().toString(36) + Math.random().toString(36).slice(2,7),
@@ -1846,19 +1894,6 @@ document.addEventListener('keydown', e => {
     $('preview-modal').hidden = true;
   }
 });
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-if (SR) {
-  $('mic').onclick = () => {
-    const r = new SR(); r.lang = 'en-NZ';
-    r.onresult = e => { $('prompt').value = e.results[0][0].transcript; ask(); };
-    r.onerror = () => { setMood('error', 3000); toast('Did not catch that.'); };
-    r.onend = () => { if (moodState === 'listening') setMood('idle'); };
-    setMood('listening'); r.start(); toast('Listening');
-  };
-} else {
-  $('mic').onclick = () => toast('Voice not supported.');
-}
-
 /* ---------- actions ---------- */
 async function runAction(action, targetId, value, btn) {
   if (/^(browser_|tor_)/.test(action)) openBrowserPanel();
@@ -1931,7 +1966,9 @@ async function refreshDashboard(note=true) {
     $('task-count').hidden = !open; $('task-count').textContent = open;
     $('side-status').textContent = 'Model ' + (settings.model || 'evo') +
       (settings.quiet ? ' · quiet' : ' · verbose');
-    $('login-pill').textContent = 'Signed in · ' + (settings.voice || 'alan') + ' voice';
+    $('login-pill').textContent = userRole === 'guest' ? 'Guest'
+      : 'Signed in · ' + (settings.voice || 'alan') + ' voice';
+    if (userRole === 'owner') refreshGuestInvites();
   } catch (e) {
     if (note) toast('Dashboard: ' + e.message);
   }
@@ -2420,6 +2457,48 @@ function renderBrowserVpn() {
   exits.appendChild(off);
 }
 
+/* ---------- guest invites (owner) ---------- */
+async function refreshGuestInvites() {
+  if (userRole !== 'owner' || !$('guest-list')) return;
+  try {
+    const d = await api('/guest-invites');
+    const list = $('guest-list'); list.innerHTML = '';
+    for (const inv of d.invites || []) {
+      const row = document.createElement('div'); row.className = 'list-item';
+      const when = inv.expires ? new Date(inv.expires * 1000).toLocaleString() : '';
+      row.innerHTML = `<div class="grow"><strong>${esc(inv.label)}</strong>
+        <small>${inv.active ? 'Active' : 'Ended'} · ${inv.used}/${inv.max_messages} · ${esc(when)}</small></div>`;
+      if (inv.active) {
+        const b = document.createElement('button');
+        b.className = 'btn small danger'; b.type = 'button'; b.textContent = 'Revoke';
+        b.onclick = async () => {
+          b.disabled = true;
+          try {
+            await api('/guest-invites', {method:'POST',
+              body:JSON.stringify({action:'revoke', id:inv.id})});
+            toast('Guest revoked'); refreshGuestInvites();
+          } catch (e) { toast(e.message); b.disabled = false; }
+        };
+        row.appendChild(b);
+      }
+      list.appendChild(row);
+    }
+  } catch {}
+}
+$('guest-create').onclick = async e => {
+  const btn = e.currentTarget; btn.disabled = true;
+  try {
+    const d = await api('/guest-invites', {method:'POST', body:JSON.stringify({
+      label:$('guest-label').value.trim(),
+      hours:Number($('guest-hours').value || 24),
+      max_messages:Number($('guest-max').value || 50)})});
+    $('guest-new-code').textContent = d.invite.code;
+    toast('Guest code created');
+    refreshGuestInvites();
+  } catch (err) { toast(err.message); }
+  finally { btn.disabled = false; }
+};
+
 /* ---------- settings ---------- */
 function applySettings() {
   document.body.dataset.theme = settings.theme || 'evo';
@@ -2752,6 +2831,9 @@ bpPollState();
 let agentsBaseline = false, agentsTimer = 0, agentsSig = '';
 async function agentsPoll() {
   clearTimeout(agentsTimer);
+  if (userRole === 'guest' || $('app').hidden) {
+    agentsTimer = setTimeout(agentsPoll, 3000); return;
+  }
   if (!$('app').hidden) {
     try {
       const fresh = (await api('/agents')).agents || [];

@@ -40,46 +40,51 @@ class Orchestrator:
 
     def _run_one(self, idx: int, subtask: str, context: str) -> str:
         name = '-'.join(re.findall(r'[A-Za-z0-9]+', subtask.lower())[:4]) or f'agent-{idx}'
-        live_id = live_agent_start(name, subtask, source='evo', memory_path=self.agent.memory_path)
-        board_claim(name, subtask); board_post(name, 'Starting: ' + subtask[:160])
+        _guest = getattr(self.agent, 'guest', False)
+        live_id = None if _guest else live_agent_start(name, subtask, source='evo', memory_path=self.agent.memory_path)
+        if not _guest:
+            board_claim(name, subtask); board_post(name, 'Starting: ' + subtask[:160])
         for attempt in (1, 2):
             try:
                 from security import child_approve
                 child = Agent(self.agent.workspace, child_approve(self.agent.approve),
-                              live_emit(live_id), model=self.agent.model,
+                              (lambda k, v: None) if _guest else live_emit(live_id),
+                              model=self.agent.model,
                               memory_path=self.agent.memory_path,
                               base_url=self.agent.base_url, api_key=self.agent.api_key,
-                              depth=self.agent.depth + 1)
+                              depth=self.agent.depth + 1, guest=_guest)
                 child.cancel = self.agent.cancel
                 child.handoff_count = self.agent.handoff_count
                 child.run(f'You are Task Agent [{name}]. One specific task, highest standard.\n'
-                          f'Context handoff:\n{context}\n\nYour subtask only:\n{subtask}\n'
-                          'You share EVO memory (same MEMORY.md); result/lessons save there, EVO synthesizes. '
-                          'Coordinate via agent_board: read claims/messages, post findings for teammates, no overlap unless needed. '
-                          'Teammates so far:\n' + board_read(name) + '\nOutcome only, with proof. Do not do other subtasks. '
-                          'Your result goes back to EVO.')
+                          f'Context handoff:\n{context}\n\nYour subtask only:\n{subtask}\n' +
+                          ('Guest sandbox: same guest workspace/memory only, no owner access. Outcome only, with proof.'
+                           if _guest else
+                           'You share EVO memory (same MEMORY.md); result/lessons save there, EVO synthesizes. '
+                           'Coordinate via agent_board: read claims/messages, post findings for teammates, no overlap unless needed. '
+                           'Teammates so far:\n' + board_read(name) + '\nOutcome only, with proof. Do not do other subtasks. '
+                           'Your result goes back to EVO.'))
                 final = [m.get('content', '') for m in child.messages
                          if m.get('role') == 'assistant' and m.get('content')]
                 if final:
-                    live_agent_update(live_id, status='done', activity='Done.',
+                    if live_id: live_agent_update(live_id, status='done', activity='Done.',
                                       result=final[-1])
-                    board_post(name, 'Done: ' + final[-1][:200]); board_release(name)
+                    if not _guest: board_post(name, 'Done: ' + final[-1][:200]); board_release(name)
                     self.agent.emit('notice', f'✓ [{name}] done')
                     return f'[{name}] {final[-1]}'
                 raise RuntimeError('empty result')
             except Cancelled:
-                live_agent_update(live_id, status='stopped', activity='Stopped.',
+                if live_id: live_agent_update(live_id, status='stopped', activity='Stopped.',
                                   result='(agent stopped)')
                 raise
             except Exception as e:
                 if attempt == 2:
-                    live_agent_update(live_id, status='error',
+                    if live_id: live_agent_update(live_id, status='error',
                                       activity=f'Failed after retry: {e}',
                                       result=f'FAILED after retry: {e}')
                     return f'[{name}] FAILED after retry: {e}'
-                live_agent_update(live_id, activity='Retrying…')
+                if live_id: live_agent_update(live_id, activity='Retrying…')
                 self.agent.emit('notice', f'↻ [{name}] retrying…')
-        live_agent_update(live_id, status='error', activity='Failed.', result='FAILED')
+        if live_id: live_agent_update(live_id, status='error', activity='Failed.', result='FAILED')
         return f'[{name}] FAILED'
 
     def run(self, task: str) -> str:

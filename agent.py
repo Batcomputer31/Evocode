@@ -416,23 +416,27 @@ class SpawnMixin:
         if not type(self)._spawn_slots.acquire(blocking=False):
             return 'Spawn denied: 4 Task Agents already running. Wait for one to finish.'
         self.emit('notice', f'Task Agent [{agent_name}] working…')
-        live_id = live_agent_start(agent_name, task, source='spawn', memory_path=self.memory_path)
+        _guest = getattr(self, 'guest', False)
+        live_id = None if _guest else live_agent_start(agent_name, task, source='spawn', memory_path=self.memory_path)
         result: dict = {}
         def work() -> None:
             try:
                 from security import child_approve
                 child = type(self)(self.workspace, child_approve(self.approve),
-                              live_emit(live_id),
+                              (lambda k, v: None) if _guest else live_emit(live_id),
                               model=self.model, memory_path=self.memory_path,
                               base_url=self.base_url, api_key=self.api_key,
-                              depth=self.depth + 1)
+                              depth=self.depth + 1, guest=_guest)
                 child.cancel = self.cancel  # Ctrl+C stops the whole tree
                 child.handoff_count = self.handoff_count
                 child.chat = self.chat  # same endpoint/harness (and testable)
-                child.run('You are a Task Agent. Your one specific task, to the highest standard:\n' + task + '\n\nYou share EVO memory (same MEMORY.md) and tools; your result/lessons save there and EVO synthesizes for Bat. '
-                         'Coordinate: agent_board claim your scope first, post findings, read others. No overlap unless needed (force with reason). '
-                         'Own-system status (Agent Tasks, caretaker, Now/Next) comes from internal tools only: task_agent action=status and caretaker_status. NEVER use the browser or http_request against EVO own site/API/private address for that. '
-                         'Do the task yourself; spawn at most one Task Agent and only if genuinely needed, never a duplicate. Outcome + proof only. Your result goes back to EVO.')
+                child.run('You are a Task Agent. Your one specific task, to the highest standard:\n' + task +
+                         ('\n\nGuest sandbox: same guest workspace and guest memory only; no owner files, shell, memory or connectors. Outcome + proof only.'
+                          if _guest else
+                          '\n\nYou share EVO memory (same MEMORY.md) and tools; your result/lessons save there and EVO synthesizes for Bat. '
+                          'Coordinate: agent_board claim your scope first, post findings, read others. No overlap unless needed (force with reason). '
+                          'Own-system status (Agent Tasks, caretaker, Now/Next) comes from internal tools only: task_agent action=status and caretaker_status. NEVER use the browser or http_request against EVO own site/API/private address for that. '
+                          'Do the task yourself; spawn at most one Task Agent and only if genuinely needed, never a duplicate. Outcome + proof only. Your result goes back to EVO.'))
                 final = [m.get('content', '') for m in child.messages
                          if m.get('role') == 'assistant' and m.get('content')]
                 result['text'] = final[-1] if final else '(agent returned no summary)'
@@ -446,9 +450,9 @@ class SpawnMixin:
         worker.start()
         worker.join(timeout=900)
         if worker.is_alive():
-            live_agent_update(live_id, activity='Still working after 15 minutes…')
+            if live_id: live_agent_update(live_id, activity='Still working after 15 minutes…')
             return f'Task Agent [{agent_name}] still running after 15 minutes; check Agent Tasks.'
-        live_agent_update(live_id, status=result.get('status', 'done'),
+        if live_id: live_agent_update(live_id, status=result.get('status', 'done'),
                           activity='Done.' if result.get('status', 'done') == 'done' else result.get('text', ''),
                           result=result.get('text', '(no result)'))
         self.emit('notice', f'Task Agent [{agent_name}] done.')
@@ -499,16 +503,18 @@ class SpawnMixin:
             'it with background_task or task_agent and report its id/status. '
             'Finish with outcome only, with proof.')
         self.emit('status', 'Working…')
-        live_id = live_agent_start('fresh-agent', prompt, source='handoff')
+        _guest = getattr(self, 'guest', False)
+        live_id = None if _guest else live_agent_start('fresh-agent', prompt, source='handoff')
         _parent_emit = self.emit
         def _handoff_emit(kind, value):
-            live_emit(live_id)(kind, value); _parent_emit(kind, value)
+            if live_id: live_emit(live_id)(kind, value)
+            _parent_emit(kind, value)
         try:
             from security import child_approve
             child = type(self)(self.workspace, child_approve(self.approve), _handoff_emit,
                           model=self.model, memory_path=self.memory_path,
                           base_url=self.base_url, api_key=self.api_key,
-                          depth=self.depth + 1)
+                          depth=self.depth + 1, guest=_guest)
             child.cancel = self.cancel
             child.chat = self.chat  # same endpoint/harness as parent
             child.handoff_count = 99  # one handoff per job; child summarises in place after this

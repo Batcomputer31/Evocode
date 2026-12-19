@@ -2,7 +2,9 @@
 
 GET  /                -> website/index.html (page itself holds no secrets)
 GET  /health          -> {"ok": true, "name": "EVO"} (no auth, no data)
-POST /login           -> {"password": "..."} sets HttpOnly session cookie
+POST /login           -> {"password": "..."} owner session cookie
+POST /guest-login     -> {"code": "EVO-..."} guest sandbox session
+GET/POST /guest-invites -> owner only: list/create/revoke guest codes
 POST /logout          -> clears session
 GET  /me              -> {"logged_in": bool, "password_set": bool}
 POST /chat            -> {"job": id}   (session cookie or Bearer token)
@@ -52,7 +54,7 @@ def _save_jobs():
     # Persist finished replies so a restart/deploy never loses a job
     # the phone is still polling for.
     try:
-        data = {k: {f: v.get(f) for f in ('status', 'reply', 'error', 'ts')}
+        data = {k: {f: v.get(f) for f in ('status', 'reply', 'error', 'ts', 'role', 'invite', 'owner')}
                 for k, v in _jobs.items()}
         JOBS_FILE.parent.mkdir(parents=True, exist_ok=True)
         tmp = JOBS_FILE.with_suffix('.tmp')
@@ -73,7 +75,9 @@ def _load_jobs():
             continue
         job = {'status': v.get('status') or 'error',
                'reply': v.get('reply') or '', 'error': v.get('error') or '',
-               'approval': None, 'always': set(), 'ts': v.get('ts') or 0}
+               'approval': None, 'always': set(), 'ts': v.get('ts') or 0,
+               'role': v.get('role') or 'owner', 'invite': v.get('invite') or '',
+               'owner': v.get('owner') or ''}
         if job['status'] in ('working', 'approval'):
             job['status'] = 'error'
             job['error'] = 'EVO restarted mid-reply — send it again.'
@@ -84,6 +88,9 @@ _load_jobs()
 AUTH_FILE = Path(os.environ.get('EVO_WEB_AUTH_FILE') or BASE / 'data' / 'web-auth.json')
 SESSIONS_FILE = Path(os.environ.get('EVO_WEB_SESSIONS_FILE') or BASE / 'data' / 'web-sessions.json')
 SETTINGS_FILE = BASE / 'data' / 'web-settings.json'
+GUEST_FILE = Path(os.environ.get('EVO_GUEST_FILE') or BASE / 'data' / 'guest-invites.json')
+GUEST_ROOT = Path(os.environ.get('EVO_GUEST_ROOT') or BASE / 'data' / 'guest-workspaces')
+_guest_lock = threading.Lock()
 WORKSPACE = Path(os.environ.get('EVO_WEB_WORKSPACE') or BASE / 'workspace')
 SESSION_TTL = 7 * 24 * 3600
 MAX_UPLOAD = 8 * 1024 * 1024
@@ -98,13 +105,22 @@ def _sid_hash(sid):
 def _load_sessions():
     try:
         data = json.loads(SESSIONS_FILE.read_text(encoding='utf-8'))
-        now = time.time()
-        return {str(k): float(v) for k, v in data.items() if float(v) > now}
+        now = time.time(); out = {}
+        for k, v in data.items():
+            if isinstance(v, dict):
+                exp = float(v.get('exp') or 0)
+                if exp > now:
+                    out[str(k)] = {'exp': exp,
+                                   'role': v.get('role') or 'owner',
+                                   'invite': v.get('invite') or ''}
+            elif float(v) > now:  # legacy owner session
+                out[str(k)] = {'exp': float(v), 'role': 'owner', 'invite': ''}
+        return out
     except Exception:
         return {}
 
 
-_sessions = _load_sessions()  # sha256(session id) -> expiry epoch
+_sessions = _load_sessions()  # sha256(session id) -> {exp, role, invite}
 _sessions_mtime = 0.0
 try:
     _sessions_mtime = SESSIONS_FILE.stat().st_mtime
@@ -115,7 +131,7 @@ except OSError:
 def _save_sessions():
     try:
         now = time.time()
-        for k in [k for k, v in _sessions.items() if v <= now]:
+        for k in [k for k, v in _sessions.items() if v.get('exp', 0) <= now]:
             _sessions.pop(k, None)
         SESSIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
         tmp = SESSIONS_FILE.with_suffix('.tmp')
@@ -129,16 +145,18 @@ def _save_sessions():
         pass
 
 
-def _new_session():
+def _new_session(role='owner', invite='', ttl=None):
     sid = secrets.token_urlsafe(32)
-    _sessions[_sid_hash(sid)] = time.time() + SESSION_TTL
+    _sessions[_sid_hash(sid)] = {
+        'exp': time.time() + (ttl or SESSION_TTL),
+        'role': role, 'invite': invite}
     _save_sessions()
     return sid
 
 
-def _session_valid(sid):
+def _session_info(sid):
     if not sid:
-        return False
+        return None
     # Pick up logins/logouts/password changes from other EVO processes.
     global _sessions_mtime
     try:
@@ -149,16 +167,24 @@ def _session_valid(sid):
         _sessions_mtime = mtime
         _sessions.clear()
         _sessions.update(_load_sessions())
-    expiry = _sessions.get(_sid_hash(sid), 0)
-    now = time.time()
+    info = _sessions.get(_sid_hash(sid)) or {}
+    expiry = float(info.get('exp') or 0); now = time.time()
     if expiry <= now:
         if _sessions.pop(_sid_hash(sid), None) is not None:
             _save_sessions()
-        return False
-    if expiry - now < SESSION_TTL / 2:  # sliding renewal, at most ~daily
-        _sessions[_sid_hash(sid)] = now + SESSION_TTL
-        _save_sessions()
-    return True
+        return None
+    if info.get('role') == 'guest':
+        inv = _guest_invite(info.get('invite') or '')
+        if not inv or inv.get('revoked') or float(inv.get('expires') or 0) <= now:
+            _sessions.pop(_sid_hash(sid), None); _save_sessions()
+            return None
+    elif expiry - now < SESSION_TTL / 2:  # owner sliding renewal
+        info['exp'] = now + SESSION_TTL; _save_sessions()
+    return info
+
+
+def _session_valid(sid):
+    return _session_info(sid) is not None
 
 
 def _drop_session(sid):
@@ -184,7 +210,8 @@ def set_password(password):
     tmp.chmod(0o600)
     tmp.replace(AUTH_FILE)
     AUTH_FILE.chmod(0o600)
-    _sessions.clear()
+    for k in [k for k, v in _sessions.items() if v.get('role') != 'guest']:
+        _sessions.pop(k, None)
     _save_sessions()
     return 'Web password set (salted hash only, data/web-auth.json).'
 
@@ -198,6 +225,126 @@ def verify_password(password):
         return hmac.compare_digest(base64.b64encode(digest).decode(), data['hash'])
     except Exception:
         return False
+
+
+# Guest invites: owner creates a code, guest gets own sandbox workspace
+# + guest memory. Codes stored only as salted PBKDF2 hashes (0600).
+def _load_invites():
+    try:
+        data = json.loads(GUEST_FILE.read_text(encoding='utf-8'))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+def _save_invites(invites):
+    GUEST_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = GUEST_FILE.with_suffix('.tmp')
+    tmp.write_text(json.dumps(invites, indent=2) + '\n', encoding='utf-8')
+    tmp.chmod(0o600); tmp.replace(GUEST_FILE); GUEST_FILE.chmod(0o600)
+
+def guest_workspace(invite_id):
+    if not re.fullmatch(r'[0-9a-f]{8}', str(invite_id or '')):
+        raise ValueError('bad guest invite')
+    ws = (GUEST_ROOT / invite_id).resolve()
+    ws.mkdir(parents=True, exist_ok=True); ws.chmod(0o700)
+    mem = ws / 'MEMORY.md'
+    if not mem.exists():
+        mem.write_text('# Guest memory\n', encoding='utf-8'); mem.chmod(0o600)
+    return ws
+
+def _guest_invite(invite_id):
+    return _load_invites().get(str(invite_id or ''))
+
+def create_guest_invite(label='', hours=24, max_messages=50):
+    try: hours = min(720, max(1, int(hours)))
+    except Exception: hours = 24
+    try: max_messages = min(500, max(1, int(max_messages)))
+    except Exception: max_messages = 50
+    invite_id = secrets.token_hex(4); secret = secrets.token_urlsafe(18)
+    salt = secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac('sha256', secret.encode(), salt, 200_000)
+    now = time.time()
+    with _guest_lock:
+        invites = _load_invites()
+        while invite_id in invites:
+            invite_id = secrets.token_hex(4)
+        invites[invite_id] = {
+            'label': str(label or 'Guest')[:80], 'created': now,
+            'expires': now + hours * 3600, 'max_messages': max_messages,
+            'used': 0, 'message_times': [], 'revoked': False,
+            'salt': base64.b64encode(salt).decode(),
+            'hash': base64.b64encode(digest).decode()}
+        _save_invites(invites)
+    guest_workspace(invite_id)
+    return {'id': invite_id, 'code': f'EVO-{invite_id}-{secret}',
+            'label': invites[invite_id]['label'],
+            'expires': invites[invite_id]['expires'],
+            'max_messages': max_messages}
+
+def list_guest_invites():
+    now = time.time(); out = []
+    for invite_id, inv in sorted(_load_invites().items(),
+                                 key=lambda kv: kv[1].get('created', 0),
+                                 reverse=True):
+        out.append({'id': invite_id, 'label': inv.get('label') or 'Guest',
+                    'created': inv.get('created'), 'expires': inv.get('expires'),
+                    'max_messages': inv.get('max_messages'),
+                    'used': inv.get('used', 0),
+                    'revoked': bool(inv.get('revoked')),
+                    'active': (not inv.get('revoked')
+                               and float(inv.get('expires') or 0) > now
+                               and int(inv.get('used') or 0)
+                               < int(inv.get('max_messages') or 0))})
+    return out
+
+def revoke_guest_invite(invite_id):
+    with _guest_lock:
+        invites = _load_invites(); inv = invites.get(str(invite_id or ''))
+        if not inv:
+            return False
+        inv['revoked'] = True; _save_invites(invites)
+    for k in [k for k, v in _sessions.items()
+              if v.get('role') == 'guest' and v.get('invite') == invite_id]:
+        _sessions.pop(k, None)
+    _save_sessions()
+    return True
+
+def verify_guest_code(code):
+    m = re.fullmatch(r'EVO-([0-9a-f]{8})-(.+)', str(code or '').strip())
+    if not m:
+        return None
+    invite_id, secret = m.groups(); inv = _guest_invite(invite_id)
+    if not inv or inv.get('revoked'):
+        return None
+    if float(inv.get('expires') or 0) <= time.time():
+        return None
+    if int(inv.get('used') or 0) >= int(inv.get('max_messages') or 0):
+        return None
+    try:
+        digest = hashlib.pbkdf2_hmac(
+            'sha256', secret.encode(), base64.b64decode(inv['salt']), 200_000)
+    except Exception:
+        return None
+    if not hmac.compare_digest(base64.b64encode(digest).decode(), inv['hash']):
+        return None
+    return invite_id, inv
+
+def consume_guest_message(invite_id):
+    """Rate + total limit. Returns (ok, error)."""
+    now = time.time()
+    with _guest_lock:
+        invites = _load_invites(); inv = invites.get(str(invite_id or ''))
+        if not inv or inv.get('revoked') or float(inv.get('expires') or 0) <= now:
+            return False, 'guest invite expired or revoked'
+        if int(inv.get('used') or 0) >= int(inv.get('max_messages') or 0):
+            return False, 'guest message limit reached'
+        times = [t for t in inv.get('message_times') or [] if now - t < 3600]
+        if len(times) >= 20:
+            return False, 'guest rate limit: 20 messages an hour'
+        times.append(now); inv['message_times'] = times
+        inv['used'] = int(inv.get('used') or 0) + 1
+        _save_invites(invites)
+    return True, ''
 
 
 def _token():
@@ -256,10 +403,11 @@ def _clean_history(raw):
     return out
 
 
-def _start_job(agent_factory, prompt, history=None):
+def _start_job(agent_factory, prompt, history=None, role='owner', invite='', owner_key=''):
     job_id = secrets.token_hex(8)
     job = {'status': 'working', 'reply': '', 'error': '', 'approval': None,
-           'always': set(), 'ts': time.time()}
+           'always': set(), 'ts': time.time(), 'role': role,
+           'invite': invite, 'owner': owner_key}
     with _lock:
         _jobs[job_id] = job
         for old in [k for k, v in _jobs.items() if time.time() - v['ts'] > 86400]:
@@ -272,6 +420,8 @@ def _start_job(agent_factory, prompt, history=None):
         if _hard_stopped(name, values):
             approve.last_denial_kind = 'hard_stop'
             return False
+        if role == 'guest':  # tools boxed in guest sandbox by brain guard
+            return True
         if name in READ_ONLY_TOOLS or name in job['always']:
             return True
         event = threading.Event()
@@ -290,8 +440,11 @@ def _start_job(agent_factory, prompt, history=None):
     def work():
         try:
             try:
-                agent = agent_factory(approve, lambda kind, value: None)
+                agent = agent_factory(approve, lambda kind, value: None,
+                                      role, invite)
             except TypeError:
+                if role == 'guest':
+                    raise RuntimeError('guest agent factory unavailable')
                 agent = agent_factory()
                 agent.approve = approve
             if history:
@@ -461,8 +614,8 @@ def _vpn_status():
                 'current_exit': ''}
 
 
-def _workspace_summary():
-    root = WORKSPACE.resolve()
+def _workspace_summary(root_path=None):
+    root = Path(root_path or WORKSPACE).resolve()
     recent, dirs, files = [], 0, 0
     if root.is_dir():
         for path in root.rglob('*'):
@@ -483,14 +636,15 @@ def _workspace_summary():
     def count(folder):
         folder = root / folder
         return sum(1 for x in folder.rglob('*') if x.is_file()) if folder.is_dir() else 0
-    return {'name': root.name, 'label': 'evocode/' + root.name,
+    return {'name': root.name,
+            'label': 'guest workspace' if root_path else 'evocode/' + root.name,
             'dirs': dirs, 'files': files,
             'quarantine': count('quarantine'),
             'screenshots': count('screenshots'),
             'recent': recent[:12]}
 
 
-def _dashboard():
+def _dashboard(role='owner', invite=''):
     tasks, goals = [], []
     try:
         import task_manager
@@ -528,8 +682,20 @@ def _dashboard():
              'now', 'next', 'timeline'))[-30:]
     except Exception:
         pass
+    if role == 'guest':
+        ws = guest_workspace(invite)
+        files = _list_files('workspace', '', root_path=ws)
+        return {'role': 'guest', 'tasks': [], 'background': [],
+                'goals': [], 'markets': markets, 'connectors': [],
+                'notes': [], 'skills': [],
+                'browser': {'mode': 'Guest sandbox', 'route': ''},
+                'vpn': {'text': '', 'exit_nodes': [], 'current_exit': ''},
+                'workspace': _workspace_summary(ws), 'files': files,
+                'settings': {**_settings(), **_voice_settings()},
+                'counts': {'open_tasks': 0, 'active_goals': 0,
+                           'files': len(files.get('items') or [])}}
     files = _list_files('workspace', '')
-    return {'tasks': tasks, 'background': background,
+    return {'role': 'owner', 'tasks': tasks, 'background': background,
             'goals': goals, 'markets': markets,
             'connectors': _connectors(), 'notes': _feed(), 'skills': _skills(),
             'browser': _browser_status(), 'vpn': _vpn_status(),
@@ -551,17 +717,23 @@ _TEXT_EXTS = {'.txt', '.md', '.py', '.js', '.html', '.css', '.json',
               '.cfg', '.conf', '.xml', '.svg'}
 
 
-def _file_root(name):
-    roots = {'workspace': WORKSPACE,
-             'quarantine': WORKSPACE / 'quarantine',
-             'code': BASE}
+def _file_root(name, root_path=None):
+    if root_path is not None:
+        if name == 'code':
+            raise ValueError('guest sandbox has no code root')
+        roots = {'workspace': Path(root_path),
+                 'quarantine': Path(root_path) / 'quarantine'}
+    else:
+        roots = {'workspace': WORKSPACE,
+                 'quarantine': WORKSPACE / 'quarantine',
+                 'code': BASE}
     if name not in roots:
         raise ValueError('unknown file root')
     return roots[name].resolve()
 
 
-def _safe_path(root_name, rel):
-    root = _file_root(root_name)
+def _safe_path(root_name, rel, root_path=None):
+    root = _file_root(root_name, root_path)
     rel = str(rel or '').strip().replace('\\', '/').lstrip('/')
     if '\x00' in rel:
         raise ValueError('bad path')
@@ -582,15 +754,15 @@ def _safe_path(root_name, rel):
     return root, target
 
 
-def _list_files(root_name, rel):
-    root, target = _safe_path(root_name, rel)
+def _list_files(root_name, rel, root_path=None):
+    root, target = _safe_path(root_name, rel, root_path)
     if not target.is_dir():
         raise ValueError('not a folder')
     items = []
     for child in sorted(target.iterdir(),
                         key=lambda p: (not p.is_dir(), p.name.lower())):
         try:
-            _safe_path(root_name, str(child.relative_to(root)))
+            _safe_path(root_name, str(child.relative_to(root)), root_path)
             stat = child.stat()
         except (OSError, ValueError):
             continue
@@ -606,8 +778,8 @@ def _list_files(root_name, rel):
             if target != root else '', 'parent': parent, 'items': items}
 
 
-def _preview_file(root_name, rel):
-    _root, target = _safe_path(root_name, rel)
+def _preview_file(root_name, rel, root_path=None):
+    _root, target = _safe_path(root_name, rel, root_path)
     if not target.is_file():
         raise ValueError('not a file')
     if target.suffix.lower() not in _TEXT_EXTS:
@@ -618,7 +790,7 @@ def _preview_file(root_name, rel):
             'truncated': target.stat().st_size > len(raw)}
 
 
-def _upload(data):
+def _upload(data, root_path=None):
     name = re.sub(r'[^A-Za-z0-9._-]', '_',
                   Path(str(data.get('name') or 'upload')).name)[:100]
     name = name.strip('._') or 'upload'
@@ -628,7 +800,7 @@ def _upload(data):
         raise ValueError('bad upload data')
     if not raw or len(raw) > MAX_UPLOAD:
         raise ValueError('file must be 1 byte to 8 MB')
-    qdir = (WORKSPACE / 'quarantine').resolve()
+    qdir = (Path(root_path or WORKSPACE) / 'quarantine').resolve()
     qdir.mkdir(parents=True, exist_ok=True)
     qdir.chmod(0o700)
     stamp = time.strftime('%Y%m%d-%H%M%S')
@@ -673,15 +845,18 @@ def _update_settings(data):
     return {'ok': True, 'settings': {**values, **_voice_settings()}}
 
 
-def _action(data):
+def _action(data, role='owner', invite=''):
     action = str(data.get('action') or '').strip().lower()
-    ws = str(WORKSPACE)
+    if role == 'guest' and action not in (
+            'sign_pdf', 'markets', 'voice_sample', 'voice_speak'):
+        raise ValueError('guest sandbox: owner action not available')
+    ws = str(guest_workspace(invite) if role == 'guest' else WORKSPACE)
     if action == 'sign_pdf':
         # Authenticated click in the web UI is the approval; uploads are
         # already quarantined and inputs must stay inside the workspace.
         import files as _files
         spec = json.loads(str(data.get('value') or '{}'))
-        root = WORKSPACE.resolve()
+        root = Path(ws).resolve()
 
         class _Stub:
             workspace = root
@@ -883,16 +1058,27 @@ def serve(agent_factory, port=8765, workspace=None):
                         return sid
             return ''
 
-        def _authed(self):
-            if self._session():
-                return True
+        def _role(self):
+            sid = self._session()
+            if sid:
+                info = _session_info(sid) or {}
+                return info.get('role') or 'owner', info.get('invite') or ''
             given = self.headers.get('Authorization', '').removeprefix('Bearer ').strip()
-            return bool(token) and bool(given) and hmac.compare_digest(given, token)
+            if token and given and hmac.compare_digest(given, token):
+                return 'owner', ''
+            return '', ''
+
+        def _authed(self):
+            return bool(self._role()[0])
+
+        def _is_owner(self):
+            return self._role()[0] == 'owner'
 
         def _owner(self):
             sid = self._session()
             if sid:
-                return 's:' + _sid_hash(sid)
+                role, invite = self._role()
+                return ('g:' + invite + ':' if role == 'guest' else 's:') + _sid_hash(sid)
             given = self.headers.get('Authorization', '').removeprefix('Bearer ').strip()
             return 't:' + hashlib.sha256(given.encode()).hexdigest() if given else ''
 
@@ -984,10 +1170,26 @@ def serve(agent_factory, port=8765, workspace=None):
             if path == '/health':
                 return self._send(200, {'ok': True, 'name': 'EVO'})
             if path == '/me':
-                return self._send(200, {'logged_in': self._authed(),
-                                        'password_set': has_password()})
+                role, invite = self._role()
+                out = {'logged_in': bool(role), 'role': role,
+                       'password_set': has_password()}
+                if role == 'guest':
+                    inv = _guest_invite(invite) or {}
+                    out['guest'] = {'label': inv.get('label') or 'Guest',
+                                    'expires': inv.get('expires'),
+                                    'messages_left': max(0, int(inv.get('max_messages') or 0)
+                                                         - int(inv.get('used') or 0))}
+                return self._send(200, out)
             if not self._authed():
                 return self._send(401, {'error': 'unauthorized'})
+            role, invite = self._role()
+            if path == '/guest-invites':
+                if role != 'owner':
+                    return self._send(403, {'error': 'owner only'})
+                return self._send(200, {'invites': list_guest_invites()})
+            if role == 'guest' and path in ('/agents', '/browser-state',
+                                            '/browser-shot'):
+                return self._send(403, {'error': 'guest sandbox: owner only'})
             try:
                 if path == '/agents':
                     from agent import live_agents
@@ -1011,16 +1213,19 @@ def serve(agent_factory, port=8765, workspace=None):
                         'X-Evo-Activity': str(meta.get('activity') or 0),
                         'X-Evo-Shot-Ts': str(meta.get('shot_ts') or 0)})
                 if path == '/dashboard':
-                    return self._send(200, _dashboard())
+                    return self._send(200, _dashboard(role, invite))
                 if path == '/files':
                     return self._send(200, _list_files(
-                        query.get('root', 'workspace'), query.get('path', '')))
+                        query.get('root', 'workspace'), query.get('path', ''),
+                        guest_workspace(invite) if role == 'guest' else None))
                 if path == '/file':
                     return self._send(200, _preview_file(
-                        query.get('root', 'workspace'), query.get('path', '')))
+                        query.get('root', 'workspace'), query.get('path', ''),
+                        guest_workspace(invite) if role == 'guest' else None))
                 if path == '/download':
                     _root, target = _safe_path(
-                        query.get('root', 'workspace'), query.get('path', ''))
+                        query.get('root', 'workspace'), query.get('path', ''),
+                        guest_workspace(invite) if role == 'guest' else None)
                     if not target.is_file() or target.stat().st_size > 64 * 1024 * 1024:
                         raise ValueError('file not found or too large')
                     ctype = ('application/pdf' if target.suffix.lower() == '.pdf'
@@ -1034,7 +1239,8 @@ def serve(agent_factory, port=8765, workspace=None):
                 return self._send(500, {'error': f'{type(e).__name__}: {e}'[:200]})
             if path.startswith('/chat/'):
                 job = _jobs.get(path.split('/', 2)[2])
-                if not job:
+                if not job or (role == 'guest' and
+                               job.get('owner') != self._owner()):
                     return self._send(404, {'error': 'no such job'})
                 out = {'status': job['status']}
                 if job['status'] == 'done':
@@ -1067,28 +1273,72 @@ def serve(agent_factory, port=8765, workspace=None):
                     fails.append(now)
                     return self._send(401, {'error': 'wrong password'})
                 _login_fails.pop(ip, None)
-                sid = _new_session()
+                sid = _new_session('owner')
                 secure = '; Secure' if self.headers.get('X-Forwarded-Proto') == 'https' else ''
                 return self._send(200, {'ok': True, 'logged_in': True},
                     cookie=f'evo_session={sid}; HttpOnly; SameSite=Strict; Path=/; Max-Age={SESSION_TTL}{secure}')
+            if self.path == '/guest-login':
+                ip = self.client_address[0]; now = time.time()
+                fails = [t for t in _login_fails.get(ip, []) if now - t < 300]
+                _login_fails[ip] = fails
+                if len(fails) >= 5:
+                    return self._send(429, {'error': 'too many tries — wait 5 minutes'})
+                verified = verify_guest_code(data.get('code') or '')
+                if not verified:
+                    fails.append(now)
+                    return self._send(401, {'error': 'guest code not valid, expired or used up'})
+                invite_id, inv = verified
+                _login_fails.pop(ip, None)
+                ttl = max(60, float(inv['expires']) - now)
+                sid = _new_session('guest', invite_id, ttl=ttl)
+                secure = '; Secure' if self.headers.get('X-Forwarded-Proto') == 'https' else ''
+                return self._send(200, {'ok': True, 'logged_in': True,
+                                        'role': 'guest'},
+                    cookie=f'evo_session={sid}; HttpOnly; SameSite=Strict; Path=/; Max-Age={int(ttl)}{secure}')
             if self.path == '/logout':
                 _drop_session(self._session())
                 return self._send(200, {'ok': True},
                     cookie='evo_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0')
             if not self._authed():
                 return self._send(401, {'error': 'unauthorized — log in first'})
+            role, invite = self._role()
+            if self.path == '/guest-invites':
+                if role != 'owner':
+                    return self._send(403, {'error': 'owner only'})
+                action = str(data.get('action') or 'create')
+                if action == 'revoke':
+                    if not revoke_guest_invite(str(data.get('id') or '')):
+                        return self._send(404, {'error': 'no such invite'})
+                    return self._send(200, {'ok': True,
+                                            'invites': list_guest_invites()})
+                made = create_guest_invite(data.get('label'),
+                                           data.get('hours') or 24,
+                                           data.get('max_messages') or 50)
+                return self._send(201, {'ok': True, 'invite': made,
+                                        'invites': list_guest_invites()})
+            if role == 'guest' and self.path not in (
+                    '/chat', '/approve', '/upload', '/action'):
+                return self._send(403, {'error': 'guest sandbox: owner only'})
             if self.path == '/chat':
                 prompt = str(data.get('prompt') or '').strip()
                 if not prompt:
                     return self._send(400, {'error': 'prompt required'})
+                if role == 'guest':
+                    ok, err = consume_guest_message(invite)
+                    if not ok:
+                        return self._send(429, {'error': err})
                 if _settings()['quiet']:
                     prompt = ('[Web quiet mode: outcome + proof only, '
                               'no code unless asked]\n' + prompt)
                 return self._send(202, {'job': _start_job(
                     agent_factory, prompt[:8000],
-                    _clean_history(data.get('history')))})
+                    _clean_history(data.get('history')),
+                    role=role, invite=invite, owner_key=self._owner())})
             if self.path == '/approve':
                 job = _jobs.get(str(data.get('job') or ''))
+                if role == 'guest' and (not job or
+                                        job.get('owner') != self._owner()):
+                    return self._send(404, {'error': 'no such approval'})
                 pending = job['approval'] if job else None
                 if not pending or pending['id'] != str(data.get('approval') or ''):
                     return self._send(404, {'error': 'no such approval'})
@@ -1132,11 +1382,12 @@ def serve(agent_factory, port=8765, workspace=None):
                         return self._send(404, {'error': 'no such agent'})
                     return self._send(200, {'ok': True})
                 if self.path == '/upload':
-                    return self._send(201, _upload(data))
+                    return self._send(201, _upload(
+                        data, guest_workspace(invite) if role == 'guest' else None))
                 if self.path == '/settings':
                     return self._send(200, _update_settings(data))
                 if self.path == '/action':
-                    return self._send(200, _action(data))
+                    return self._send(200, _action(data, role, invite))
                 if self.path == '/tasks':
                     import plans, task_manager
                     title = str(data.get('title') or '').strip()
