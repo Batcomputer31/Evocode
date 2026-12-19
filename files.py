@@ -4,6 +4,11 @@ import os
 import re
 from pathlib import Path
 
+# Tool results reach the model capped at 6000 chars (brain.py _cap).
+# Producers must fit that budget themselves: returning 48k meant the
+# model saw head+tail with the middle silently trimmed, then re-read.
+RESULT_BUDGET = 5600
+
 def read_range(agent, args):
     p = agent.path(args['path'])
     if not p.is_file():
@@ -12,13 +17,23 @@ def read_range(agent, args):
         a = max(1, int(args.get('start') or 1)); z = int(args.get('end') or 10**9)
     except ValueError:
         raise ValueError('start and end must be numbers.')
-    out = []
+    out, used, last, total = [], 0, None, 0
     with p.open(encoding='utf-8') as f:
         for i, line in enumerate(f, 1):
             if i > z: break
-            if i >= a: out.append('%d: %s' % (i, line))
+            if i < a: continue
+            total += 1
+            row = '%d: %s' % (i, line)
+            if used + len(row) <= RESULT_BUDGET:
+                out.append(row); used += len(row); last = i
+    if not out:
+        return '(no lines in that range)'
     s = ''.join(out)
-    return (s[:48000] + ('\n[truncated]' if len(s) > 48000 else '')) if s else '(no lines in that range)'
+    if last is not None and total > len(out):
+        s += ('\n[truncated: lines %d-%d shown of %d in range; '
+              'read again with start=%d for the rest]'
+              % (a, last, total, last + 1))
+    return s
 
 def edit_exact(agent, args):
     p = agent.path(args['path'])
@@ -60,16 +75,32 @@ def search_in_files(agent, args):
         if part.strip():
             queries |= _variants(part.strip())
     skip, hits = {'.git', '__pycache__', 'node_modules', '.venv', 'venv', '.cache'}, []
+    total = [0]
+    class _Enough(Exception):
+        pass
+    def _hit(row):
+        total[0] += 1
+        if total[0] > 5000:
+            raise _Enough
+        if sum(len(h) + 1 for h in hits) + len(row) <= RESULT_BUDGET:
+            hits.append(row)
+    def _done():
+        if not hits:
+            return '(no matches)'
+        out = '\n'.join(hits)
+        if total[0] > len(hits):
+            out += ('\n[truncated: %d of %s%d matches shown; narrow the '
+                    'query or search one file/root at a time]'
+                    % (len(hits), 'over ' if total[0] > 5000 else '', total[0]))
+        return out
     if single is not None:
         try:
             for i, line in enumerate(single.open(encoding='utf-8'), 1):
                 if any(v in line.lower() for v in queries):
-                    hits.append('%s:%d: %s' % (single, i, line.strip()[:200]))
-                    if len(hits) >= 200:
-                        break
-        except (UnicodeDecodeError, OSError):
+                    _hit('%s:%d: %s' % (single, i, line.strip()[:200]))
+        except (UnicodeDecodeError, OSError, _Enough):
             pass
-        return '\n'.join(hits) if hits else '(no matches)'
+        return _done()
     for cur, dirs, files in os.walk(root):
         agent.check()
         dirs[:] = [d for d in sorted(dirs) if d not in skip]
@@ -80,12 +111,12 @@ def search_in_files(agent, args):
                 with fp.open(encoding='utf-8') as f:
                     for i, line in enumerate(f, 1):
                         if any(v in line.lower() for v in queries):
-                            hits.append('%s:%d: %s' % (fp, i, line.strip()[:200]))
-                            if len(hits) >= 200:
-                                return '\n'.join(hits + ['[truncated at 200 matches]'])
+                            _hit('%s:%d: %s' % (fp, i, line.strip()[:200]))
+            except _Enough:
+                return _done()
             except (UnicodeDecodeError, OSError):
                 continue
-    return '\n'.join(hits) if hits else '(no matches)'
+    return _done()
 
 def search_memory(agent, args):
     agent.check()

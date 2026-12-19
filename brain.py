@@ -658,14 +658,23 @@ class Agent(MemoryMixin, SpawnMixin):
         if name == 'read_file':
             if not p.is_file():
                 raise ValueError('Not a regular file: ' + args['path'] + ' (resolved: ' + str(p) + ')')
-            with p.open(encoding='utf-8') as f:
-                s = f.read(48001)
             if p == self.workspace / 'AGENTS.md':
                 self.project_guidance_read = True
             with p.open('rb') as f:
                 total_lines = sum(1 for _ in f)
             header = f'[file {p}: {total_lines} lines, {p.stat().st_size} bytes]\n'
-            return header + s[:48000] + ('\n[truncated]' if len(s) > 48000 else '')
+            # Fit the 6000-char model cap here; returning more only
+            # lost the middle to head/tail trimming in the chat loop.
+            from files import RESULT_BUDGET as _rb
+            with p.open(encoding='utf-8') as f:
+                s = f.read(_rb + 1)
+            if len(s) > _rb:
+                shown = s[:_rb].count('\n') + 1
+                return (header + s[:_rb] +
+                        f'\n[truncated: first ~{shown} of {total_lines} '
+                        'lines shown; read again with start/end slices '
+                        'or search_in_files for the rest]')
+            return header + s
         if name in ('write_file', 'run_check') and (self.workspace / 'AGENTS.md').is_file() and not self.project_guidance_read:
             return 'Read the workspace AGENTS.md with read_file before editing files or running project checks.'
         if name == 'run_check' and self.check_revision == self.code_revision and self.last_check_command == args['command']:
@@ -1092,7 +1101,7 @@ When evidence is insufficient, say "I don't know yet" and use an available tool 
 Label any inference explicitly and identify the observations supporting it. A user's preference is not an independently verified system fact.
 Live system details require current observations; saved memory may be stale. Never call a system healthy, secure, or running smoothly based only on load or free memory.
 An audit must separate observed findings, limitations/failed checks, and suggested next checks. A partial inspection is never an audit of everything.
-Numbered task parts: answer every part in order, exactly as asked; never rename, merge or reinterpret a part. Audit/check claims must cite the exact file and line or quote actually read this turn; counts must be counted from a listing or tool result this turn, never guessed; a file exists only if a listing or read this turn showed it. If you did not read it this turn, say not checked instead of describing it from memory. Audit efficiency: search_in_files or a sliced read first, never whole large modules for a count/list question, and stop tool rounds as soon as every part is answered with evidence.
+Numbered task parts: answer every part in order, exactly as asked; never rename, merge or reinterpret a part. Audit/check claims must cite the exact file and line or quote actually read this turn; counts must be counted from a listing or tool result this turn, never guessed; a file exists only if a listing or read this turn showed it. If you did not read it this turn, say not checked instead of describing it from memory. Audit efficiency: search_in_files or a sliced read first, never whole large modules for a count/list question, and stop tool rounds as soon as every part is answered with evidence. Tool results are capped at 6000 chars before the model and producers fit that budget (files.py RESULT_BUDGET) with a true total and narrow/slice hint: when truncated, narrow the query or slice the read, never ask for a bigger cap - more context per round is what makes audits slow and triggers handoffs. Never narrate your own retry or reply problems in the final reply; just ship the corrected answer.
 Process lists reflect the visible process namespace, which can be restricted. Missing tools, permissions, or data mean unknown, not absent or safe.
 Do not invent a reason for denied access; report the actual tool error. Do not claim a command or edit succeeded unless its tool result confirms it.
 If an earlier claim was unsupported, correct it plainly. Do not treat your own prior answer as evidence.

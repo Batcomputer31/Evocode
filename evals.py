@@ -463,6 +463,27 @@ def gate_offline():
                                encoding='utf-8', errors='replace'),
                        'context budget counts routed tools sent, not '
                        'all registered; handoff disclosed in reply'))
+        import files as _files14, tempfile as _tf14
+        with _tf14.TemporaryDirectory() as _td14:
+            _p14 = Path(_td14) / 'big.py'
+            _p14.write_text(''.join('needle line %d %s\n' % (i, 'x' * 120)
+                                    for i in range(300)),
+                            encoding='utf-8')
+            class _A14:
+                workspace = Path(_td14)
+                def path(self, p):
+                    return Path(p)
+                def check(self):
+                    pass
+            _s14 = _files14.search_in_files(_A14(), {'root': _td14,
+                                                     'query': 'needle'})
+            _r14 = _files14.read_range(_A14(), {'path': str(_p14),
+                                                'start': 1, 'end': 300})
+        checks.append((len(_s14) <= 6000 and 'of 300 matches shown' in _s14
+                       and 'narrow' in _s14 and len(_r14) <= 6000
+                       and 'start=' in _r14,
+                       'tool results fit 6000 model cap at producer, '
+                       'true total + narrow/slice hint, no silent middle loss'))
         checks.append((bool(_fast) and 'Facebook:' in _fast
                        and 'Messenger:' in _fast and 'Email:' in _fast
                        and 'Wake word:' in _fast and 'Proof:' in _fast
