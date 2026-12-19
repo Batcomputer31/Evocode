@@ -171,12 +171,17 @@ def gate_offline():
                                if len(t) >= 4 and t.isalpha()),
                        'redact strips private identity values, Bat Certified only'))
         _brain_src = (Path(__file__).resolve().parent / 'brain.py').read_text()
+        import brain as _brain
+        _dl = (Path(__file__).resolve().parent / 'website'
+               / 'download.html').read_text(encoding='utf-8')
         checks.append(('evonation.net/download' in _brain_src
-                       and 'APK v0.1.0' in _brain_src
+                       and 'APK v0.1.0' not in _brain_src
+                       and _brain.apk_version() != 'unknown'
+                       and _brain.apk_version() in _dl
                        and 'awaiting Bat approval' in _brain_src
                        and 'sudo paste' in _brain_src
                        and 'only name' in _brain_src,
-                       'verified facts: app built, face preview, benchmark sudo pending'))
+                       'verified facts: APK version live (matches download page, no stale pin), face preview, benchmark sudo pending'))
         _doc = _cmd.safe('model x @ http://192.168.1.50:8081/v1 /home/u/f.py')
         checks.append(('192.168' not in _doc and '/home/u' not in _doc,
                        'terminal safe() redacts private address + home path'))

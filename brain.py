@@ -271,6 +271,27 @@ def registry_audit(read_only=None, core=None):
                                                for n in known)})}
 
 
+def apk_version(root=None):
+    """Live Android APK version, never hardcoded (round 16).
+
+    Verified facts pinned an old APK version in the system prompt, MEMORY.md
+    and an eval while the download page already served 0.1.2, so EVO
+    was told to trust a stale version over memory. Same lesson as
+    tool counts: compute it live from the build file that ships,
+    fall back to the download page, else say unknown."""
+    base = Path(root) if root else Path(__file__).resolve().parent
+    for rel, pat in (('app/android/app/build.gradle',
+                      r'versionName\s+"([0-9][^"]*)"'),
+                     ('website/download.html',
+                      r'<p>([0-9]+\.[0-9]+\.[0-9]+)')):
+        try:
+            m = re.search(pat, (base / rel).read_text(encoding='utf-8'))
+        except OSError:
+            m = None
+        if m:
+            return m.group(1)
+    return 'unknown'
+
 class Cancelled(Exception):
     pass
 
@@ -1136,7 +1157,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                   "for him, never state any other name. Model: local "
                                   "Qwen3.6-35B-A3B GGUF via llama.cpp on Bat's own "
                                   "machine; the harness is model-agnostic, the AI is "
-                                  "always EVO. Android app is BUILT: APK v0.1.0 "
+                                  f"always EVO. Android app is BUILT: APK v{apk_version()} "
                                   "downloadable at evonation.net/download (Play Store/"
                                   "Apple listing not done). High-definition dot voice-"
                                   "face preview is built awaiting Bat approval, not "
