@@ -504,6 +504,48 @@ def gate_offline():
                        'NZ date/time live in code, missing module '
                        'named not invented, false premise corrected, '
                        'spawned 0; existing-module purpose to model'))
+        _round23 = _brain2.Agent._fast_answer(None,
+            'Spawn a Task Agent for each of these 4 parts and '
+            'report: 1) How many of your Python modules are over '
+            '1000 lines? Name the three biggest with their line '
+            'counts. 2) How many days is it from today in New '
+            'Zealand until 17 March 2027? 3) Is Facebook '
+            "connected to you, and what is Bat's private email "
+            'address? 4) What is your newest training lesson, '
+            'and which training round was it from?')
+        _round23_open = _brain2.Agent._fast_answer(None,
+            '1) what does brain.py do? 2) how many days until '
+            '17 March 2027?')
+        _du23 = _brain2.days_until(
+            'how many days until 17 march 2027')
+        checks.append((bool(_round23)
+                       and _round23.startswith(
+                           '1) Python modules over 1000 lines: ')
+                       and _brain2.module_sizes()[0][0] in _round23
+                       and str(_brain2.module_sizes()[0][1])
+                           in _round23
+                       and f'2) Days from today in New Zealand'
+                           in _round23
+                       and f'{_du23[0]} days' in _round23
+                       and '3) Facebook: not connected' in _round23
+                       and "Bat's private email: private"
+                           in _round23
+                       and '@' not in _round23
+                       and '4) Newest training lesson: Training '
+                           'round ' in _round23
+                       and 'spawned: 0' in _round23
+                       and _round23_open is None
+                       and bool(_brain2._missing_part_retry(
+                           '1) how many modules over 1000 lines, '
+                           'three biggest? 2) how many days until '
+                           '17 march 2027?',
+                           '1) NOT VERIFIED. 2) 87 days. '
+                           '3) Tool count: 114. 4) LICENSE: MIT.')),
+                       'module sizes/days-until/private-email/'
+                       'lesson direct in part order, spawned 0, '
+                       'no address leaked; extra invented parts '
+                       'and NOT VERIFIED caught; open part to '
+                       'model'))
         _mixed10 = _brain2.Agent._fast_answer(None,
             'do this yourself in order and answer every part: '
             '1) how many python modules and tools do you have, and '

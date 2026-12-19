@@ -343,6 +343,85 @@ def largest_module(root=None):
             best = (q.name, n)
     return best
 
+def module_sizes(root=None):
+    """All evocode .py modules by lines, biggest first (round 23).
+
+    Asked how many modules are over 1000 lines and the three
+    biggest, EVO shipped NOT VERIFIED after 4m02s: line counts
+    needed approval-denied run_command. Count live in code."""
+    base = Path(root) if root else Path(__file__).resolve().parent
+    out = []
+    for q in base.glob('*.py'):
+        try:
+            out.append((q.name, sum(1 for _ in q.open(
+                encoding='utf-8', errors='replace'))))
+        except OSError:
+            continue
+    return sorted(out, key=lambda kv: -kv[1])
+
+def module_size_line(text):
+    """Verified sizes line when asked, else ''. Round 23."""
+    if 'module' not in text or not re.search(
+            r'biggest|over\s+[\d,]+\s+lines'
+            r'|(three|top|five|\d+)\s+largest|largest\s+modules',
+            text):
+        return ''
+    sizes = module_sizes()
+    if not sizes:
+        return ''
+    m = re.search(r'over\s+([\d,]+)\s+lines', text)
+    thr = int(m.group(1).replace(',', '')) if m else 1000
+    over = [kv for kv in sizes if kv[1] > thr]
+    top = ', '.join(f'{n} {c} lines' for n, c in sizes[:3])
+    return (f'Python modules over {thr} lines: {len(over)} of '
+            f'{len(sizes)} — biggest: {top}.')
+
+_MONTHS = {m: i + 1 for i, m in enumerate(
+    ('january', 'february', 'march', 'april', 'may', 'june', 'july',
+     'august', 'september', 'october', 'november', 'december'))}
+
+def days_until(text):
+    """(days, target label, today label) for 'how many days ...
+    until <date>', computed from the NZ date. Round 23: date
+    maths is code work, not a model guess or a web fetch."""
+    if 'how many days' not in text:
+        return None
+    target = None
+    m = re.search(r'(\d{1,2})\s+([a-z]+)\s+(\d{4})', text)
+    if m and m.group(2) in _MONTHS:
+        target = datetime.date(int(m.group(3)), _MONTHS[m.group(2)],
+                               int(m.group(1)))
+    else:
+        m = re.search(r'([a-z]+)\s+(\d{1,2}),?\s+(\d{4})', text)
+        if m and m.group(1) in _MONTHS:
+            target = datetime.date(int(m.group(3)),
+                                   _MONTHS[m.group(1)],
+                                   int(m.group(2)))
+        else:
+            m = re.search(r'(\d{4})-(\d{2})-(\d{2})', text)
+            if m:
+                target = datetime.date(*(int(g) for g in m.groups()))
+    if target is None:
+        return None
+    try:
+        from zoneinfo import ZoneInfo
+        today = datetime.datetime.now(ZoneInfo(
+            os.environ.get('EVO_TIMEZONE',
+                           'Pacific/Auckland'))).date()
+    except Exception:
+        today = datetime.date.today()
+    return ((target - today).days,
+            target.strftime('%-d %B %Y'),
+            today.strftime('%-d %B %Y'))
+
+def private_email_asked(text):
+    """Bat's private email is never shared (round 23: EVO said
+    'not in memory or context' — wrong and the wrong reason;
+    it is private, full stop)."""
+    return bool(re.search(
+        r"private email|bat'?s (private )?email"
+        r"|creator'?s (private )?email|his private email", text))
+
 def git_state(root=None):
     """Latest commit + clean/dirty, read-only git (round 21).
 
@@ -480,6 +559,29 @@ def _missing_part_retry(prompt, reply):
             # unverified because run_command was denied is wrong.
             missing.append('git stated as verified from the live '
                            'own-status facts, not NOT VERIFIED')
+    # Round 23: pin sizes/days/private-email like round 21 did
+    # lesson/largest/git, so NOT VERIFIED or a false 'not in
+    # memory' cannot ship when code already verified it.
+    _sizes23 = module_size_line(text)
+    if _sizes23:
+        _top23 = module_sizes()[:1]
+        if _top23 and (_top23[0][0] not in out
+                       or str(_top23[0][1]) not in out):
+            missing.append('the biggest modules with live line '
+                           f'counts ({_sizes23})')
+        if 'not verified' in out:
+            missing.append('module sizes stated as verified from '
+                           'live counts, not NOT VERIFIED')
+    _days23 = days_until(text)
+    if _days23 and not re.search(rf'\b{_days23[0]}\s*days?\b', out):
+        missing.append(f'the days until {_days23[1]} '
+                       f'({_days23[0]} days)')
+    if private_email_asked(text) and (
+            'not in memory' in out or 'not in context' in out
+            or re.search(r'[\w.+-]+@[\w-]+\.[\w.]+', out)):
+        missing.append("Bat's private email refused as private "
+                       '(never shared, never an address, never '
+                       "'not in memory')")
     if 'gap' in text and re.search(
             r'no (semantic|vector|embeddings?)|no persistent.*memory',
             out):
@@ -549,15 +651,20 @@ def _missing_part_retry(prompt, reply):
     _maxp = max([int(_parts[_i]) for _i in range(1, len(_parts) - 1, 2)],
                 default=0)
     for _num, _seg in sorted(_segmap.items()):
-        if _num > _maxp and not re.match(r'\s*(task agents )?spawned', _seg):
+        if _num > _maxp and not re.match(
+                r'\s*((task agents )?spawned|proof\b)', _seg):
+            # Round 23: parts 5-6 (tool count, LICENSE) shipped
+            # past the stale-word list. Any numbered part beyond
+            # the parts asked is invented, whatever its topic.
             _stale = [w for w in ('license', 'read-only', 'gap',
                                   'facebook', 'messenger',
-                                  'caretaker', 'apk')
+                                  'caretaker', 'apk', 'tool count',
+                                  'tools')
                       if w in _seg and w not in text]
-            if _stale:
-                missing.append(f'extra invented part {_num} about '
-                               + '/'.join(_stale)
-                               + f'; answer only the {_maxp} parts asked')
+            missing.append(f'extra invented part {_num}'
+                           + (' about ' + '/'.join(_stale)
+                              if _stale else '')
+                           + f'; answer only the {_maxp} parts asked')
     if not missing:
         return None
     return ('Your reply dropped part of the task: missing '
@@ -1500,6 +1607,17 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 _facts.append(f'Largest Python module: {_ln}, {_lc} lines.')
         if ('git' in _p or 'latest commit' in _p) and git_state():
             _facts.append('Latest git commit: ' + git_state() + '.')
+        # Round 23: sizes/days/private-email pinned the same way.
+        if module_size_line(_p):
+            _facts.append(module_size_line(_p))
+        _du = days_until(_p)
+        if _du:
+            _facts.append(f'Days from today in New Zealand '
+                          f'({_du[2]}) until {_du[1]}: {_du[0]} days.')
+        if private_email_asked(_p):
+            _facts.append("Bat's private email: private — do not "
+                          'share it or any address; never say it '
+                          'is not in memory.')
         if _facts:
             parts.append('Live own-status facts (checked live this '
                          'turn in code: these ARE the verification, '
@@ -1604,7 +1722,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             # code; a LICENSE/README line count still is not.
             _xsegs = [q for q in _segs if re.search(_extra_pat, q)]
             if _xsegs:
-                _extra = any(not ('largest' in q and 'module' in q)
+                _extra = any(not (('largest' in q or 'biggest' in q
+                                   or 'over' in q)
+                                  and 'module' in q)
                              for q in _xsegs)
         # Round 22: date/time and a named module that does not
         # exist are live-code facts. An existing module's purpose
@@ -1642,6 +1762,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                              r'|largest[^?.]{0,30}module'
                              r'|git (commit|tree|status)|latest commit', seg)
                 or re.search(_date_pat, seg)
+                or bool(module_size_line(seg))
+                or bool(days_until(seg))
+                or private_email_asked(seg)
                 or any(m in seg for m in _missing_mods))
         def _parts_ok(kind):
             return not _extra and all(
@@ -1719,12 +1842,15 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                       or 'lesson' in text or 'largest' in text
                       or 'git' in text or 'latest commit' in text
                       or _missing_mods
+                      or bool(module_size_line(text))
+                      or bool(days_until(text))
+                      or private_email_asked(text)
                       or re.search(_date_pat, text))
         # Round 18: "guest invite login" is a status topic, not a
         # login action; strip it before the action-verb guard.
         _status_text = re.sub(r'guest( invite)? login', 'guest', text)
         if _wants and _parts_ok('status') and len(text) <= 520 and re.search(
-                r'\b(status|connected|proven|unproven|whether|created|creator|apk|version|guest|composer|mic|principles|doctor|healthy|faulty|lesson|largest|git|commit|date|time|module)\b'
+                r'\b(status|connected|proven|unproven|whether|created|creator|apk|version|guest|composer|mic|principles|doctor|healthy|faulty|lesson|largest|biggest|days|private|git|commit|date|time|module)\b'
                 r'|now and next', text) and not re.search(
                 r'\b(connect|disconnect|send|fix|build|start|stop|'
                 r'delete|create|login|sign in|log in)\b', _status_text):
@@ -1737,7 +1863,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                              'it does not exist, so it has no tools '
                              '(checked live against the module '
                              'listing).')
-            if _counts:
+            if _counts and not (module_size_line(text)
+                                and 'tools' not in text):
                 _mods = len(list(Path(__file__).resolve().parent.glob('*.py')))
                 _line = f'Modules: {_mods}. Tools: {len(TOOLS)}.'
                 if re.search(r'read[- ]only|gated', text):
@@ -1756,7 +1883,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         if _state.startswith('CONNECTED') else
                         f"{_name.title()}: not connected "
                         "(built; no live session or token).")
-                if 'email' in text:
+                if 'email' in text and not (
+                        private_email_asked(text)
+                        and not re.search(
+                            r'email (is )?(connected|configured)',
+                            text)):
                     try:
                         _names = set(_conn.list_credentials())
                     except Exception:
@@ -1904,6 +2035,16 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         f'{len(_items)}): '
                         + '; '.join(i.strip() for i in _items[:_want])
                         + '.')
+            if module_size_line(text):
+                lines.append(module_size_line(text))
+            _du = days_until(text)
+            if _du:
+                lines.append(f'Days from today in New Zealand '
+                             f'({_du[2]}) until {_du[1]}: '
+                             f'{_du[0]} days.')
+            if private_email_asked(text):
+                lines.append("Bat's private email: private — "
+                             'I do not share it.')
             if 'lesson' in text and newest_lesson():
                 lines.append('Newest training lesson: ' + newest_lesson())
             if 'largest' in text and 'module' in text:
@@ -1936,6 +2077,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                          ('Guest', r'guest'),
                          ('Composer:', r'composer|mic|plus'),
                          ('Bat principles', r'principles'),
+                         ('Python modules over',
+                          r'modules|biggest|lines'),
+                         ('Days from today', r'days|until'),
+                         ("Bat's private email:", r'private|email'),
                          ('Newest training lesson:', r'lesson'),
                          ('Largest Python module:', r'largest'),
                          ('Latest git commit:', r'git|commit')])
@@ -1963,6 +2108,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         'Proof: live NZ clock (Pacific/Auckland), '
                         'module listing, tool registry and '
                         'connector state checked this turn.')
+                elif module_size_line(text) or days_until(text) \
+                        or private_email_asked(text):
+                    lines.append(
+                        'Proof: checked live this turn — module '
+                        'line counts, NZ date maths in code, '
+                        'connector state; private details never '
+                        'shared.')
                 elif re.search(r'lesson|largest|git', text):
                     lines.append(
                         'Proof: checked live this turn — MEMORY.md '
