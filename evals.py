@@ -667,7 +667,9 @@ def gate_offline():
         checks.append((all(x in _html2 for x in (
             'scheduleAuto', 'autoFailed',
             "Hi there, my name's EVO. How can I help?",
-            'EVO-[0-9a-f]{8}-[A-Za-z0-9_-]{24}'))
+            'EVO-[0-9a-f]{8}-[A-Za-z0-9_-]{24}',
+            'top:58.5%', 'border-radius:6px}',
+            '.signin-download{position:absolute'))
             and 'guest-btn' not in _html2
             and 'Guest sign in' not in _html2,
             'sign-in auto-activates owner + guest code, no guest button, '
