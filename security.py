@@ -210,6 +210,30 @@ _PRIVATE_BITS = [
      '[phone redacted]'),
 ]
 
+_PRIVATE_ID_CACHE = {}
+
+def _private_identity_values():
+    """Values from notes/personal_info.txt (0600, never loaded into the
+    prompt) so redact() can strip them from replies without the values
+    ever appearing in code. Creator is only ever "Bat Certified"."""
+    try:
+        p = __import__('pathlib').Path(__file__).resolve().parent / 'notes' / 'personal_info.txt'
+        stamp = p.stat().st_mtime
+        if _PRIVATE_ID_CACHE.get('stamp') == stamp:
+            return _PRIVATE_ID_CACHE['values']
+        values = []
+        for line in p.read_text(encoding='utf-8', errors='ignore').splitlines():
+            line = line.strip().lstrip('-').strip()
+            if ':' in line:
+                v = line.split(':', 1)[1].strip()
+                if len(v) >= 4:
+                    values.append(v)
+        _PRIVATE_ID_CACHE.update(stamp=stamp, values=values)
+        return values
+    except OSError:
+        return []
+
+
 def redact(text):
     """Strip secrets and private details from any reply leaving EVO:
     env secret values, key/token assignments, private/tailnet IPs,
@@ -220,6 +244,11 @@ def redact(text):
             out = out.replace(v, '[redacted]')
     out = re.sub(r'(?i)(authorization|api[-_]?key|token)(["\' ]*[:=]["\' ]*)[^"\' ,}]+',
                  r'\1\2[redacted]', out)
+    for v in sorted(_private_identity_values(), key=len, reverse=True):
+        out = re.sub(re.escape(v), 'Bat Certified', out, flags=re.I)
+        for tok in v.split():
+            if len(tok) >= 4 and tok.isalpha():
+                out = re.sub(r'\b' + re.escape(tok) + r'\b', 'Bat', out)
     out = _PRIVATE_IP.sub('[private address redacted]', out)
     for pat, repl in _PRIVATE_BITS:
         out = pat.sub(repl, out)

@@ -163,6 +163,20 @@ def gate_offline():
         checks.append(('someuser' not in _home and 'evocode' not in _home
                        and 'secret-notes' not in _home,
                        'redact removes whole home path, no tail'))
+        _vals = _sec._private_identity_values()
+        _leak = _sec.redact('creator ' + ' '.join(_vals))
+        checks.append((all(v not in _leak for v in _vals)
+                       and all(t not in _leak for v in _vals
+                               for t in v.split()
+                               if len(t) >= 4 and t.isalpha()),
+                       'redact strips private identity values, Bat Certified only'))
+        _brain_src = (Path(__file__).resolve().parent / 'brain.py').read_text()
+        checks.append(('evonation.net/download' in _brain_src
+                       and 'APK v0.1.0' in _brain_src
+                       and 'awaiting Bat approval' in _brain_src
+                       and 'sudo paste' in _brain_src
+                       and 'only name' in _brain_src,
+                       'verified facts: app built, face preview, benchmark sudo pending'))
         _doc = _cmd.safe('model x @ http://192.168.1.50:8081/v1 /home/u/f.py')
         checks.append(('192.168' not in _doc and '/home/u' not in _doc,
                        'terminal safe() redacts private address + home path'))

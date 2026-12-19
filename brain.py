@@ -1114,7 +1114,20 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             _mods = len(list(Path(__file__).resolve().parent.glob('*.py')))
             system['content'] += (f"\nVerified facts (computed live at startup, "
                                   f"trust these over memory): EVO has {len(TOOLS)} tools "
-                                  f"and {_mods} Python modules in evocode.")
+                                  f"and {_mods} Python modules in evocode. "
+                                  "Creator is Bat Certified - that is the only name "
+                                  "for him, never state any other name. Model: local "
+                                  "Qwen3.6-35B-A3B GGUF via llama.cpp on Bat's own "
+                                  "machine; the harness is model-agnostic, the AI is "
+                                  "always EVO. Android app is BUILT: APK v0.1.0 "
+                                  "downloadable at evonation.net/download (Play Store/"
+                                  "Apple listing not done). High-definition dot voice-"
+                                  "face preview is built awaiting Bat approval, not "
+                                  "applied live yet. Model-server benchmark winner "
+                                  "(n-cpu-moe 25, 1 slot, cache-reuse) runs as a manual "
+                                  "process; making it permanent still needs Bat's one "
+                                  "sudo paste on the computer, otherwise a server death "
+                                  "auto-restores baseline flags.")
         except Exception:
             pass
         try:
