@@ -20,7 +20,7 @@ public class MainActivity extends BridgeActivity {
         // status bar and navigation bar so the top bar and text bar
         // never sit underneath them.
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-        getWindow().setStatusBarColor(Color.parseColor("#041a0e"));
+        getWindow().setStatusBarColor(Color.BLACK);
         getWindow().setNavigationBarColor(Color.BLACK);
         View content = ((ViewGroup) findViewById(android.R.id.content)).getChildAt(0);
         ViewCompat.setOnApplyWindowInsetsListener(content, (v, windowInsets) -> {

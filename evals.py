@@ -644,10 +644,10 @@ def gate_offline():
             "$('voice-send').onclick", "$('voice-cancel').onclick",
             '.composer .plus-btn{order:1}', '.composer .mic-btn{order:5}',
             'placeholder="Ask…"', 'min-height:38px!important',
-            'calc(64px + env(safe-area-inset-bottom))', 'calc(3px + env(safe-area-inset-top))', '.topbar{min-height:38px', '.composer{padding:3px 6px!important', '.composer textarea{min-height:28px!important', '.topbar{background:#041a0e!important;border-bottom:1px solid #9a7a24!important}'))
+            'calc(64px + env(safe-area-inset-bottom))', 'calc(6px + env(safe-area-inset-top))', '.topbar{position:absolute', 'background:transparent!important;border:0!important', '.composer{padding:3px 6px!important', '.composer textarea{min-height:28px!important', '#menu-btn{background:rgba(0,0,0,.35)!important}'))
             and 'id="view-title"' not in _html
             and '(Enter sends)' not in _html,
-            'composer plus left, mic right, much thinner phone bar raised high, slightly smaller top bar, Ask only, no top EVO title, darker green top bar gold delineating line, safe-area top/bottom, Send/Cancel when recording'))
+            'composer plus left, mic right, much thinner phone bar raised high, no phone top bar colour, hamburger floating clean, Ask only, no top EVO title, safe-area top/bottom, Send/Cancel when recording'))
     except Exception as _e:
         checks.append((False, f'composer mic smoke: {_e}'))
     try:
