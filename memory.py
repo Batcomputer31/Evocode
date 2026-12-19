@@ -228,6 +228,22 @@ def _join_sections(title, sections):
         out.append('## ' + name + ('\n' + body.rstrip() if body.strip() else ''))
     return '\n\n'.join(out) + '\n'
 
+def _entry_date(entry):
+    # True age for overflow: ISO stamp first, else a date in the text plus
+    # Training round number as tiebreak; undated entries are oldest.
+    # Lexical sort put ISO-stamped newest first, so overflow archived the
+    # newest lessons while older unstamped ones stayed in core (round 15).
+    # Training round number wins over stamps: round 13 carries a UTC stamp
+    # that sorts before unstamped NZ-dated rounds 11/12 (round 15 retest).
+    r = re.search(r"Training round (\d+)", entry)
+    if r:
+        return (1, int(r.group(1)), '')
+    m = re.match(r"(\d{4}-\d{2}-\d{2}T\S+):", entry.strip())
+    if m:
+        return (0, 0, m.group(1))
+    d = re.search(r"\((\d{4}-\d{2}-\d{2})\)", entry)
+    return (0, 0, d.group(1) if d else '')
+
 def _sorted_entries(body):
     entries = [e.strip() for e in re.split(r'(?m)^- ', body) if e.strip()]
     seen, unique = set(), []
@@ -235,7 +251,7 @@ def _sorted_entries(body):
         key = ' '.join(_entry_key(e).split())
         if key not in seen:
             seen.add(key); unique.append(e)
-    return sorted(unique, key=_entry_key)
+    return sorted(unique, key=lambda e: (_entry_date(e), _entry_key(e)))
 
 def append_memory(memory_path, note, section='Recent notes'):
     """Accumulative shared MEMORY.md: dated entry under its section,
@@ -253,6 +269,7 @@ def append_memory(memory_path, note, section='Recent notes'):
         if section not in names:
             sections.append((section, '')); names.append(section)
         added = False
+        added_entry = None
         new_sections = []
         for name, body in sections:
             if name in _MANAGED_SECTIONS:
@@ -261,24 +278,37 @@ def append_memory(memory_path, note, section='Recent notes'):
                     key = ' '.join(note.casefold().split())
                     if key not in {' '.join(_entry_key(e).split()) for e in entries}:
                         stamp = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
-                        entries = sorted(entries + [stamp + ': ' + note], key=_entry_key)
+                        added_entry = stamp + ': ' + note
+                        entries = sorted(entries + [added_entry],
+                                         key=lambda e: (_entry_date(e), _entry_key(e)))
                         added = True
                 body = '\n'.join('- ' + e for e in entries)
             new_sections.append((name, body))
         text = _join_sections(title, new_sections)
-        # Overflow: archive oldest managed entries verbatim, keep newest half.
-        if len(text) > 6000:
+        # Overflow: archive oldest managed entries verbatim, only as many
+        # as needed. Limit sits under read_memory's 12000 cap; the old
+        # 6000 trigger was below the unmanaged core alone, so every append
+        # archived managed entries and core never shrank (round 15).
+        if len(text) > 11000:
             title, sections = _split_sections(text)
-            archived, kept_sections = [], []
-            for name, body in sections:
-                if name in _MANAGED_SECTIONS:
-                    entries = [e.strip() for e in re.split(r'(?m)^- ', body) if e.strip()]
-                    if len(entries) >= 4:
-                        by_date = sorted(entries)  # ISO stamps sort oldest first
-                        move, keep = by_date[:len(by_date) // 2], by_date[len(by_date) // 2:]
-                        archived += move
-                        body = '\n'.join('- ' + e for e in sorted(keep, key=_entry_key))
-                kept_sections.append((name, body))
+            archived = []
+            sections = [(n, b) for n, b in sections]
+            while len(_join_sections(title, sections)) > 11000:
+                cands = []
+                for idx, (name, body) in enumerate(sections):
+                    if name in _MANAGED_SECTIONS:
+                        for e in [x.strip() for x in re.split(r'(?m)^- ', body) if x.strip()]:
+                            if e != added_entry:
+                                cands.append((_entry_date(e), idx, e))
+                if not cands:
+                    break
+                cands.sort(key=lambda c: (c[0], _entry_key(c[2])))
+                _, idx, oldest = cands[0]
+                name, body = sections[idx]
+                keep = [x.strip() for x in re.split(r'(?m)^- ', body)
+                        if x.strip() and x.strip() != oldest]
+                sections[idx] = (name, '\n'.join('- ' + e for e in keep))
+                archived.append(oldest)
             if archived:
                 archive = path.parent / 'notes' / 'memory-archive.md'
                 archive.parent.mkdir(parents=True, exist_ok=True)
@@ -286,7 +316,7 @@ def append_memory(memory_path, note, section='Recent notes'):
                     f.write('\n## Archived ' + datetime.datetime.now().astimezone().isoformat(timespec='seconds') + '\n')
                     for e in archived:
                         f.write('- ' + e + '\n')
-                text = _join_sections(title, kept_sections)
+                text = _join_sections(title, sections)
         path.write_text(text, encoding='utf-8')
         path.chmod(0o600)
         return added

@@ -1121,9 +1121,17 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         system['content'] += f"\nWorkspace: {self.workspace}."
         try:  # verified facts, cached: no tool round needed for counts
             _mods = len(list(Path(__file__).resolve().parent.glob('*.py')))
+            _drift = registry_audit()
+            _drift_txt = ('none' if not (_drift['duplicates'] or _drift['stale_read_only']
+                          or _drift['stale_core'] or _drift['stale_routes'])
+                          else str({k: _drift[k] for k in ('duplicates','stale_read_only','stale_core','stale_routes') if _drift[k]}))
             system['content'] += (f"\nVerified facts (computed live at startup, "
                                   f"trust these over memory): EVO has {len(TOOLS)} tools "
                                   f"and {_mods} Python modules in evocode. "
+                                  f"Tool registry drift: {_drift_txt} "
+                                  "(registry_audit() in brain.py already "
+                                  "validates read-only/core/routes lists - "
+                                  "never propose adding that check). "
                                   "Creator is Bat Certified - that is the only name "
                                   "for him, never state any other name. Model: local "
                                   "Qwen3.6-35B-A3B GGUF via llama.cpp on Bat's own "
@@ -1230,12 +1238,16 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _extra = bool(re.search(
             r'heading|licen[cs]e|first line|count[^?.]{0,25}\blines?\b'
             r'|\blines? (in|of)\b', text))
-        _marks = list(re.finditer(r'(?:^|\s)\(?\d+\)\s*', text))
+        # Round 15: "1." parts bypassed coverage (only "1)" matched), so a
+        # registry mention fast-answered a 3-part task and dropped it all.
+        _marks = list(re.finditer(r'(?:^|\s)\(?\d+[.)]\s*', text))
         _segs = [text[m.end():( _marks[i + 1].start()
                                 if i + 1 < len(_marks) else len(text))]
                  .strip() for i, m in enumerate(_marks)]
         _segs = _segs if len(_segs) > 1 else []
         def _covered(seg, kind):
+            if 'gap' in seg or re.search(r'\bnot\b[^.]{0,40}(tool registry|wake|facebook|messenger|email)', seg):
+                return False  # naming a gap / excluded topic is model work
             if 'spawn' in seg and re.search(
                     r'genuinely|only if|unless|state how many', seg):
                 return True

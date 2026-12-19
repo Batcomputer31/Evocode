@@ -117,8 +117,8 @@ def gate_offline():
                        and 'abc123secret' not in clean and '**' not in clean
                        and '#' not in clean and '|' not in clean
                        and len(clean.splitlines()) <= 16
-                       and 'Not verified' in clean,
-                       'clean_reply strips markdown/private details, flags no-proof done'))
+                       and 'Not verified' not in clean,
+                       'clean_reply strips markdown/private details, no Not-verified filler'))
         _dup = _ps.clean_reply(
             '1) tools line exact\n2) registry in brain.py\n'
             '3) newest lesson round 11.1) tools line exact\n'
@@ -484,6 +484,29 @@ def gate_offline():
                        and 'start=' in _r14,
                        'tool results fit 6000 model cap at producer, '
                        'true total + narrow/slice hint, no silent middle loss'))
+        # Round 15: overflow archives oldest, never the newest lesson.
+        # Temp memory only; real MEMORY.md untouched.
+        import memory as _mem15, tempfile as _tf15
+        with _tf15.TemporaryDirectory() as _td15:
+            _mp15 = Path(_td15) / 'MEMORY.md'
+            _old15 = '- Training round 9 (2026-12-19): old lesson ' + 'x' * 900
+            _mid15 = '- 2026-12-18T22:43:34+00:00: Training round 13 (2026-12-19): stamped lesson ' + 'y' * 900
+            _mp15.write_text('# EVO AI memory\n\n## Identity\n' + 'z' * 9500 +
+                             '\n\n## Recent notes\n' + _old15 + '\n' + _mid15 + '\n')
+            _mem15.append_memory(_mp15, 'Training round 15 newest lesson stays in core')
+            _core15 = _mp15.read_text()
+            _arch15 = (Path(_td15) / 'notes' / 'memory-archive.md').read_text()
+        checks.append(('round 15 newest lesson stays in core' in _core15
+                       and 'Training round 9' in _arch15
+                       and 'Training round 9' not in _core15 and 'Training round 13' in _core15
+                       and len(_core15) <= 11000,
+                       'memory overflow archives oldest, newest lesson stays in core (temp)'))
+        _gap15 = _brain2.Agent._fast_answer(None,
+            '1. newest saved lesson in core memory? 2. caretaker now/next? '
+            '3. one gap, not wake word, not tool registry validation. '
+            'Spawn a Task Agent only if genuinely needed.')
+        checks.append((_gap15 is None,
+                       'dot-numbered gap task not swallowed by registry fast answer'))
         checks.append((bool(_fast) and 'Facebook:' in _fast
                        and 'Messenger:' in _fast and 'Email:' in _fast
                        and 'Wake word:' in _fast and 'Proof:' in _fast
