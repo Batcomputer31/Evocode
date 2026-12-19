@@ -602,7 +602,7 @@ def gate_offline():
             '1) how many python modules and tools, is facebook '
             'connected? 2) readme heading 3) count lines in '
             'license. state how many you spawned',
-            '1) 26 modules, 114 tools. Facebook is not connected. '
+            f'1) {len(list(BASE.glob("*.py")))} modules, 114 tools. Facebook is not connected. '
             '2) # EVO heading. 3) LICENSE 21 lines. spawned: 0')
         checks.append((bool(_mp) and 'tool count' in _mp
                        and _mp_ok is None,
@@ -854,6 +854,25 @@ def gate_offline():
                        'connectors catalog honest: FB/Messenger ready phone flow, Gmail/GitHub setup, Spotify etc coming no fake'))
     except Exception as _e:
         checks.append((False, f'connectors catalog smoke: {_e}'))
+    try:
+        import connectors as _conn2
+        _rows2 = _conn2.connector_catalog_rows()
+        _facts = _conn2.connector_fact_lines(
+            'how many services in your connectors catalog split '
+            'ready setup coming connected? is spotify connected? '
+            'is canvas built yet?')
+        checks.append((any(f'{len(_rows2)} services' in x
+                           for x in _facts)
+                       and any(x.startswith('Spotify: coming')
+                               for x in _facts)
+                       and any(x.startswith('Canvas: coming')
+                               for x in _facts)
+                       and _conn2.connector_fact_lines(
+                           'what is the weather') == [],
+                       'connectors catalog counted in code, named '
+                       'support live, no eyeballed totals (round 25)'))
+    except Exception as _e:
+        checks.append((False, f'catalog fact lines smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

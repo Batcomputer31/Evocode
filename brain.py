@@ -534,11 +534,19 @@ def routines_line(text):
             'candidate (counted live in data/routines.json; '
             'trusted after 3 proven successes).')
 
+def connector_lines(text):
+    try:
+        import connectors as _c
+        return _c.connector_fact_lines(text)
+    except Exception:
+        return []
+
 def host_fact_lines(text):
-    return [ln for ln in (python_version_line(text),
-                          evals_gate_line(text),
-                          disk_line(text),
-                          routines_line(text)) if ln]
+    return ([ln for ln in (python_version_line(text),
+                           evals_gate_line(text),
+                           disk_line(text),
+                           routines_line(text)) if ln]
+            + connector_lines(text))
 
 class Cancelled(Exception):
     pass
@@ -690,6 +698,19 @@ def _missing_part_retry(prompt, reply):
                          and re.search(
                              rf"\b{_m24.group(2)}\s*trusted\b", out)):
             missing.append(f'the routine counts ({_rt})')
+    # Round 25: pin the catalog split and named-service support
+    # so an eyeballed count (89/60 for a 57-service catalog)
+    # cannot ship when code counted it live.
+    for _cl in connector_lines(text):
+        _cm = re.match(r'Connectors catalog: (\d+) services', _cl)
+        if _cm and not re.search(rf"\b{_cm.group(1)}\s+services\b",
+                                 out):
+            missing.append(f'the connectors catalog split ({_cl})')
+        _sm = re.match(r'([A-Za-z][A-Za-z ]+): (coming|setup|ready)',
+                       _cl)
+        if _sm and not (_sm.group(1).lower() in out
+                        and _sm.group(2) in out):
+            missing.append(f"{_sm.group(1)} support level ({_cl})")
     if private_email_asked(text) and (
             'not in memory' in out or 'not in context' in out
             or re.search(r'[\w.+-]+@[\w-]+\.[\w.]+', out)):
@@ -1980,7 +2001,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # login action; strip it before the action-verb guard.
         _status_text = re.sub(r'guest( invite)? login', 'guest', text)
         if _wants and _parts_ok('status') and len(text) <= 520 and re.search(
-                r'\b(status|connected|proven|unproven|whether|created|creator|apk|version|guest|composer|mic|principles|doctor|healthy|faulty|lesson|largest|biggest|days|private|git|commit|date|time|module|python|evals|disk|routines)\b'
+                r'\b(status|connected|proven|unproven|whether|created|creator|apk|version|guest|composer|mic|principles|doctor|healthy|faulty|lesson|largest|biggest|days|private|git|commit|date|time|module|python|evals|disk|routines|connectors|catalog|coming|setup)\b'
                 r'|now and next', text) and not re.search(
                 r'\b(connect|disconnect|send|fix|build|start|stop|'
                 r'delete|create|login|sign in|log in)\b', _status_text):
@@ -2006,13 +2027,17 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 lines.append(_line)
             try:
                 import connectors as _conn
+                _rows = {r['name']: r
+                         for r in _conn.connector_catalog_rows()}
                 for _name in _services:
                     _state = _conn._catalog_state(_name)
+                    _sup = _rows.get(_name, {}).get('support', '')
                     lines.append(
                         f"{_name.title()}: connected."
                         if _state.startswith('CONNECTED') else
                         f"{_name.title()}: not connected "
-                        "(built; no live session or token).")
+                        f"({_sup}; no live session or token; "
+                        "nothing connects without you).")
                 if 'email' in text and not (
                         private_email_asked(text)
                         and not re.search(
@@ -2218,6 +2243,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                          ('Evals gate:', r'evals|checks'),
                          ('Disk space:', r'disk|space'),
                          ('Learned routines:', r'routines'),
+                         ('Connectors catalog:',
+                          r'connectors|catalog|services'),
                          ('Latest git commit:', r'git|commit')])
                 _used, _ordered = set(), []
                 for _i, _seg in enumerate(_segs):
@@ -2226,6 +2253,17 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                   ln.startswith(pre)
                                   and re.search(key, _seg)
                                   for pre, key in _keys)]
+                    if not _group:
+                        # Round 25: named-service lines (Spotify:,
+                        # Canvas:) carry their own prefix; match a
+                        # line whose prefix the part itself names.
+                        _group = [j for j, ln in enumerate(lines)
+                                  if j not in _used and ':' in ln
+                                  and re.search(
+                                      r'\b' + re.escape(
+                                          ln.split(':', 1)[0]
+                                          .lower()) + r'\b',
+                                      _seg)][:1]
                     _used.update(_group)
                     if _group:
                         _ordered.append(f'{_i + 1}) {lines[_group[0]]}')
@@ -2255,7 +2293,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         'Proof: checked live this turn — '
                         'platform Python version, evals gate run '
                         'in code, shutil disk usage, routines '
-                        'counted in data/routines.json.')
+                        'counted in data/routines.json, connectors '
+                        'catalog counted from its rows.')
                 elif re.search(r'lesson|largest|git', text):
                     lines.append(
                         'Proof: checked live this turn — MEMORY.md '

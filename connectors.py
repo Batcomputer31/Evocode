@@ -359,6 +359,54 @@ def connector_catalog_rows(guest=False, guest_connected=()):
                      'scopes': spec.get('scopes') or []})
     return rows
 
+def connector_fact_lines(text):
+    """Live catalog facts for a status question (training round 25).
+
+    Asked how many services the catalog holds split ready/setup/
+    coming/connected, plus Spotify/Gmail/Canvas status, EVO read
+    connectors.py by eye for 77s, invented 89 then 60 services
+    (real: counted here), and trimmed before parts 2-4. Count
+    connector_catalog_rows() in code instead. Facebook/Messenger/
+    Gmail lines stay with brain.py, which already answers those."""
+    import re as _re
+    t = ' '.join(str(text or '').lower().split())
+    if not _re.search(r'connector|catalog|spotify|canvas|connected'
+                      r'|ready|setup|coming|built yet', t):
+        return []
+    try:
+        rows = connector_catalog_rows()
+    except Exception:
+        return []
+    lines = []
+    if _re.search(r'how many[^?.]{0,40}(services|connectors)'
+                  r'|connectors catalog|catalog[^?.]{0,40}'
+                  r'(ready|setup|coming|connected|services)', t):
+        n = {k: sum(1 for r in rows if r['support'] == k)
+             for k in ('ready', 'setup', 'coming', 'connected')}
+        lines.append(
+            f"Connectors catalog: {len(rows)} services — "
+            f"{n['ready']} ready, {n['setup']} setup, "
+            f"{n['coming']} coming, {n['connected']} connected "
+            '(counted live from connector_catalog_rows()).')
+    if _re.search(r'connected|ready|setup|coming|built|status', t):
+        for r in rows:
+            if r['name'] in ('facebook', 'messenger', 'gmail'):
+                continue
+            names = {r['label'].lower(),
+                     r['name'].replace('_', ' ')}
+            if not any(len(x) >= 4 and _re.search(
+                    r'\b' + _re.escape(x) + r'\b', t) for x in names):
+                continue
+            lines.append(f"{r['label']}: " + {
+                'connected': 'connected.',
+                'ready': 'ready to connect, not connected yet.',
+                'setup': 'setup, not connected (needs your own '
+                         'token/credentials; nothing connects '
+                         'without you).',
+                'coming': 'coming, not built yet, not connected.',
+            }[r['support']])
+    return lines
+
 def _catalog_token_name(name: str) -> str:
     return name.upper() + '_TOKEN'
 
@@ -454,7 +502,7 @@ def init_tools(tools_list):
     """Register connector tools into the shared TOOLS schema list."""
     global TOOLS
     TOOLS = tools_list
-    _connector_reg.register('connector_catalog', 'List known-service connectors (gmail, calendar, drive, facebook, messenger, github, phone) and connection status.', {}, [], _connector_catalog)
+    _connector_reg.register('connector_catalog', 'List the connectors catalog (every service, ready/setup/coming) and connection status.', {}, [], _connector_catalog)
     _connector_reg.register('connector_connect', 'Connect a catalog service by name: registers its tools if a token is stored, else prints the honest auth steps. Approval required.', {'name': 'Catalog name, e.g. github'}, ['name'], _connector_connect)
     _connector_reg.register('connector_disconnect', 'Disconnect a catalog service: deletes its encrypted token and tools. Approval required.', {'name': 'Catalog name'}, ['name'], _connector_disconnect)
     for _cat_name in list(CONNECTOR_CATALOG):
