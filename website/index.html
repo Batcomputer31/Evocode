@@ -71,11 +71,15 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .goldline{height:2px;width:min(700px,calc(100vw - 36px));margin-top:6px;margin-bottom:0}
 .gold2{height:2px;width:min(500px,74vw);margin-top:8px;margin-bottom:0}
 .gold3{height:2px;width:min(360px,54vw);margin-top:8px;margin-bottom:0}
-.signin-banner .goldline{margin:6px auto 0}.signin-banner .gold2,.signin-banner .gold3{margin:8px auto 0}
-.signin-bottom{position:absolute;left:0;right:0;bottom:0;
-  padding:0 22px calc(26px + env(safe-area-inset-bottom));
-  display:flex;flex-direction:column;align-items:center;gap:12px}
-.signin-bottom .field,.signin-bottom .primary{width:min(420px,100%)}
+.signin-banner .goldline{width:min(320px,82vw);margin:10px auto 0}.signin-banner .gold2{width:min(250px,64vw);margin:8px auto 0}.signin-banner .gold3{width:min(180px,46vw);margin:8px auto 0}
+.signin-bottom{position:absolute;left:50%;right:auto;top:55%;bottom:auto;transform:translateX(-50%);
+  width:min(360px,calc(100vw - 44px));padding:0;
+  display:flex;flex-direction:column;align-items:stretch;gap:10px}
+.signin-bottom .field,.signin-bottom .primary{width:100%;padding:12px 16px}
+.signin-divider{display:flex;align-items:center;gap:12px;color:var(--faint);font-size:11px;letter-spacing:.18em;margin:8px 0 0}
+.signin-divider:before,.signin-divider:after{content:"";height:1px;flex:1;background:rgba(18,92,52,.55)}
+.guest-row{display:flex;gap:10px}.guest-row .field{flex:1;min-width:0}.guest-row .primary{width:auto;white-space:nowrap;padding:12px 14px;font-size:14px}
+.signin-download{align-self:center;margin-top:26px;color:#9a7a24;font-weight:700;text-decoration:none;font-size:14px}
 .signin-bottom .primary{background:linear-gradient(180deg,#072716,#072716);border:1px solid var(--gold);
   color:#9a7a24;box-shadow:0 12px 30px rgba(0,0,0,.55),inset 0 1px 0 rgba(157,184,166,.18)}
 .signin-bottom .primary:hover{filter:brightness(1.12)}
@@ -302,7 +306,7 @@ body:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
   background-size:580px 470px, 350px 470px, 350px 270px, 350px 470px, 270px 470px, 510px 510px, 550px 400px, 270px 310px, 400px 270px, 400px 580px, 400px 580px, 430px 310px, 310px 430px, 620px 400px;
   animation:twinkle 5.5s ease-in-out -2s infinite alternate}
 /* logo lower, never cut at top; three gold lines spaced nicely */
-.signin-banner{top:43%}
+.signin-banner{top:30%}
 .signin-banner .goldline{margin:6px auto 0}
 .signin-banner .gold2{margin:8px auto 0}
 .signin-banner .gold3{margin:8px auto 0}
@@ -851,10 +855,13 @@ input[type="range"]{width:100%;accent-color:var(--green)}
     <input class="field" type="password" id="password" placeholder="Password"
            aria-label="Password" autocomplete="current-password" autofocus>
     <button class="primary" id="login-btn" type="submit">Sign in</button>
-    <input class="field" type="text" id="guest-code" placeholder="Guest code"
-           aria-label="Guest code" autocomplete="off">
-    <button class="primary" id="guest-btn" type="button">Guest sign in</button>
-    <a href="/download" style="color:#9a7a24;font-weight:700;text-decoration:none">Download app</a>
+    <div class="signin-divider" aria-hidden="true">GUEST</div>
+    <div class="guest-row">
+      <input class="field" type="text" id="guest-code" placeholder="Guest code"
+             aria-label="Guest code" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <button class="primary" id="guest-btn" type="button">Guest sign in</button>
+    </div>
+    <a class="signin-download" href="/download">Download app</a>
     <input type="hidden" id="base" value="">
     <input type="hidden" id="token" value="">
     <button id="save-connection" type="button" hidden></button>
@@ -1361,37 +1368,87 @@ async function enterApp(role='owner') {
   renderChats(); renderAgents(); renderThread(); showView('chat');
   await refreshDashboard();
 }
-$('login-form').addEventListener('submit', async e => {
-  e.preventDefault();
-  const btn = $('login-btn'); btn.disabled = true; btn.textContent = 'Signing in';
+/* Auto sign-in: no button push needed. Owner password submits after a
+   typing pause; a complete guest code submits as soon as it lands.
+   A failed value is never auto-retried until it changes, so pauses while
+   typing cannot burn the server login rate limit. Buttons still work. */
+let loginBusy = false;
+const autoTimers = {owner:0, guest:0};
+const autoFailed = {owner:'', guest:''};
+const autoPaste = {owner:false, guest:false};
+function autoKey(v) { let h = 2166136261;
+  for (let i = 0; i < v.length; i++) { h ^= v.charCodeAt(i);
+    h = Math.imul(h, 16777619); }
+  return v.length + ':' + (h >>> 0); }
+function setLoginBusy(on, label='Sign in') {
+  loginBusy = on;
+  for (const id of ['password','guest-code','login-btn','guest-btn'])
+    $(id).disabled = on;
+  $('login-btn').textContent = on ? 'Signing in' : 'Sign in';
+  $('guest-btn').textContent = on ? 'Signing in' : 'Guest sign in';
+  if (on) { const el = $('loginstate');
+    el.textContent = 'Signing in'; el.classList.remove('error'); }
+}
+async function ownerLogin() {
+  const value = $('password').value;
+  if (loginBusy || value.length < 4) return;
+  clearTimeout(autoTimers.owner); setLoginBusy(true);
   try {
     await api('/login', {method:'POST',
-      body:JSON.stringify({password:$('password').value})});
-    $('password').value = '';
-    await enterApp('owner');
-    toast('Signed in');
+      body:JSON.stringify({password:value})});
+    $('password').value = ''; autoFailed.owner = '';
+    await enterApp('owner'); toast('Signed in');
     if (pendingRetry) { const p = pendingRetry; pendingRetry = '';
       ask(p, {skipAdd:true}); }
   } catch (err) {
+    autoFailed.owner = autoKey(value);
     showSignin(err.message, true);
-  } finally {
-    btn.disabled = false; btn.textContent = 'Sign in';
-  }
-});
-$('guest-btn').onclick = async () => {
-  const btn = $('guest-btn'); btn.disabled = true; btn.textContent = 'Signing in';
+  } finally { setLoginBusy(false); }
+}
+async function guestLogin() {
+  const value = $('guest-code').value.trim();
+  if (loginBusy || !value) return;
+  clearTimeout(autoTimers.guest); setLoginBusy(true);
   try {
     await api('/guest-login', {method:'POST',
-      body:JSON.stringify({code:$('guest-code').value.trim()})});
-    $('guest-code').value = '';
-    await enterApp('guest');
-    toast('Guest signed in');
+      body:JSON.stringify({code:value})});
+    $('guest-code').value = ''; autoFailed.guest = '';
+    await enterApp('guest'); toast('Guest signed in');
   } catch (err) {
+    autoFailed.guest = autoKey(value);
     showSignin(err.message, true);
-  } finally {
-    btn.disabled = false; btn.textContent = 'Guest sign in';
+  } finally { setLoginBusy(false); }
+}
+function scheduleAuto(kind) {
+  clearTimeout(autoTimers[kind]);
+  if (loginBusy) return;
+  const value = kind === 'owner' ? $('password').value
+    : $('guest-code').value.trim();
+  if (!value || autoKey(value) === autoFailed[kind]) return;
+  let wait = 0;
+  if (kind === 'owner') {
+    if (value.length < 4) return;
+    wait = autoPaste.owner ? 350 : 1200;
+  } else {
+    const complete = /^EVO-[0-9a-f]{8}-[A-Za-z0-9_-]{24}$/.test(value);
+    if (!complete && value.length < 37) return;
+    wait = complete ? 300 : 800;
   }
-};
+  autoPaste[kind] = false;
+  autoTimers[kind] = setTimeout(
+    kind === 'owner' ? ownerLogin : guestLogin, wait);
+}
+for (const [kind, id] of [['owner','password'], ['guest','guest-code']]) {
+  $(id).addEventListener('paste', () => { autoPaste[kind] = true; });
+  $(id).addEventListener('input', () => scheduleAuto(kind));
+}
+$('guest-code').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); guestLogin(); }
+});
+$('login-form').addEventListener('submit', e => {
+  e.preventDefault(); ownerLogin();
+});
+$('guest-btn').onclick = guestLogin;
 $('save-connection').onclick = () => {
   localStorage.setItem('evo_api_base', $('base').value.trim().replace(/\/$/, ''));
   localStorage.setItem('evo_token', $('token').value.trim());

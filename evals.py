@@ -634,6 +634,14 @@ def gate_offline():
     except Exception as _e:
         checks.append((False, f'self-fix smoke: {_e}'))
     try:
+        _html2=(BASE/'website'/'index.html').read_text(encoding='utf-8')
+        checks.append((all(x in _html2 for x in (
+            'scheduleAuto', 'autoFailed', 'guest-row',
+            'EVO-[0-9a-f]{8}-[A-Za-z0-9_-]{24}')),
+            'sign-in auto-activates owner pause + complete guest code, compact guest row'))
+    except Exception as _e:
+        checks.append((False, f'auto sign-in smoke: {_e}'))
+    try:
         import problem_solving as _ps3
         _scan = _ps3.system_scan(include_evals=False, include_health=False,
                                  check_git=False)
