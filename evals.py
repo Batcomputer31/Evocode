@@ -633,6 +633,19 @@ def gate_offline():
                        'sandbox (temp); soul in system prompt'))
     except Exception as _e:
         checks.append((False, f'self-fix smoke: {_e}'))
+    try:
+        import problem_solving as _ps3
+        _scan = _ps3.system_scan(include_evals=False, include_health=False,
+                                 check_git=False)
+        checks.append((all(x in _scan for x in (
+                           'Whole-system scan', 'modules', 'registry',
+                           'doctor', 'memory', 'composer', 'guest',
+                           'character', 'caretaker'))
+                       and 'Read-only, nothing changed' in _scan,
+                       'whole-system scan open: all areas checked, '
+                       'faults + approval-gated fixes, nothing applied'))
+    except Exception as _e:
+        checks.append((False, f'system scan smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

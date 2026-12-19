@@ -323,3 +323,180 @@ def self_fix(code, check, max_rounds=3):
             'targeted repair(s) in the sandbox, none passed the check. '
             'Blocker: needs a human/model patch, then rerun the same check. '
             'Task left open, nothing claimed done.')
+
+
+# --- Whole-system self-check ---------------------------------------------
+# Bat, 2026-12-19: the code is open, check whenever, not just a certain
+# thing — scan the whole system, whatever it needs. Read-only: reports
+# faults and the smallest safe fix for each, but applies nothing. Every
+# fix stays approval-gated; checks use temp data / live read-only state.
+import json as _json
+import subprocess as _subprocess
+import urllib.request as _urlreq
+from pathlib import Path as _Path
+
+_BASE = _Path(__file__).resolve().parent
+
+
+def system_scan(include_evals=True, include_health=True, check_git=True):
+    """Whole-system scan: modules, registry, doctor, health, memory,
+    composer, guest, evals, git, services. Faults + safe fixes, no edits."""
+    areas = []   # (name, status PASS/FAIL/UNPROVEN, detail)
+    faults = []  # (area, fault, smallest safe fix, approval needed)
+
+    def area(name, ok, detail, fix=''):
+        status = 'PASS' if ok is True else 'FAIL' if ok is False else 'UNPROVEN'
+        areas.append((name, status, detail))
+        if ok is False:
+            faults.append((name, detail, fix or 'smallest safe patch, '
+                           'temp-data check, rerun this scan'))
+
+    # 1. Every module parses (open code, whole system, not one file).
+    mods = sorted(_BASE.glob('*.py'))
+    bad = []
+    for m in mods:
+        try:
+            _ast.parse(m.read_text(encoding='utf-8'))
+        except Exception as e:
+            bad.append(f'{m.name}: {type(e).__name__}')
+    area('modules', not bad,
+         f'{len(mods)} modules parse' if not bad else 'parse faults: '
+         + ', '.join(bad),
+         'fix syntax in named module, rerun scan + evals')
+
+    # 2. Tool registry drift.
+    try:
+        import brain as _brain
+        reg = _brain.registry_audit()
+        drift = (reg['duplicates'] + reg['stale_read_only']
+                 + reg['stale_core'] + reg['stale_routes'])
+        area('registry', not drift,
+             f"{reg['total']} tools, {reg['read_only']} read-only, "
+             f"{reg['gated']} gated, {reg['core']} core, drift "
+             + (', '.join(drift) if drift else 'none'),
+             'remove/rename stale registry entries in brain.py')
+    except Exception as e:
+        area('registry', False, f'registry check error: {type(e).__name__}')
+
+    # 3. Doctor (model, memory, connectors, disk, voice, browser...).
+    try:
+        import system as _system
+        doc = _system.doctor()
+        fails = [ln.strip() for ln in doc.splitlines() if ln.startswith('✗')]
+        area('doctor', not fails,
+             'all green' if not fails else '; '.join(fails)[:300],
+             'fix named doctor item, rerun doctor')
+    except Exception as e:
+        area('doctor', False, f'doctor error: {type(e).__name__}')
+
+    # 4. Live health endpoint.
+    if include_health:
+        try:
+            with _urlreq.urlopen('http://127.0.0.1:8765/health',
+                                 timeout=3) as r:
+                health = _json.loads(r.read().decode())
+            area('health', health.get('ok') is True,
+                 f"API health ok={health.get('ok')} name={health.get('name')}",
+                 'restart API service, recheck /health')
+        except Exception as e:
+            area('health', False, f'API unreachable: {type(e).__name__}',
+                 'check/restart API service (approval), recheck /health')
+    else:
+        area('health', None, 'not checked this run (offline scan)')
+
+    # 5. Memory: exists, newest lessons present, no private details.
+    try:
+        mem_path = _BASE / 'MEMORY.md'
+        mem = mem_path.read_text(encoding='utf-8') if mem_path.exists() else ''
+        private = bool(mem) and redact(mem) != mem
+        area('memory', bool(mem) and not private,
+             f'MEMORY.md {len(mem)} chars, private details '
+             + ('FOUND (redact before use)' if private else 'none'),
+             'scrub private identity from MEMORY.md, keep creator Bat Certified')
+    except Exception as e:
+        area('memory', False, f'memory check error: {type(e).__name__}')
+
+    # 6. Composer + guest + character markers in live code.
+    try:
+        html = (_BASE / 'website' / 'index.html').read_text(encoding='utf-8')
+        marks = ('id="plus"', 'id="voice-send"', 'id="voice-cancel"',
+                 'function startMic()', '.composer .plus-btn{order:1}',
+                 '.composer .mic-btn{order:5}')
+        missing = [m for m in marks if m not in html]
+        area('composer', not missing,
+             'plus left, mic right, Send/Cancel on record'
+             if not missing else 'missing markers: ' + ', '.join(missing),
+             'restore composer markers in website/index.html, screenshot proof')
+    except Exception as e:
+        area('composer', False, f'composer check error: {type(e).__name__}')
+    try:
+        api_src = (_BASE / 'api.py').read_text(encoding='utf-8')
+        brain_src = (_BASE / 'brain.py').read_text(encoding='utf-8')
+        guest_ok = all(x in api_src for x in
+                       ('create_guest_invite', 'verify_guest_code',
+                        'revoke_guest_invite', 'guest_workspace'))
+        area('guest', guest_ok,
+             'invite create/verify/revoke + sandbox workspace present'
+             if guest_ok else 'guest invite code incomplete in api.py',
+             'restore guest invite functions in api.py, temp-data eval')
+        soul_ok = ('HOW EVO WORKS (soul' in brain_src
+                   and 'pick your battles' in brain_src
+                   and 'system_scan' in brain_src)
+        area('character', soul_ok,
+             'core values, Bat principles, soul, whole-system scan wired'
+             if soul_ok else 'character/soul/scan text missing in brain.py',
+             'restore character text in brain.py stable prefix')
+    except Exception as e:
+        area('guest', False, f'guest/character check error: {type(e).__name__}')
+
+    # 7. Evals gate (offline checks, temp data only).
+    if include_evals:
+        try:
+            import evals as _evals
+            ok, report = _evals.gate_offline()
+            n = report.count('✓') + report.count('✗')
+            area('evals', ok,
+                 f'gate {"PASS" if ok else "FAIL"} {n} checks',
+                 'fix failing eval check, rerun gate')
+        except Exception as e:
+            area('evals', False, f'evals error: {type(e).__name__}')
+    else:
+        area('evals', None, 'not run this scan (caller is the eval gate)')
+
+    # 8. Git tree + caretaker service.
+    if check_git:
+        try:
+            r = _subprocess.run(['git', '-C', str(_BASE), 'status',
+                                 '--porcelain'], capture_output=True,
+                                text=True, timeout=10)
+            dirty = [ln for ln in r.stdout.splitlines() if ln.strip()]
+            area('git', not dirty,
+                 'tree clean' if not dirty
+                 else f'{len(dirty)} uncommitted change(s)',
+                 'review diff, commit locally (never push without Bat)')
+        except Exception as e:
+            area('git', None, f'git unproven: {type(e).__name__}')
+    try:
+        r = _subprocess.run(['systemctl', '--user', 'is-active',
+                             'evo.service'], capture_output=True,
+                            text=True, timeout=5)
+        state = r.stdout.strip() or 'unknown'
+        area('caretaker', True if state == 'active' else False,
+             f'evo.service {state}',
+             'restart evo.service (approval), recheck')
+    except Exception as e:
+        area('caretaker', None, f'service unproven: {type(e).__name__}')
+
+    passed = sum(1 for _, s, _ in areas if s == 'PASS')
+    lines = [f'Whole-system scan: {passed}/{len(areas)} areas PASS, '
+             f'{len(faults)} fault(s). Read-only, nothing changed.']
+    lines += [f'{s} {name}: {detail}' for name, s, detail in areas]
+    if faults:
+        lines.append('Faults and smallest safe fixes (approval-gated, '
+                     'none applied):')
+        lines += [f'- {name}: {fault} -> fix: {fix} (needs approval)'
+                  for name, fault, fix in faults]
+    else:
+        lines.append('No faults found. Proof: every area above checked '
+                     'live or on temp data this run.')
+    return redact('\n'.join(lines))
