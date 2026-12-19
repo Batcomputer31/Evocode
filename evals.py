@@ -420,6 +420,35 @@ def gate_offline():
                        and _round18_open is None,
                        'guest/composer/principles own-status direct in '
                        'part order, spawned 0; uncovered part to model'))
+        _round19 = _brain2.Agent._fast_answer(None,
+            'spawn a separate Task Agent for each of these checks, '
+            'then report back: 1) is guest login built, and has any '
+            'real guest been invited yet? 2) what is the caretaker '
+            'doing now and next? 3) is the doctor model endpoint '
+            'healthy or faulty, and why? 4) what is the current '
+            'Android APK version? answer every numbered part in '
+            'order, short and plain, outcome plus proof, and state '
+            'how many Task Agents you spawned.')
+        _round19_open = _brain2.Agent._fast_answer(None,
+            'spawn a separate Task Agent for each: 1) is the doctor '
+            'model endpoint healthy? 2) read readme.md first '
+            'heading line')
+        checks.append((bool(_round19)
+                       and _round19.startswith(
+                           '1) Guest invite login: built')
+                       and 'invited yet' in _round19
+                       and '2) Agent Tasks Now:' in _round19
+                       and ('3) Doctor model endpoint: healthy'
+                            in _round19
+                            or '3) Doctor model endpoint: faulty'
+                            in _round19)
+                       and f"4) Android APK: v{_brain2.apk_version()}"
+                       in _round19
+                       and 'spawned: 0' in _round19
+                       and _round19_open is None,
+                       'guest-invited/caretaker/doctor/APK own-status '
+                       'direct in part order, spawned 0; uncovered '
+                       'part to model'))
         _mixed10 = _brain2.Agent._fast_answer(None,
             'do this yourself in order and answer every part: '
             '1) how many python modules and tools do you have, and '

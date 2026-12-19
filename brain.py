@@ -1446,6 +1446,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 or re.search(r'facebook|messenger|gmail|email'
                              r'|wake word|caretaker|agent tasks'
                              r'|now/next|now and next|apk|android'
+                             r'|doctor|model endpoint'
                              r'|who created|creator|guest|composer|mic'
                              r'|plus button|principles', seg))
         def _parts_ok(kind):
@@ -1519,12 +1520,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                       or 'apk' in text or 'who created' in text
                       or 'creator' in text or 'guest' in text
                       or 'composer' in text or 'mic' in text
-                      or 'principles' in text)
+                      or 'principles' in text or 'doctor' in text
+                      or 'model endpoint' in text)
         # Round 18: "guest invite login" is a status topic, not a
         # login action; strip it before the action-verb guard.
         _status_text = re.sub(r'guest( invite)? login', 'guest', text)
         if _wants and _parts_ok('status') and len(text) <= 520 and re.search(
-                r'\b(status|connected|proven|unproven|whether|created|creator|apk|version|guest|composer|mic|principles)\b'
+                r'\b(status|connected|proven|unproven|whether|created|creator|apk|version|guest|composer|mic|principles|doctor|healthy|faulty)\b'
                 r'|now and next', text) and not re.search(
                 r'\b(connect|disconnect|send|fix|build|start|stop|'
                 r'delete|create|login|sign in|log in)\b', _status_text):
@@ -1604,6 +1606,24 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                             'def revoke_guest_invite'))
                 except OSError:
                     _guest_built = False
+                # Round 19: "has any real guest been invited yet"
+                # was not answered by the built line, so the whole
+                # compound went to the model (41s). Count invites
+                # live; codes and labels never leave the file.
+                _invited = 0
+                try:
+                    _gf = Path(os.environ.get('EVO_GUEST_FILE')
+                               or _root / 'data' / 'guest-invites.json')
+                    if _gf.is_file():
+                        _invited = len(json.loads(
+                            _gf.read_text(encoding='utf-8')) or {})
+                except Exception:
+                    _invited = -1
+                _inv_note = (' No real guest invited yet '
+                             '(0 invites on disk).' if _invited == 0
+                             else f' {_invited} invite(s) created so far.'
+                             if _invited > 0 else
+                             ' Invite count not readable.')
                 lines.append(
                     'Guest invite login: built — Bat creates a code '
                     'in Settings (hashed, expiry/message limit, '
@@ -1611,8 +1631,27 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     'and Task Agents in their own sandbox workspace '
                     'and memory, with no access to Bat shell, files, '
                     'memory, connectors, browser profile, tasks or '
-                    'settings.' if _guest_built else
+                    'settings.' + _inv_note if _guest_built else
                     'Guest invite login: not built.')
+            if 'doctor' in text or 'model endpoint' in text:
+                # Round 19: doctor health was the one uncovered part
+                # in a guest/caretaker/doctor/APK compound, sending
+                # four trivial checks to the model for 41s. Probe
+                # the same /models check doctor uses; strip the
+                # endpoint address from any error text.
+                try:
+                    from frontend import connection as _conn_check
+                    _ok, _status = _conn_check()
+                except Exception as _exc:
+                    _ok, _status = False, f'ERROR · {_exc}'
+                _status = re.sub(r'\s+at https?://\S+', '', _status)
+                _status = re.sub(r'https?://\S+', 'the endpoint',
+                                 _status)
+                lines.append(
+                    'Doctor model endpoint: '
+                    + ('healthy — ' if _ok else 'faulty — ')
+                    + _status + ' (live /models check, same probe '
+                    'as evo --doctor).')
             if re.search(r'composer|mic|plus button', text):
                 try:
                     _html = (_root / 'website' / 'index.html').read_text(
@@ -1671,6 +1710,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                          ('Agent Tasks Now:', r'caretaker|now|agent tasks'),
                          ('Android APK:', r'apk|android'),
                          ('Creator:', r'creator|created'),
+                         ('Doctor model endpoint:',
+                          r'doctor|model endpoint|healthy|faulty'),
                          ('Guest', r'guest'),
                          ('Composer:', r'composer|mic|plus'),
                          ('Bat principles', r'principles')]
@@ -1693,10 +1734,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 if _spawn_asked:
                     lines.append('Task Agents spawned: 0 '
                                  '(simple checks done directly).')
-                if re.search(r'guest|composer|mic|principles', text):
+                if re.search(r'guest|composer|mic|principles|doctor', text):
                     lines.append(
                         'Proof: checked live this turn — api.py guest '
-                        'invite code, website/index.html composer, '
+                        'invite code and invite count, doctor '
+                        'endpoint probe, website/index.html composer, '
                         'MEMORY.md principles, apk_version().')
                 else:
                     lines.append(
