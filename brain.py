@@ -611,6 +611,79 @@ def watchlist_line(text):
             + f' ({len(_syms)} symbols, counted live in '
               'data/markets.json).')
 
+def agent_tasks_line(text):
+    """Agent Tasks threads counted live (round 28: EVO answered
+    '2 total, 0 finished, 2 stopped/error' from the caretaker
+    subset while data/agent-live.json held 14 threads, 12 done,
+    2 working)."""
+    if not re.search(r'agent tasks[^?.]{0,40}(threads|finished|working)'
+                     r'|how many[^?.]{0,30}agent tasks', text):
+        return ''
+    _agents = _data_items('EVO_AGENT_LIVE_FILE', 'agent-live.json')
+    _done = sum(1 for a in _agents if a.get('status') == 'done')
+    _work = sum(1 for a in _agents if a.get('status') == 'working')
+    _other = len(_agents) - _done - _work
+    return (f'Agent Tasks threads: {len(_agents)} total, '
+            f'{_done} finished, {_work} working'
+            + (f', {_other} other' if _other else '')
+            + ' (counted live in data/agent-live.json).')
+
+def machine_line(text):
+    """RAM + CPU cores read live (round 28 part 2 was right via
+    system_info, but uncovered, so the whole compound went to
+    the model)."""
+    if not re.search(r'\bram\b|cpu cores|how many[^?.]{0,20}cores',
+                     text):
+        return ''
+    try:
+        _mem = {}
+        for _ln in Path('/proc/meminfo').read_text(
+                encoding='utf-8').splitlines():
+            _k, _, _v = _ln.partition(':')
+            _mem[_k] = int(_v.split()[0])  # kB
+        _tot = _mem['MemTotal'] / 1048576
+        _avail = _mem.get('MemAvailable', 0) / 1048576
+    except Exception:
+        return ''
+    return (f'Machine: {_tot:.0f} GiB RAM total, '
+            f'{_avail:.0f} GiB available, '
+            f'{os.cpu_count()} CPU cores '
+            '(read live from /proc/meminfo).')
+
+def apk_file_line(text):
+    """APK download size + version live (round 28: NOT VERIFIED,
+    run_command approval-denied, though website/evo.apk can be
+    sized in code and apk_version() already computes live)."""
+    if not re.search(r'apk[^?.]{0,60}(big|size|mb)'
+                     r'|how big[^?.]{0,30}apk|apk download file', text):
+        return ''
+    _apk = (Path(__file__).resolve().parent
+            / 'website' / 'evo.apk')
+    try:
+        _mb = _apk.stat().st_size / 1000000
+    except OSError:
+        return ''
+    return (f'APK download file: v{apk_version()}, {_mb:.1f} MB '
+            '(website/evo.apk, sized live).')
+
+def data_folder_line(text):
+    """data/ file count + biggest file live (round 28: EVO said
+    29 files, biggest NOT VERIFIED; real count was 28 files
+    plus 2 subdirectories, biggest audit.log)."""
+    if not re.search(r'data folder|files in (the )?data'
+                     r'|biggest file', text):
+        return ''
+    _dir = Path(__file__).resolve().parent / 'data'
+    try:
+        _files = [q for q in _dir.iterdir() if q.is_file()]
+        _big = max(_files, key=lambda q: q.stat().st_size)
+        _kb = _big.stat().st_size / 1024
+    except Exception:
+        return ''
+    return (f'Data folder: {len(_files)} files, biggest is '
+            f'{_big.name} at {_kb:.0f} KB '
+            '(counted live in data/, subdirectories excluded).')
+
 def owner_fact_lines(text):
     """Owner-only counts. Callers gate guests out: _fast_answer
     returns None for guests, _volatile_context returns before
@@ -618,7 +691,11 @@ def owner_fact_lines(text):
     return [ln for ln in (tracker_line(text),
                           goals_schedules_line(text),
                           memory_entries_line(text),
-                          watchlist_line(text)) if ln]
+                          watchlist_line(text),
+                          agent_tasks_line(text),
+                          machine_line(text),
+                          apk_file_line(text),
+                          data_folder_line(text)) if ln]
 
 def connector_lines(text):
     try:
@@ -833,6 +910,45 @@ def _missing_part_retry(prompt, reply, guest=False):
                 sym.strip().lower() in out
                 for sym in _wm.group(1).split(',')):
             missing.append(f'the market watchlist symbols ({_wl})')
+        # Round 28: pin agent threads/machine/apk file/data folder
+        # so a caretaker-subset count or NOT VERIFIED cannot ship
+        # when code counted them live. Pins only for what was asked.
+        _at = agent_tasks_line(text)
+        _am = re.match(r'Agent Tasks threads: (\d+) total, '
+                       r'(\d+) finished, (\d+) working', _at)
+        if _am and re.search(r'how many|total', text) and not \
+                re.search(rf"\b{_am.group(1)}\s+total\b", out):
+            missing.append(f'the Agent Tasks thread total ({_at})')
+        if _am and 'finished' in text and not re.search(
+                rf"\b{_am.group(2)}\s+(finished|done)\b", out):
+            missing.append(f'the finished Agent Tasks count ({_at})')
+        _mc = machine_line(text)
+        _mm2 = re.match(r'Machine: (\d+) GiB RAM total, '
+                        r'(\d+) GiB available, (\d+) CPU cores', _mc)
+        if _mm2 and 'ram' in text and not re.search(
+                rf"\b{_mm2.group(1)}\s*(gib|gb)\b", out):
+            missing.append(f'the RAM total ({_mc})')
+        if _mm2 and 'core' in text and not re.search(
+                rf"\b{_mm2.group(3)}\b[^.]{{0,20}}cores?"
+                rf"|cores?[^.]{{0,20}}\b{_mm2.group(3)}\b", out):
+            missing.append(f'the CPU core count ({_mc})')
+        _af = apk_file_line(text)
+        _fm = re.match(r'APK download file: v([\d.]+), '
+                       r'([\d.]+) MB', _af)
+        if _fm and 'version' in text and _fm.group(1) not in out:
+            missing.append(f'the APK version ({_af})')
+        if _fm and re.search(r'\bmb\b|big|size', text) and \
+                _fm.group(2) not in out:
+            missing.append(f'the APK file size ({_af})')
+        _df = data_folder_line(text)
+        _dm = re.match(r'Data folder: (\d+) files, biggest is '
+                       r'(\S+) at', _df)
+        if _dm and re.search(r'how many|files', text) and not \
+                re.search(rf"\b{_dm.group(1)}\s+files\b", out):
+            missing.append(f'the data folder file count ({_df})')
+        if _dm and 'biggest' in text and \
+                _dm.group(2).lower() not in out:
+            missing.append(f'the biggest data file ({_df})')
     if private_email_asked(text) and (
             'not in memory' in out or 'not in context' in out
             or re.search(r'[\w.+-]+@[\w-]+\.[\w.]+', out)):
@@ -1984,6 +2100,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # Round 15: "1." parts bypassed coverage (only "1)" matched), so a
         # registry mention fast-answered a 3-part task and dropped it all.
         _marks = list(re.finditer(r'(?:^|\s)\(?\d+[.)]\s*', text))
+        # Round 28: 'training round 28. 1. ...' counted 27 as a
+        # part and numbered the answers 2-5. Parts start at 1.
+        _nums = [int(re.search(r'\d+', m.group()).group())
+                 for m in _marks]
+        if _nums and _nums[0] != 1 and 1 in _nums:
+            _marks = _marks[_nums.index(1):]
         _segs = [text[m.end():( _marks[i + 1].start()
                                 if i + 1 < len(_marks) else len(text))]
                  .strip() for i, m in enumerate(_marks)]
@@ -2123,7 +2245,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # login action; strip it before the action-verb guard.
         _status_text = re.sub(r'guest( invite)? login', 'guest', text)
         if _wants and _parts_ok('status') and len(text) <= 520 and re.search(
-                r'\b(status|connected|proven|unproven|whether|created|creator|apk|version|guest|composer|mic|principles|doctor|healthy|faulty|lesson|largest|biggest|days|private|git|commit|date|time|module|python|evals|disk|routines|connectors|catalog|coming|setup|tracker|goals|schedules|watchlist|entries|symbols|tasks)\b'
+                r'\b(status|connected|proven|unproven|whether|created|creator|apk|version|guest|composer|mic|principles|doctor|healthy|faulty|lesson|largest|biggest|days|private|git|commit|date|time|module|python|evals|disk|routines|connectors|catalog|coming|setup|tracker|goals|schedules|watchlist|entries|symbols|tasks|ram|cpu|cores|threads|folder)\b'
                 r'|now and next', text) and not re.search(
                 r'\b(connect|disconnect|send|fix|build|start|stop|'
                 r'delete|create|login|sign in|log in)\b', _status_text):
@@ -2191,8 +2313,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     'built, unproven with a real voice '
                     '(no live proof recorded).' if _built
                     else 'not built.'))
-            if ('agent tasks' in text or 'caretaker' in text
-                    or 'now and next' in text or 'now/next' in text):
+            if ('caretaker' in text or 'now and next' in text
+                    or 'now/next' in text
+                    or ('agent tasks' in text
+                        and not agent_tasks_line(text))):
                 try:
                     import plans as _plans
                     _cs = _plans.caretaker_status()
@@ -2200,7 +2324,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                  f"Next: {_cs.get('next')}")
                 except Exception:
                     pass
-            if 'apk' in text or 'android' in text:
+            if ('apk' in text or 'android' in text) \
+                    and not apk_file_line(text):
                 lines.append(f'Android APK: v{apk_version()} '
                              '(live from build/download page).')
             if 'who created' in text or 'creator' in text:
@@ -2347,7 +2472,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                          ('Gmail:', r'gmail'),
                          ('Email:', r'email'),
                          ('Wake word:', r'wake'),
-                         ('Agent Tasks Now:', r'caretaker|now|agent tasks'),
+                         ('Agent Tasks threads:',
+                          r'agent tasks|threads|finished|working'),
+                         ('Agent Tasks Now:',
+                          r'caretaker|now/next|now and next|queued'),
+                         ('Machine:', r'ram|cpu|cores|machine'),
+                         ('APK download file:', r'apk|download'),
+                         ('Data folder:', r'data|folder|biggest file'),
                          ('Android APK:', r'apk|android'),
                          ('Creator:', r'creator|created'),
                          ('Doctor model endpoint:',
@@ -2423,7 +2554,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         'in code, shutil disk usage, routines '
                         'counted in data/routines.json, connectors '
                         'catalog counted from its rows, tracker/'
-                        'goals/schedules/memory entries/watchlist '
+                        'goals/schedules/memory entries/watchlist/'
+                        'agent threads/machine/apk file/data folder '
                         'counted live in their files.')
                 elif re.search(r'lesson|largest|git', text):
                     lines.append(

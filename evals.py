@@ -905,6 +905,40 @@ def gate_offline():
                        '(round 26)'))
     except Exception as _e:
         checks.append((False, f'owner fact lines smoke: {_e}'))
+    try:
+        import brain as _brain27
+        _p27 = ('training round 28. spawn a task agent for '
+                'each part if that helps, '
+                'answer numbered in order, state how many task '
+                'agents you spawned: 1) how many agent tasks '
+                'threads in total, how many finished vs working? '
+                '2) how much ram total and available, and how '
+                'many cpu cores? 3) how big is the apk download '
+                'file in mb, and what version? 4) how many files '
+                'in the data folder, and which is the biggest '
+                'file?')
+        _a27 = _brain27.Agent._fast_answer(None, _p27)
+        _wrong27 = ('1) agent tasks threads 999 total, 998 '
+                    'finished, 1 working 2) ram 999 gib total, '
+                    '999 gib available, 999 cpu cores 3) apk '
+                    'download file 999.9 mb, version 9.9.9 '
+                    '4) data folder 999 files, biggest file '
+                    'nope.json spawned 0')
+        checks.append((bool(_a27)
+                       and _a27.startswith('1) Agent Tasks threads: ')
+                       and '2) Machine: ' in _a27
+                       and '3) APK download file: v' in _a27
+                       and '4) Data folder: ' in _a27
+                       and 'spawned: 0' in _a27
+                       and bool(_brain27._missing_part_retry(
+                           _p27, _wrong27))
+                       and not _brain27._missing_part_retry(
+                           _p27, _wrong27, guest=True),
+                       'agent threads/machine/apk file/data folder '
+                       'counted live, part order, spawned 0; wrong '
+                       'counts caught, guest unpinned (round 28)'))
+    except Exception as _e:
+        checks.append((False, f'round 28 fact lines smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)
