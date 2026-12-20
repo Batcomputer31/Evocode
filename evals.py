@@ -837,14 +837,14 @@ def gate_offline():
         _html2=(BASE/'website'/'index.html').read_text(encoding='utf-8')
         checks.append((all(x in _html2 for x in (
             'scheduleAuto', 'autoFailed',
-            "Hi there, my name's EVO. How can I help?",
+            'Continue as guest', 'gueststate', 'applyGuestIdentity',
             'EVO-[0-9a-f]{8}-[A-Za-z0-9_-]{24}',
             'top:58.5%', 'border-radius:6px}',
             '.signin-download{position:absolute'))
-            and 'guest-btn' not in _html2
+            and 'guest-btn' in _html2
             and 'Guest sign in' not in _html2,
-            'sign-in auto-activates owner + guest code, no guest button, '
-            'guest greeting is first message'))
+            'sign-in auto-activates owner + guest code, guest button+hint, '
+            'no seeded greeting, identity/theme applied'))
     except Exception as _e:
         checks.append((False, f'auto sign-in smoke: {_e}'))
     try:
@@ -1311,11 +1311,30 @@ def gate_offline():
                            and _r4.startswith('Crimson it is')
                            and 'IRD' in _r4 and 'Linux and Python' in _r4
                            and _ob.identity(_d) == ('Steve', 'Aroha')
-                           and _ob.theme(_d)[0] == 'crimson',
+                           and _ob.theme(_d) == ('crimson', '#dc143c')
+                           and "I'm Steve" in _r4
+                           and 'Proof:' not in _r4,
                            'onboarding: Bat script, dynamic colour '
                            'theme, per-guest identity'))
     except Exception as _e:
         checks.append((False, f'onboarding smoke: {_e}'))
+    try:
+        import tempfile as _tf2
+        import onboarding as _ob2
+        import brain as _br2
+        with _tf2.TemporaryDirectory() as _d2:
+            _g1 = _ob2.handle_message(_d2, "Hi, I'm Wiremu")
+            _g2 = _ob2.handle_message(_d2, 'Kowhai')
+            _id = _br2.identity_answer('who built you', 'Kowhai', guest=True)
+            checks.append(('Nice to meet you, Wiremu' in _g1
+                           and 'Kowhai it is' in _g2
+                           and "I'm Kowhai" in _id
+                           and 'Proof:' not in _id
+                           and 'onboarding.py' not in _id,
+                           'guest fixes: name parsed not re-asked, '
+                           'chosen name kept, no internal proof leak'))
+    except Exception as _e:
+        checks.append((False, f'guest-fix smoke: {_e}'))
     try:
         import pressure as _press
         _r1 = _press.run_suite(seed=1, write=False)

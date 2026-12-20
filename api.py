@@ -642,7 +642,8 @@ def _workspace_summary(root_path=None):
         for path in root.rglob('*'):
             try:
                 rel = path.relative_to(root)
-                if any(part in _DENY_PARTS for part in rel.parts):
+                if any(part in _DENY_PARTS or part.startswith('.')
+                       or part in _DENY_NAMES for part in rel.parts):
                     continue
                 if path.is_dir():
                     dirs += 1
@@ -762,7 +763,8 @@ _FILE_ROOTS = ('workspace', 'quarantine', 'code')
 _DENY_PARTS = {'.git', '__pycache__', 'data', 'notes', 'model',
                'browser-profile', 'node_modules', '.venv', 'venv'}
 _DENY_NAMES = {'MEMORY.md', 'creator.md', 'credentials.enc', 'web-auth.json',
-               'web-settings.json', 'authorized_keys'}
+               'web-settings.json', 'authorized_keys', 'profile.json',
+               '.connector-key', '.connectors.enc'}
 _TEXT_EXTS = {'.txt', '.md', '.py', '.js', '.html', '.css', '.json',
               '.toml', '.yaml', '.yml', '.sh', '.csv', '.log', '.ini',
               '.cfg', '.conf', '.xml', '.svg'}
@@ -812,6 +814,8 @@ def _list_files(root_name, rel, root_path=None):
     items = []
     for child in sorted(target.iterdir(),
                         key=lambda p: (not p.is_dir(), p.name.lower())):
+        if child.name.startswith('.') or child.name in _DENY_NAMES:
+            continue
         try:
             _safe_path(root_name, str(child.relative_to(root)), root_path)
             stat = child.stat()

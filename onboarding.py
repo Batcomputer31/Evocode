@@ -18,18 +18,23 @@ from pathlib import Path
 
 # --- Portfolio framing. Bat: edit this text freely, it is the one place
 # --- the story is told. Showcase, not sales: no pitch, no pricing.
-PORTFOLIO_TEXT = (
-    "A quick word on what you're looking at. I'm Evo, built by Bat. "
+def portfolio_text(agent='Evo'):
+    return (
+    f"A quick word on what you're looking at. I'm {agent}, built by Bat. "
     "He's been building AI and multi-agent systems for about two years "
     "now, built on Linux and Python, back when "
     "putting something like this together solo was genuinely hard. "
     "This is his work, running on his own machine, on a local model. "
     "Have a proper play — that's what you're here for."
-)
+    )
+
+
+PORTFOLIO_TEXT = portfolio_text()
 
 INTRO_TEXT = "Hi. What's your name? (Or just say skip.)"
 
-CAPABILITIES_TEXT = (
+def capabilities_text(agent='Evo'):
+    return (
     "Here's how I can help — including things people don't always "
     "think to ask an agent for:\n"
     "1. Monitor your email and flag what actually needs you.\n"
@@ -45,16 +50,23 @@ CAPABILITIES_TEXT = (
     "things don't slip.\n"
     "7. Generate images, and talk with you face to face on the "
     "voice face.\n\n"
-    + PORTFOLIO_TEXT +
+    + portfolio_text(agent) +
     "\n\nYou're in your own guest sandbox here, so feel free to "
     "test me properly. What would you like to hand me first?"
-)
+    )
+
+
+CAPABILITIES_TEXT = capabilities_text()
 
 DEFAULT_AGENT_NAME = 'EVO'
 THEME_COLOURS = {
     'green': '#2a7a4a', 'purple': '#8a5fd0', 'gold': '#c9971c',
     'blue': '#2f7fb8', 'red': '#b0483a', 'pink': '#c45f8a',
-    'teal': '#1f8a7a', 'orange': '#c46a1c',
+    'teal': '#1f8a7a', 'orange': '#c46a1c', 'crimson': '#dc143c',
+    'magenta': '#c2188a', 'cyan': '#1597b8', 'lime': '#7ab648',
+    'indigo': '#4b4fc4', 'violet': '#7c4fc4', 'turquoise': '#1fa8a0',
+    'coral': '#e06a4f', 'amber': '#d99413', 'maroon': '#8a2a35',
+    'navy': '#2a4a8a', 'olive': '#7a8430', 'silver': '#9aa5ad',
 }
 _SKIP_WORDS = {'skip', 'pass', 'no', 'nope', 'rather not', 'prefer not to say'}
 _NAME_PREFIX = re.compile(
@@ -130,6 +142,14 @@ def handle_message(workspace, text):
     step = profile.get('step') or 'intro'
 
     if step == 'intro':
+        # They may already have told us: "Hi, I'm Wiremu" must not
+        # earn a re-ask. Only an explicit name pattern counts.
+        m = re.search(r"(?:i'?m|i am|my name is|call me|this is)\s+"
+                      r"([A-Za-zÀ-ÖØ-öø-ÿ'’-]+)", str(text or ''), re.I)
+        if m and m.group(1).lower() not in _SKIP_WORDS:
+            profile['step'] = 'name'
+            save_profile(workspace, profile)
+            return handle_message(workspace, m.group(1))
         profile['step'] = 'name'
         save_profile(workspace, profile)
         return INTRO_TEXT
@@ -193,6 +213,8 @@ def handle_message(workspace, text):
             colour = pick.split()[-1]
         colour = colour or 'green'
         profile['theme_colour'] = colour
+        if colour in THEME_COLOURS:
+            profile['theme_hex'] = THEME_COLOURS[colour]
         profile.pop('step', None)
         profile['onboarded_at'] = time.strftime('%Y-%m-%dT%H:%M:%S%z')
         save_profile(workspace, profile)
@@ -201,7 +223,7 @@ def handle_message(workspace, text):
         opener = f"{colour.capitalize()} it is."
         if call:
             opener = f"{colour.capitalize()} it is, {call}."
-        return opener + "\n\n" + CAPABILITIES_TEXT
+        return opener + "\n\n" + capabilities_text(agent)
 
     # Unknown step (hand-edited profile): restart the intro cleanly.
     profile = {'step': 'name'}

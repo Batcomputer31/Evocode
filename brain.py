@@ -1903,7 +1903,7 @@ def remember_instruction(prompt, memory_path):
     return (('Stored in memory: ' if added else 'Already in memory: ')
             + note + '\nProof: read back from MEMORY.md this turn.')
 
-def identity_answer(prompt):
+def identity_answer(prompt, agent_name='Evo', guest=False):
     """Identity/portfolio facts, fast: single source onboarding.py."""
     text = ' '.join(str(prompt or '').lower().split())
     if len(text) > 220 or _INSTRUCTION_RE.search(text):
@@ -1915,9 +1915,22 @@ def identity_answer(prompt):
             r'|who (built|created|made) evo|what stack|your stack|creator.*stack', text):
         return None
     try:
-        from onboarding import PORTFOLIO_TEXT
-        return (PORTFOLIO_TEXT + '\nProof: onboarding.py '
-                'PORTFOLIO_TEXT, the single portfolio source.')
+        from onboarding import portfolio_text
+        name = agent_name if agent_name and agent_name != 'EVO' else 'Evo'
+        text_out = portfolio_text(name)
+        # Guests never see internal proof/source lines; owners keep
+        # the citation. Tailor to the actual question, no repeat pitch.
+        if 'how long' in text and 'who' not in text and 'built on' not in text:
+            text_out = (f"Bat has been building AI and multi-agent "
+                        f"systems for about two years. I'm {name}, "
+                        "running on Linux and Python on his own machine.")
+        elif ('built on' in text or 'stack' in text) and 'who' not in text and 'how long' not in text:
+            text_out = (f"I'm {name}, built on Linux and Python, "
+                        "running locally on Bat's own machine.")
+        if guest:
+            return text_out
+        return (text_out + '\nProof: onboarding.py '
+                'portfolio_text, the single portfolio source.')
     except Exception:
         return None
 
@@ -2956,7 +2969,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         """Instant verified answers, no model round. Narrow patterns
         only, short prompt, no action words — anything else goes to
         the model. Facts come from live code, never memory."""
-        _ident = identity_answer(prompt)
+        _ident = identity_answer(prompt, getattr(self, 'agent_name', 'Evo'),
+                                guest=bool(getattr(self, 'guest', False)))
         if _ident:
             return _ident
         # Research prompts are never fast-answered: they need live

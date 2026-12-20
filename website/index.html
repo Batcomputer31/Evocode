@@ -878,8 +878,11 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
            aria-label="Password" autocomplete="current-password" autofocus>
     <button class="primary" id="login-btn" type="submit">Sign in</button>
     <div class="signin-divider" aria-hidden="true">GUEST</div>
-    <input class="field" type="text" id="guest-code" placeholder="Guest code"
+    <input class="field guest-field" type="password" id="guest-code" placeholder="Guest code"
            aria-label="Guest code" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <div id="gueststate" role="status"></div>
+    <button class="primary" id="guest-btn" type="button">Continue as guest</button>
+    <div class="signin-hint">Paste your one-time guest code, then tap Continue.</div>
     <input type="hidden" id="base" value="">
     <input type="hidden" id="token" value="">
     <button id="save-connection" type="button" hidden></button>
@@ -893,7 +896,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
   <aside aria-label="EVO menu">
     <div class="brand">
       <div class="brand-mark">EVO</div>
-      <div><strong>EVO<b>-</b>CODE</strong><small id="side-status"></small></div>
+      <div><strong id="brand-name">EVO<b>-</b>CODE</strong><small id="side-status"></small></div>
     </div>
     <button class="new-chat" id="new-chat" type="button">
       <svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New chat
@@ -931,6 +934,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
       <button class="icon-btn" id="menu-btn" type="button" aria-label="Open menu">
         <svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
+      <div class="topbar-title"><strong id="topbar-name">EVO</strong><small id="topbar-sub"></small></div>
     </header>
 
     <section class="view active" id="view-chat" aria-label="Chat">
@@ -1053,7 +1057,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
 
 
     <section class="view" id="view-workspace"><div class="panel-scroll"><div class="panel">
-      <div class="panel-head"><div><h2>Workspace</h2><p id="workspace-subtitle"></p></div>
+      <div class="panel-head"><div><h2>Workspace</h2><p id="workspace-subtitle"></p><p>Your private files here — uploads, documents and anything I make for you.</p></div>
       <div class="spacer"></div><button class="btn" data-refresh type="button">Refresh</button></div>
       <div class="grid" id="workspace-cards"></div>
       <div class="panel-head" style="margin-top:28px"><div><h2 style="font-size:22px">Recent</h2><p></p></div>
@@ -1424,13 +1428,32 @@ function fmtSize(n) {
 }
 
 /* ---------- sign in / out ---------- */
+function applyGuestIdentity(ob) {
+  if (!ob) return;
+  if (ob.theme_hex || ob.theme_colour)
+    applyColourTheme(ob.theme_hex || ob.theme_colour, false);
+  const name = ob.agent_name && ob.agent_name !== 'EVO' ? ob.agent_name : '';
+  if (name) {
+    $('brand-name').textContent = name;
+    $('topbar-name').textContent = name;
+    document.title = name;
+  }
+  const bits = [];
+  if (ob.call_them && ob.call_them !== 'there') bits.push('for ' + ob.call_them);
+  if (ob.theme_colour) bits.push(ob.theme_colour + ' theme');
+  $('topbar-sub').textContent = bits.join(' · ');
+  $('side-status').textContent = bits.join(' · ');
+}
+async function refreshGuestIdentity() {
+  if (userRole !== 'guest') return;
+  try { const d = await api('/me');
+    if (d.guest) applyGuestIdentity(d.guest.onboarding); } catch {}
+}
 async function checkLogin() {
   try {
     const d = await api('/me');
     if (d.logged_in) {
-      const ob = d.guest && d.guest.onboarding;
-      if (ob && (ob.theme_hex || ob.theme_colour))
-        applyColourTheme(ob.theme_hex || ob.theme_colour, false);
+      applyGuestIdentity(d.guest && d.guest.onboarding);
       await enterApp(d.role); return true;
     }
     showSignin(d.password_set ? '' :
@@ -1441,22 +1464,27 @@ async function checkLogin() {
     return false;
   }
 }
-function showSignin(note, isError=false) {
+function showSignin(note, isError=false, focusId='password') {
   $('app').hidden = true; $('signin').hidden = false;
-  const el = $('loginstate');
+  const guestErr = focusId === 'guest-code';
+  const el = $(guestErr ? 'gueststate' : 'loginstate');
+  const other = $(guestErr ? 'loginstate' : 'gueststate');
+  if (other) { other.textContent = ''; other.classList.remove('error'); }
   el.textContent = note || '';
   el.classList.toggle('error', isError);
-  setTimeout(() => $('password').focus(), 60);
+  setTimeout(() => $(focusId).focus(), 60);
 }
 async function enterApp(role='owner') {
   loadChatsForRole(role);
+  document.body.classList.add('app-in');
   $('signin').hidden = true; $('app').hidden = false;
   const guest = userRole === 'guest';
   document.querySelectorAll('#side-nav .nav-btn').forEach(b => {
     b.hidden = guest && !['chat','workspace','library','connectors'].includes(b.dataset.view);
   });
-  document.querySelectorAll('.side-tools, .side-label').forEach(el => {
-    if (el.classList.contains('side-tools')) el.hidden = guest;
+  document.querySelectorAll('.side-tools').forEach(el => { el.hidden = guest; });
+  document.querySelectorAll('.side-label').forEach(el => {
+    if (el.textContent.trim() === 'Tools') el.hidden = guest;
   });
   const codeOpt = document.querySelector('#file-root option[value="code"]');
   if (codeOpt) codeOpt.hidden = guest;
@@ -1464,14 +1492,8 @@ async function enterApp(role='owner') {
   $('login-pill').textContent = guest ? 'Guest' : 'Signed in';
   if (!chats.length) newChat(false);
   if (!chats.some(c => c.id === activeId)) activeId = chats[0].id;
-  if (guest) {
-    const chat = chats.find(c => c.id === activeId);
-    if (chat && !chat.messages.length) {
-      chat.messages.push({role:'evo', ts:Date.now(), thumbs:[],
-        text:"Hi there, my name's EVO. How can I help?"});
-      chat.updated = Date.now(); saveChats();
-    }
-  }
+  // No seeded greeting: onboarding opens the conversation itself,
+  // so the guest is never greeted twice or re-asked their name.
   renderChats(); renderAgents(); renderThread(); showView('chat');
   await refreshDashboard();
 }
@@ -1490,7 +1512,7 @@ function autoKey(v) { let h = 2166136261;
   return v.length + ':' + (h >>> 0); }
 function setLoginBusy(on, label='Sign in') {
   loginBusy = on;
-  for (const id of ['password','guest-code','login-btn'])
+  for (const id of ['password','guest-code','login-btn','guest-btn'])
     $(id).disabled = on;
   $('login-btn').textContent = on ? 'Signing in' : 'Sign in';
   if (on) { const el = $('loginstate');
@@ -1523,7 +1545,7 @@ async function guestLogin() {
     await enterApp('guest');
   } catch (err) {
     autoFailed.guest = autoKey(value);
-    showSignin(err.message, true);
+    showSignin(err.message, true, 'guest-code');
   } finally { setLoginBusy(false); }
 }
 function scheduleAuto(kind) {
@@ -1552,6 +1574,7 @@ for (const [kind, id] of [['owner','password'], ['guest','guest-code']]) {
 $('guest-code').addEventListener('keydown', e => {
   if (e.key === 'Enter') { e.preventDefault(); guestLogin(); }
 });
+$('guest-btn').addEventListener('click', () => guestLogin());
 $('login-form').addEventListener('submit', e => {
   e.preventDefault(); ownerLogin();
 });
@@ -1918,7 +1941,12 @@ function scrollLog(smooth=true) {
 }
 function addMessage(role, text, thumbs) {
   let chat = activeChat() || newChat(false);
-  const msg = {role, text:String(text || ''), ts:Date.now(),
+  let cleanText = String(text || '');
+  if (role === 'evo') cleanText = cleanText
+    .replace(/[ \t]+([,.;:!?])/g, '$1')
+    .replace(/([a-z])([.!?])([A-Z])/g, '$1$2 $3')
+    .replace(/\nProof:.*$/gm, '');
+  const msg = {role, text:cleanText, ts:Date.now(),
                thumbs:(thumbs || []).slice(0, 3)};
   chat.messages.push(msg); chat.updated = Date.now();
   if (role === 'me' && chat.title === 'New chat')
@@ -2020,6 +2048,7 @@ async function ask(text, opts={}) {
       if (s.status === 'done') {
         setWorking(false); setMood('done', 2600);
         addMessage('evo', s.reply || '(no reply)');
+        refreshGuestIdentity();
         refreshDashboard(false);
         return s.reply || '';
       }
@@ -2258,7 +2287,7 @@ function renderWorkspace() {
   const cards = [['Files',w.files ?? 0],['Folders',w.dirs ?? 0],['Quarantine',w.quarantine ?? 0],['Screenshots',w.screenshots ?? 0],['Open tasks',dashboard?.counts?.open_tasks ?? 0],['Active goals',dashboard?.counts?.active_goals ?? 0]];
   $('workspace-cards').innerHTML = cards.map(([title, value]) =>
     `<div class="card"><p style="font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase">${esc(title)}</p><h3 style="font-size:34px;margin:4px 0">${esc(value)}</h3></div>`).join('') +
-    `<div class="card"><h3></h3><p></p>
+    `<div class="card"><h3>Quick actions</h3><p>Check health, look at markets, or ask me about a file.</p>
      <div class="row">
        <button class="btn small" type="button" id="ws-doctor">Doctor</button>
        <button class="btn small" type="button" id="ws-markets">Markets</button>
@@ -3411,35 +3440,53 @@ renderChats(); renderAgents(); renderThread(); autoGrow();
 checkLogin();
 </script>
 <style id="locked-polish">
-:root{--bg:#000;--green:#072716;--gold:#9a7a24;--gold2:#9a7a24;--bright:#125c34;--text:#cfd8d2;--line:rgba(154,122,36,.35);--line2:#125c34}
-body{color:#cfd8d2}
-.msg{background:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important;color:#cfd8d2!important}
-.msg.evo{border:1px solid #9a7a24!important}
-.msg.me{border:1px solid #125c34!important}
+/* Theme-aware polish: every surface follows the chosen colour. */
+body{color:var(--text);transition:background-color .6s ease}
+#app{animation:appin .45s cubic-bezier(.2,.8,.25,1) both}
+@keyframes appin{from{opacity:0}to{opacity:1}}
+.msg{background:color-mix(in srgb,var(--panel) 88%,black)!important;
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  box-shadow:0 10px 30px rgba(0,0,0,.45)!important;color:var(--text)!important}
+.msg.evo{border:1px solid var(--gold)!important}
+.msg.me{background:color-mix(in srgb,var(--me) 82%,black)!important;border:1px solid var(--line2)!important}
 .msg-row{justify-content:flex-start}.msg-row.me{justify-content:flex-end}
-.msg h1,.msg h2,.msg h3,.msg h4{font-size:15.5px;color:#cfd8d2;font-weight:600}
-.msg strong{color:#cfd8d2;font-weight:600}.msg em{color:#cfd8d2}
-.msg li::marker{color:#cfd8d2}.msg a{color:#cfd8d2}.msg a:hover{color:#9a7a24}
-.msg th{background:rgba(7,39,22,.6);color:#cfd8d2}
-.mic-btn{background:transparent!important;border:1px solid #9a7a24!important;border-radius:12px!important}
-.brand-mark{border-color:#9a7a24!important;color:#9a7a24!important;background:#072716!important}
-.nav-btn.active{border-color:#9a7a24!important}
-.composer:focus-within{border-color:#9a7a24!important;box-shadow:none!important}
-#working{color:#9a7a24!important}.spinner{border-top-color:#9a7a24!important}
-.primary,.btn.green{background:#072716!important;border-color:#9a7a24!important;color:#cfd8d2!important}
-.plus-item{color:#cfd8d2!important}.plus-item:hover{color:#cfd8d2!important}.plus-item .ico{color:#9a7a24}
+.thread{padding-top:6px}
+.msg h1,.msg h2,.msg h3,.msg h4{font-size:15.5px;color:var(--text);font-weight:600}
+.msg strong{color:var(--text);font-weight:600}.msg em{color:var(--text)}
+.msg li::marker{color:var(--gold)}.msg a{color:var(--gold2)}.msg a:hover{color:var(--gold)}
+.msg th{background:color-mix(in srgb,var(--panel) 70%,black);color:var(--text)}
+.mic-btn{background:transparent!important;border:1px solid var(--gold)!important;border-radius:12px!important}
+.brand-mark{border-color:var(--gold)!important;color:var(--gold)!important;
+  background:color-mix(in srgb,var(--panel) 85%,black)!important}
+.nav-btn.active{border-color:var(--gold)!important}
+.composer:focus-within{border-color:var(--gold)!important;box-shadow:0 0 0 4px color-mix(in srgb,var(--gold) 22%,transparent)!important}
+#working{color:var(--gold)!important}.spinner{border-top-color:var(--gold)!important}
+.primary,.btn.green{background:color-mix(in srgb,var(--green) 80%,black)!important;
+  border-color:var(--gold)!important;color:var(--text)!important}
+.plus-item{color:var(--text)!important}.plus-item:hover{color:var(--text)!important}.plus-item .ico{color:var(--gold)}
 .composer .plus-btn{order:1}.composer textarea{order:2}.composer .voice-cancel{order:3}.composer .voice-send{order:4}.composer .mic-btn{order:5}
-.composer{flex-direction:row!important}
+.composer{flex-direction:row!important;background:color-mix(in srgb,var(--panel) 88%,black)!important;
+  border:1px solid var(--line2)!important}
 .composer{padding:6px 8px!important;border-radius:16px!important}.composer textarea{min-height:38px!important;padding:7px 5px 3px!important}.composer .plus-btn,.composer .mic-btn{height:38px!important}
-.card,.list-item,.modal-card,.composer,.attach-chip{background:rgba(7,39,22,.45)!important;border-color:rgba(154,122,36,.35)!important}
-aside{background:rgba(0,0,0,.55)!important}.topbar{background:#041a0e!important;border-bottom:1px solid #9a7a24!important}
+.card,.list-item,.modal-card,.attach-chip{background:color-mix(in srgb,var(--panel) 82%,black)!important;
+  border-color:color-mix(in srgb,var(--gold) 45%,transparent)!important}
+aside{background:color-mix(in srgb,var(--bg) 82%,transparent)!important}
+.topbar{background:color-mix(in srgb,var(--bg) 86%,transparent)!important;
+  border-bottom:1px solid color-mix(in srgb,var(--gold) 55%,transparent)!important}
+.topbar-title{display:flex;flex-direction:column;line-height:1.15;min-width:0}
+.topbar-title strong{letter-spacing:.08em;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar-title small{color:var(--muted);font-size:12px;text-transform:capitalize}
 .nav-btn,.action-btn,.icon-btn{background:rgba(0,0,0,.35)!important}
-.nav-btn.active,.chat-item.active{background:rgba(7,39,22,.75)!important}
+.nav-btn.active,.chat-item.active{background:color-mix(in srgb,var(--panel) 85%,black)!important}
+.guest-field{font-family:ui-monospace,monospace;font-size:13px;letter-spacing:.02em}
+#gueststate{min-height:18px;color:var(--muted);font-size:13.5px;text-align:center}
+#gueststate.error{color:#ff9a8a}
+.signin-hint{color:var(--faint);font-size:12.5px;text-align:center}
 @media(max-width:900px){
 main{position:relative}
-.topbar{position:absolute;top:calc(6px + env(safe-area-inset-top));left:8px;min-height:0;padding:0;background:transparent!important;border:0!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;z-index:20}
+.topbar{position:absolute;top:calc(6px + env(safe-area-inset-top));left:8px;right:8px;min-height:0;padding:0;background:transparent!important;border:0!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;z-index:20}
 #menu-btn{background:rgba(0,0,0,.35)!important}
-#log{padding-top:52px}
+#log{padding-top:64px}
 .composer{padding:3px 6px!important;border-radius:13px!important;gap:5px!important}
 .composer textarea{min-height:28px!important;padding:3px 4px 2px!important;font-size:15px!important;line-height:1.3!important}
 .composer .plus-btn,.composer .mic-btn{width:30px!important;height:30px!important;border-radius:9px!important}
