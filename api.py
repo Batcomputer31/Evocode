@@ -31,6 +31,8 @@ POST /browser-connect -> phone takeover login start (auth + step-up)
 POST /browser-input   -> forwarded tap/type, never logged (auth + lease)
 POST /credential-request -> private credential window start (owner + step-up)
 POST /credential-submit  -> values to vault/browser only, never logged (owner)
+POST /csp-report      -> CSP report-only violations; directive counts
+                         only, payload never retained (size/rate capped)
 Password: evo --web-password stores only a salted PBKDF2 hash in
 data/web-auth.json (0600, git-ignored), never plaintext. Login is
 rate-limited per address. Token alternative: EVO_API_TOKEN env/vault.
@@ -60,6 +62,79 @@ _login_fails = {}       # 'owner:<ip>' / 'guest:<ip>' -> [fail epochs]
 _guest_rate = {}        # (invite, kind) -> [epochs]
 GUEST_RATE_CAPS = {'upload': 20, 'action': 60, 'voice': 60}
 GUEST_WORKSPACE_QUOTA = 200 * 1024 * 1024
+# Report-only first (audit fix): browsers report violations to
+# /csp-report but nothing is blocked until Bat approves enforcing.
+# The /site-preview PiP keeps its own enforced sandbox CSP, unchanged.
+CSP_REPORT_ONLY = (
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+    "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+    "media-src 'self' blob: data:; connect-src 'self'; "
+    "font-src 'self' data:; frame-src 'self'; "
+    "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; "
+    "form-action 'self'; worker-src 'self' blob:; "
+    "manifest-src 'self'; report-uri /csp-report")
+CSP_REPORT_MAX_BYTES = 16384
+CSP_REPORT_RATE_CAP = 60        # reports per address per hour
+_csp_counts = {}                # directive -> count (no payload kept)
+_csp_rate = {}                  # ip -> [epochs]
+_CSP_DIRECTIVES = frozenset({
+    'default-src', 'script-src', 'script-src-elem', 'script-src-attr',
+    'style-src', 'style-src-elem', 'style-src-attr', 'img-src',
+    'media-src', 'connect-src', 'font-src', 'frame-src',
+    'frame-ancestors', 'object-src', 'base-uri', 'form-action',
+    'worker-src', 'manifest-src', 'child-src', 'prefetch-src',
+    'navigate-to', 'require-trusted-types-for', 'trusted-types',
+    'sandbox', 'report-uri', 'report-to'})
+
+
+def _csp_directives(payload):
+    """Directive names only from a CSP report; all else discarded.
+
+    Accepts the classic {"csp-report": {...}} body and the Reporting
+    API [{"type": "csp-violation", "body": {...}}] shape. Blocked /
+    document URIs and every other field are never returned or kept.
+    """
+    reports = []
+    if isinstance(payload, dict):
+        inner = payload.get('csp-report')
+        reports = [inner if isinstance(inner, dict) else payload]
+    elif isinstance(payload, list):
+        reports = [r.get('body') for r in payload[:20]
+                   if isinstance(r, dict)]
+    out = []
+    for report in reports:
+        if not isinstance(report, dict):
+            continue
+        raw = str(report.get('effective-directive')
+                  or report.get('effectiveDirective')
+                  or report.get('violated-directive')
+                  or report.get('violatedDirective') or '')
+        directive = raw.strip().lower().split()[0] if raw.strip() else ''
+        out.append(directive if directive in _CSP_DIRECTIVES
+                   else 'unknown')
+    return out[:20]
+
+
+def _csp_record(directives):
+    """Count directives in memory + log counts only, never payload."""
+    for directive in directives:
+        _csp_counts[directive] = _csp_counts.get(directive, 0) + 1
+    if directives:
+        print('csp-report: ' + ', '.join(
+            f'{d}={_csp_counts[d]}' for d in sorted(set(directives))),
+            flush=True)
+    return dict(_csp_counts)
+
+
+def _csp_rate_ok(ip):
+    now = time.time()
+    hits = [t for t in _csp_rate.get(ip, []) if now - t < 3600]
+    if len(hits) >= CSP_REPORT_RATE_CAP:
+        _csp_rate[ip] = hits
+        return False
+    hits.append(now)
+    _csp_rate[ip] = hits
+    return True
 
 
 def _guest_rate_ok(invite, kind):
@@ -315,6 +390,7 @@ def create_guest_invite(label='', hours=24, max_messages=50, one_time=True):
             'label': str(label or 'Guest')[:80], 'created': now,
             'expires': now + hours * 3600, 'max_messages': max_messages,
             'used': 0, 'message_times': [], 'revoked': False,
+            'revoked_at': None,
             'one_time': bool(one_time), 'redeemed_at': None,
             'salt': base64.b64encode(salt).decode(),
             'hash': base64.b64encode(digest).decode()}
@@ -340,6 +416,7 @@ def list_guest_invites():
                     'max_messages': inv.get('max_messages'),
                     'used': inv.get('used', 0),
                     'revoked': bool(inv.get('revoked')),
+                    'revoked_at': inv.get('revoked_at'),
                     'one_time': bool(inv.get('one_time')),
                     'redeemed': _redeemed,
                     'redeemed_at': inv.get('redeemed_at'),
@@ -354,7 +431,10 @@ def revoke_guest_invite(invite_id):
         invites = _load_invites(); inv = invites.get(str(invite_id or ''))
         if not inv:
             return False
-        inv['revoked'] = True; _save_invites(invites)
+        inv['revoked'] = True
+        # Grace clock for workspace retention (selfmaintain, 7 days).
+        inv['revoked_at'] = inv.get('revoked_at') or time.time()
+        _save_invites(invites)
     for k in [k for k, v in _sessions.items()
               if v.get('role') == 'guest' and v.get('invite') == invite_id]:
         _sessions.pop(k, None)
@@ -1246,6 +1326,8 @@ def serve(agent_factory, port=8765, workspace=None):
             self.send_header('Cross-Origin-Opener-Policy', 'same-origin')
             self.send_header('Strict-Transport-Security',
                              'max-age=31536000; includeSubDomains')
+            self.send_header('Content-Security-Policy-Report-Only',
+                             CSP_REPORT_ONLY)
 
         def _send(self, code, obj, cookie=None):
             body = json.dumps(obj).encode()
@@ -1585,6 +1667,25 @@ def serve(agent_factory, port=8765, workspace=None):
             return self._send(404, {'error': 'not found'})
 
         def do_POST(self):
+            if self.path == '/csp-report':
+                # Browser CSP reports: no auth (report-uri sends no
+                # usable credentials), size + rate capped, directive
+                # counts only — payload is parsed then discarded.
+                if not _csp_rate_ok(self._client_ip()):
+                    return self._send(429, {'error': 'rate limited'})
+                try:
+                    length = int(self.headers.get('Content-Length') or 0)
+                except ValueError:
+                    length = -1
+                if length < 0 or length > CSP_REPORT_MAX_BYTES:
+                    return self._send(413, {'error': 'report too large'})
+                try:
+                    payload = json.loads(
+                        self.rfile.read(length) or b'{}')
+                except ValueError:
+                    return self._send(400, {'error': 'bad json'})
+                _csp_record(_csp_directives(payload))
+                return self._send(204, {})
             if self.path == '/voice/transcribe':
                 # Raw WAV upload from the /face page (not JSON). Same
                 # login as chat; guests allowed, like voice_speak.
@@ -1692,6 +1793,13 @@ def serve(agent_factory, port=8765, workspace=None):
                 else:
                     import memory as _mem
                     _mem.store_credential(name.upper() + '_TOKEN', token)
+                    # Only a live-verified token may claim connected;
+                    # unverified (no endpoint / unreachable) is saved
+                    # and labelled unverified, never connected.
+                    if verified is True:
+                        _conn.mark_connector_verified(name, token)
+                    else:
+                        _conn.clear_connector_verified(name)
                     _conn._catalog_register(name)
                 if role == 'guest':
                     return self._send(200, {
@@ -1701,8 +1809,13 @@ def serve(agent_factory, port=8765, workspace=None):
                                   'sandbox. Guest connector tools are '
                                   'not built yet, so this is not '
                                   'connected yet. ' + str(detail)})
-                return self._send(200, {'ok': True, 'name': name, 'connected': True,
-                                        'verified': verified, 'detail': detail})
+                return self._send(200, {
+                    'ok': True, 'name': name,
+                    'connected': verified is True,
+                    'verified': verified,
+                    'detail': detail if verified is True else
+                    str(detail) + ' Token saved encrypted but '
+                    'unverified — not proven connected.'})
             if self.path == '/connector-disconnect':
                 import connectors as _conn
                 name = str(data.get('name') or '').strip().lower()

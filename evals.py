@@ -1995,6 +1995,161 @@ def gate_offline():
                 'exact, rollback removes added files'))
     except Exception as _e:
         checks.append((False, f'audit fix smoke: {_e}'))
+    try:
+        import api as _api_csp
+        _src_csp = (BASE / 'api.py').read_text(encoding='utf-8')
+        _want_csp = ("default-src 'self'", "script-src 'self' "
+                     "'unsafe-inline'", "style-src 'self' "
+                     "'unsafe-inline'", "img-src 'self' data: blob:",
+                     "media-src 'self' blob: data:",
+                     "connect-src 'self'", "font-src 'self' data:",
+                     "frame-src 'self'", "frame-ancestors 'none'",
+                     "object-src 'none'", "base-uri 'self'",
+                     "form-action 'self'", "worker-src 'self' blob:",
+                     "manifest-src 'self'", 'report-uri /csp-report')
+        checks.append((
+            all(w in _api_csp.CSP_REPORT_ONLY for w in _want_csp)
+            and "'Content-Security-Policy-Report-Only'" in _src_csp
+            and _src_csp.count("'Content-Security-Policy',") == 1
+            and 'sandbox allow-scripts allow-forms' in _src_csp
+            and _api_csp._csp_directives({'csp-report': {
+                'effective-directive': 'script-src',
+                'blocked-uri': 'https://example.invalid/x?secret=1',
+                'document-uri': 'https://example.invalid/'}})
+            == ['script-src']
+            and _api_csp._csp_directives([{'type': 'csp-violation',
+                'body': {'effectiveDirective': 'img-src'}}])
+            == ['img-src']
+            and _api_csp._csp_directives({'csp-report': {
+                'effective-directive': 'evil-directive'}})
+            == ['unknown']
+            and _api_csp.CSP_REPORT_MAX_BYTES <= 16384
+            and _api_csp.CSP_REPORT_RATE_CAP <= 60,
+            'CSP report-only header + /csp-report directive counts '
+            'only, size/rate capped, preview CSP unchanged'))
+    except Exception as _e:
+        checks.append((False, f'CSP report-only smoke: {_e}'))
+    try:
+        import selfmaintain as _sm, tempfile as _tf_ret
+        import time as _time_ret
+        with _tf_ret.TemporaryDirectory() as _td_ret:
+            _base_ret = Path(_td_ret)
+            _root_ret = _base_ret / 'data' / 'guest-workspaces'
+            _root_ret.mkdir(parents=True)
+            _now_ret = _time_ret.time()
+            _day = 86400
+            _inv_ret = {
+                'aaaaaaaa': {'revoked': False,
+                             'expires': _now_ret + _day},
+                'bbbbbbbb': {'revoked': True,
+                             'revoked_at': _now_ret - 8 * _day,
+                             'expires': _now_ret + _day},
+                'cccccccc': {'revoked': True,
+                             'revoked_at': _now_ret - _day,
+                             'expires': _now_ret + _day},
+                'dddddddd': {'revoked': False,
+                             'expires': _now_ret - 8 * _day},
+                'eeeeeeee': {'revoked': False,
+                             'expires': _now_ret - _day},
+                'ffffffff': {'revoked': True,
+                             'expires': _now_ret + _day},
+                '99999999': {'revoked': True,
+                             'revoked_at': _now_ret - 7 * _day,
+                             'expires': _now_ret + _day}}
+            for _id_ret in list(_inv_ret) + ['11111111']:
+                (_root_ret / _id_ret).mkdir()
+                (_root_ret / _id_ret / 'MEMORY.md').write_text(
+                    'x', encoding='utf-8')
+            _gf_ret = _base_ret / 'data' / 'guest-invites.json'
+            _gf_ret.write_text(json.dumps(_inv_ret), encoding='utf-8')
+            _dry = _sm.guest_workspace_retention(
+                base=_base_ret, now=_now_ret, dry_run=True)
+            _dry_ok = (_dry['deleted'] == 0
+                       and _dry['eligible'] == 3
+                       and _dry['active'] == 1
+                       and _dry['kept_grace'] == 3
+                       and _dry['legacy_revoked'] == 1
+                       and _dry['orphans'] == 1
+                       and len(list(_root_ret.iterdir())) == 8
+                       and 'revoked_at' not in json.loads(
+                           _gf_ret.read_text())['ffffffff'])
+            _real = _sm.guest_workspace_retention(
+                base=_base_ret, now=_now_ret)
+            _again = _sm.guest_workspace_retention(
+                base=_base_ret, now=_now_ret)
+            checks.append((
+                _dry_ok and _real['deleted'] == 3
+                and _again['deleted'] == 0
+                and not (_root_ret / 'bbbbbbbb').exists()
+                and not (_root_ret / 'dddddddd').exists()
+                and not (_root_ret / '99999999').exists()
+                and all((_root_ret / i).is_dir() for i in (
+                    'aaaaaaaa', 'cccccccc', 'eeeeeeee',
+                    'ffffffff', '11111111'))
+                and json.loads(_gf_ret.read_text())['ffffffff']
+                ['revoked_at'] == _now_ret,
+                'guest retention: 7d grace, active/<7d/legacy/'
+                'orphan kept, dry-run deletes nothing'))
+    except Exception as _e:
+        checks.append((False, f'guest retention smoke: {_e}'))
+    try:
+        import connectors as _conn_lab, os as _os_lab
+        import tempfile as _tf_lab
+        _saved_env = {k: _os_lab.environ.get(k) for k in (
+            'GITHUB_TOKEN', 'EVO_API_ENV_CLOUDFLARE_API_TOKEN')}
+        _saved_vf = _conn_lab._VERIFIED_FILE
+        try:
+            with _tf_lab.TemporaryDirectory() as _td_lab:
+                _conn_lab._VERIFIED_FILE = (
+                    Path(_td_lab) / 'connector-verified.json')
+                _os_lab.environ['GITHUB_TOKEN'] = 'eval-fake-token'
+                _st1 = _conn_lab._catalog_state('github')
+                _row1 = {r['name']: r for r in
+                         _conn_lab.connector_catalog_rows()}['github']
+                _conn_lab.mark_connector_verified(
+                    'github', 'eval-fake-token')
+                _st2 = _conn_lab._catalog_state('github')
+                _row2 = {r['name']: r for r in
+                         _conn_lab.connector_catalog_rows()}['github']
+                _os_lab.environ['GITHUB_TOKEN'] = 'eval-other-token'
+                _st3 = _conn_lab._catalog_state('github')
+                _legacy_ok = True
+                if not _conn_lab._catalog_token_present('cloudflare'):
+                    _os_lab.environ[
+                        'EVO_API_ENV_CLOUDFLARE_API_TOKEN'] = 'eval-x'
+                    _st4 = _conn_lab._catalog_state('cloudflare')
+                    _row4 = {r['name']: r for r in
+                             _conn_lab.connector_catalog_rows()
+                             }['cloudflare']
+                    _legacy_ok = ('legacy credential name mismatch'
+                                  in _st4
+                                  and not _st4.startswith('CONNECTED')
+                                  and _row4['legacy_name']
+                                  and not _row4['connected'])
+                _html_lab = (BASE / 'website' / 'index.html').read_text(
+                    encoding='utf-8')
+                checks.append((
+                    'unverified' in _st1
+                    and 'verified token' not in _st1
+                    and _row1['has_token'] and not _row1['verified']
+                    and _st2.startswith('CONNECTED (verified token')
+                    and _row2['connected'] and _row2['verified']
+                    and 'unverified' in _st3
+                    and 'verified token' not in _st3
+                    and _legacy_ok
+                    and 'Token saved — unverified' in _html_lab
+                    and 'connected (verified)' in _html_lab,
+                    'connector labels: unverified/legacy never '
+                    'connected, verified marker fingerprint-bound'))
+        finally:
+            _conn_lab._VERIFIED_FILE = _saved_vf
+            for _k_lab, _v_lab in _saved_env.items():
+                if _v_lab is None:
+                    _os_lab.environ.pop(_k_lab, None)
+                else:
+                    _os_lab.environ[_k_lab] = _v_lab
+    except Exception as _e:
+        checks.append((False, f'connector label smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

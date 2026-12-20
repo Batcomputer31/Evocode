@@ -2928,10 +2928,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     _state = _conn._catalog_state(_name)
                     _sup = _rows.get(_name, {}).get('support', '')
                     lines.append(
-                        f"{_name.title()}: connected."
+                        f"{_name.title()}: connected ({_state})."
                         if _state.startswith('CONNECTED') else
                         f"{_name.title()}: not connected "
-                        f"({_sup}; no live session or token; "
+                        f"({_sup}; {_state}; "
                         "nothing connects without you).")
                 if 'email' in text and not (
                         private_email_asked(text)

@@ -1,6 +1,6 @@
 """EVO connectors: catalog, HTTP/MCP registry, web search/fetch, email.
 init_tools(TOOLS) is called by brain.py once the schema list exists."""
-import datetime, html, ipaddress, json, os, queue, re, socket, subprocess, threading, time
+import datetime, hashlib, hmac, html, ipaddress, json, os, queue, re, socket, subprocess, threading, time
 import urllib.error, urllib.parse, urllib.request
 import shutil
 from pathlib import Path
@@ -28,16 +28,34 @@ _BROWSER_SESSION_SERVICES = ('gmail', 'google_calendar', 'google_drive',
 CONNECTOR_TOP10 = _BROWSER_SESSION_SERVICES
 
 def _catalog_state(name):
-    token = _catalog_connected(name)
+    """Honest state: CONNECTED only for a live-checked browser
+    session or a token verified live (marker fingerprint matches
+    the stored token). A saved-but-unverified token, and legacy
+    credential names that do not match <NAME>_TOKEN, are never
+    claimed connected. Token values are never returned."""
+    token = _catalog_token_value(name)
+    verified = bool(token) and _connector_token_verified(name, token)
     import browser as _b
     state = (_b.browser_session_state(name)
              if name in _BROWSER_SESSION_SERVICES else '')
-    if token and state == 'connected':
-        return 'CONNECTED (token + browser session)'
+    if verified and state == 'connected':
+        return 'CONNECTED (verified token + browser session)'
+    if state == 'connected' and token:
+        return ('CONNECTED (browser session only; token saved '
+                'unverified, API not proven)')
     if state == 'connected':
         return 'CONNECTED (browser session only, no API tools)'
+    if verified:
+        return 'CONNECTED (verified token)'
+    if token and state == 'stale':
+        return ('token saved — unverified, not proven connected; '
+                'browser session stale — reconnect to revalidate')
     if token:
-        return 'CONNECTED'
+        return 'token saved — unverified, not proven connected'
+    if _legacy_token_names(name):
+        return ('not connected (legacy credential name mismatch: '
+                'stored name is not ' + _catalog_token_name(name)
+                + ', so it is not used)')
     if state == 'stale':
         return 'browser session stale — reconnect to revalidate'
     return 'not connected'
@@ -52,7 +70,9 @@ def connector_health() -> dict:
         except Exception as e:
             state = f'error: {type(e).__name__}'
         key = 'connected' if state.startswith('CONNECTED') else \
-            'error' if state.startswith('error') else 'not_connected'
+            'error' if state.startswith('error') else \
+            'unverified' if state.startswith('token saved') else \
+            'not_connected'
         states[key] = states.get(key, 0) + 1
     return {'loaded_tools': len(_connector_reg.tools),
             'load_errors': list(_connector_reg.errors),
@@ -365,6 +385,10 @@ def connector_catalog_rows(guest=False, guest_connected=()):
         else:
             state = _catalog_state(name)
         connected = (not coming) and state.startswith('CONNECTED')
+        has_token = ('token saved' in state
+                     or 'verified token' in state)
+        verified = 'verified token' in state
+        legacy_name = 'legacy credential name mismatch' in state
         if connected:
             support, action, nxt = 'connected', 'Connected', state + '.'
         elif name in _BROWSER_SESSION_SERVICES and guest:
@@ -391,8 +415,21 @@ def connector_catalog_rows(guest=False, guest_connected=()):
             support, action, nxt = 'setup', 'Setup', 'Needs EVO_PHONE_URL set to your phone service, then an encrypted token.'
         else:
             support, action, nxt = 'setup', 'Setup', 'Needs your own Google OAuth app credentials, then paste the token below. Stored encrypted ' + ('in your guest sandbox only.' if guest else 'on EVO.') + ' No one-click login yet.'
+        if has_token and not connected:
+            # Saved token, no live proof: say so in the card text,
+            # whatever the underlying ready/setup category is.
+            nxt = (state + '. ' + ('Re-save a token below to '
+                   'verify it live, or Disconnect to remove it.'
+                   if support == 'setup' and not guest else
+                   'Browser connect is separate; the API token '
+                   'stays unverified until verified live.'
+                   if not guest else ''))
+        elif legacy_name and not connected:
+            nxt = state + '. ' + nxt
         rows.append({'name': name, 'label': label, 'icon': icon, 'blurb': blurb,
                      'state': state, 'connected': connected, 'support': support,
+                     'has_token': has_token, 'verified': verified,
+                     'legacy_name': legacy_name,
                      'action': action, 'next': nxt, 'category': category, 'auth': spec.get('auth', ''),
                      'scopes': spec.get('scopes') or [], 'top10': name in CONNECTOR_TOP10})
     return rows
@@ -421,11 +458,15 @@ def connector_fact_lines(text):
                   r'(ready|setup|coming|connected|services)', t):
         n = {k: sum(1 for r in rows if r['support'] == k)
              for k in ('ready', 'setup', 'coming', 'connected')}
+        _unv = sum(1 for r in rows
+                   if r.get('has_token') and not r['connected'])
         lines.append(
             f"Connectors catalog: {len(rows)} services — "
             f"{n['ready']} ready, {n['setup']} setup, "
-            f"{n['coming']} coming, {n['connected']} connected "
-            '(counted live from connector_catalog_rows()).')
+            f"{n['coming']} coming, {n['connected']} connected"
+            + (f", {_unv} token saved unverified (not counted "
+               'connected)' if _unv else '')
+            + ' (counted live from connector_catalog_rows()).')
     # Round 38: 'wifi signal percent' is not the Signal app;
     # it shipped an invented Signal part. Strip wifi-signal
     # phrasing before matching service names.
@@ -440,26 +481,120 @@ def connector_fact_lines(text):
             if not any(len(x) >= 4 and _re.search(
                     r'\b' + _re.escape(x) + r'\b', t) for x in names):
                 continue
-            lines.append(f"{r['label']}: " + {
-                'connected': 'connected.',
-                'ready': 'ready to connect, not connected yet.',
-                'setup': 'setup, not connected (needs your own '
-                         'token/credentials; nothing connects '
-                         'without you).',
-                'coming': 'coming, not built yet, not connected.',
-            }[r['support']])
+            if r.get('has_token') and not r['connected']:
+                lines.append(f"{r['label']}: token saved — "
+                             'unverified, not proven connected.')
+            elif r.get('legacy_name') and not r['connected']:
+                lines.append(f"{r['label']}: not connected "
+                             '(legacy credential name mismatch; '
+                             'stored name is not used).')
+            else:
+                lines.append(f"{r['label']}: " + {
+                    'connected': 'connected.',
+                    'ready': 'ready to connect, not connected yet.',
+                    'setup': 'setup, not connected (needs your own '
+                             'token/credentials; nothing connects '
+                             'without you).',
+                    'coming': 'coming, not built yet, not connected.',
+                }[r['support']])
     return lines
 
 def _catalog_token_name(name: str) -> str:
     return name.upper() + '_TOKEN'
 
-def _catalog_connected(name: str) -> bool:
-    if os.environ.get(_catalog_token_name(name)):
-        return True
+def _catalog_token_value(name: str):
+    """Stored token for internal use only; never log/return it."""
+    value = os.environ.get(_catalog_token_name(name))
+    if value:
+        return value
     try:
-        return bool(get_credential(_catalog_token_name(name)))
+        return get_credential(_catalog_token_name(name)) or None
     except Exception:
+        return None
+
+def _catalog_token_present(name: str) -> bool:
+    return bool(_catalog_token_value(name))
+
+# Back-compat alias: token *present*, which is NOT proof of
+# connection. Labels must go through _catalog_state().
+def _catalog_connected(name: str) -> bool:
+    return _catalog_token_present(name)
+
+_VERIFIED_FILE = (Path(__file__).resolve().parent / 'data'
+                  / 'connector-verified.json')
+_cred_names_cache = (0.0, frozenset())
+
+def _credential_names():
+    """Credential names only (never values), cached 5s."""
+    global _cred_names_cache
+    at, names = _cred_names_cache
+    if time.time() - at < 5:
+        return names
+    try:
+        names = frozenset(list_credentials())
+    except Exception:
+        names = frozenset()
+    _cred_names_cache = (time.time(), names)
+    return names
+
+def _legacy_token_names(name: str):
+    """Legacy credential/env names for a service, names only.
+
+    E.g. EVO_API_ENV_GITHUB_TOKEN or CLOUDFLARE_API_TOKEN do not
+    match the canonical GITHUB_TOKEN / CLOUDFLARE_TOKEN the
+    catalog reads, so they must never count as connected."""
+    upper = name.upper()
+    candidates = {
+        f'EVO_API_ENV_{upper}_TOKEN', f'EVO_API_ENV_{upper}_API_TOKEN',
+        f'EVO_API_ENV_{upper}_API_KEY', f'EVO_API_ENV_{upper}_HUB_TOKEN',
+        f'{upper}_API_TOKEN', f'{upper}_API_KEY',
+        f'EVO_{upper}_TOKEN', f'EVO_{upper}_API_TOKEN'}
+    present = _credential_names() | frozenset(os.environ)
+    return sorted(candidates & present)
+
+def _verified_markers():
+    try:
+        data = json.loads(_VERIFIED_FILE.read_text(encoding='utf-8'))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+def _save_verified_markers(markers):
+    _VERIFIED_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = _VERIFIED_FILE.with_suffix('.tmp')
+    tmp.write_text(json.dumps(markers, indent=1) + '\n',
+                   encoding='utf-8')
+    tmp.chmod(0o600); tmp.replace(_VERIFIED_FILE)
+    _VERIFIED_FILE.chmod(0o600)
+
+def mark_connector_verified(name, token):
+    """Record a live verification: time + token fingerprint only.
+
+    The fingerprint binds the marker to this exact token, so
+    replacing the token (CLI/env) drops back to unverified.
+    The token value itself is never stored here."""
+    markers = _verified_markers()
+    markers[str(name).strip().lower()] = {
+        'verified_at': time.time(),
+        'fingerprint': hashlib.sha256(
+            str(token).encode()).hexdigest()}
+    _save_verified_markers(markers)
+
+def clear_connector_verified(name):
+    markers = _verified_markers()
+    if markers.pop(str(name).strip().lower(), None) is not None:
+        _save_verified_markers(markers)
+
+def _connector_token_verified(name, token=None) -> bool:
+    token = token if token is not None else _catalog_token_value(name)
+    if not token:
         return False
+    marker = _verified_markers().get(str(name).strip().lower())
+    if not isinstance(marker, dict):
+        return False
+    return hmac.compare_digest(
+        str(marker.get('fingerprint') or ''),
+        hashlib.sha256(str(token).encode()).hexdigest())
 
 def _catalog_register(name: str) -> None:
     spec = CONNECTOR_CATALOG[name]
@@ -485,13 +620,19 @@ def _connector_connect(args):
     token_name = _catalog_token_name(name)
     import browser as _b
     if name in _BROWSER_SESSION_SERVICES and _b._browser_session_connected(name) \
-            and not _catalog_connected(name):
+            and not _catalog_token_present(name):
         return (f'{name} connected via EVO browser session (no token/password stored). '
                 'Use browser_open/browser_text in EVO browser.')
-    if _catalog_connected(name):
+    if _catalog_token_present(name):
         _catalog_register(name)
         tools_now = sorted(t for t in _connector_reg.tools if t.startswith('connector_' + name + '_'))
-        return f'{name} connected. Tools: ' + (', '.join(tools_now) or 'none (set EVO_PHONE_URL first)' if name == 'phone' else ', '.join(tools_now))
+        tools_text = (', '.join(tools_now) or 'none (set EVO_PHONE_URL first)' if name == 'phone' else ', '.join(tools_now))
+        if _connector_token_verified(name):
+            return f'{name} connected (verified token). Tools: ' + tools_text
+        return (f'{name} token saved — unverified, not proven '
+                f'connected. Tools registered: {tools_text}. '
+                'Verify it live by re-saving the token in the '
+                'Connectors view (where a verify endpoint exists).')
     client_id = os.environ.get(name.upper() + '_CLIENT_ID') or os.environ.get('EVO_' + name.upper() + '_CLIENT_ID')
     if spec['auth'] == 'oauth2' and client_id and spec['auth_url']:
         params = urllib.parse.urlencode({
@@ -502,6 +643,10 @@ def _connector_connect(args):
                 f"{spec['auth_url']}?{params}\n"
                 f'Then run: evo --store-credential {token_name}')
     steps = [f'{name} is not connected yet.']
+    if _legacy_token_names(name):
+        steps.append('A legacy credential name is stored for this '
+                     'service but does not match ' + token_name
+                     + ', so it is not used or claimed connected.')
     if name in _BROWSER_SESSION_SERVICES:
         steps.append(f'Connect {name} from your phone: Connectors view, '
                      'Connect button, log in in the floating panel over chat '
@@ -526,6 +671,7 @@ def _connector_disconnect(args):
         return 'Unknown connector. Catalog: ' + ', '.join(sorted(CONNECTOR_CATALOG))
     try:
         removed = delete_credential(_catalog_token_name(name))
+        clear_connector_verified(name)
     except Exception as e:
         return 'Disconnect error: ' + str(e)[:200]
     import browser as _b
@@ -583,7 +729,7 @@ def init_tools(tools_list):
     _connector_reg.register('connector_disconnect', 'Disconnect a catalog service: deletes its encrypted token and tools. Approval required.', {'name': 'Catalog name'}, ['name'], _connector_disconnect)
     for _cat_name in list(CONNECTOR_CATALOG):
         try:
-            if _catalog_connected(_cat_name):
+            if _catalog_token_present(_cat_name):
                 _catalog_register(_cat_name)
         except Exception as _e:
             _connector_reg.errors.append(f'catalog {_cat_name}: {type(_e).__name__}: {_e}')

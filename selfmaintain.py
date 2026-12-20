@@ -3,7 +3,9 @@
 Heals only reversible operational things: restart failed user
 services (cooldown, verified), regenerate code map, rotate/demote
 memory, verify backup, run pressure suite when due, open-item
-hygiene. NEVER edits its own code: code changes stay eval-gated
+hygiene, and delete revoked/expired guest workspaces after a
+7-day grace (active guests untouched, never under 7 days).
+NEVER edits its own code: code changes stay eval-gated
 with rollback by a human/agent. Failures escalate to Open items
 and doctor, never hidden. Timer: evocode-selfmaintain.timer.
 """
@@ -11,6 +13,8 @@ import datetime
 import hashlib
 import json
 import py_compile
+import re
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -19,6 +23,7 @@ BASE = Path(__file__).resolve().parent
 STATE = BASE / 'data' / 'selfmaintain.json'
 SERVICES = ('evo.service', 'evo-api.service')
 RESTART_COOLDOWN = 1800
+GUEST_RETENTION_DAYS = 7
 
 
 def _svc_state(unit):
@@ -153,8 +158,19 @@ def run(write=True, restart=True):
     except Exception as e:
         failures.append(f'pressure check failed: {e}')
 
-    # 8. Prune expired invites/jobs, guest quota, app sync.
+    # 8. Guest workspace retention, prune invites/jobs, quota, sync.
     try:
+        ret = guest_workspace_retention(dry_run=not write)
+        actions.append(
+            f"guest workspace retention ({GUEST_RETENTION_DAYS}d "
+            f"grace{' dry-run' if not write else ''}): "
+            f"{ret['deleted']} deleted, {ret['eligible']} eligible, "
+            f"{ret['kept_grace']} in grace, {ret['active']} active, "
+            f"{ret['legacy_revoked']} legacy revoked clock started, "
+            f"{ret['orphans']} orphan kept")
+        if ret['errors']:
+            failures.append('guest workspace retention errors: '
+                            f"{ret['errors']}")
         if write:
             pi, pj = prune_expired()
             if pi or pj:
@@ -214,11 +230,108 @@ def run(write=True, restart=True):
     return result
 
 
+def guest_workspace_retention(base=None, now=None, dry_run=False):
+    """Delete revoked/expired guest workspaces after 7-day grace.
+
+    Active guests are never touched; nothing is deleted under 7
+    days from revocation (revoked_at) or expiry (expires). Legacy
+    revoked invites with no revoked_at cannot prove their age, so
+    the grace clock starts at first sight (stamped, kept) rather
+    than guessing. Orphan workspaces (no invite record) and
+    anything unexpected are kept and counted, never deleted.
+    dry_run reports counts only: no deletion, no stamping.
+    Returns a counts dict (no labels, no contents)."""
+    base = Path(base) if base else BASE
+    now = float(now or time.time())
+    grace = GUEST_RETENTION_DAYS * 86400
+    counts = {'scanned': 0, 'active': 0, 'eligible': 0, 'deleted': 0,
+              'kept_grace': 0, 'legacy_revoked': 0, 'orphans': 0,
+              'errors': 0, 'dry_run': bool(dry_run)}
+    guest_file = base / 'data' / 'guest-invites.json'
+    root = base / 'data' / 'guest-workspaces'
+    try:
+        invites = json.loads(guest_file.read_text(encoding='utf-8'))
+        if not isinstance(invites, dict):
+            raise ValueError('invites not a dict')
+    except FileNotFoundError:
+        invites = {}
+    except (OSError, ValueError):
+        counts['errors'] += 1
+        return counts          # unreadable invites: delete nothing
+    if not root.is_dir():
+        return counts
+    stamped = False
+    for ws in sorted(root.iterdir()):
+        if ws.is_symlink() or not ws.is_dir() or \
+                not re.fullmatch(r'[0-9a-f]{8}', ws.name):
+            counts['orphans'] += 1
+            continue
+        counts['scanned'] += 1
+        inv = invites.get(ws.name)
+        if not isinstance(inv, dict):
+            counts['orphans'] += 1
+            continue
+        try:
+            expires = float(inv.get('expires') or 0)
+        except (TypeError, ValueError):
+            expires = 0
+        if not inv.get('revoked') and expires > now:
+            counts['active'] += 1
+            continue
+        if inv.get('revoked'):
+            try:
+                since = float(inv.get('revoked_at') or 0)
+            except (TypeError, ValueError):
+                since = 0
+            if not since:
+                # Age unprovable: start the clock now, keep it.
+                counts['legacy_revoked'] += 1
+                counts['kept_grace'] += 1
+                if not dry_run:
+                    inv['revoked_at'] = now
+                    stamped = True
+                continue
+        else:
+            since = expires
+            if not since:
+                counts['kept_grace'] += 1
+                continue
+        if now - since < grace:
+            counts['kept_grace'] += 1
+            continue
+        counts['eligible'] += 1
+        if dry_run:
+            continue
+        try:
+            # Belt and braces: only a real dir directly under root.
+            if ws.resolve().parent != root.resolve():
+                counts['errors'] += 1
+                continue
+            shutil.rmtree(ws)
+            if ws.exists():
+                counts['errors'] += 1
+            else:
+                counts['deleted'] += 1
+        except OSError:
+            counts['errors'] += 1
+    if stamped and not dry_run:
+        try:
+            tmp = guest_file.with_suffix('.tmp')
+            tmp.write_text(json.dumps(invites, indent=2) + '\n',
+                           encoding='utf-8')
+            tmp.chmod(0o600); tmp.replace(guest_file)
+            guest_file.chmod(0o600)
+        except OSError:
+            counts['errors'] += 1
+    return counts
+
+
 def prune_expired(base=None, now=None):
     """Prune long-expired guest invites and old web jobs.
 
-    Invite records only (workspaces/profiles are Bat's to delete);
-    revoked/expired more than 30 days ago. Jobs older than 7 days.
+    Invite records only (workspaces: guest_workspace_retention
+    above, 7-day grace); expired more than 30 days ago, so the
+    workspace is always gone before its record is. Jobs >7 days.
     Returns (invites_pruned, jobs_pruned)."""
     base = Path(base) if base else BASE
     now = now or time.time()

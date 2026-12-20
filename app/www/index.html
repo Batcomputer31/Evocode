@@ -2659,13 +2659,13 @@ function renderConnectors() {
     if (connectorFilter !== 'all' && c.support !== connectorFilter) continue;
     if (q && !`${c.label} ${c.category} ${c.blurb}`.toLowerCase().includes(q)) continue;
     const card = document.createElement('div'); card.className = 'card connector-card';
-    const status = c.connected ? 'Connected' : c.support === 'ready' ? 'Browser only' : c.support === 'coming' ? 'Coming' : 'Setup needed';
+    const status = c.connected ? 'Connected' : (c.has_token ? 'Token saved — unverified' : c.support === 'ready' ? 'Browser only' : c.support === 'coming' ? 'Coming' : 'Setup needed');
     card.innerHTML = `<div class="connector-top"><div class="connector-icon">${esc(c.icon || '?')}</div>
         <div><h3>${esc(c.label || c.name)}</h3><span class="pill ${esc(c.support || 'setup')}">${esc(status)}</span></div></div>
       <p class="blurb">${esc(c.category || '')} · ${esc(c.blurb || '')}</p>
       <p class="connector-next">${esc(c.next || '')}</p>
       ${c.support === 'setup' ? '<div class="connector-next row"><input class="field connector-token" type="password" placeholder="Paste token" autocomplete="off"><button class="btn small green connector-save" type="button">Save token</button></div>' : ''}
-      <div class="connector-foot">${c.connected ? '<button class="btn small danger connector-disconnect" type="button">Disconnect</button>' : ''}${c.support === 'ready' && userRole !== 'guest' ? '<button class="btn small connector-credential" type="button">Private login</button>' : ''}<button class="btn small connector-main ${c.support === 'ready' && !c.connected ? 'green' : ''}" type="button" ${c.connected || c.support === 'coming' ? 'disabled' : ''}>${esc(c.action || 'Setup')}</button></div>`;
+      <div class="connector-foot">${(c.connected || c.has_token) ? '<button class="btn small danger connector-disconnect" type="button">Disconnect</button>' : ''}${c.support === 'ready' && userRole !== 'guest' ? '<button class="btn small connector-credential" type="button">Private login</button>' : ''}<button class="btn small connector-main ${c.support === 'ready' && !c.connected ? 'green' : ''}" type="button" ${c.connected || c.support === 'coming' ? 'disabled' : ''}>${esc(c.action || 'Setup')}</button></div>`;
     const btn = card.querySelector('.connector-main');
     btn.onclick = () => {
       if (c.support === 'ready') {
@@ -2687,8 +2687,8 @@ function renderConnectors() {
       const input = card.querySelector('.connector-token');
       save.disabled = true;
       try {
-        await api('/connector-token', {method:'POST', body:JSON.stringify({name:c.name, token:input.value})});
-        input.value = ''; toast(userRole === 'guest' ? c.label + ' token saved (not connected yet)' : c.label + ' connected'); refreshDashboard(false);
+        const out = await api('/connector-token', {method:'POST', body:JSON.stringify({name:c.name, token:input.value})});
+        input.value = ''; toast(out && out.connected ? c.label + ' connected (verified)' : c.label + ' token saved — unverified, not proven connected'); refreshDashboard(false);
       } catch (e) { toast(e.message); save.disabled = false; }
     };
     const disc = card.querySelector('.connector-disconnect');

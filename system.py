@@ -214,7 +214,9 @@ def doctor(agent=None):
         _h = _ch()
         lines.append(f"{'✓' if not _h['load_errors'] else '✗'} connector health: "
                      f"{_h.get('connected', 0)} connected, "
-                     f"{_h.get('not_connected', 0)} not connected, "
+                     + (f"{_h['unverified']} token saved unverified, "
+                        if _h.get('unverified') else '')
+                     + f"{_h.get('not_connected', 0)} not connected, "
                      f"{len(_h['load_errors'])} load errors "
                      f"(catalog {_h['catalog_total']})")
         if len(conn) > 1:
