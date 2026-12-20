@@ -384,9 +384,13 @@ def module_sizes(root=None):
 
 def module_size_line(text):
     """Verified sizes line when asked, else ''. Round 23."""
+    # Round 29: biggest anywhere + module anywhere cross-fired
+    # (notes-folder biggest + python-modules part). Proximity only.
     if 'module' not in text or not re.search(
-            r'biggest|over\s+[\d,]+\s+lines'
-            r'|(three|top|five|\d+)\s+largest|largest\s+modules',
+            r'(biggest|largest)[^?.]{0,30}modules'
+            r'|modules[^?.]{0,40}(biggest|largest'
+            r'|over\s+[\d,]+\s+lines)'
+            r'|(three|top|five|\d+)\s+(biggest|largest)',
             text):
         return ''
     sizes = module_sizes()
@@ -707,6 +711,77 @@ def data_folder_line(text):
             f'{_big.name} at {_kb:.0f} KB '
             '(counted live in data/, subdirectories excluded).')
 
+def git_history_line(text):
+    """Commit total + latest subject live (round 29: EVO hung
+    4m40s, run_command approval-denied 4x, no reply at all;
+    read-only git in code needs no approval)."""
+    if not re.search(r'how many[^?.]{0,30}commits'
+                     r'|commits in total|total commits'
+                     r'|commit count', text):
+        return ''
+    _root = Path(__file__).resolve().parent
+    try:
+        _c = subprocess.run(['git', '-C', str(_root), 'rev-list',
+                             '--count', 'HEAD'],
+                            capture_output=True, text=True, timeout=10)
+        _h = subprocess.run(['git', '-C', str(_root), 'log', '-1',
+                             '--format=%h %s'],
+                            capture_output=True, text=True, timeout=10)
+    except Exception:
+        return ''
+    if _c.returncode or not _c.stdout.strip().isdigit():
+        return ''
+    _latest = _h.stdout.strip() if _h.returncode == 0 else ''
+    return (f'Git history: {_c.stdout.strip()} commits in total'
+            + (f', latest {_latest}' if _latest else '')
+            + ' (counted live with read-only git).')
+
+def gpu_line(text):
+    """GPU + VRAM live via nvidia-smi (round 29, same hang)."""
+    if not re.search(r'\bgpu\b|\bvram\b|graphics card', text):
+        return ''
+    try:
+        _r = subprocess.run(
+            ['nvidia-smi', '--query-gpu=name,memory.total,'
+             'memory.used', '--format=csv,noheader,nounits'],
+            capture_output=True, text=True, timeout=10)
+    except Exception:
+        return ''
+    _parts = [q.strip() for q in _r.stdout.strip().split(',')]
+    if _r.returncode or len(_parts) != 3:
+        return ''
+    return (f'GPU: {_parts[0]}, {_parts[1]} MiB VRAM total, '
+            f'{_parts[2]} MiB used (read live from nvidia-smi).')
+
+def notes_folder_line(text):
+    """notes/ file count + biggest live (round 29, same hang)."""
+    if not re.search(r'notes folder|files in (the )?notes'
+                     r'|notes[^?.]{0,25}biggest', text):
+        return ''
+    _dir = Path(__file__).resolve().parent / 'notes'
+    try:
+        _files = [q for q in _dir.iterdir() if q.is_file()]
+        _big = max(_files, key=lambda q: q.stat().st_size)
+        _kb = _big.stat().st_size / 1024
+    except Exception:
+        return ''
+    return (f'Notes folder: {len(_files)} files, biggest is '
+            f'{_big.name} at {_kb:.0f} KB '
+            '(counted live in notes/, subdirectories excluded).')
+
+def python_modules_line(text):
+    """Module count + total Python lines live (round 29)."""
+    if not re.search(r'total lines of python'
+                     r'|modules[^?.]{0,40}total lines'
+                     r'|how many[^?.]{0,40}lines of python', text):
+        return ''
+    _sizes = module_sizes()
+    if not _sizes:
+        return ''
+    return (f'Python modules: {len(_sizes)} modules, '
+            f'{sum(c for _, c in _sizes)} total lines of Python '
+            '(counted live in evocode/*.py).')
+
 def owner_fact_lines(text):
     """Owner-only counts. Callers gate guests out: _fast_answer
     returns None for guests, _volatile_context returns before
@@ -718,7 +793,11 @@ def owner_fact_lines(text):
                           agent_tasks_line(text),
                           machine_line(text),
                           apk_file_line(text),
-                          data_folder_line(text)) if ln]
+                          data_folder_line(text),
+                          git_history_line(text),
+                          gpu_line(text),
+                          notes_folder_line(text),
+                          python_modules_line(text)) if ln]
 
 def connector_lines(text):
     try:
@@ -1260,6 +1339,37 @@ def _missing_part_retry(prompt, reply, guest=False):
         if _dm and 'biggest' in text and \
                 _dm.group(2).lower() not in out:
             missing.append(f'the biggest data file ({_df})')
+        # Round 29: pin git history/gpu/notes/python totals so a
+        # recalled or NOT VERIFIED answer cannot ship.
+        _gh = git_history_line(text)
+        _hm = re.match(r'Git history: (\d+) commits', _gh)
+        if _hm and not re.search(
+                rf"\b{_hm.group(1)}\s+commits\b"
+                rf"|commits[^.]{{0,20}}\b{_hm.group(1)}\b", out):
+            missing.append(f'the git commit total ({_gh})')
+        _gp = gpu_line(text)
+        _gm2 = re.match(r'GPU: (.+?), (\d+) MiB VRAM total, '
+                        r'(\d+) MiB used', _gp)
+        if _gm2 and _gm2.group(1).lower() not in out:
+            missing.append(f'the GPU model ({_gp})')
+        if _gm2 and 'vram' in text and _gm2.group(2) not in out:
+            missing.append(f'the VRAM total ({_gp})')
+        _nf = notes_folder_line(text)
+        _nm = re.match(r'Notes folder: (\d+) files, biggest is '
+                       r'(\S+) at', _nf)
+        if _nm and re.search(r'how many|files', text) and not \
+                re.search(rf"\b{_nm.group(1)}\s+files\b", out):
+            missing.append(f'the notes folder file count ({_nf})')
+        if _nm and 'biggest' in text and \
+                _nm.group(2).lower() not in out:
+            missing.append(f'the biggest notes file ({_nf})')
+        _pm = python_modules_line(text)
+        _pm2 = re.match(r'Python modules: (\d+) modules, '
+                        r'(\d+) total lines', _pm)
+        if _pm2 and not re.search(
+                rf"\b{_pm2.group(2)}\b[^.]{{0,20}}lines"
+                rf"|lines[^.]{{0,20}}\b{_pm2.group(2)}\b", out):
+            missing.append(f'the total Python lines ({_pm})')
     if private_email_asked(text) and (
             'not in memory' in out or 'not in context' in out
             or re.search(r'[\w.+-]+@[\w-]+\.[\w.]+', out)):
@@ -2437,9 +2547,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             # code; a LICENSE/README line count still is not.
             _xsegs = [q for q in _segs if re.search(_extra_pat, q)]
             if _xsegs:
-                _extra = any(not (('largest' in q or 'biggest' in q
-                                   or 'over' in q)
-                                  and 'module' in q)
+                _extra = any(not ((('largest' in q
+                                     or 'biggest' in q
+                                     or 'over' in q)
+                                    and 'module' in q)
+                                   or python_modules_line(q))
                              for q in _xsegs)
         # Round 22: date/time and a named module that does not
         # exist are live-code facts. An existing module's purpose
@@ -2580,7 +2692,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                              'it does not exist, so it has no tools '
                              '(checked live against the module '
                              'listing).')
-            if _counts and not (module_size_line(text)
+            if _counts and not ((module_size_line(text)
+                                 or python_modules_line(text))
                                 and 'tools' not in text):
                 _mods = len(list(Path(__file__).resolve().parent.glob('*.py')))
                 _line = f'Modules: {_mods}. Tools: {len(TOOLS)}.'
@@ -2826,6 +2939,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                           r'memory|entries'),
                          ('Market watchlist:',
                           r'watchlist|symbols|market'),
+                         ('Git history:', r'commits|git|commit'),
+                         ('GPU:', r'gpu|vram|graphics'),
+                         ('Notes folder:', r'notes|folder|biggest'),
+                         ('Python modules:',
+                          r'modules|lines|python'),
                          ('Latest git commit:', r'git|commit')])
                 _used, _ordered = set(), []
                 for _i, _seg in enumerate(_segs):

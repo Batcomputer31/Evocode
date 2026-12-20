@@ -939,6 +939,41 @@ def gate_offline():
     except Exception as _e:
         checks.append((False, f'round 28 fact lines smoke: {_e}'))
     try:
+        import brain as _brain29
+        _p29 = ('training round 29. spawn a task agent for '
+                'each part and report back in order: 1) how '
+                'many git commits does this repo have in total, '
+                'and what is the latest commit subject? 2) what '
+                'gpu is in this machine and how much vram total '
+                'and used? 3) how many files are in the notes '
+                'folder and which is the biggest? 4) how many '
+                'python modules are in evocode and how many '
+                'total lines of python?')
+        _a29 = _brain29.Agent._fast_answer(None, _p29)
+        _wrong29 = ('1) git history 999 commits in total '
+                    '2) gpu madeupcard, 999 mib vram total '
+                    '3) notes folder 999 files, biggest nope.md '
+                    '4) python modules 999 modules, 999 total '
+                    'lines spawned 0')
+        checks.append((bool(_a29)
+                       and _a29.startswith('1) Git history: ')
+                       and '2) GPU: ' in _a29
+                       and '3) Notes folder: ' in _a29
+                       and '4) Python modules: ' in _a29
+                       and 'spawned: 0' in _a29
+                       and bool(_brain29._missing_part_retry(
+                           _p29, _wrong29))
+                       and _brain29.git_history_line(_p29).split(',')[0].split('Git history: ')[-1] not in (
+                           _brain29._missing_part_retry(
+                               _p29, _wrong29, guest=True)
+                           or ''),
+                       'git history/gpu/notes/python totals '
+                       'counted live, part order, spawned 0; '
+                       'wrong counts caught, guest unpinned '
+                       '(round 29)'))
+    except Exception as _e:
+        checks.append((False, f'round 29 fact lines smoke: {_e}'))
+    try:
         import brain as _bg, tempfile as _tf, time as _time
         _block = _bg.verified_facts_block()
         _bg._FACT_CACHE['stale-test'] = (_time.time() - _bg._FACT_TTL - 10,
