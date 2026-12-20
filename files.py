@@ -587,6 +587,13 @@ def archive_extract(agent, args):
     dest = (agent.workspace / "extracted" / p.stem).resolve()
     dest.mkdir(parents=True, exist_ok=True)
     names = []
+    _total = [0]
+    def _cap(count, size):
+        _total[0] += size
+        if count > 2000:
+            raise ValueError("archive has too many files (2000 cap)")
+        if _total[0] > 64 * 1024 * 1024:
+            raise ValueError("archive too large uncompressed (64 MB cap)")
     def _safe(name):
         target = (dest / name).resolve()
         if dest not in target.parents and target != dest:
@@ -594,7 +601,9 @@ def archive_extract(agent, args):
         return target
     if p.suffix.lower() == ".zip":
         with zipfile.ZipFile(p) as z:
+            _cap(len(z.infolist()), 0)
             for item in z.infolist():
+                _cap(0, item.file_size)
                 if item.is_dir():
                     continue
                 target = _safe(item.filename)
@@ -604,7 +613,10 @@ def archive_extract(agent, args):
     elif p.suffix.lower() in (".tar", ".tgz", ".gz", ".bz2", ".xz"):
         import tarfile
         with tarfile.open(p) as t:
-            for m in t.getmembers():
+            members = t.getmembers()
+            _cap(len(members), 0)
+            for m in members:
+                _cap(0, m.size if m.isfile() else 0)
                 if not m.isfile():
                     continue
                 target = _safe(m.name)

@@ -24,7 +24,8 @@ def main():
     parser.add_argument('--base-url', default=None, help='OpenAI-compatible base URL (default: $EVO_BASE_URL)')
     parser.add_argument('--api-key-env', default=None, help='Env var holding the API key (default: EVO_API_KEY)')
     parser.add_argument('--system', action='store_true', help='Print a live system overview without using the model')
-    parser.add_argument('--connect', metavar='SERVICE', help='Guided connect in EVO headed browser: --connect facebook|messenger. You log in yourself; password/2FA never seen or stored.')
+    parser.add_argument('--connect', metavar='SERVICE', help='Guided connect in EVO headed browser (facebook, messenger, gmail, github, ...). You log in yourself; password/2FA never seen or stored.')
+    parser.add_argument('--sync-app', action='store_true', help='Sync app/www/index.html from website/index.html (single source) and verify hashes')
     parser.add_argument('--signup', metavar='SERVICE', help='Guided account creation in EVO headed browser (e.g. --signup gmail [--username name]). Pauses for you to enter password/phone.')
     parser.add_argument('--username', default='', help='Username for --signup')
     parser.add_argument('--verbose', action='store_true', help='Show full tool output and code (default: quiet summaries; EVO_VERBOSE=1 also works)')
@@ -43,6 +44,17 @@ def main():
     parser.add_argument('--web-password', action='store_true', help='Set your EVO web login password (prompted hidden, stored only as salted hash)')
     parser.add_argument('--install-api', action='store_true', help='Install systemd user service for evo --api (for nginx/evonation.net)')
     args = parser.parse_args()
+    if args.sync_app:
+        import hashlib, shutil
+        src = BASE / 'website' / 'index.html'
+        dst = BASE / 'app' / 'www' / 'index.html'
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+        same = (hashlib.sha256(src.read_bytes()).hexdigest()
+                == hashlib.sha256(dst.read_bytes()).hexdigest())
+        print('app/www synced from website/index.html, hashes '
+              + ('match.' if same else 'MISMATCH.'))
+        return 0 if same else 1
     if args.voice is not None:
         try:
             out = _voice._voice_command(' '.join(args.voice) or 'list')
@@ -52,8 +64,10 @@ def main():
             print('Voice error: ' + str(e)[:300], file=sys.stderr); return 1
     if args.connect:
         service = args.connect.strip().lower()
-        if service not in ('facebook', 'messenger'):
-            print('Guided connect: evo --connect facebook  or  evo --connect messenger'); return 1
+        import browser as _cb
+        if service not in _cb._CONNECT_URLS:
+            print('Guided connect: evo --connect '
+                  + '|'.join(_cb._CONNECT_URLS)); return 1
         os.environ['EVO_BROWSER_HEADED'] = '1'
         import browser as _tools
         try:

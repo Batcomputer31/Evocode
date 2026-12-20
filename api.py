@@ -56,7 +56,35 @@ BASE = Path(__file__).resolve().parent
 _jobs = {}
 _lock = threading.Lock()
 JOBS_FILE = BASE / 'data' / 'web-jobs.json'
-_login_fails = {}       # client ip -> [fail epochs]
+_login_fails = {}       # 'owner:<ip>' / 'guest:<ip>' -> [fail epochs]
+_guest_rate = {}        # (invite, kind) -> [epochs]
+GUEST_RATE_CAPS = {'upload': 20, 'action': 60, 'voice': 60}
+GUEST_WORKSPACE_QUOTA = 200 * 1024 * 1024
+
+
+def _guest_rate_ok(invite, kind):
+    now = time.time()
+    key = (str(invite), kind)
+    hits = [t for t in _guest_rate.get(key, []) if now - t < 3600]
+    if len(hits) >= GUEST_RATE_CAPS.get(kind, 60):
+        _guest_rate[key] = hits
+        return False
+    hits.append(now)
+    _guest_rate[key] = hits
+    return True
+
+
+def _dir_size(root, cap=GUEST_WORKSPACE_QUOTA):
+    total = 0
+    for dirpath, _dirs, files in os.walk(root):
+        for name in files:
+            try:
+                total += os.path.getsize(os.path.join(dirpath, name))
+            except OSError:
+                pass
+            if total > cap:
+                return total
+    return total
 
 
 def _save_jobs():
@@ -509,14 +537,14 @@ def _start_job(agent_factory, prompt, history=None, role='owner', invite='', own
         _save_jobs()
 
     def approve(name, values):
-        from security import READ_ONLY_TOOLS, _hard_stopped
+        from security import _hard_stopped, is_safe_tool
         approve.last_denial_kind = ''
         if _hard_stopped(name, values):
             approve.last_denial_kind = 'hard_stop'
             return False
         if role == 'guest':  # tools boxed in guest sandbox by brain guard
             return True
-        if name in READ_ONLY_TOOLS or name in job['always']:
+        if is_safe_tool(name, values) or name in job['always']:
             return True
         event = threading.Event()
         pending = {'id': secrets.token_hex(6), 'name': name,
@@ -541,6 +569,7 @@ def _start_job(agent_factory, prompt, history=None, role='owner', invite='', own
                     raise RuntimeError('guest agent factory unavailable')
                 agent = agent_factory()
                 agent.approve = approve
+            agent.session_owner = owner_key
             if history:
                 agent.messages = list(history)
             if role == 'guest':
@@ -561,7 +590,7 @@ def _start_job(agent_factory, prompt, history=None, role='owner', invite='', own
             job['status'] = 'done'
             _save_jobs()
         except Exception as e:
-            job['error'] = f'{type(e).__name__}: {e}'[:300]
+            job['error'] = f'{type(e).__name__}: internal error'[:300]
             job['status'] = 'error'
             _save_jobs()
 
@@ -827,12 +856,13 @@ def _dashboard(role='owner', invite=''):
         ws = guest_workspace(invite)
         files = _list_files('workspace', '', root_path=ws)
         return {'role': 'guest', 'tasks': [], 'background': [],
-                'goals': [], 'markets': markets, 'connectors': _guest_connectors(invite),
+                'goals': [], 'markets': {'symbols': [], 'latest': {}},
+                'connectors': _guest_connectors(invite),
                 'notes': [], 'skills': [],
                 'browser': {'mode': 'Guest sandbox', 'route': ''},
                 'vpn': {'text': '', 'exit_nodes': [], 'current_exit': ''},
                 'workspace': _workspace_summary(ws), 'files': files,
-                'settings': {**_settings(), **_voice_settings()},
+                'settings': {},
                 'counts': {'open_tasks': 0, 'active_goals': 0,
                            'files': len(files.get('items') or [])}}
     files = _list_files('workspace', '')
@@ -944,6 +974,10 @@ def _upload(data, root_path=None):
         raise ValueError('bad upload data')
     if not raw or len(raw) > MAX_UPLOAD:
         raise ValueError('file must be 1 byte to 8 MB')
+    if root_path is not None and _dir_size(root_path) + len(raw) \
+            > GUEST_WORKSPACE_QUOTA:
+        raise ValueError('guest workspace quota reached '
+                         '(200 MB); delete some files first')
     qdir = (Path(root_path or WORKSPACE) / 'quarantine').resolve()
     qdir.mkdir(parents=True, exist_ok=True)
     qdir.chmod(0o700)
@@ -992,7 +1026,7 @@ def _update_settings(data):
 def _action(data, role='owner', invite=''):
     action = str(data.get('action') or '').strip().lower()
     if role == 'guest' and action not in (
-            'sign_pdf', 'markets', 'voice_sample', 'voice_speak'):
+            'sign_pdf', 'voice_sample', 'voice_speak'):
         raise ValueError('guest sandbox: owner action not available')
     ws = str(guest_workspace(invite) if role == 'guest' else WORKSPACE)
     if action == 'sign_pdf':
@@ -1273,6 +1307,39 @@ def serve(agent_factory, port=8765, workspace=None):
             given = self.headers.get('Authorization', '').removeprefix('Bearer ').strip()
             return 't:' + hashlib.sha256(given.encode()).hexdigest() if given else ''
 
+        def _client_ip(self):
+            # Real client IP only from a loopback reverse proxy
+            # (nginx/Cloudflare tunnel on this machine). Direct
+            # tailnet/local peers cannot spoof forwarded headers.
+            peer = self.client_address[0]
+            if peer in ('127.0.0.1', '::1'):
+                for header in ('CF-Connecting-IP', 'X-Real-IP',
+                               'X-Forwarded-For'):
+                    value = self.headers.get(header, '').split(',')[0].strip()
+                    if value:
+                        return value[:64]
+            return peer
+
+        def _cookie_secure(self):
+            # Secure on the public HTTPS site even though nginx/tunnel
+            # speak plain HTTP to the API; plain tailnet/localhost
+            # HTTP keeps working (private network, no Secure flag
+            # or the cookie would never be sent back).
+            host = (self.headers.get('Host', '') or '').split(':')[0].lower()
+            if self.headers.get('X-Forwarded-Proto') == 'https':
+                return '; Secure'
+            if host.endswith('evonation.net') or \
+                    self.headers.get('CF-Connecting-IP'):
+                return '; Secure'
+            return ''
+
+        def _login_bucket(self, kind):
+            ip = kind + ':' + self._client_ip()
+            now = time.time()
+            fails = [t for t in _login_fails.get(ip, []) if now - t < 300]
+            _login_fails[ip] = fails
+            return ip, fails, now
+
         def _step_up_ok(self, data):
             # Sensitive connect: re-enter EVO web password when one is set.
             if self.headers.get('X-Evo-Connect') != '1':
@@ -1282,10 +1349,7 @@ def serve(agent_factory, port=8765, workspace=None):
                 return False
             if not has_password():
                 return True  # token-only install: Bearer auth already required
-            ip = self.client_address[0]
-            now = time.time()
-            fails = [t for t in _login_fails.get(ip, []) if now - t < 300]
-            _login_fails[ip] = fails
+            _ip, fails, now = self._login_bucket('stepup')
             if len(fails) >= 5:
                 return False
             if not verify_password(data.get('password') or ''):
@@ -1365,7 +1429,8 @@ def serve(agent_factory, port=8765, workspace=None):
                     self.wfile.write(body)
                     return
                 return self._send(404, {'error': 'icon missing'})
-            if path in ('/download', '/evo.apk', '/evo.apk.sha256'):
+            if path in ('/evo.apk', '/evo.apk.sha256') or (
+                    path == '/download' and not query.get('path')):
                 names = {'/download': 'download.html', '/evo.apk': 'evo.apk',
                          '/evo.apk.sha256': 'evo.apk.sha256'}
                 asset = BASE / 'website' / names[path]
@@ -1389,8 +1454,9 @@ def serve(agent_factory, port=8765, workspace=None):
                 return self._send(200, {'ok': True, 'name': 'EVO'})
             if path == '/me':
                 role, invite = self._role()
-                out = {'logged_in': bool(role), 'role': role,
-                       'password_set': has_password()}
+                out = {'logged_in': bool(role), 'role': role}
+                if role == 'owner':
+                    out['password_set'] = has_password()
                 if role == 'guest':
                     inv = _guest_invite(invite) or {}
                     out['guest'] = {'label': inv.get('label') or 'Guest',
@@ -1457,6 +1523,10 @@ def serve(agent_factory, port=8765, workspace=None):
                     self.send_header('Cache-Control', 'no-store')
                     self.send_header('X-Content-Type-Options', 'nosniff')
                     self.send_header('X-Frame-Options', 'SAMEORIGIN')
+                    self.send_header(
+                        'Content-Security-Policy',
+                        'sandbox allow-scripts allow-forms '
+                        'allow-modals; frame-ancestors \'self\'')
                     self.send_header('Referrer-Policy', 'no-referrer')
                     self.end_headers()
                     self.wfile.write(_body)
@@ -1485,7 +1555,8 @@ def serve(agent_factory, port=8765, workspace=None):
             except ValueError as e:
                 return self._send(400, {'error': str(e)})
             except Exception as e:
-                return self._send(500, {'error': f'{type(e).__name__}: {e}'[:200]})
+                print('api 500:', type(e).__name__, flush=True)
+                return self._send(500, {'error': 'internal error'})
             if path.startswith('/chat/'):
                 job = _jobs.get(path.split('/', 2)[2])
                 if not job or (role == 'guest' and
@@ -1509,6 +1580,9 @@ def serve(agent_factory, port=8765, workspace=None):
                 # login as chat; guests allowed, like voice_speak.
                 if not self._authed():
                     return self._send(401, {'error': 'unauthorized — log in first'})
+                _vrole, _vinvite = self._role()
+                if _vrole == 'guest' and not _guest_rate_ok(_vinvite, 'voice'):
+                    return self._send(429, {'error': 'guest voice rate limit: 60 an hour'})
                 try:
                     length = int(self.headers.get('Content-Length') or 0)
                 except ValueError:
@@ -1522,8 +1596,9 @@ def serve(agent_factory, port=8765, workspace=None):
                 except ValueError as e:
                     return self._send(400, {'error': str(e)})
                 except Exception as e:
+                    print('transcribe 500:', type(e).__name__, flush=True)
                     return self._send(500, {'error':
-                                            f'transcription failed: {e}'[:200]})
+                                            'transcription failed'})
                 return self._send(200, {'ok': True, 'text': text})
             try:
                 data = self._body(12 * 1024 * 1024 if self.path == '/upload'
@@ -1531,10 +1606,7 @@ def serve(agent_factory, port=8765, workspace=None):
             except Exception:
                 return self._send(400, {'error': 'bad json'})
             if self.path == '/login':
-                ip = self.client_address[0]
-                now = time.time()
-                fails = [t for t in _login_fails.get(ip, []) if now - t < 300]
-                _login_fails[ip] = fails
+                ip, fails, now = self._login_bucket('owner')
                 if len(fails) >= 5:
                     return self._send(429, {'error': 'too many tries — wait 5 minutes'})
                 if not has_password():
@@ -1544,13 +1616,11 @@ def serve(agent_factory, port=8765, workspace=None):
                     return self._send(401, {'error': 'wrong password'})
                 _login_fails.pop(ip, None)
                 sid = _new_session('owner')
-                secure = '; Secure' if self.headers.get('X-Forwarded-Proto') == 'https' else ''
+                secure = self._cookie_secure()
                 return self._send(200, {'ok': True, 'logged_in': True},
                     cookie=f'evo_session={sid}; HttpOnly; SameSite=Strict; Path=/; Max-Age={SESSION_TTL}{secure}')
             if self.path == '/guest-login':
-                ip = self.client_address[0]; now = time.time()
-                fails = [t for t in _login_fails.get(ip, []) if now - t < 300]
-                _login_fails[ip] = fails
+                ip, fails, now = self._login_bucket('guest')
                 if len(fails) >= 5:
                     return self._send(429, {'error': 'too many tries — wait 5 minutes'})
                 verified = redeem_guest_code(data.get('code') or '')
@@ -1561,7 +1631,7 @@ def serve(agent_factory, port=8765, workspace=None):
                 _login_fails.pop(ip, None)
                 ttl = max(60, float(inv['expires']) - now)
                 sid = _new_session('guest', invite_id, ttl=ttl)
-                secure = '; Secure' if self.headers.get('X-Forwarded-Proto') == 'https' else ''
+                secure = self._cookie_secure()
                 return self._send(200, {'ok': True, 'logged_in': True,
                                         'role': 'guest'},
                     cookie=f'evo_session={sid}; HttpOnly; SameSite=Strict; Path=/; Max-Age={int(ttl)}{secure}')
@@ -1594,8 +1664,8 @@ def serve(agent_factory, port=8765, workspace=None):
                 return self._send(201, {'ok': True, 'invite': made,
                                         'invites': list_guest_invites()})
             if role == 'guest' and self.path not in (
-                    '/chat', '/approve', '/upload', '/action', '/connector-token',
-                    '/connector-disconnect'):
+                    '/chat', '/approve', '/upload', '/action', '/theme',
+                    '/connector-token', '/connector-disconnect'):
                 return self._send(403, {'error': 'guest sandbox: owner only'})
             if self.path == '/connector-token':
                 import connectors as _conn
@@ -1613,6 +1683,14 @@ def serve(agent_factory, port=8765, workspace=None):
                     import memory as _mem
                     _mem.store_credential(name.upper() + '_TOKEN', token)
                     _conn._catalog_register(name)
+                if role == 'guest':
+                    return self._send(200, {
+                        'ok': True, 'name': name, 'connected': False,
+                        'verified': verified,
+                        'detail': 'Token saved encrypted in your guest '
+                                  'sandbox. Guest connector tools are '
+                                  'not built yet, so this is not '
+                                  'connected yet. ' + str(detail)})
                 return self._send(200, {'ok': True, 'name': name, 'connected': True,
                                         'verified': verified, 'detail': detail})
             if self.path == '/connector-disconnect':
@@ -1766,15 +1844,26 @@ def serve(agent_factory, port=8765, workspace=None):
                         return self._send(404, {'error': 'no such agent'})
                     return self._send(200, {'ok': True})
                 if self.path == '/upload':
+                    if role == 'guest' and not _guest_rate_ok(invite, 'upload'):
+                        return self._send(429, {'error': 'guest upload rate limit: 20 an hour'})
                     return self._send(201, _upload(
                         data, guest_workspace(invite) if role == 'guest' else None))
                 if self.path == '/settings':
                     return self._send(200, _update_settings(data))
                 if self.path == '/theme':
+                    import onboarding as _onb_theme
                     colour = str(data.get('colour') or '').strip().lower()[:40]
                     hexv = str(data.get('hex') or '').strip().lower()
+                    if colour and colour not in _onb_theme.THEME_COLOURS \
+                            and colour not in _onb_theme.MULTI_COLOURS:
+                        return self._send(400, {'error': 'unknown colour'})
+                    if hexv and not re.fullmatch(r'#[0-9a-f]{6}', hexv):
+                        return self._send(400, {'error': 'bad hex colour'})
                     if not colour and not hexv:
                         return self._send(400, {'error': 'colour required'})
+                    if colour and not hexv:
+                        hexv = (_onb_theme.THEME_COLOURS.get(colour)
+                                or _onb_theme.MULTI_COLOURS.get(colour, ''))
                     if role == 'guest':
                         import onboarding as _onb
                         _ws = guest_workspace(invite)
@@ -1794,6 +1883,8 @@ def serve(agent_factory, port=8765, workspace=None):
                     return self._send(200, {'ok': True,
                                             'colour': colour, 'hex': hexv})
                 if self.path == '/action':
+                    if role == 'guest' and not _guest_rate_ok(invite, 'action'):
+                        return self._send(429, {'error': 'guest action rate limit: 60 an hour'})
                     return self._send(200, _action(data, role, invite))
                 if self.path == '/tasks':
                     import plans, task_manager
@@ -1845,7 +1936,8 @@ def serve(agent_factory, port=8765, workspace=None):
             except (ValueError, KeyError) as e:
                 return self._send(400, {'error': str(e).strip("'")})
             except Exception as e:
-                return self._send(500, {'error': f'{type(e).__name__}: {e}'[:200]})
+                print('api 500:', type(e).__name__, flush=True)
+                return self._send(500, {'error': 'internal error'})
             return self._send(404, {'error': 'not found'})
 
     host = _bind_host()

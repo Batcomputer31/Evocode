@@ -30,10 +30,16 @@ CONNECTOR_TOP10 = _BROWSER_SESSION_SERVICES
 def _catalog_state(name):
     token = _catalog_connected(name)
     import browser as _b
-    browser = name in _BROWSER_SESSION_SERVICES and _b._browser_session_connected(name)
-    if token and browser: return 'CONNECTED (token + browser session)'
-    if browser: return 'CONNECTED (browser session)'
-    if token: return 'CONNECTED'
+    state = (_b.browser_session_state(name)
+             if name in _BROWSER_SESSION_SERVICES else '')
+    if token and state == 'connected':
+        return 'CONNECTED (token + browser session)'
+    if state == 'connected':
+        return 'CONNECTED (browser session only, no API tools)'
+    if token:
+        return 'CONNECTED'
+    if state == 'stale':
+        return 'browser session stale — reconnect to revalidate'
     return 'not connected'
 
 def connector_health() -> dict:
@@ -349,18 +355,34 @@ def connector_catalog_rows(guest=False, guest_connected=()):
         spec = CONNECTOR_CATALOG[name]
         label, icon, blurb, category = CONNECTOR_DISPLAY[name]
         coming = spec.get('auth') == 'coming' and name not in _BROWSER_SESSION_SERVICES
-        state = 'coming' if coming else ('CONNECTED (guest token)' if name in guest_connected else 'not connected' if guest else _catalog_state(name))
-        connected = (not coming) and state != 'not connected'
+        if guest and name in guest_connected:
+            state = ('token saved in guest sandbox — guest connector '
+                     'tools not built yet, not connected')
+        elif coming:
+            state = 'coming'
+        elif guest:
+            state = 'not connected'
+        else:
+            state = _catalog_state(name)
+        connected = (not coming) and state.startswith('CONNECTED')
         if connected:
-            support, action, nxt = 'connected', 'Connected', 'Connected on EVO.'
-        elif name in _BROWSER_SESSION_SERVICES and guest and name != 'github':
+            support, action, nxt = 'connected', 'Connected', state + '.'
+        elif name in _BROWSER_SESSION_SERVICES and guest:
             support, action, nxt = 'coming', 'Coming', 'Guest browser login not built yet. Owner accounts are never shared with guests.'
         elif name in _BROWSER_SESSION_SERVICES:
-            support, action, nxt = 'ready', 'Connect', 'Enter your EVO password above, then Connect. Login opens in the floating panel; password and 2FA are never stored.'
+            _has_api = bool(spec.get('endpoints'))
+            support, action = 'ready', 'Connect (browser only)'
+            nxt = ('Browser-only connect: enter your EVO password '
+                   'above, then Connect. Login opens in the floating '
+                   'panel; password and 2FA are never stored. '
+                   + ('API tools need a token as well.'
+                      if _has_api else
+                      'No API tools for this service yet — Evo uses '
+                      'it through the browser only.'))
         elif coming:
             support, action, nxt = 'coming', 'Coming', 'Not built yet. No fake connect.'
         elif name in ('cloudflare', 'huggingface'):
-            support, action, nxt = 'setup', 'Setup', f'Paste your own scoped {label} token below. Stored encrypted ' + ('in your guest sandbox only.' if guest else 'on EVO.') + ' Nothing connects without you.'
+            support, action, nxt = 'setup', 'Setup', f'Paste your own scoped {label} token below. Stored encrypted ' + ('in your guest sandbox only; guest connector tools are not built yet, so saving a token does not connect it yet.' if guest else 'on EVO.') + ' Nothing connects without you.'
         elif name == 'canvas':
             support, action, nxt = 'coming', 'Coming', 'Not built yet: needs your Canvas instance address plus a token flow. No fake connect.'
         elif name == 'github':
@@ -645,7 +667,33 @@ class _Page(HTMLParser):
         return re.sub(r'\n{3,}', '\n\n', re.sub(r' ?\n ?', '\n', t)).strip()
 
 def _stamp():
-    return datetime.datetime.now().astimezone().strftime('%Y-%m-%d %H:%M %Z')
+    try:
+        from zoneinfo import ZoneInfo
+        now = datetime.datetime.now(ZoneInfo(
+            os.environ.get('EVO_TIMEZONE', 'Pacific/Auckland')))
+    except Exception:
+        now = datetime.datetime.now().astimezone()
+    return now.strftime('%Y-%m-%d %H:%M %Z')
+
+
+_JUNK_HOSTS = ('bing.com', 'microsoft.com', 'msn.com', 'doubleclick.net',
+               'googleadservices.com', 'taboola.com', 'outbrain.com')
+
+
+def _dedupe_results(items):
+    seen_hosts, seen_urls, out = set(), set(), []
+    for title, link, snip in items:
+        host = (urllib.parse.urlparse(link).hostname or '').lower()
+        host = host.removeprefix('www.')
+        if not host or host in seen_hosts or link in seen_urls:
+            continue
+        if any(host == j or host.endswith('.' + j) for j in _JUNK_HOSTS):
+            continue
+        if not title.strip() or len(snip.strip()) < 20:
+            continue
+        seen_hosts.add(host); seen_urls.add(link)
+        out.append((title, link, snip))
+    return out
 
 def _clean(s):
     return re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', '', s))).strip()
@@ -660,7 +708,8 @@ def web_search(query):
                  for i in ET.fromstring(raw.encode('utf-8')).iter('item')]
     except Exception as e:
         return 'ERROR: web search failed: %s: %s' % (type(e).__name__, str(e)[:200])
-    items = [r for r in items if r[1].startswith('http')][:8]
+    items = _dedupe_results(
+        [r for r in items if r[1].startswith('http')])[:8]
     if not items:
         return 'ERROR: web search returned nothing.'
     out = ['Web search for "%s" (retrieved %s%s). Snippets are not verified; use read_webpage on the sources.' % (q, _stamp(), ', via Tor' if _TOR[0] else '')]

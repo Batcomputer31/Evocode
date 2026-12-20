@@ -29,9 +29,31 @@ def _browser_sessions():
     except (OSError, ValueError):
         return {}
 
-def _browser_session_connected(name):
+SESSION_STALE_DAYS = 30
+
+
+def browser_session_state(name):
+    """'connected' | 'stale' | '' -- a browser login is only claimed
+    connected for 30 days after it was last verified live; after
+    that it must be revalidated, not silently trusted forever."""
     entry = _browser_sessions().get(name)
-    return bool(isinstance(entry, dict) and entry.get('connected'))
+    if not (isinstance(entry, dict) and entry.get('connected')):
+        return ''
+    try:
+        checked = datetime.datetime.fromisoformat(
+            str(entry.get('checked_at') or ''))
+        if checked.tzinfo is None:
+            checked = checked.replace(
+                tzinfo=datetime.timezone.utc)
+        age = datetime.datetime.now(
+            datetime.timezone.utc) - checked
+        return 'stale' if age.days >= SESSION_STALE_DAYS else 'connected'
+    except ValueError:
+        return 'stale'
+
+
+def _browser_session_connected(name):
+    return browser_session_state(name) == 'connected'
 
 def _mark_browser_session(name, connected=True):
     sessions = _browser_sessions()
@@ -474,6 +496,21 @@ _CONNECT_SIGNALS_JS = """() => {
   return Object.keys(checks).filter(k => document.querySelector(checks[k]));
 }"""
 
+def _service_cookie_urls(service, page_url=''):
+    """Cookie lookup URLs for THIS service, not always FB/Messenger."""
+    urls = []
+    if service in ('facebook', 'messenger'):
+        urls += ['https://www.facebook.com',
+                 'https://www.messenger.com']
+    for host in _SERVICE_HOSTS.get(service, ()):
+        urls.append('https://' + host)
+    if service in _CONNECT_URLS:
+        urls.append(_CONNECT_URLS[service])
+    if page_url:
+        urls.append(page_url)
+    return list(dict.fromkeys(urls))
+
+
 def _service_logged_in(service, url, cookie_names=(), signals=()):
     """Pure detection: logged-in URL + c_user cookie (name only, never value)
     or >=2 logged-in DOM signals. Login/checkpoint/2FA pages never count."""
@@ -611,7 +648,7 @@ def browser_connect(service, announce=None, timeout_s=None):
                 return f'✗ {label} not connected — browser was closed before login.'
             try:
                 names = [c.get('name', '') for c in p.context.cookies(
-                    ['https://www.facebook.com', 'https://www.messenger.com'])]
+                    _service_cookie_urls(service, p.url))]
             except Exception:
                 names = []
             try:
@@ -730,8 +767,7 @@ def _takeover_check_once():
         p = page()
         try:
             names = [c.get('name', '') for c in p.context.cookies(
-                ['https://www.facebook.com', 'https://www.messenger.com',
-                 p.url])]
+                _service_cookie_urls(service, p.url))]
         except Exception:
             names = []
         try:
@@ -925,11 +961,12 @@ def credential_request_start(service, owner, label='', url=''):
     service = re.sub(r'[^a-z0-9_-]', '', str(service or '').strip().lower())[:40]
     if not service or not owner:
         raise ValueError('service and owner required')
+    url = str(url or _CONNECT_URLS.get(service, ''))
     if url:
-        _b_check_url(str(url))
+        _b_check_url(url)
     with _CRED_LOCK:
         _CRED.update(id=secrets.token_urlsafe(24), service=service,
-                     label=str(label or service)[:80], url=str(url or '')[:500],
+                     label=str(label or service)[:80], url=url[:500],
                      owner=owner, expires=time.time() + 600,
                      result='', done=False)
         session = _CRED['id']

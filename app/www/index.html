@@ -794,6 +794,9 @@ input[type="range"]{width:100%;accent-color:var(--green)}
 .bp-frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
   object-position:top center;opacity:0;transition:opacity .35s ease}
 .bp-frame img.on{opacity:1}
+.bp-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+.bp-frame iframe[hidden]{display:none}
+#browser-panel.preview .bp-frame img,#browser-panel.preview .bp-wait{display:none}
 .bp-frame:after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:16px;
   box-shadow:inset 0 0 90px rgba(0,0,0,.38)}
 .bp-wait{position:absolute;inset:0;display:grid;place-items:center;text-align:center;
@@ -809,6 +812,18 @@ input[type="range"]{width:100%;accent-color:var(--green)}
   background:rgba(0,0,0,.72);color:var(--muted);font-weight:750}
 .bp-keys .bp-status{flex:1 1 100%;color:var(--muted);font-size:13px;font-weight:700}
 .bp-frame.takeover{cursor:pointer}
+
+.bp-cred{display:none;gap:8px;padding:12px 2px 2px;flex-wrap:wrap;align-items:center}
+#browser-panel.credential .bp-cred{display:flex}
+.bp-cred .bp-private{flex:1 1 100%;color:var(--gold2,#d8b84a);font-size:13px;font-weight:800}
+.bp-cred input{flex:1 1 150px;min-width:0;padding:11px 12px;border-radius:11px;border:1px solid var(--line2);background:rgba(0,0,0,.86);color:var(--text)}
+.bp-cred button{padding:10px 14px;border-radius:11px;border:1px solid var(--gold);background:var(--panel2);color:var(--text);font-weight:850}
+.bp-cred label{color:var(--muted);font-size:13px;font-weight:750}
+.voice-card{transition:transform .55s cubic-bezier(.22,.9,.26,1),opacity .35s ease}
+body.voice-open.browser-open #browser-panel{z-index:72}
+body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);transform-origin:top center}
+@media (max-width:900px){body.voice-open.browser-open .voice-card{transform:translateY(58dvh) scale(.62)}}
+
 @media (max-width:900px){
   #browser-panel{left:auto;right:10px;top:10px;width:75vw;height:75dvh;min-width:0;
     border-radius:20px;transform:translateY(-14px) scale(.985)}
@@ -866,8 +881,11 @@ input[type="range"]{width:100%;accent-color:var(--green)}
            aria-label="Password" autocomplete="current-password" autofocus>
     <button class="primary" id="login-btn" type="submit">Sign in</button>
     <div class="signin-divider" aria-hidden="true">GUEST</div>
-    <input class="field" type="text" id="guest-code" placeholder="Guest code"
+    <input class="field guest-field" type="password" id="guest-code" placeholder="Guest code"
            aria-label="Guest code" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <div id="gueststate" role="status"></div>
+    <button class="primary" id="guest-btn" type="button">Continue as guest</button>
+    <div class="signin-hint">Paste your one-time guest code, then tap Continue.</div>
     <input type="hidden" id="base" value="">
     <input type="hidden" id="token" value="">
     <button id="save-connection" type="button" hidden></button>
@@ -881,7 +899,7 @@ input[type="range"]{width:100%;accent-color:var(--green)}
   <aside aria-label="EVO menu">
     <div class="brand">
       <div class="brand-mark">EVO</div>
-      <div><strong>EVO<b>-</b>CODE</strong><small id="side-status"></small></div>
+      <div><strong id="brand-name">EVO<b>-</b>CODE</strong><small id="side-status"></small></div>
     </div>
     <button class="new-chat" id="new-chat" type="button">
       <svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New chat
@@ -919,6 +937,7 @@ input[type="range"]{width:100%;accent-color:var(--green)}
       <button class="icon-btn" id="menu-btn" type="button" aria-label="Open menu">
         <svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
+      <div class="topbar-title"><strong id="topbar-name">EVO</strong><small id="topbar-sub"></small></div>
     </header>
 
     <section class="view active" id="view-chat" aria-label="Chat">
@@ -964,7 +983,7 @@ input[type="range"]{width:100%;accent-color:var(--green)}
 
 
     <section class="view" id="view-connectors"><div class="panel-scroll"><div class="panel">
-      <div class="panel-head"><div><h2>Connectors</h2><p></p></div>
+      <div class="panel-head"><div><h2>Connectors</h2><p>Top ten first — sign in privately, EVO never sees your password.</p></div>
       <div class="spacer"></div><button class="btn" data-refresh type="button">Refresh</button></div>
       <div class="card" id="owner-connect-card" style="margin-bottom:14px"><h3>Facebook / Messenger</h3>
       
@@ -978,7 +997,8 @@ input[type="range"]{width:100%;accent-color:var(--green)}
       <button class="btn small" data-connector-filter="ready" type="button">Ready</button>
       <button class="btn small" data-connector-filter="setup" type="button">Setup</button>
       <button class="btn small" data-connector-filter="coming" type="button">Coming</button>
-      <button class="btn small" data-connector-filter="connected" type="button">Connected</button></div>
+      <button class="btn small" data-connector-filter="connected" type="button">Connected</button>
+      <button class="btn small" id="connector-show-all" type="button">Show all 57</button></div>
       <div class="grid" id="connectors-grid"></div>
       <div class="panel-head" style="margin-top:30px"><div><h2 style="font-size:22px">Browser</h2><p></p></div></div>
       <div class="grid">
@@ -1040,7 +1060,7 @@ input[type="range"]{width:100%;accent-color:var(--green)}
 
 
     <section class="view" id="view-workspace"><div class="panel-scroll"><div class="panel">
-      <div class="panel-head"><div><h2>Workspace</h2><p id="workspace-subtitle"></p></div>
+      <div class="panel-head"><div><h2>Workspace</h2><p id="workspace-subtitle"></p><p>Your private files here — uploads, documents and anything I make for you.</p></div>
       <div class="spacer"></div><button class="btn" data-refresh type="button">Refresh</button></div>
       <div class="grid" id="workspace-cards"></div>
       <div class="panel-head" style="margin-top:28px"><div><h2 style="font-size:22px">Recent</h2><p></p></div>
@@ -1124,6 +1144,7 @@ input[type="range"]{width:100%;accent-color:var(--green)}
           <input class="field" id="set-token" type="password" placeholder="Token" autocomplete="off" style="margin-top:9px">
         </div>
         <div class="card setting" id="guest-card"><label>Guest invites</label>
+          <small>Codes are one-time: disposed after first login. The guest profile and session stay; generate a new code to let the same guest back in.</small>
           <input class="field" id="guest-label" type="text" placeholder="Name" autocomplete="off">
           <div class="row" style="margin-top:9px">
             <input class="field" id="guest-hours" type="number" value="24" min="1" max="720" aria-label="Hours" style="flex:1">
@@ -1191,6 +1212,8 @@ input[type="range"]{width:100%;accent-color:var(--green)}
       <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
       <span id="bp-url">about:blank</span>
     </div>
+    <button class="bp-btn" id="bp-min" type="button" aria-label="Minimise browser panel" title="Minimise"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    <button class="bp-btn" id="bp-expand" type="button" aria-label="Expand browser panel" title="Expand"><svg viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg></button>
     <button class="bp-btn" id="bp-close" type="button" aria-label="Close browser panel" title="Close">
       <svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
     </button>
@@ -1199,6 +1222,7 @@ input[type="range"]{width:100%;accent-color:var(--green)}
     <div class="bp-frame">
       <div class="bp-wait" id="bp-wait"></div>
       <img id="bp-img" alt="Live view of EVO's browser">
+      <iframe id="bp-site" title="Connected website preview" sandbox="allow-scripts allow-forms allow-modals" hidden></iframe>
     </div>
     <div class="bp-keys" id="bp-keys">
       <span class="bp-status" id="bp-status">Tap a field, then type.</span>
@@ -1211,6 +1235,15 @@ input[type="range"]{width:100%;accent-color:var(--green)}
       <button id="bp-back" type="button">Back</button>
       <button id="bp-cancel" type="button">Cancel</button>
     </div>
+
+    <form class="bp-cred" id="bp-cred" autocomplete="off">
+      <span class="bp-private" id="bp-cred-label">Private login — EVO never sees these values.</span>
+      <input id="bp-cred-user" type="text" placeholder="Username or email" autocomplete="username">
+      <input id="bp-cred-pass" type="password" placeholder="Password" autocomplete="current-password" required>
+      <label><input id="bp-cred-save" type="checkbox" checked> Save to vault</label>
+      <button type="submit">Log in privately</button>
+      <button type="button" id="bp-cred-cancel">Cancel</button>
+    </form>
   </div>
   <div class="bp-resize" id="bp-resize" aria-hidden="true" title="Drag to resize"></div>
 </section>
@@ -1300,6 +1333,64 @@ function setMood(state, holdMs) {
   clearTimeout(moodTimer); applyMood();
   if (holdMs) moodTimer = setTimeout(() => setMood('idle'), holdMs);
 }
+
+/* ---------- dynamic colour themes: say a colour, Evo invents the theme ---------- */
+function resolveColour(v) {
+  v = String(v || '').trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(v)) return v;
+  if (/^[0-9a-f]{6}$/.test(v)) return '#' + v;
+  const el = document.createElement('span');
+  el.style.color = v; el.style.display = 'none';
+  document.body.appendChild(el);
+  const c = getComputedStyle(el).color; el.remove();
+  const m = c.match(/(\d+),\s*(\d+),\s*(\d+)/);
+  if (!m || (m[1]==='0' && m[2]==='0' && m[3]==='0' && v !== 'black')) return '';
+  return '#' + m.slice(1).map(x => (+x).toString(16).padStart(2,'0')).join('');
+}
+function hsl(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  let r=(n>>16&255)/255, g=(n>>8&255)/255, b=(n&255)/255;
+  const mx=Math.max(r,g,b), mn=Math.min(r,g,b); let h=0, s=0, l=(mx+mn)/2;
+  if (mx!==mn) { const d=mx-mn; s=l>0.5?d/(2-mx-mn):d/(mx+mn);
+    if (mx===r) h=(g-b)/d+(g<b?6:0); else if (mx===g) h=(b-r)/d+2; else h=(r-g)/d+4;
+    h*=60; }
+  return [h, Math.round(s*100), Math.round(l*100)];
+}
+function applyColourTheme(value, persist=true) {
+  const hex = resolveColour(value);
+  if (!hex) return false;
+  const [h, s] = hsl(hex);
+  const sat = Math.max(28, Math.min(72, s));
+  const C = (hh, ss, ll) => `hsl(${((hh%360)+360)%360} ${ss}% ${ll}%)`;
+  const root = document.documentElement.style;
+  const vars = {
+    '--bg': C(h, sat, 4), '--bg2': C(h, sat, 9),
+    '--panel': C(h, sat, 10), '--panel2': C(h, sat, 13),
+    '--raise': C(h, sat, 16), '--line': C(h, sat, 20),
+    '--line2': C(h, sat, 34), '--text': C(h, 32, 88),
+    '--muted': C(h, 26, 68), '--faint': C(h, 20, 52),
+    '--green': C(h, sat, 12), '--bright': C(h, sat, 38),
+    '--gold': C(h+42, 72, 52), '--gold2': C(h+42, 72, 52),
+    '--me': C(h, sat, 20), '--mood': hex, '--mood2': C(h+42, 80, 64),
+    '--accent': hex,
+  };
+  for (const [k, v] of Object.entries(vars)) root.setProperty(k, v);
+  document.body.style.backgroundColor = C(h, sat, 3);
+  document.body.dataset.colourTheme = String(value).toLowerCase();
+  if (persist) {
+    try { localStorage.setItem('evo_colour_theme', JSON.stringify(
+      {name: String(value).toLowerCase(), hex})); } catch(e) {}
+    api('/theme', {method:'POST',
+      body: JSON.stringify({colour: String(value).toLowerCase(), hex})})
+      .catch(() => {});
+  }
+  return true;
+}
+try {
+  const saved = JSON.parse(localStorage.getItem('evo_colour_theme') || 'null');
+  if (saved && saved.hex) applyColourTheme(saved.hex, false);
+} catch(e) {}
+
 settings.mood = store.get('evo_mood', 'auto');
 settings.mood_color = store.get('evo_mood_color', '#2a7a4a');
 applyMood();
@@ -1342,10 +1433,34 @@ function fmtSize(n) {
 }
 
 /* ---------- sign in / out ---------- */
+function applyGuestIdentity(ob) {
+  if (!ob) return;
+  if (ob.theme_hex || ob.theme_colour)
+    applyColourTheme(ob.theme_hex || ob.theme_colour, false);
+  const name = ob.agent_name && ob.agent_name !== 'EVO' ? ob.agent_name : '';
+  if (name) {
+    $('brand-name').textContent = name;
+    $('topbar-name').textContent = name;
+    document.title = name;
+  }
+  const bits = [];
+  if (ob.call_them && ob.call_them !== 'there') bits.push('for ' + ob.call_them);
+  if (ob.theme_colour) bits.push(ob.theme_colour + ' theme');
+  $('topbar-sub').textContent = bits.join(' · ');
+  $('side-status').textContent = bits.join(' · ');
+}
+async function refreshGuestIdentity() {
+  if (userRole !== 'guest') return;
+  try { const d = await api('/me');
+    if (d.guest) applyGuestIdentity(d.guest.onboarding); } catch {}
+}
 async function checkLogin() {
   try {
     const d = await api('/me');
-    if (d.logged_in) { await enterApp(d.role); return true; }
+    if (d.logged_in) {
+      applyGuestIdentity(d.guest && d.guest.onboarding);
+      await enterApp(d.role); return true;
+    }
     showSignin(d.password_set ? '' :
       'No password set yet — run evo --web-password at home.');
     return false;
@@ -1354,22 +1469,27 @@ async function checkLogin() {
     return false;
   }
 }
-function showSignin(note, isError=false) {
+function showSignin(note, isError=false, focusId='password') {
   $('app').hidden = true; $('signin').hidden = false;
-  const el = $('loginstate');
+  const guestErr = focusId === 'guest-code';
+  const el = $(guestErr ? 'gueststate' : 'loginstate');
+  const other = $(guestErr ? 'loginstate' : 'gueststate');
+  if (other) { other.textContent = ''; other.classList.remove('error'); }
   el.textContent = note || '';
   el.classList.toggle('error', isError);
-  setTimeout(() => $('password').focus(), 60);
+  setTimeout(() => $(focusId).focus(), 60);
 }
 async function enterApp(role='owner') {
   loadChatsForRole(role);
+  document.body.classList.add('app-in');
   $('signin').hidden = true; $('app').hidden = false;
   const guest = userRole === 'guest';
   document.querySelectorAll('#side-nav .nav-btn').forEach(b => {
     b.hidden = guest && !['chat','workspace','library','connectors'].includes(b.dataset.view);
   });
-  document.querySelectorAll('.side-tools, .side-label').forEach(el => {
-    if (el.classList.contains('side-tools')) el.hidden = guest;
+  document.querySelectorAll('.side-tools').forEach(el => { el.hidden = guest; });
+  document.querySelectorAll('.side-label').forEach(el => {
+    if (el.textContent.trim() === 'Tools') el.hidden = guest;
   });
   const codeOpt = document.querySelector('#file-root option[value="code"]');
   if (codeOpt) codeOpt.hidden = guest;
@@ -1377,14 +1497,8 @@ async function enterApp(role='owner') {
   $('login-pill').textContent = guest ? 'Guest' : 'Signed in';
   if (!chats.length) newChat(false);
   if (!chats.some(c => c.id === activeId)) activeId = chats[0].id;
-  if (guest) {
-    const chat = chats.find(c => c.id === activeId);
-    if (chat && !chat.messages.length) {
-      chat.messages.push({role:'evo', ts:Date.now(), thumbs:[],
-        text:"Hi there, my name's EVO. How can I help?"});
-      chat.updated = Date.now(); saveChats();
-    }
-  }
+  // No seeded greeting: onboarding opens the conversation itself,
+  // so the guest is never greeted twice or re-asked their name.
   renderChats(); renderAgents(); renderThread(); showView('chat');
   await refreshDashboard();
 }
@@ -1403,7 +1517,7 @@ function autoKey(v) { let h = 2166136261;
   return v.length + ':' + (h >>> 0); }
 function setLoginBusy(on, label='Sign in') {
   loginBusy = on;
-  for (const id of ['password','guest-code','login-btn'])
+  for (const id of ['password','guest-code','login-btn','guest-btn'])
     $(id).disabled = on;
   $('login-btn').textContent = on ? 'Signing in' : 'Sign in';
   if (on) { const el = $('loginstate');
@@ -1436,7 +1550,7 @@ async function guestLogin() {
     await enterApp('guest');
   } catch (err) {
     autoFailed.guest = autoKey(value);
-    showSignin(err.message, true);
+    showSignin(err.message, true, 'guest-code');
   } finally { setLoginBusy(false); }
 }
 function scheduleAuto(kind) {
@@ -1465,6 +1579,7 @@ for (const [kind, id] of [['owner','password'], ['guest','guest-code']]) {
 $('guest-code').addEventListener('keydown', e => {
   if (e.key === 'Enter') { e.preventDefault(); guestLogin(); }
 });
+$('guest-btn').addEventListener('click', () => guestLogin());
 $('login-form').addEventListener('submit', e => {
   e.preventDefault(); ownerLogin();
 });
@@ -1831,7 +1946,12 @@ function scrollLog(smooth=true) {
 }
 function addMessage(role, text, thumbs) {
   let chat = activeChat() || newChat(false);
-  const msg = {role, text:String(text || ''), ts:Date.now(),
+  let cleanText = String(text || '');
+  if (role === 'evo') cleanText = cleanText
+    .replace(/[ \t]+([,.;:!?])/g, '$1')
+    .replace(/([a-z])([.!?])([A-Z])/g, '$1$2 $3')
+    .replace(/\nProof:.*$/gm, '');
+  const msg = {role, text:cleanText, ts:Date.now(),
                thumbs:(thumbs || []).slice(0, 3)};
   chat.messages.push(msg); chat.updated = Date.now();
   if (role === 'me' && chat.title === 'New chat')
@@ -1866,6 +1986,13 @@ function setWorking(on) {
 }
 async function ask(text, opts={}) {
   let prompt = String(text ?? $('prompt').value).trim();
+  const colourAsk = prompt.match(/^(?:go|make it|theme|colour|color)\s+([a-z]+|#[0-9a-f]{6})\.?$/i);
+  if (colourAsk && applyColourTheme(colourAsk[1])) {
+    $('prompt').value = ''; showView('chat');
+    addMessage('me', prompt);
+    addMessage('evo', colourAsk[1].toLowerCase() + ' it is. Theme generated.');
+    return;
+  }
   const pending = (text === undefined || text === null) ? pendingAttachments.slice() : [];
   if ((!prompt && !pending.length) || busy) return;
   showView('chat');
@@ -1926,6 +2053,9 @@ async function ask(text, opts={}) {
       if (s.status === 'done') {
         setWorking(false); setMood('done', 2600);
         addMessage('evo', s.reply || '(no reply)');
+        if ((s.reply || '').includes('/site-preview/')
+            && typeof openSitePreview === 'function') openSitePreview();
+        refreshGuestIdentity();
         refreshDashboard(false);
         return s.reply || '';
       }
@@ -2164,7 +2294,7 @@ function renderWorkspace() {
   const cards = [['Files',w.files ?? 0],['Folders',w.dirs ?? 0],['Quarantine',w.quarantine ?? 0],['Screenshots',w.screenshots ?? 0],['Open tasks',dashboard?.counts?.open_tasks ?? 0],['Active goals',dashboard?.counts?.active_goals ?? 0]];
   $('workspace-cards').innerHTML = cards.map(([title, value]) =>
     `<div class="card"><p style="font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase">${esc(title)}</p><h3 style="font-size:34px;margin:4px 0">${esc(value)}</h3></div>`).join('') +
-    `<div class="card"><h3></h3><p></p>
+    `<div class="card"><h3>Quick actions</h3><p>Check health, look at markets, or ask me about a file.</p>
      <div class="row">
        <button class="btn small" type="button" id="ws-doctor">Doctor</button>
        <button class="btn small" type="button" id="ws-markets">Markets</button>
@@ -2519,29 +2649,38 @@ $('camera-capture').onclick = () => {
 
 /* ---------- connectors / browser / tor ---------- */
 let connectorFilter = 'all';
+let connectorShowAll = false;
 function renderConnectors() {
   $('owner-connect-card').style.display = userRole === 'guest' ? 'none' : '';
   const grid = $('connectors-grid'); grid.innerHTML = '';
   const q = ($('connector-search')?.value || '').trim().toLowerCase();
   for (const c of dashboard?.connectors || []) {
+    if (!connectorShowAll && !q && connectorFilter === 'all' && !c.top10) continue;
     if (connectorFilter !== 'all' && c.support !== connectorFilter) continue;
     if (q && !`${c.label} ${c.category} ${c.blurb}`.toLowerCase().includes(q)) continue;
     const card = document.createElement('div'); card.className = 'card connector-card';
-    const status = c.connected ? 'Connected' : c.support === 'ready' ? 'Ready' : c.support === 'coming' ? 'Coming' : 'Setup needed';
+    const status = c.connected ? 'Connected' : c.support === 'ready' ? 'Browser only' : c.support === 'coming' ? 'Coming' : 'Setup needed';
     card.innerHTML = `<div class="connector-top"><div class="connector-icon">${esc(c.icon || '?')}</div>
         <div><h3>${esc(c.label || c.name)}</h3><span class="pill ${esc(c.support || 'setup')}">${esc(status)}</span></div></div>
       <p class="blurb">${esc(c.category || '')} · ${esc(c.blurb || '')}</p>
       <p class="connector-next">${esc(c.next || '')}</p>
       ${c.support === 'setup' ? '<div class="connector-next row"><input class="field connector-token" type="password" placeholder="Paste token" autocomplete="off"><button class="btn small green connector-save" type="button">Save token</button></div>' : ''}
-      <div class="connector-foot"><button class="btn small ${c.support === 'ready' && !c.connected ? 'green' : ''}" type="button" ${c.connected || c.support === 'coming' ? 'disabled' : ''}>${esc(c.action || 'Setup')}</button></div>`;
-    const btn = card.querySelector('button');
+      <div class="connector-foot">${c.connected ? '<button class="btn small danger connector-disconnect" type="button">Disconnect</button>' : ''}${c.support === 'ready' && userRole !== 'guest' ? '<button class="btn small connector-credential" type="button">Private login</button>' : ''}<button class="btn small connector-main ${c.support === 'ready' && !c.connected ? 'green' : ''}" type="button" ${c.connected || c.support === 'coming' ? 'disabled' : ''}>${esc(c.action || 'Setup')}</button></div>`;
+    const btn = card.querySelector('.connector-main');
     btn.onclick = () => {
-      if (c.name === 'facebook' || c.name === 'messenger') {
+      if (c.support === 'ready') {
         const pw = $('connect-password');
         if (!pw.value) { card.classList.add('open'); pw.focus(); $('connect-status').textContent = 'Enter your EVO password, then Connect.'; pw.scrollIntoView({behavior:'smooth', block:'center'}); return; }
         startConnect(c.name); return;
       }
       card.classList.toggle('open');
+    };
+    const cred = card.querySelector('.connector-credential');
+    if (cred) cred.onclick = async () => {
+      const pw = $('connect-password');
+      if (!pw.value) { pw.focus(); $('connect-status').textContent = 'Enter your EVO password, then Private login.'; pw.scrollIntoView({behavior:'smooth', block:'center'}); return; }
+      try { await startCredential(c.name, c.label, ''); }
+      catch (e) { toast(e.message); }
     };
     const save = card.querySelector('.connector-save');
     if (save) save.onclick = async () => {
@@ -2549,13 +2688,23 @@ function renderConnectors() {
       save.disabled = true;
       try {
         await api('/connector-token', {method:'POST', body:JSON.stringify({name:c.name, token:input.value})});
-        input.value = ''; toast(c.label + ' connected'); refreshDashboard(false);
+        input.value = ''; toast(userRole === 'guest' ? c.label + ' token saved (not connected yet)' : c.label + ' connected'); refreshDashboard(false);
       } catch (e) { toast(e.message); save.disabled = false; }
+    };
+    const disc = card.querySelector('.connector-disconnect');
+    if (disc) disc.onclick = async () => {
+      disc.disabled = true;
+      try { await api('/connector-disconnect', {method:'POST', body:JSON.stringify({name:c.name})});
+        toast(c.label + ' disconnected'); refreshDashboard(false);
+      } catch (e) { toast(e.message); disc.disabled = false; }
     };
     grid.appendChild(card);
   }
 }
 $('connector-search').addEventListener('input', renderConnectors);
+$('connector-show-all').onclick = () => { connectorShowAll = !connectorShowAll;
+  $('connector-show-all').textContent = connectorShowAll ? 'Show top ten' : 'Show all 57';
+  renderConnectors(); };
 document.querySelectorAll('[data-connector-filter]').forEach(b => b.onclick = () => {
   connectorFilter = b.dataset.connectorFilter;
   document.querySelectorAll('[data-connector-filter]').forEach(x => x.classList.toggle('green', x === b));
@@ -2593,8 +2742,26 @@ async function refreshGuestInvites() {
     for (const inv of d.invites || []) {
       const row = document.createElement('div'); row.className = 'list-item';
       const when = inv.expires ? new Date(inv.expires * 1000).toLocaleString() : '';
+      const codeState = inv.revoked ? 'Revoked'
+        : inv.redeemed ? 'Code used — profile/session live'
+        : inv.one_time ? 'One-time code unused' : 'Legacy code';
       row.innerHTML = `<div class="grow"><strong>${esc(inv.label)}</strong>
-        <small>${inv.active ? 'Active' : 'Ended'} · ${inv.used}/${inv.max_messages} · ${esc(when)}</small></div>`;
+        <small>${inv.active ? 'Active' : 'Ended'} · ${codeState} · ${inv.used}/${inv.max_messages} · ${esc(when)}</small></div>`;
+      if (!inv.revoked) {
+        const nb = document.createElement('button');
+        nb.className = 'btn small'; nb.type = 'button'; nb.textContent = 'New code';
+        nb.onclick = async () => {
+          nb.disabled = true;
+          try {
+            const d = await api('/guest-invites', {method:'POST',
+              body:JSON.stringify({action:'reissue', id:inv.id})});
+            $('guest-new-code').textContent = d.invite.code;
+            toast('New one-time code created');
+            refreshGuestInvites();
+          } catch (e) { toast(e.message); nb.disabled = false; }
+        };
+        row.appendChild(nb);
+      }
       if (inv.active) {
         const b = document.createElement('button');
         b.className = 'btn small danger'; b.type = 'button'; b.textContent = 'Revoke';
@@ -2620,7 +2787,7 @@ $('guest-create').onclick = async e => {
       hours:Number($('guest-hours').value || 24),
       max_messages:Number($('guest-max').value || 50)})});
     $('guest-new-code').textContent = d.invite.code;
-    toast('Guest code created');
+    toast('One-time guest code created');
     refreshGuestInvites();
   } catch (err) { toast(err.message); }
   finally { btn.disabled = false; }
@@ -2709,6 +2876,26 @@ $('save-settings').onclick = async e => {
 
 /* ---------- live browser panel ---------- */
 let bpOpen = false, bpMin = false, bpShotUrl = '', bpShotBusy = false, bpIdle = true;
+let bpPreview = false;
+function openSitePreview() {
+  /* Connected website, live in the floating panel beside chat. */
+  bpPreview = true;
+  openBrowserPanel();
+  const panel = $('browser-panel');
+  panel.classList.add('preview');
+  panel.classList.remove('idle', 'takeover', 'credential');
+  $('bp-live-label').textContent = 'PREVIEW';
+  $('bp-url').textContent = 'Your website — working copy';
+  const frame = $('bp-site');
+  frame.hidden = false;
+  frame.src = base() + '/site-preview/?t=' + Date.now();
+}
+function closeSitePreview() {
+  bpPreview = false;
+  $('browser-panel').classList.remove('preview');
+  const frame = $('bp-site');
+  frame.hidden = true; frame.removeAttribute('src');
+}
 let bpLastActivity = null, bpClosedAt = 0, bpStateTimer = 0, bpShotTimer = 0;
 
 function bpApplyMeta(m) {
@@ -2725,7 +2912,7 @@ function bpApplyMeta(m) {
     : 'Loading the last browser frame…';
 }
 async function bpPollShot() {
-  if (!bpOpen || bpMin || bpShotBusy) return;
+  if (!bpOpen || bpMin || bpShotBusy || bpPreview) return;
   bpShotBusy = true;
   try {
     const r = await fetch(base() + '/browser-shot?t=' + Date.now(),
@@ -2774,11 +2961,12 @@ function bpScheduleShot() {
   bpShotTimer = setTimeout(bpScheduleShot, bpTakeover ? 300 : bpIdle ? 2500 : 1000);
 }
 function openBrowserPanel() {
+  if (!bpPreview) closeSitePreview();
   bpOpen = true; bpMin = false;
   const panel = $('browser-panel');
   panel.style.left = panel.style.top = panel.style.right = '';
   panel.style.width = panel.style.height = '';
-  panel.classList.add('open'); panel.classList.remove('min');
+  panel.classList.add('open'); panel.classList.remove('min'); document.body.classList.add('browser-open');
   panel.setAttribute('aria-hidden', 'false');
   if (!$('bp-img').classList.contains('on')) {
     const wait = $('bp-wait');
@@ -2788,10 +2976,11 @@ function openBrowserPanel() {
   bpScheduleShot();
 }
 function closeBrowserPanel() {
+  closeSitePreview();
   bpOpen = false;
   bpClosedAt = bpLastActivity || 0;
   const panel = $('browser-panel');
-  panel.classList.remove('open');
+  panel.classList.remove('open'); document.body.classList.remove('browser-open');
   panel.setAttribute('aria-hidden', 'true');
   clearTimeout(bpShotTimer);
 }
@@ -2932,6 +3121,64 @@ $('bp-scroll-down').onclick = () => bpInput({kind:'scroll', dy:500});
 $('bp-back').onclick = () => bpInput({kind:'back'});
 $('bp-cancel').onclick = () => bpInput({kind:'cancel'});
 
+
+$('bp-min').onclick = () => { bpMin = !bpMin;
+  $('browser-panel').classList.toggle('min', bpMin);
+  if (!bpMin) bpScheduleShot(); };
+$('bp-expand').onclick = () => { bpMin = false;
+  const panel = $('browser-panel'); panel.classList.remove('min');
+  panel.style.left = panel.style.top = ''; panel.style.right = '14px';
+  panel.style.width = 'min(75vw,1180px)'; panel.style.height = 'min(75dvh,860px)';
+  bpScheduleShot(); };
+let bpCred = null;
+function bpApplyCredential(st) {
+  const panel = $('browser-panel');
+  if (!st || !st.active) {
+    if (bpCred && st && st.result) toast(st.result);
+    bpCred = null; panel.classList.remove('credential');
+    $('bp-cred-pass').value = ''; return;
+  }
+  if (bpCred !== st.session) {
+    bpCred = st.session; openBrowserPanel();
+    $('bp-cred-label').textContent =
+      'Private login for ' + (st.label || st.service) +
+      ' — type here, EVO never sees these values. ' +
+      Math.ceil(st.expires_in / 60) + ' min left.';
+  }
+  panel.classList.add('credential');
+  $('bp-live-label').textContent = 'PRIVATE';
+}
+$('bp-cred').addEventListener('submit', async ev => {
+  ev.preventDefault(); if (!bpCred) return;
+  const user = $('bp-cred-user'), pass = $('bp-cred-pass');
+  const body = {session: bpCred, username: user.value,
+                password: pass.value, save: $('bp-cred-save').checked};
+  user.value = ''; pass.value = '';  // cleared before the request flies
+  try {
+    const out = await api('/credential-submit', {method:'POST',
+      headers:{'X-Evo-Connect':'1'}, body:JSON.stringify(body)});
+    bpApplyCredential(out.state); toast(out.state.result || 'Done privately.');
+  } catch (err) { toast(err.message); }
+});
+$('bp-cred-cancel').onclick = async () => {
+  if (!bpCred) return;
+  $('bp-cred-user').value = ''; $('bp-cred-pass').value = '';
+  try { const out = await api('/credential-cancel', {method:'POST',
+    headers:{'X-Evo-Connect':'1'},
+    body:JSON.stringify({session:bpCred})});
+    bpApplyCredential(out.state);
+  } catch (err) { toast(err.message); }
+};
+async function startCredential(service, label, url) {
+  const pw = $('connect-password');
+  const out = await api('/credential-request', {method:'POST',
+    headers:{'X-Evo-Connect':'1'},
+    body:JSON.stringify({service, label, url, password:pw ? pw.value : ''})});
+  if (pw) pw.value = '';
+  openBrowserPanel(); bpApplyCredential(out.state);
+  return out;
+}
+
 async function bpPollState() {
   clearTimeout(bpStateTimer);
   if ($('app').hidden) { bpStateTimer = setTimeout(bpPollState, 2500); return; }
@@ -2945,8 +3192,9 @@ async function bpPollState() {
       openBrowserPanel();             // EVO started browsing: watch it work
     }
     if (act > (bpLastActivity || 0)) bpLastActivity = act;
-    if (bpOpen) bpApplyMeta(st);
+    if (bpOpen && !bpPreview) bpApplyMeta(st);
     if (st.takeover) bpApplyTakeover(st.takeover);
+    if (st.credential) bpApplyCredential(st.credential);
   } catch {}
   bpStateTimer = setTimeout(bpPollState, bpOpen ? 1200 : 1500);
 }
@@ -3246,35 +3494,53 @@ renderChats(); renderAgents(); renderThread(); autoGrow();
 checkLogin();
 </script>
 <style id="locked-polish">
-:root{--bg:#000;--green:#072716;--gold:#9a7a24;--gold2:#9a7a24;--bright:#125c34;--text:#cfd8d2;--line:rgba(154,122,36,.35);--line2:#125c34}
-body{color:#cfd8d2}
-.msg{background:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important;color:#cfd8d2!important}
-.msg.evo{border:1px solid #9a7a24!important}
-.msg.me{border:1px solid #125c34!important}
+/* Theme-aware polish: every surface follows the chosen colour. */
+body{color:var(--text);transition:background-color .6s ease}
+#app{animation:appin .45s cubic-bezier(.2,.8,.25,1) both}
+@keyframes appin{from{opacity:0}to{opacity:1}}
+.msg{background:color-mix(in srgb,var(--panel) 88%,black)!important;
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  box-shadow:0 10px 30px rgba(0,0,0,.45)!important;color:var(--text)!important}
+.msg.evo{border:1px solid var(--gold)!important}
+.msg.me{background:color-mix(in srgb,var(--me) 82%,black)!important;border:1px solid var(--line2)!important}
 .msg-row{justify-content:flex-start}.msg-row.me{justify-content:flex-end}
-.msg h1,.msg h2,.msg h3,.msg h4{font-size:15.5px;color:#cfd8d2;font-weight:600}
-.msg strong{color:#cfd8d2;font-weight:600}.msg em{color:#cfd8d2}
-.msg li::marker{color:#cfd8d2}.msg a{color:#cfd8d2}.msg a:hover{color:#9a7a24}
-.msg th{background:rgba(7,39,22,.6);color:#cfd8d2}
-.mic-btn{background:transparent!important;border:1px solid #9a7a24!important;border-radius:12px!important}
-.brand-mark{border-color:#9a7a24!important;color:#9a7a24!important;background:#072716!important}
-.nav-btn.active{border-color:#9a7a24!important}
-.composer:focus-within{border-color:#9a7a24!important;box-shadow:none!important}
-#working{color:#9a7a24!important}.spinner{border-top-color:#9a7a24!important}
-.primary,.btn.green{background:#072716!important;border-color:#9a7a24!important;color:#cfd8d2!important}
-.plus-item{color:#cfd8d2!important}.plus-item:hover{color:#cfd8d2!important}.plus-item .ico{color:#9a7a24}
+.thread{padding-top:6px}
+.msg h1,.msg h2,.msg h3,.msg h4{font-size:15.5px;color:var(--text);font-weight:600}
+.msg strong{color:var(--text);font-weight:600}.msg em{color:var(--text)}
+.msg li::marker{color:var(--gold)}.msg a{color:var(--gold2)}.msg a:hover{color:var(--gold)}
+.msg th{background:color-mix(in srgb,var(--panel) 70%,black);color:var(--text)}
+.mic-btn{background:transparent!important;border:1px solid var(--gold)!important;border-radius:12px!important}
+.brand-mark{border-color:var(--gold)!important;color:var(--gold)!important;
+  background:color-mix(in srgb,var(--panel) 85%,black)!important}
+.nav-btn.active{border-color:var(--gold)!important}
+.composer:focus-within{border-color:var(--gold)!important;box-shadow:0 0 0 4px color-mix(in srgb,var(--gold) 22%,transparent)!important}
+#working{color:var(--gold)!important}.spinner{border-top-color:var(--gold)!important}
+.primary,.btn.green{background:color-mix(in srgb,var(--green) 80%,black)!important;
+  border-color:var(--gold)!important;color:var(--text)!important}
+.plus-item{color:var(--text)!important}.plus-item:hover{color:var(--text)!important}.plus-item .ico{color:var(--gold)}
 .composer .plus-btn{order:1}.composer textarea{order:2}.composer .voice-cancel{order:3}.composer .voice-send{order:4}.composer .mic-btn{order:5}
-.composer{flex-direction:row!important}
+.composer{flex-direction:row!important;background:color-mix(in srgb,var(--panel) 88%,black)!important;
+  border:1px solid var(--line2)!important}
 .composer{padding:6px 8px!important;border-radius:16px!important}.composer textarea{min-height:38px!important;padding:7px 5px 3px!important}.composer .plus-btn,.composer .mic-btn{height:38px!important}
-.card,.list-item,.modal-card,.composer,.attach-chip{background:rgba(7,39,22,.45)!important;border-color:rgba(154,122,36,.35)!important}
-aside{background:rgba(0,0,0,.55)!important}.topbar{background:#041a0e!important;border-bottom:1px solid #9a7a24!important}
+.card,.list-item,.modal-card,.attach-chip{background:color-mix(in srgb,var(--panel) 82%,black)!important;
+  border-color:color-mix(in srgb,var(--gold) 45%,transparent)!important}
+aside{background:color-mix(in srgb,var(--bg) 82%,transparent)!important}
+.topbar{background:color-mix(in srgb,var(--bg) 86%,transparent)!important;
+  border-bottom:1px solid color-mix(in srgb,var(--gold) 55%,transparent)!important}
+.topbar-title{display:flex;flex-direction:column;line-height:1.15;min-width:0}
+.topbar-title strong{letter-spacing:.08em;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar-title small{color:var(--muted);font-size:12px;text-transform:capitalize}
 .nav-btn,.action-btn,.icon-btn{background:rgba(0,0,0,.35)!important}
-.nav-btn.active,.chat-item.active{background:rgba(7,39,22,.75)!important}
+.nav-btn.active,.chat-item.active{background:color-mix(in srgb,var(--panel) 85%,black)!important}
+.guest-field{font-family:ui-monospace,monospace;font-size:13px;letter-spacing:.02em}
+#gueststate{min-height:18px;color:var(--muted);font-size:13.5px;text-align:center}
+#gueststate.error{color:#ff9a8a}
+.signin-hint{color:var(--faint);font-size:12.5px;text-align:center}
 @media(max-width:900px){
 main{position:relative}
-.topbar{position:absolute;top:calc(6px + env(safe-area-inset-top));left:8px;min-height:0;padding:0;background:transparent!important;border:0!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;z-index:20}
+.topbar{position:absolute;top:calc(6px + env(safe-area-inset-top));left:8px;right:8px;min-height:0;padding:0;background:transparent!important;border:0!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;z-index:20}
 #menu-btn{background:rgba(0,0,0,.35)!important}
-#log{padding-top:52px}
+#log{padding-top:64px}
 .composer{padding:3px 6px!important;border-radius:13px!important;gap:5px!important}
 .composer textarea{min-height:28px!important;padding:3px 4px 2px!important;font-size:15px!important;line-height:1.3!important}
 .composer .plus-btn,.composer .mic-btn{width:30px!important;height:30px!important;border-radius:9px!important}

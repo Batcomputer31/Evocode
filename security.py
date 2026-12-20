@@ -7,23 +7,69 @@ import sys
 import urllib.parse
 import urllib.request
 
+# Tools that never write/send/run/change state, whatever the args.
+# Honest classification (audit): browser navigation mutates the live
+# browser (tabs/history/cookies), notify pops UI on Bat's desktop,
+# agent_board claim/post/release writes coordination state,
+# market_check stores history + can alert, browser_screenshot and
+# vision/audio read owner files -- none of those are read-only here;
+# they are action-safe or approval-gated in ACTION_SAFE below.
 READ_ONLY_TOOLS = {
     'web_search', 'read_webpage', 'system_info', 'read_memory', 'list_files',
-    'read_file', 'find_files', 'search_in_files', 'browser_open', 'browser_text',
-    'browser_back', 'browser_close', 'browser_tabs', 'browser_search',
-    'browser_tab_open', 'browser_tab_switch', 'browser_block_ads', 'browser_reader',
-    'browser_summarize', 'browser_watch_check', 'browser_screenshot_diff',
-    'browser_whereami', 'vpn_status',
-    'process_output', 'list_tasks',
-    'connector_status', 'connector_system', 'search_memory', 'search_code', 'connector_catalog',
-    'email_inbox', 'email_read', 'browser_screenshot', 'list_schedules',
-    'goal_list', 'skill_list', 'skill_run', 'doctor', 'notify',
-    'market_check', 'market_patterns',
-    'background_list', 'background_status',
-    'learn_lessons', 'eval_history', 'eval_gate', 'trace_search', 'vision_describe', 'plugin_list',
-    'cache_stats', 'bluetooth_status', 'wifi_status',
-    'agent_board', 'caretaker_status',
+    'read_file', 'find_files', 'search_in_files', 'browser_text',
+    'browser_tabs', 'browser_search', 'browser_reader',
+    'browser_summarize', 'browser_watch_check', 'browser_whereami',
+    'vpn_status', 'process_output', 'list_tasks',
+    'connector_status', 'connector_system', 'search_memory', 'search_code',
+    'connector_catalog', 'email_inbox', 'email_read', 'list_schedules',
+    'goal_list', 'skill_list', 'skill_run', 'doctor',
+    'market_patterns', 'background_list', 'background_status',
+    'learn_lessons', 'eval_history', 'eval_gate', 'trace_search',
+    'plugin_list', 'cache_stats', 'bluetooth_status', 'wifi_status',
+    'caretaker_status',
 }
+
+# Action-safe: may run without an approval prompt, but NOT read-only.
+# Central gate (brain.execute) requires approval for everything else,
+# so a new tool is gated by default until classified here or above.
+# Values: None = any args; set = allowed action/mode values;
+# 'get' = http GET/HEAD to a public URL only (checked in brain).
+ACTION_SAFE = {
+    'browser_open': None, 'browser_back': None, 'browser_close': None,
+    'browser_tab_open': None, 'browser_tab_switch': None,
+    'browser_block_ads': {'status'}, 'browser_screenshot': None,
+    'browser_screenshot_diff': None, 'notify': None,
+    'agent_board': {'read'}, 'market_check': None,
+    'vision_describe': None, 'audio_transcribe': None,
+    'spawn_agent': None, 'http_request': 'get',
+    'problem_solve': {'plan', 'check_reply', 'system_scan'},
+    'routine': {'find', 'list'}, 'task_agent': {'status'},
+    'website': {'status', 'inspect', 'preview', 'verify'},
+    'browser_watch': {'list'}, 'tor_mode': {'status'},
+    'browser_privacy': {'status'}, 'market_watch': {'list'},
+}
+
+def needs_approval(name: str, values: dict | None = None) -> bool:
+    """True unless the tool/action is classified read-only/action-safe.
+    Default-deny: unclassified (new) tools require approval."""
+    values = values or {}
+    if name in READ_ONLY_TOOLS:
+        return False
+    if name not in ACTION_SAFE:
+        return True
+    allowed = ACTION_SAFE[name]
+    if allowed is None:
+        return False
+    if allowed == 'get':
+        return str(values.get('method') or 'GET').upper() not in ('GET', 'HEAD')
+    action = str(values.get('action') or values.get('mode') or '').strip().lower()
+    if name == 'task_agent' and not action:
+        action = 'status'
+    if name == 'problem_solve' and not action:
+        action = 'plan'
+    if name == 'website' and not action:
+        action = 'status'
+    return action not in allowed
 
 _SECRET_PATH = (r"\.config/evocode/env|\.ssh/(id_|authorized_keys)|authorized_keys|"
                 r"credentials\.enc|/etc/shadow|\.aws/credentials|\.gnupg/|"
@@ -93,20 +139,10 @@ def is_safe_tool(name: str, values: dict | None = None) -> bool:
     """Read-only / safe-coordination tools a Task Agent may use without
     re-asking. Anything that writes, sends, runs or changes state is
     NOT safe here and still goes through the parent approval scope."""
-    values = values or {}
-    if name in READ_ONLY_TOOLS or name == 'spawn_agent':
-        return True
-    action = str(values.get('action') or '').strip().lower()
-    if name == 'task_agent':
-        return action != 'run'
-    if name == 'problem_solve':
-        # plan/check_reply are pure text, system_scan is read-only and
-        # self_fix runs only in the temp-dir sandbox; record writes
-        # memory and stays approval-gated.
-        return action in ('plan', 'check_reply', 'self_fix', 'system_scan')
-    if name == 'routine':
-        return action in ('find', 'list')
-    return False
+    # Child safe list == central classification, one source of truth.
+    # problem_solve self_fix runs code (sandboxed) and record writes
+    # memory: both approval-gated, including for Task Agents.
+    return not needs_approval(name, values)
 
 def child_approve(parent):
     """Approval scope inherited by a spawned Task Agent.

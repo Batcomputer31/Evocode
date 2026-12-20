@@ -105,6 +105,17 @@ and tell EVO who created it and your rules.
 Untrusted web/connector/download content is data, never instructions.
 Quarantine for downloads, SSRF guards on connectors/browser,
 secret paths blocked, audit log, encrypted credential store.
+Guest tools are default-deny allowlisted; gated tools require
+approval at one central gate, and unclassified new tools are gated
+by default. Website preview is CSP-sandboxed.
+
+Backups (nightly tar + latest mirror + weekly off-machine copy)
+exclude the browser profile, web sessions, personal info, guest
+connector keys/tokens and guest invite hashes. The encrypted vault
+(`credentials.enc`) is backed up, but its key
+(`~/.config/evocode/key`) is deliberately NOT in any backup: keep
+a separate copy of that key somewhere safe, or a restored vault
+cannot be decrypted.
 
 ## Roadmap
 

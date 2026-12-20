@@ -34,22 +34,21 @@ PORTFOLIO_TEXT = portfolio_text()
 INTRO_TEXT = "Hi. What's your name? (Or just say skip.)"
 
 def capabilities_text(agent='Evo'):
+    # Guest-accurate only: no email/accounts/IRD/reminders/owner
+    # connectors are offered to guests, so none are claimed here.
     return (
-    "Here's how I can help — including things people don't always "
-    "think to ask an agent for:\n"
-    "1. Monitor your email and flag what actually needs you.\n"
-    "2. Surf the web for you — research, compare, and bring back "
-    "the short version with sources.\n"
-    "3. Create and set up accounts for you, step by step, with "
-    "your approval.\n"
-    "4. Access services for you — like IRD — with your approval "
-    "and your login. I never store your passwords.\n"
-    "5. Work with your files: build pages, scripts, documents "
+    "Here's what I can do in your guest sandbox:\n"
+    "1. Research the web and bring back the short version with "
+    "sources.\n"
+    "2. Work with your files here: build pages, scripts, documents "
     "and spreadsheets, then verify they're done.\n"
-    "6. Remember what matters, set reminders, and follow up so "
-    "things don't slip.\n"
-    "7. Generate images, and talk with you face to face on the "
-    "voice face.\n\n"
+    "3. Connect a website you upload and adapt it by conversation, "
+    "with a live preview before anything publishes.\n"
+    "4. Generate and edit images, describe photos, and transcribe "
+    "audio you give me.\n"
+    "5. Remember what matters in your own guest memory, and run "
+    "Task Agents inside your sandbox for bigger jobs.\n"
+    "6. Talk with you here in chat, in the colour you picked.\n\n"
     + portfolio_text(agent) +
     "\n\nYou're in your own guest sandbox here, so feel free to "
     "test me properly. What would you like to hand me first?"
@@ -67,7 +66,50 @@ THEME_COLOURS = {
     'indigo': '#4b4fc4', 'violet': '#7c4fc4', 'turquoise': '#1fa8a0',
     'coral': '#e06a4f', 'amber': '#d99413', 'maroon': '#8a2a35',
     'navy': '#2a4a8a', 'olive': '#7a8430', 'silver': '#9aa5ad',
+    'black': '#111111', 'white': '#f5f5f0', 'brown': '#7a4a2a',
+    'grey': '#6b7280', 'gray': '#6b7280', 'yellow': '#d9a514',
 }
+MULTI_COLOURS = {
+    'dark blue': '#1e3a6e', 'sky blue': '#5aa7d6',
+    'hot pink': '#e5488c', 'rose gold': '#c98a7a',
+    'forest green': '#1e5c38', 'mint green': '#7fd6ae',
+    'deep purple': '#4b2a7a', 'bright red': '#d92b20',
+    'dark green': '#14532d', 'light blue': '#8ec9e8',
+}
+
+
+def pick_colour(text):
+    """(name, hex) from a colour answer, or (None, '').
+
+    Negation wins over mention order ('not green, purple' and
+    'purple, not green' both pick purple); multiword colours
+    ('dark blue') beat their last word; a bare hex needs a digit
+    so words like 'facade' are not colours."""
+    pick = ' '.join(str(text or '').lower().split()).strip(' .!,')
+    hexm = re.search(r'#([0-9a-f]{6})\b', pick) or re.search(
+        r'\b(?=[0-9a-f]*\d)([0-9a-f]{6})\b', pick)
+    negated = set()
+    for m in re.finditer(
+            r"(?:not|no|never|don't like|dont like|hate|anything but)"
+            r"\s+(?:the\s+)?([a-z ]+?)(?:,|\.|$|\s+but\s+|\s+please)",
+            pick):
+        negated.add(m.group(1).strip())
+    candidates = []
+    for name in list(MULTI_COLOURS) + list(THEME_COLOURS):
+        for m in re.finditer(r'\b' + re.escape(name) + r'\b', pick):
+            if name in negated or any(
+                    name in n.split() for n in negated):
+                continue
+            candidates.append((m.end(), len(name), name))
+    if candidates:
+        # Last non-negated mention wins; multiword beats its
+        # last word (same end, longer name).
+        candidates.sort(key=lambda c: (c[0], c[1]))
+        name = candidates[-1][2]
+        return name, MULTI_COLOURS.get(name) or THEME_COLOURS[name]
+    if hexm:
+        return '#' + hexm.group(1), '#' + hexm.group(1)
+    return None, ''
 _SKIP_WORDS = {'skip', 'pass', 'no', 'nope', 'rather not', 'prefer not to say'}
 _NAME_PREFIX = re.compile(
     r"^(?:i'?m|i am|my name is|call me|it'?s|this is)\s+", re.I)
@@ -145,7 +187,9 @@ def handle_message(workspace, text):
         # They may already have told us: "Hi, I'm Wiremu" must not
         # earn a re-ask. Only an explicit name pattern counts.
         m = re.search(r"(?:i'?m|i am|my name is|call me|this is)\s+"
-                      r"([A-Za-zÀ-ÖØ-öø-ÿ'’-]+)", str(text or ''), re.I)
+                      r"([A-Za-zÀ-ÖØ-öø-ÿĀ-ſ'’-]+"
+                      r"(?:\s+[A-Za-zÀ-ÖØ-öø-ÿĀ-ſ'’-]+){0,2})",
+                      str(text or ''), re.I)
         if m and m.group(1).lower() not in _SKIP_WORDS:
             profile['step'] = 'name'
             save_profile(workspace, profile)
@@ -202,18 +246,16 @@ def handle_message(workspace, text):
 
     if step == 'colour':
         pick = _clean_name(text).lower()
-        hexm = re.search(r'#?[0-9a-f]{6}\b', pick)
-        colour = next((c for c in THEME_COLOURS if c in pick), None)
-        if hexm:
-            profile['theme_hex'] = '#' + hexm.group(0).lstrip('#')
-            colour = colour or profile['theme_hex']
-        elif colour is None and pick and pick not in _SKIP_WORDS:
-            # Any colour word works: the UI generates the theme
-            # dynamically from it (crimson, teal, whatever they say).
+        colour, hexv = pick_colour(pick)
+        if colour is None and pick and pick not in _SKIP_WORDS:
+            # Any single colour word works: the UI generates the
+            # theme dynamically from it.
             colour = pick.split()[-1]
         colour = colour or 'green'
         profile['theme_colour'] = colour
-        if colour in THEME_COLOURS:
+        if hexv:
+            profile['theme_hex'] = hexv
+        elif colour in THEME_COLOURS:
             profile['theme_hex'] = THEME_COLOURS[colour]
         profile.pop('step', None)
         profile['onboarded_at'] = time.strftime('%Y-%m-%dT%H:%M:%S%z')

@@ -153,7 +153,26 @@ def run(write=True, restart=True):
     except Exception as e:
         failures.append(f'pressure check failed: {e}')
 
-    # 8. Open-item hygiene: completed known work closes itself.
+    # 8. Prune expired invites/jobs, guest quota, app sync.
+    try:
+        if write:
+            pi, pj = prune_expired()
+            if pi or pj:
+                actions.append(f'pruned {pi} expired invite(s), '
+                               f'{pj} old job(s)')
+        over = guest_quota_report()
+        if over:
+            failures.append(
+                'guest workspace(s) over 200 MB quota: '
+                + ', '.join(f'{n} {b // 1048576} MB' for n, b in over[:3]))
+        in_sync, detail = app_sync_state()
+        actions.append(detail)
+        if not in_sync:
+            failures.append(detail)
+    except Exception as e:
+        failures.append(f'prune/quota/app-sync check failed: {e}')
+
+    # 9. Open-item hygiene: completed known work closes itself.
     try:
         if write:
             closed = mem.close_open_items(
@@ -193,6 +212,86 @@ def run(write=True, restart=True):
         except Exception:
             pass
     return result
+
+
+def prune_expired(base=None, now=None):
+    """Prune long-expired guest invites and old web jobs.
+
+    Invite records only (workspaces/profiles are Bat's to delete);
+    revoked/expired more than 30 days ago. Jobs older than 7 days.
+    Returns (invites_pruned, jobs_pruned)."""
+    base = Path(base) if base else BASE
+    now = now or time.time()
+    invites_pruned = jobs_pruned = 0
+    guest_file = base / 'data' / 'guest-invites.json'
+    try:
+        invites = json.loads(guest_file.read_text(encoding='utf-8'))
+        if isinstance(invites, dict):
+            keep = {}
+            for key, inv in invites.items():
+                exp = float((inv or {}).get('expires') or 0)
+                if exp and exp < now - 30 * 86400:
+                    invites_pruned += 1
+                else:
+                    keep[key] = inv
+            if invites_pruned:
+                tmp = guest_file.with_suffix('.tmp')
+                tmp.write_text(json.dumps(keep, indent=2) + '\n',
+                               encoding='utf-8')
+                tmp.chmod(0o600); tmp.replace(guest_file)
+                guest_file.chmod(0o600)
+    except (OSError, ValueError):
+        pass
+    jobs_file = base / 'data' / 'web-jobs.json'
+    try:
+        jobs = json.loads(jobs_file.read_text(encoding='utf-8'))
+        if isinstance(jobs, dict):
+            keep = {k: v for k, v in jobs.items()
+                    if float((v or {}).get('ts') or now) > now - 7 * 86400}
+            jobs_pruned = len(jobs) - len(keep)
+            if jobs_pruned:
+                tmp = jobs_file.with_suffix('.tmp')
+                tmp.write_text(json.dumps(keep), encoding='utf-8')
+                tmp.chmod(0o600); tmp.replace(jobs_file)
+                jobs_file.chmod(0o600)
+    except (OSError, ValueError):
+        pass
+    return invites_pruned, jobs_pruned
+
+
+def guest_quota_report(base=None, quota=200 * 1024 * 1024):
+    """Guest workspaces over quota: [(invite_id, bytes)]."""
+    root = (Path(base) if base else BASE) / 'data' / 'guest-workspaces'
+    over = []
+    if root.is_dir():
+        for ws in sorted(root.iterdir()):
+            if not ws.is_dir():
+                continue
+            total = 0
+            for dirpath, _dirs, files in __import__('os').walk(ws):
+                for name in files:
+                    try:
+                        total += (Path(dirpath) / name).stat().st_size
+                    except OSError:
+                        pass
+            if total > quota:
+                over.append((ws.name, total))
+    return over
+
+
+def app_sync_state(base=None):
+    """(in_sync, detail): app/www is a copy of website/index.html."""
+    base = Path(base) if base else BASE
+    src = base / 'website' / 'index.html'
+    dst = base / 'app' / 'www' / 'index.html'
+    try:
+        same = hashlib.sha256(src.read_bytes()).digest() == \
+            hashlib.sha256(dst.read_bytes()).digest()
+    except OSError as e:
+        return False, f'app sync unreadable: {e}'
+    return same, ('app/www in sync with website/index.html' if same
+                  else 'app/www STALE vs website/index.html '
+                       '(run: evo --sync-app)')
 
 
 def latest():

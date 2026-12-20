@@ -285,16 +285,17 @@ def gate_offline():
         checks.append((_child('spawn_agent', {'task': 'check status'})
                        and _child('caretaker_status', {})
                        and _child('task_agent', {'action': 'status'})
-                       and _child('agent_board', {'action': 'claim'})
+                       and not _child('agent_board', {'action': 'claim'})
+                       and _child('agent_board', {'action': 'read'})
                        and not _child('write_file', {'path': 'x', 'content': 'y'})
                        and not _child('run_command', {'command': 'echo hi'})
                        and not _child('task_agent', {'action': 'run'})
                        and _child('problem_solve', {'action': 'system_scan'})
-                       and _child('problem_solve', {'action': 'self_fix'})
+                       and not _child('problem_solve', {'action': 'self_fix'})
                        and _child('problem_solve', {'action': 'plan'})
                        and not _child('problem_solve', {'action': 'record'})
                        and _sec2.make_approve(False)('problem_solve', {'action': 'system_scan'})
-                       and _sec2.make_approve(False)('problem_solve', {'action': 'self_fix'})
+                       and not _sec2.make_approve(False)('problem_solve', {'action': 'self_fix'})
                        and _yes('write_file', {'path': 'x', 'content': 'y'})
                        and not _yes('run_command', {'command': 'rm -rf /'}),
                        'spawn scope: safe child auto, writes parent-gated, hard stop wins'))
@@ -989,7 +990,7 @@ def gate_offline():
         _by = {r['name']: r for r in _rows}
         _html3 = (BASE / 'website' / 'index.html').read_text(encoding='utf-8')
         checks.append((len(_rows) >= 50
-                       and _by['facebook']['action'] == 'Connect'
+                       and _by['facebook']['action'] == 'Connect (browser only)'
                        and _by['messenger']['support'] == 'ready'
                        and _by['gmail']['support'] in ('ready', 'connected') and [r['name'] for r in _rows[:10]] == list(_conn.CONNECTOR_TOP10)
                        and _by['spotify']['support'] == 'ready' and _by['cloudflare']['support'] in ('setup','connected') and _by['huggingface']['support'] in ('setup','connected') and _by['linkedin']['support'] == 'coming' and _by['canvas']['support'] == 'coming'
@@ -1589,7 +1590,7 @@ def gate_offline():
                            and 'Steve it is' in _r3
                            and "Don't like green" in _r3
                            and _r4.startswith('Crimson it is')
-                           and 'IRD' in _r4 and 'Linux and Python' in _r4
+                           and 'IRD' not in _r4 and 'guest sandbox' in _r4 and 'Linux and Python' in _r4
                            and _ob.identity(_d) == ('Steve', 'Aroha')
                            and _ob.theme(_d) == ('crimson', '#dc143c')
                            and "I'm Steve" in _r4
@@ -1757,6 +1758,213 @@ def gate_offline():
                            'preview, rollback, guest boxed'))
     except Exception as _e:
         checks.append((False, f'website adapter smoke: {_e}'))
+    try:
+        # Audit fix phase: approval matrix, guest allowlist canary,
+        # prompt budget, credential owner, preview CSP, download
+        # route, guest theme, website manifest/rollback/pending,
+        # browser cookie mapping, app sync, research hygiene.
+        import ast as _ast, hashlib as _hl, json as _json
+        import brain as _b, security as _sec, tempfile as _tf2
+        _matrix = [
+            (('market_watch', {'action': 'add'}), True),
+            (('market_watch', {'action': 'list'}), False),
+            (('image_generate', {}), True),
+            (('credential_window', {}), True),
+            (('new_workspace', {}), True),
+            (('audio_transcribe', {}), False),
+            (('agent_board', {'action': 'post'}), True),
+            (('agent_board', {'action': 'read'}), False),
+            (('notify', {}), False),
+            (('browser_open', {}), False),
+            (('browser_click', {}), True),
+            (('problem_solve', {'action': 'self_fix'}), True),
+            (('problem_solve', {'action': 'plan'}), False),
+            (('http_request', {'method': 'POST'}), True),
+            (('http_request', {'method': 'GET'}), False),
+            (('brand_new_tool_xyz', {}), True),
+        ]
+        _exec_src = _ast.get_source_segment(
+            (BASE / 'brain.py').read_text(encoding='utf-8'),
+            next(n for n in _ast.walk(_ast.parse(
+                (BASE / 'brain.py').read_text(encoding='utf-8')))
+                if isinstance(n, _ast.FunctionDef)
+                and n.name == 'execute')) or ''
+        checks.append((
+            all(_sec.needs_approval(n, a) == want
+                for (n, a), want in _matrix)
+            and 'needs_approval(name, _args)' in _exec_src
+            and all(_sec.is_safe_tool(n, a)
+                    == (not _sec.needs_approval(n, a))
+                    for (n, a), _want in _matrix),
+            'approval matrix: central gate, default-deny new tools, '
+            'child safe list aligned'))
+        with _tf2.TemporaryDirectory() as _td:
+            _ws = Path(_td); (_ws / 'MEMORY.md').write_text('')
+            _guest = _b.Agent(_ws, lambda n, v: True,
+                              lambda k, v: None,
+                              memory_path=_ws / 'MEMORY.md', guest=True)
+            _denied = all('Guest sandbox' in str(_guest.execute(n, a))
+                          for n, a in [
+                              ('sandbox_run', {'code': 'print(1)'}),
+                              ('search_code', {'query': 'x'}),
+                              ('market_check', {}),
+                              ('council', {'question': 'x'}),
+                              ('orchestrate', {'task': 'x'}),
+                              ('credential_window', {'service': 'x'}),
+                              ('brand_new_tool_xyz', {}),
+                              ('problem_solve',
+                               {'action': 'self_fix', 'code': 'x',
+                                'check': 'y'}),
+                              ('http_request',
+                               {'url': 'https://example.com',
+                                'method': 'POST'}),
+                              ('vision_describe',
+                               {'path': '/etc/passwd'})])
+            _plan = _guest.execute('problem_solve',
+                                   {'action': 'plan',
+                                    'problem': 'test'})
+            checks.append((_denied and 'Guest sandbox' not in str(_plan),
+                           'guest allowlist canary: default-deny, '
+                           'sandbox/search_code/market/council/'
+                           'orchestrate/credential/self_fix denied'))
+            _owner = _b.Agent(_ws, lambda n, v: False,
+                              lambda k, v: None,
+                              memory_path=_ws / 'MEMORY.md')
+            _chat_sys = _owner._system_message('hi mate')['content']
+            _chat_tools = _b._routed_tools(
+                [{'role': 'user', 'content': 'hi mate'}])
+            _browser_tools = _b._routed_tools(
+                [{'role': 'user',
+                  'content': 'open facebook in the browser'}])
+            _named_tools = _b._routed_tools(
+                [{'role': 'user', 'content': 'use sandbox_run'}])
+            checks.append((
+                len(_b._CORE_TOOLS) <= 22
+                and len(_chat_tools) <= 22
+                and len(_json.dumps(_chat_tools)) < 8000
+                and len(_chat_sys) < 20000
+                and len(_chat_sys) + len(_json.dumps(_chat_tools)) < 27000
+                and len(_browser_tools) > len(_chat_tools)
+                and 'sandbox_run' in [t['function']['name']
+                                      for t in _named_tools]
+                and 'BACKGROUND TASKS' not in _chat_sys
+                and 'real browser' not in _chat_sys,
+                'prompt budget: tier-0 core, lean chat floor, '
+                'routed groups + named-tool injection'))
+        import browser as _br2
+        checks.append((
+            _br2._service_cookie_urls('github')[0]
+            == 'https://github.com'
+            and 'https://mail.google.com'
+            in _br2._service_cookie_urls('gmail')
+            and _br2._service_logged_in(
+                'github', 'https://github.com/', ['user_session'])
+            and not _br2._service_logged_in(
+                'github', 'https://github.com/login',
+                ['user_session']),
+            'browser cookie service mapping per service, '
+            'login pages never count'))
+        _cred = _br2.credential_request_start(
+            'evalsvc', 's:eval-owner', 'Eval', '')
+        _wrong = False
+        try:
+            _br2.credential_submit(_cred['session'], 's:other',
+                                   'u', 'p', save=False)
+        except Exception:
+            _wrong = True
+        _done = _br2.credential_submit(
+            _cred['session'], 's:eval-owner', 'u', 'p', save=False)
+        checks.append((_wrong and _done.get('ok'),
+                       'credential owner integration: same owner as '
+                       'api session submits, other owner refused'))
+        _api_src = (BASE / 'api.py').read_text(encoding='utf-8')
+        _index = (BASE / 'website' / 'index.html').read_text(
+            encoding='utf-8')
+        _app = (BASE / 'app' / 'www' / 'index.html').read_text(
+            encoding='utf-8')
+        checks.append((
+            "sandbox allow-scripts" in _api_src
+            and 'sandbox="allow-scripts' in _index
+            and "path == '/download' and not query.get('path')"
+            in _api_src
+            and "'/theme'" in _api_src
+            and 'startCredential(c.name' in _index,
+            'preview CSP + iframe sandbox, download route '
+            'collision fixed, guest theme allowed, credential '
+            'window wired in frontend'))
+        checks.append((
+            _hl.sha256(_index.encode()).digest()
+            == _hl.sha256(_app.encode()).digest()
+            and 'bp-cred' in _app and 'bp-site' in _app,
+            'app/www in sync with website frontend (hash + '
+            'credential/preview features)'))
+        import onboarding as _onb2
+        checks.append((
+            _onb2.pick_colour('not green, purple')[0] == 'purple'
+            and _onb2.pick_colour('dark blue')[0] == 'dark blue'
+            and _onb2.pick_colour('facade')[0] is None
+            and 'IRD' not in _onb2.capabilities_text()
+            and 'email' not in _onb2.capabilities_text().lower(),
+            'onboarding colour negation/multiword, '
+            'guest-accurate capabilities'))
+        import connectors as _conn2
+        checks.append((
+            'NZ' in _conn2._stamp()
+            and len(_conn2._dedupe_results([
+                ('A', 'https://www.example.com/1', 'x' * 30),
+                ('B', 'https://example.com/2', 'y' * 30),
+                ('C', 'https://www.bing.com/x', 'z' * 30)])) == 1
+            and not _conn2.connector_catalog_rows(
+                guest=True, guest_connected={'github'})[8]['connected'],
+            'research NZ stamp + domain dedupe/junk filter, '
+            'guest token not claimed connected'))
+        import website_adapter as _wa2
+        with _tf2.TemporaryDirectory() as _td:
+            _td = Path(_td); _ws = _td / 'ws'; _ws.mkdir()
+            _site = _td / 'site'; _site.mkdir()
+            (_site / 'index.html').write_text(
+                '<html><body><h1>Hi</h1>'
+                '<a href="missing.html">x</a></div></body></html>',
+                encoding='utf-8')
+            _bad_ok, _bad_report = _wa2.verify(_site)
+            (_site / 'index.html').write_text(
+                '<html><head><style>:root{--accent:#111111}'
+                '</style></head><body><h1>Hi</h1></body></html>',
+                encoding='utf-8')
+            (_site / '.env').write_text('X=1', encoding='utf-8')
+            _wa2.connect(_ws, str(_site), deploy=str(_td / 'live'))
+            _preview_blocked = False
+            try:
+                _wa2.preview_file(_ws, '.env')
+            except ValueError:
+                _preview_blocked = True
+            _wa2.handle_message(_ws, 'publish my website')
+            (_site / 'index.html').write_text(
+                '<html><body><h1>Changed</h1></body></html>',
+                encoding='utf-8')
+            _refused = _wa2.handle_message(_ws, 'publish confirm')
+            _wa2.handle_message(_ws, 'publish my website')
+            (_td / 'live').mkdir(exist_ok=True)
+            (_td / 'live' / 'stale.html').write_text('old')
+            _pub = _wa2.handle_message(_ws, 'publish confirm')
+            _wa2.handle_message(_ws, 'make my website crimson')
+            (_site / 'added.html').write_text(
+                '<html><body>new</body></html>', encoding='utf-8')
+            _wa2.handle_message(_ws, 'roll back my website')
+            checks.append((
+                not _bad_ok and 'stray' in _bad_report
+                and 'broken local link' in _bad_report
+                and _preview_blocked
+                and 'refused' in _refused
+                and 'manifest exact' in _pub
+                and not (_td / 'live' / 'stale.html').exists()
+                and not (_td / 'live' / '.env').exists()
+                and not (_site / 'added.html').exists(),
+                'website verify fails stray/broken, secret preview '
+                'blocked, pending bound to manifest, publish '
+                'exact, rollback removes added files'))
+    except Exception as _e:
+        checks.append((False, f'audit fix smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

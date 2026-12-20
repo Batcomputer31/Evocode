@@ -1222,7 +1222,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
     <div class="bp-frame">
       <div class="bp-wait" id="bp-wait"></div>
       <img id="bp-img" alt="Live view of EVO's browser">
-      <iframe id="bp-site" title="Connected website preview" hidden></iframe>
+      <iframe id="bp-site" title="Connected website preview" sandbox="allow-scripts allow-forms allow-modals" hidden></iframe>
     </div>
     <div class="bp-keys" id="bp-keys">
       <span class="bp-status" id="bp-status">Tap a field, then type.</span>
@@ -2659,14 +2659,14 @@ function renderConnectors() {
     if (connectorFilter !== 'all' && c.support !== connectorFilter) continue;
     if (q && !`${c.label} ${c.category} ${c.blurb}`.toLowerCase().includes(q)) continue;
     const card = document.createElement('div'); card.className = 'card connector-card';
-    const status = c.connected ? 'Connected' : c.support === 'ready' ? 'Ready' : c.support === 'coming' ? 'Coming' : 'Setup needed';
+    const status = c.connected ? 'Connected' : c.support === 'ready' ? 'Browser only' : c.support === 'coming' ? 'Coming' : 'Setup needed';
     card.innerHTML = `<div class="connector-top"><div class="connector-icon">${esc(c.icon || '?')}</div>
         <div><h3>${esc(c.label || c.name)}</h3><span class="pill ${esc(c.support || 'setup')}">${esc(status)}</span></div></div>
       <p class="blurb">${esc(c.category || '')} · ${esc(c.blurb || '')}</p>
       <p class="connector-next">${esc(c.next || '')}</p>
       ${c.support === 'setup' ? '<div class="connector-next row"><input class="field connector-token" type="password" placeholder="Paste token" autocomplete="off"><button class="btn small green connector-save" type="button">Save token</button></div>' : ''}
-      <div class="connector-foot">${c.connected ? '<button class="btn small danger connector-disconnect" type="button">Disconnect</button>' : ''}<button class="btn small ${c.support === 'ready' && !c.connected ? 'green' : ''}" type="button" ${c.connected || c.support === 'coming' ? 'disabled' : ''}>${esc(c.action || 'Setup')}</button></div>`;
-    const btn = card.querySelector('button');
+      <div class="connector-foot">${c.connected ? '<button class="btn small danger connector-disconnect" type="button">Disconnect</button>' : ''}${c.support === 'ready' && userRole !== 'guest' ? '<button class="btn small connector-credential" type="button">Private login</button>' : ''}<button class="btn small connector-main ${c.support === 'ready' && !c.connected ? 'green' : ''}" type="button" ${c.connected || c.support === 'coming' ? 'disabled' : ''}>${esc(c.action || 'Setup')}</button></div>`;
+    const btn = card.querySelector('.connector-main');
     btn.onclick = () => {
       if (c.support === 'ready') {
         const pw = $('connect-password');
@@ -2675,13 +2675,20 @@ function renderConnectors() {
       }
       card.classList.toggle('open');
     };
+    const cred = card.querySelector('.connector-credential');
+    if (cred) cred.onclick = async () => {
+      const pw = $('connect-password');
+      if (!pw.value) { pw.focus(); $('connect-status').textContent = 'Enter your EVO password, then Private login.'; pw.scrollIntoView({behavior:'smooth', block:'center'}); return; }
+      try { await startCredential(c.name, c.label, ''); }
+      catch (e) { toast(e.message); }
+    };
     const save = card.querySelector('.connector-save');
     if (save) save.onclick = async () => {
       const input = card.querySelector('.connector-token');
       save.disabled = true;
       try {
         await api('/connector-token', {method:'POST', body:JSON.stringify({name:c.name, token:input.value})});
-        input.value = ''; toast(c.label + ' connected'); refreshDashboard(false);
+        input.value = ''; toast(userRole === 'guest' ? c.label + ' token saved (not connected yet)' : c.label + ' connected'); refreshDashboard(false);
       } catch (e) { toast(e.message); save.disabled = false; }
     };
     const disc = card.querySelector('.connector-disconnect');

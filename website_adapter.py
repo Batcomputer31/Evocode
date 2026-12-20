@@ -29,9 +29,26 @@ BACKUPS = '.website-adapter-backups'
 SKIP_DIRS = {'.git', 'node_modules', '__pycache__', '.venv', 'venv',
              BACKUPS, '.cache'}
 SECRET_NAMES = {'.env', 'credentials.json', '.connector-key',
-                '.connectors.enc', 'profile.json', STATE}
+                '.connectors.enc', 'profile.json', STATE,
+                '.snapshot.json', 'credentials.enc', 'id_rsa',
+                'id_ed25519', 'authorized_keys', 'web-auth.json',
+                'guest-invites.json'}
 MAX_FILE = 8 * 1024 * 1024
 MAX_SITE_FILES = 4000
+MAX_ARCHIVE_FILES = 2000
+MAX_ARCHIVE_TOTAL = 64 * 1024 * 1024
+PENDING_PUBLISH_TTL = 600
+
+
+def _is_secret_rel(rel):
+    parts = [str(x) for x in Path(str(rel)).parts]
+    if any(part in SKIP_DIRS for part in parts):
+        return True
+    name = parts[-1].lower() if parts else ''
+    return (name in SECRET_NAMES or name.startswith('.env')
+            or name.endswith(('.key', '.pem', '.p12', '.pfx'))
+            or 'credential' in name or 'secret' in name
+            or name.startswith('id_rsa') or name.startswith('id_ed25519'))
 
 COLOURS = {
     'green': '#2a7a4a', 'purple': '#8a5fd0', 'gold': '#c9971c',
@@ -103,7 +120,7 @@ def _site_files(root):
             continue
         if path.is_symlink() or not path.is_file():
             continue
-        if path.name in SECRET_NAMES or path.name.startswith('.env'):
+        if _is_secret_rel(path.relative_to(root)):
             continue
         out.append(path)
         if len(out) > MAX_SITE_FILES:
@@ -159,9 +176,19 @@ def _require_site(workspace):
 def _extract_archive(workspace, archive, dest):
     dest.mkdir(parents=True, exist_ok=True)
     dest = dest.resolve()
+    total = [0]
+    def _cap(size):
+        total[0] += size
+        if total[0] > MAX_ARCHIVE_TOTAL:
+            raise ValueError('Archive too large uncompressed '
+                             f'({MAX_ARCHIVE_TOTAL // 1048576} MB cap).')
     if zipfile.is_zipfile(archive):
         with zipfile.ZipFile(archive) as zf:
+            if len(zf.infolist()) > MAX_ARCHIVE_FILES:
+                raise ValueError(f'Archive has too many files '
+                                 f'({MAX_ARCHIVE_FILES} cap).')
             for info in zf.infolist():
+                _cap(info.file_size)
                 target = (dest / info.filename).resolve()
                 if not _inside(target, dest):
                     raise ValueError('Archive contains unsafe paths; refused.')
@@ -172,7 +199,12 @@ def _extract_archive(workspace, archive, dest):
                     target.write_bytes(zf.read(info))
     elif tarfile.is_tarfile(archive):
         with tarfile.open(archive) as tf:
-            for member in tf.getmembers():
+            members = tf.getmembers()
+            if len(members) > MAX_ARCHIVE_FILES:
+                raise ValueError(f'Archive has too many files '
+                                 f'({MAX_ARCHIVE_FILES} cap).')
+            for member in members:
+                _cap(member.size if member.isfile() else 0)
                 target = (dest / member.name).resolve()
                 if not _inside(target, dest):
                     raise ValueError('Archive contains unsafe paths; refused.')
@@ -353,23 +385,34 @@ def _latest_snapshot(workspace, name):
     return snaps[-1] if snaps else None
 
 
+def _restore_snapshot(root, snap):
+    snap_files = {str(p.relative_to(snap)) for p in _site_files(snap)
+                  if p.name != '.snapshot.json'}
+    removed = 0
+    for path in _site_files(root):
+        if str(path.relative_to(root)) not in snap_files:
+            path.unlink()
+            removed += 1
+    restored = 0
+    for rel in sorted(snap_files):
+        target = Path(root) / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(Path(snap) / rel, target)
+        restored += 1
+    return restored, removed
+
+
 def rollback(workspace):
     name, site, root = _require_site(workspace)
     snap = _latest_snapshot(workspace, name)
     if not snap:
         return 'Nothing to roll back to yet — no snapshot exists.'
     before = _snapshot(workspace, name, root, 'before-rollback')
-    restored = 0
-    for path in _site_files(snap):
-        if path.name == '.snapshot.json':
-            continue
-        target = root / path.relative_to(snap)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(path, target)
-        restored += 1
+    restored, removed = _restore_snapshot(root, snap)
     ok, report = verify(root)
     return (f'Rolled {name} back to snapshot {snap.name}: '
-            f'{restored} file(s) restored.\n{report}\n'
+            f'{restored} file(s) restored, {removed} added file(s) '
+            f'removed.\n{report}\n'
             f'Pre-rollback state kept at {before.name}, so this is '
             'reversible too.\nPreview: /site-preview/')
 
@@ -422,11 +465,13 @@ def verify(root, changed=None):
         except Exception as e:
             problems.append(f'{page.name}: HTML parse failed ({e})')
             continue
+        for err in check.errors:
+            problems.append(f'{page.name}: {err}')
         unclosed = [t for t in check.stack
-                    if t not in ('html', 'body', 'p', 'li')]
+                    if t not in ('html', 'body', 'p', 'li', 'td', 'tr',
+                                 'option', 'dt', 'dd')]
         if unclosed:
-            notes.append(f'{page.name}: unclosed <{unclosed[-1]}> '
-                         '(browsers tolerate, worth tidying)')
+            problems.append(f'{page.name}: unclosed <{unclosed[-1]}>')
         for ref in check.refs:
             if re.match(r'^(https?:|mailto:|tel:|#|data:|javascript:)', ref):
                 continue
@@ -434,7 +479,8 @@ def verify(root, changed=None):
             if ref.startswith('/'):
                 target = root / ref.lstrip('/')
             if ref.split('#')[0] and not target.exists():
-                notes.append(f'{page.name}: missing local file {ref}')
+                problems.append(
+                    f'{page.name}: broken local link {ref}')
     for css in [p for p in _site_files(root) if p.suffix.lower() == '.css']:
         text = css.read_text(encoding='utf-8', errors='replace')
         if text.count('{') != text.count('}'):
@@ -473,7 +519,7 @@ def edit_file(workspace, rel, old, new):
     target = (root / str(rel or '')).resolve()
     if not _inside(target, root) or not target.is_file():
         raise ValueError(f'No such site file: {rel}')
-    if target.name in SECRET_NAMES:
+    if _is_secret_rel(target.relative_to(root)):
         raise ValueError('Refused: protected file.')
     text = target.read_text(encoding='utf-8')
     if not old or text.count(old) != 1:
@@ -711,12 +757,7 @@ def _find_email(root):
 
 
 def rollback_to(workspace, name, root, snap):
-    for path in _site_files(snap):
-        if path.name == '.snapshot.json':
-            continue
-        target = Path(root) / path.relative_to(snap)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(path, target)
+    _restore_snapshot(root, snap)
 
 
 # -------------------------------------------------------------- publish
@@ -734,26 +775,41 @@ def publish(workspace, message='Website update via Evo'):
         if target.is_dir() and any(target.iterdir()):
             _snapshot(workspace, name + '-deploy', target, 'before-publish')
         target.mkdir(parents=True, exist_ok=True)
-        copied = 0
+        source_manifest = _manifest(root)
+        copied = removed = 0
+        for path in _site_files(target):
+            if str(path.relative_to(target)) not in source_manifest:
+                path.unlink()
+                removed += 1
         for path in _site_files(root):
             dest = target / path.relative_to(root)
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(path, dest)
             copied += 1
-        source_manifest = _manifest(root)
-        target_manifest = {k: v for k, v in _manifest(target).items()
-                           if k in source_manifest}
-        if target_manifest != source_manifest:
+        if _manifest(target) != source_manifest:
             return ('Publish FAILED verification: deploy copy does not '
                     'match the working copy. Rollback snapshot kept.')
         shown = (str(target.relative_to(Path(workspace).resolve()))
                  if _inside(target, workspace) else str(target))
         outcome = (f'Published {name}: {copied} file(s) copied to '
-                   f'{shown}, hashes verified.')
+                   f'{shown}, {removed} stale file(s) removed, '
+                   'manifest exact, hashes verified.')
     elif site.get('git'):
-        code, out = _git(root, 'add', '-A')
-        if code != 0:
-            return f'Publish failed at git add: {out[-300:]}'
+        code, status_out = _git(root, 'status', '--porcelain')
+        paths, excluded = [], []
+        for line in status_out.splitlines():
+            rel = line[3:].strip().strip('"')
+            if ' -> ' in rel:
+                rel = rel.split(' -> ', 1)[1]
+            if not rel:
+                continue
+            (excluded if _is_secret_rel(rel) else paths).append(rel)
+        if paths:
+            code, out = _git(root, 'add', '--', *paths)
+            if code != 0:
+                return f'Publish failed at git add: {out[-300:]}'
+        else:
+            code, out = 0, ''
         code, out = _git(root, 'commit', '-m', message)
         if code != 0 and 'nothing to commit' not in out:
             return f'Publish failed at git commit: {out[-300:]}'
@@ -763,10 +819,15 @@ def publish(workspace, message='Website update via Evo'):
             if code != 0:
                 return ('Committed locally, but git push failed: '
                         + out[-300:])
-            outcome = f'Published {name}: committed and pushed to git remote.'
+            outcome = (f'Published {name}: committed and pushed to '
+                       'git remote.'
+                       + (f' Excluded secret file(s), not committed: '
+                          + ', '.join(excluded) if excluded else ''))
         else:
             outcome = (f'Published {name}: committed to git. No remote '
-                       'configured, so nothing left this machine.')
+                       'configured, so nothing left this machine.'
+                       + (f' Excluded secret file(s), not committed: '
+                          + ', '.join(excluded) if excluded else ''))
     else:
         return ('Nowhere to publish to yet. Connect with a deploy target: '
                 '"connect my website <folder> deploy to <folder>", or '
@@ -786,7 +847,7 @@ def preview_file(workspace, rel=''):
         target = target / 'index.html'
     if not target or not _inside(target, root) or not target.is_file():
         raise ValueError('preview file not found')
-    if target.name in SECRET_NAMES or target.name.startswith('.env'):
+    if _is_secret_rel(target.relative_to(root)):
         raise ValueError('preview file not found')
     if target.stat().st_size > 16 * 1024 * 1024:
         raise ValueError('preview file too large')
@@ -820,6 +881,18 @@ def handle_message(workspace, text, guest=False):
     if pending and low in ('publish confirm', 'confirm publish', 'yes publish'):
         state.pop('pending_publish', None)
         save_state(workspace, state)
+        _name, _site, _root = _require_site(workspace)
+        if pending.get('site') != _name:
+            return ('Publish refused: the site changed since you '
+                    'asked. Say "publish my website" again.')
+        if time.time() - float(pending.get('at_epoch') or 0) \
+                > PENDING_PUBLISH_TTL:
+            return ('Publish confirmation expired (10 minutes). '
+                    'Say "publish my website" again.')
+        if pending.get('manifest') != _manifest(_root):
+            return ('Publish refused: the site changed since you '
+                    'asked, so that confirmation no longer matches. '
+                    'Say "publish my website" to review again.')
         return publish(workspace)
     if pending and low in ('cancel', 'no', 'stop'):
         state.pop('pending_publish', None)
@@ -859,8 +932,10 @@ def handle_message(workspace, text, guest=False):
         return rollback(workspace)
     if re.search(r'\bpublish\b', low) or re.search(r'\bdeploy\b', low):
         name, site, root = _require_site(workspace)
-        state['pending_publish'] = {'site': name,
-                                    'at': time.strftime('%Y-%m-%dT%H:%M:%S%z')}
+        state['pending_publish'] = {
+            'site': name, 'manifest': _manifest(root),
+            'at_epoch': time.time(),
+            'at': time.strftime('%Y-%m-%dT%H:%M:%S%z')}
         save_state(workspace, state)
         target = site.get('deploy_dir') or (
             'git commit/push' if site.get('git') else 'NOT SET')
