@@ -7,8 +7,10 @@ POST /voice/transcribe -> raw 16-bit WAV body (auth, guests allowed)
                          -> {"text": ...} via whisper; temp file deleted
 GET  /health          -> {"ok": true, "name": "EVO"} (no auth, no data)
 POST /login           -> {"password": "..."} owner session cookie
-POST /guest-login     -> {"code": "EVO-..."} guest sandbox session
-GET/POST /guest-invites -> owner only: list/create/revoke guest codes
+POST /guest-login     -> {"code": "EVO-..."} guest sandbox session;
+                         new codes are one-time and disposed on first
+                         successful login (profile/session persists)
+GET/POST /guest-invites -> owner only: list/create/reissue/revoke codes
 POST /logout          -> clears session
 GET  /me              -> {"logged_in": bool, "password_set": bool}
 POST /chat            -> {"job": id}   (session cookie or Bearer token;
@@ -236,6 +238,12 @@ def verify_password(password):
 
 # Guest invites: owner creates a code, guest gets own sandbox workspace
 # + guest memory. Codes stored only as salted PBKDF2 hashes (0600).
+# New codes are one-time by design: the first successful login redeems
+# and disposes the code (salt+hash deleted), while the guest profile,
+# workspace, allowance and live session persist. Owner reissues a fresh
+# one-time code for the same profile if the guest needs back in.
+# Invites created before one-time codes have no 'one_time' flag; those
+# existing portfolio codes keep working until expiry/limit/revoke.
 def _load_invites():
     try:
         data = json.loads(GUEST_FILE.read_text(encoding='utf-8'))
@@ -262,7 +270,7 @@ def guest_workspace(invite_id):
 def _guest_invite(invite_id):
     return _load_invites().get(str(invite_id or ''))
 
-def create_guest_invite(label='', hours=24, max_messages=50):
+def create_guest_invite(label='', hours=24, max_messages=50, one_time=True):
     try: hours = min(720, max(1, int(hours)))
     except Exception: hours = 24
     try: max_messages = min(500, max(1, int(max_messages)))
@@ -279,6 +287,7 @@ def create_guest_invite(label='', hours=24, max_messages=50):
             'label': str(label or 'Guest')[:80], 'created': now,
             'expires': now + hours * 3600, 'max_messages': max_messages,
             'used': 0, 'message_times': [], 'revoked': False,
+            'one_time': bool(one_time), 'redeemed_at': None,
             'salt': base64.b64encode(salt).decode(),
             'hash': base64.b64encode(digest).decode()}
         _save_invites(invites)
@@ -286,22 +295,30 @@ def create_guest_invite(label='', hours=24, max_messages=50):
     return {'id': invite_id, 'code': f'EVO-{invite_id}-{secret}',
             'label': invites[invite_id]['label'],
             'expires': invites[invite_id]['expires'],
-            'max_messages': max_messages}
+            'max_messages': max_messages, 'one_time': bool(one_time)}
 
 def list_guest_invites():
     now = time.time(); out = []
     for invite_id, inv in sorted(_load_invites().items(),
                                  key=lambda kv: kv[1].get('created', 0),
                                  reverse=True):
+        _profile_active = (not inv.get('revoked')
+                           and float(inv.get('expires') or 0) > now
+                           and int(inv.get('used') or 0)
+                           < int(inv.get('max_messages') or 0))
+        _redeemed = bool(inv.get('redeemed_at'))
         out.append({'id': invite_id, 'label': inv.get('label') or 'Guest',
                     'created': inv.get('created'), 'expires': inv.get('expires'),
                     'max_messages': inv.get('max_messages'),
                     'used': inv.get('used', 0),
                     'revoked': bool(inv.get('revoked')),
-                    'active': (not inv.get('revoked')
-                               and float(inv.get('expires') or 0) > now
-                               and int(inv.get('used') or 0)
-                               < int(inv.get('max_messages') or 0))})
+                    'one_time': bool(inv.get('one_time')),
+                    'redeemed': _redeemed,
+                    'redeemed_at': inv.get('redeemed_at'),
+                    # 'active' = guest profile/session still eligible;
+                    # 'code_active' = code itself can still be redeemed.
+                    'active': _profile_active,
+                    'code_active': _profile_active and not _redeemed})
     return out
 
 def revoke_guest_invite(invite_id):
@@ -316,25 +333,95 @@ def revoke_guest_invite(invite_id):
     _save_sessions()
     return True
 
-def verify_guest_code(code):
+def _guest_code_invite(code):
+    """Parse + load a code's invite, or (None, None). No consumption."""
     m = re.fullmatch(r'EVO-([0-9a-f]{8})-(.+)', str(code or '').strip())
     if not m:
-        return None
-    invite_id, secret = m.groups(); inv = _guest_invite(invite_id)
-    if not inv or inv.get('revoked'):
-        return None
+        return None, None, ''
+    invite_id, secret = m.groups()
+    return invite_id, _guest_invite(invite_id), secret
+
+def _guest_code_ok(inv, secret):
+    if not inv or inv.get('revoked') or inv.get('redeemed_at'):
+        return False
     if float(inv.get('expires') or 0) <= time.time():
-        return None
+        return False
     if int(inv.get('used') or 0) >= int(inv.get('max_messages') or 0):
-        return None
+        return False
+    if not inv.get('salt') or not inv.get('hash'):
+        return False  # disposed one-time code: secret material is gone
     try:
         digest = hashlib.pbkdf2_hmac(
             'sha256', secret.encode(), base64.b64decode(inv['salt']), 200_000)
     except Exception:
-        return None
-    if not hmac.compare_digest(base64.b64encode(digest).decode(), inv['hash']):
+        return False
+    return hmac.compare_digest(base64.b64encode(digest).decode(), inv['hash'])
+
+def verify_guest_code(code):
+    """Check a code without consuming it. Redeemed codes never verify."""
+    invite_id, inv, secret = _guest_code_invite(code)
+    if not _guest_code_ok(inv, secret):
         return None
     return invite_id, inv
+
+def redeem_guest_code(code):
+    """Redeem a code for login, atomically.
+
+    One-time codes are disposed here: redeemed_at is stamped and the
+    salt+hash are deleted, so the same code can never log in again.
+    The invite record, guest workspace/profile, allowance and the
+    session created from this login all persist. Legacy invites with
+    no one_time flag are not disposed and keep working as before.
+    """
+    m = re.fullmatch(r'EVO-([0-9a-f]{8})-(.+)', str(code or '').strip())
+    if not m:
+        return None
+    invite_id, secret = m.groups()
+    with _guest_lock:
+        invites = _load_invites(); inv = invites.get(invite_id)
+        if not _guest_code_ok(inv, secret):
+            return None
+        if inv.get('one_time'):
+            inv['redeemed_at'] = time.time()
+            inv.pop('salt', None); inv.pop('hash', None)
+            _save_invites(invites)
+        return invite_id, dict(inv)
+
+def reissue_guest_code(invite_id, hours=None):
+    """Fresh one-time code for an existing guest profile.
+
+    The old code stays disposed; workspace, profile, memory and used
+    allowance are untouched. Extends expiry when hours is given, or
+    by 24h when the profile had already expired.
+    """
+    invite_id = str(invite_id or '')
+    secret = secrets.token_urlsafe(18)
+    salt = secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac('sha256', secret.encode(), salt, 200_000)
+    now = time.time()
+    with _guest_lock:
+        invites = _load_invites(); inv = invites.get(invite_id)
+        if not inv or inv.get('revoked'):
+            return None
+        try:
+            _hours = min(720, max(1, int(hours))) if hours else None
+        except Exception:
+            _hours = None
+        if _hours:
+            inv['expires'] = max(float(inv.get('expires') or 0),
+                                 now + _hours * 3600)
+        elif float(inv.get('expires') or 0) <= now:
+            inv['expires'] = now + 24 * 3600
+        inv['one_time'] = True; inv['redeemed_at'] = None
+        inv['salt'] = base64.b64encode(salt).decode()
+        inv['hash'] = base64.b64encode(digest).decode()
+        _save_invites(invites)
+        out = {'id': invite_id, 'code': f'EVO-{invite_id}-{secret}',
+               'label': inv.get('label') or 'Guest',
+               'expires': inv['expires'],
+               'max_messages': inv.get('max_messages'), 'one_time': True}
+    guest_workspace(invite_id)
+    return out
 
 def consume_guest_message(invite_id):
     """Rate + total limit. Returns (ok, error)."""
@@ -1337,6 +1424,25 @@ def serve(agent_factory, port=8765, workspace=None):
                         'X-Evo-Tool': str(meta.get('tool') or ''),
                         'X-Evo-Activity': str(meta.get('activity') or 0),
                         'X-Evo-Shot-Ts': str(meta.get('shot_ts') or 0)})
+                if path == '/site-preview' or path.startswith('/site-preview/'):
+                    import website_adapter as _wa
+                    _ws = (guest_workspace(invite) if role == 'guest'
+                           else (workspace or WORKSPACE))
+                    _rel = path.removeprefix('/site-preview').lstrip('/')
+                    _body, _ctype = _wa.preview_file(_ws, _rel)
+                    # Preview is the connected site's own HTML/JS in a
+                    # floating frame: same-origin auth, no-store, and
+                    # frameable by Evo itself only.
+                    self.send_response(200)
+                    self.send_header('Content-Type', _ctype)
+                    self.send_header('Content-Length', str(len(_body)))
+                    self.send_header('Cache-Control', 'no-store')
+                    self.send_header('X-Content-Type-Options', 'nosniff')
+                    self.send_header('X-Frame-Options', 'SAMEORIGIN')
+                    self.send_header('Referrer-Policy', 'no-referrer')
+                    self.end_headers()
+                    self.wfile.write(_body)
+                    return
                 if path == '/dashboard':
                     return self._send(200, _dashboard(role, invite))
                 if path == '/files':
@@ -1429,7 +1535,7 @@ def serve(agent_factory, port=8765, workspace=None):
                 _login_fails[ip] = fails
                 if len(fails) >= 5:
                     return self._send(429, {'error': 'too many tries — wait 5 minutes'})
-                verified = verify_guest_code(data.get('code') or '')
+                verified = redeem_guest_code(data.get('code') or '')
                 if not verified:
                     fails.append(now)
                     return self._send(401, {'error': 'guest code not valid, expired or used up'})
@@ -1456,6 +1562,13 @@ def serve(agent_factory, port=8765, workspace=None):
                     if not revoke_guest_invite(str(data.get('id') or '')):
                         return self._send(404, {'error': 'no such invite'})
                     return self._send(200, {'ok': True,
+                                            'invites': list_guest_invites()})
+                if action == 'reissue':
+                    made = reissue_guest_code(str(data.get('id') or ''),
+                                              data.get('hours'))
+                    if not made:
+                        return self._send(404, {'error': 'no such invite'})
+                    return self._send(201, {'ok': True, 'invite': made,
                                             'invites': list_guest_invites()})
                 made = create_guest_invite(data.get('label'),
                                            data.get('hours') or 24,
@@ -1517,6 +1630,26 @@ def serve(agent_factory, port=8765, workspace=None):
                     ok, err = consume_guest_message(invite)
                     if not ok:
                         return self._send(429, {'error': err})
+                # Website adapter: connected-site talk is deterministic
+                # (connect/adapt/preview/publish-confirm/rollback), so a
+                # website owner never waits on the model to change a
+                # headline. Publish stays two-step approval in chat.
+                try:
+                    import website_adapter as _wa
+                    _ws = (guest_workspace(invite) if role == 'guest'
+                           else (workspace or WORKSPACE))
+                    _reply = _wa.handle_message(
+                        _ws, prompt, guest=(role == 'guest'))
+                    if _reply is not None:
+                        return self._send(202, {'job': _start_static_job(
+                            _reply, role=role, invite=invite,
+                            owner_key=self._owner())})
+                except ValueError as _e:
+                    return self._send(202, {'job': _start_static_job(
+                        str(_e), role=role, invite=invite,
+                        owner_key=self._owner())})
+                except Exception:
+                    pass  # adapter must never break chat
                 if _settings()['quiet']:
                     prompt = ('[Web quiet mode: outcome + proof only, '
                               'no code unless asked]\n' + prompt)

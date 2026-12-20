@@ -794,6 +794,9 @@ input[type="range"]{width:100%;accent-color:var(--green)}
 .bp-frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
   object-position:top center;opacity:0;transition:opacity .35s ease}
 .bp-frame img.on{opacity:1}
+.bp-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+.bp-frame iframe[hidden]{display:none}
+#browser-panel.preview .bp-frame img,#browser-panel.preview .bp-wait{display:none}
 .bp-frame:after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:16px;
   box-shadow:inset 0 0 90px rgba(0,0,0,.38)}
 .bp-wait{position:absolute;inset:0;display:grid;place-items:center;text-align:center;
@@ -1141,6 +1144,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
           <input class="field" id="set-token" type="password" placeholder="Token" autocomplete="off" style="margin-top:9px">
         </div>
         <div class="card setting" id="guest-card"><label>Guest invites</label>
+          <small>Codes are one-time: disposed after first login. The guest profile and session stay; generate a new code to let the same guest back in.</small>
           <input class="field" id="guest-label" type="text" placeholder="Name" autocomplete="off">
           <div class="row" style="margin-top:9px">
             <input class="field" id="guest-hours" type="number" value="24" min="1" max="720" aria-label="Hours" style="flex:1">
@@ -1218,6 +1222,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
     <div class="bp-frame">
       <div class="bp-wait" id="bp-wait"></div>
       <img id="bp-img" alt="Live view of EVO's browser">
+      <iframe id="bp-site" title="Connected website preview" hidden></iframe>
     </div>
     <div class="bp-keys" id="bp-keys">
       <span class="bp-status" id="bp-status">Tap a field, then type.</span>
@@ -2048,6 +2053,8 @@ async function ask(text, opts={}) {
       if (s.status === 'done') {
         setWorking(false); setMood('done', 2600);
         addMessage('evo', s.reply || '(no reply)');
+        if ((s.reply || '').includes('/site-preview/')
+            && typeof openSitePreview === 'function') openSitePreview();
         refreshGuestIdentity();
         refreshDashboard(false);
         return s.reply || '';
@@ -2728,8 +2735,26 @@ async function refreshGuestInvites() {
     for (const inv of d.invites || []) {
       const row = document.createElement('div'); row.className = 'list-item';
       const when = inv.expires ? new Date(inv.expires * 1000).toLocaleString() : '';
+      const codeState = inv.revoked ? 'Revoked'
+        : inv.redeemed ? 'Code used — profile/session live'
+        : inv.one_time ? 'One-time code unused' : 'Legacy code';
       row.innerHTML = `<div class="grow"><strong>${esc(inv.label)}</strong>
-        <small>${inv.active ? 'Active' : 'Ended'} · ${inv.used}/${inv.max_messages} · ${esc(when)}</small></div>`;
+        <small>${inv.active ? 'Active' : 'Ended'} · ${codeState} · ${inv.used}/${inv.max_messages} · ${esc(when)}</small></div>`;
+      if (!inv.revoked) {
+        const nb = document.createElement('button');
+        nb.className = 'btn small'; nb.type = 'button'; nb.textContent = 'New code';
+        nb.onclick = async () => {
+          nb.disabled = true;
+          try {
+            const d = await api('/guest-invites', {method:'POST',
+              body:JSON.stringify({action:'reissue', id:inv.id})});
+            $('guest-new-code').textContent = d.invite.code;
+            toast('New one-time code created');
+            refreshGuestInvites();
+          } catch (e) { toast(e.message); nb.disabled = false; }
+        };
+        row.appendChild(nb);
+      }
       if (inv.active) {
         const b = document.createElement('button');
         b.className = 'btn small danger'; b.type = 'button'; b.textContent = 'Revoke';
@@ -2755,7 +2780,7 @@ $('guest-create').onclick = async e => {
       hours:Number($('guest-hours').value || 24),
       max_messages:Number($('guest-max').value || 50)})});
     $('guest-new-code').textContent = d.invite.code;
-    toast('Guest code created');
+    toast('One-time guest code created');
     refreshGuestInvites();
   } catch (err) { toast(err.message); }
   finally { btn.disabled = false; }
@@ -2844,6 +2869,26 @@ $('save-settings').onclick = async e => {
 
 /* ---------- live browser panel ---------- */
 let bpOpen = false, bpMin = false, bpShotUrl = '', bpShotBusy = false, bpIdle = true;
+let bpPreview = false;
+function openSitePreview() {
+  /* Connected website, live in the floating panel beside chat. */
+  bpPreview = true;
+  openBrowserPanel();
+  const panel = $('browser-panel');
+  panel.classList.add('preview');
+  panel.classList.remove('idle', 'takeover', 'credential');
+  $('bp-live-label').textContent = 'PREVIEW';
+  $('bp-url').textContent = 'Your website — working copy';
+  const frame = $('bp-site');
+  frame.hidden = false;
+  frame.src = base() + '/site-preview/?t=' + Date.now();
+}
+function closeSitePreview() {
+  bpPreview = false;
+  $('browser-panel').classList.remove('preview');
+  const frame = $('bp-site');
+  frame.hidden = true; frame.removeAttribute('src');
+}
 let bpLastActivity = null, bpClosedAt = 0, bpStateTimer = 0, bpShotTimer = 0;
 
 function bpApplyMeta(m) {
@@ -2860,7 +2905,7 @@ function bpApplyMeta(m) {
     : 'Loading the last browser frame…';
 }
 async function bpPollShot() {
-  if (!bpOpen || bpMin || bpShotBusy) return;
+  if (!bpOpen || bpMin || bpShotBusy || bpPreview) return;
   bpShotBusy = true;
   try {
     const r = await fetch(base() + '/browser-shot?t=' + Date.now(),
@@ -2909,6 +2954,7 @@ function bpScheduleShot() {
   bpShotTimer = setTimeout(bpScheduleShot, bpTakeover ? 300 : bpIdle ? 2500 : 1000);
 }
 function openBrowserPanel() {
+  if (!bpPreview) closeSitePreview();
   bpOpen = true; bpMin = false;
   const panel = $('browser-panel');
   panel.style.left = panel.style.top = panel.style.right = '';
@@ -2923,6 +2969,7 @@ function openBrowserPanel() {
   bpScheduleShot();
 }
 function closeBrowserPanel() {
+  closeSitePreview();
   bpOpen = false;
   bpClosedAt = bpLastActivity || 0;
   const panel = $('browser-panel');

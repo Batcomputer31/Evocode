@@ -94,6 +94,11 @@ and tell EVO who created it and your rules.
   serves evonation.net via nginx with login-locked chat; or `evo --api`
   directly on your tailnet. Write actions pause for approval in the
   web UI, hard stops always block, login is rate-limited.
+  Guest codes are one-time: a fresh code is generated each time and
+  disposed after its first successful login, while the guest profile,
+  workspace and session persist; the owner generates a new code for
+  the same profile if that guest needs back in. Guest codes created
+  before one-time codes keep working until expiry, limit or revoke.
 
 ## Safety
 
