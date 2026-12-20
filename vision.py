@@ -18,8 +18,13 @@ def _facts(path):
     try:
         from PIL import Image
         with Image.open(path) as im:
+            small = im.convert('RGB').resize((32, 32))
+            colours = small.getcolors(1024) or []
+            top = sorted(colours, reverse=True)[:3]
+            palette = ', '.join(f'rgb{c}' for _, c in top)
             return (f'{path.name}: {im.format} {im.size[0]}x{im.size[1]}, '
-                    f'mode {im.mode}, {path.stat().st_size} bytes.')
+                    f'mode {im.mode}, {path.stat().st_size} bytes. '
+                    f'Dominant colours: {palette}.')
     except Exception as e:
         return f'{path.name}: {path.stat().st_size} bytes (no Pillow facts: {e}).'
 

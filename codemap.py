@@ -186,8 +186,10 @@ def search_code(query: str, root: Path = BASE, limit: int = 6) -> str:
                 scored.append((s + 1 + boost,
                                _chunk(root, name, sym['line'])))
         for t_ in info['tools']:
-            if any(t in t_['name'].lower() for t in terms):
-                scored.append((2, _chunk(root, name, t_['line'], span=1)))
+            exact = t_['name'].lower() in query.lower()
+            if exact or any(t in t_['name'].lower() for t in terms):
+                scored.append(((12 if exact else 2),
+                               _chunk(root, name, t_['line'], span=1)))
     # Direct evidence lines for behaviour questions (rate limit, auth…)
     behaviour = [t for t in terms if t in (
         'rate', 'limit', '429', 'auth', 'login', 'framework', 'flask',
