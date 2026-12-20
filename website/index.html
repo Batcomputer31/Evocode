@@ -3185,7 +3185,7 @@ async function bpPollState() {
       openBrowserPanel();             // EVO started browsing: watch it work
     }
     if (act > (bpLastActivity || 0)) bpLastActivity = act;
-    if (bpOpen) bpApplyMeta(st);
+    if (bpOpen && !bpPreview) bpApplyMeta(st);
     if (st.takeover) bpApplyTakeover(st.takeover);
     if (st.credential) bpApplyCredential(st.credential);
   } catch {}

@@ -163,6 +163,7 @@ TOOLS = [
     tool('audio_transcribe', 'Transcribe an audio file (wav/mp3/m4a/ogg/flac) to text with local whisper. Read-only.', {'path': 'Audio file path'}, ['path']),
     tool('image_generate', 'Generate an image locally with Stable Diffusion Turbo (CPU while the brain owns the GPU, CUDA only with free VRAM). Saves PNG to workspace/images. Approval required.', {'prompt': 'What to draw', 'steps': 'Optional steps 1-8, default 4', 'size': 'Optional square size 256-768, default 512', 'seed': 'Optional seed for reproducibility'}, ['prompt']),
     tool('credential_window', 'Open a private credential window in the browser panel for Bat to type a login himself. Values go to the encrypted vault/browser only; you never see them, only success/failure. Owner only. Approval required.', {'service':'Service name e.g. ird','label':'Optional display label','url':'Optional login page URL'}, ['service']),
+    tool('website', 'Website adapter: connect a real website (local folder, uploaded folder/zip, git repo or clone URL) and adapt it by conversation. action connect (source, optional name/deploy), status, adapt (instruction: colour, headline, title, menu item, hours, phone, email, replace text), edit (path/old/new exact), verify, publish (deploy copy or git commit/push, approval required), rollback. Every change snapshots first and is verified; preview at /site-preview/. Guests are boxed in their sandbox.', {'action':'connect, status, adapt, edit, verify, publish or rollback','source':'Website folder, uploaded zip, or git URL for connect','name':'Optional site name','deploy':'Optional deploy folder for publish','instruction':'Conversational change for adapt','path':'Site file for edit','old':'Exact existing text for edit','new':'Replacement text for edit','message':'Optional publish commit message'}, ['action']),
     tool('plugin_list', 'List drop-in plugin tools from plugins/ and any plugin errors. Read-only.', {}, []),
     tool('cache_stats', 'Show response/tool cache size. Read-only.', {}, []),
     tool('cache_clear', 'Clear the response/tool cache. Approval required.', {}, []),
@@ -241,6 +242,7 @@ _TOOL_ROUTES = [
  (('wifi','bluetooth','network'), ('wifi_','bluetooth_','vpn_')),
  (('schedule','remind','goal','skill','routine'), ('schedule_','list_schedules','cancel_schedule','goal_','skill_','routine')),
  (('plugin','cache'), ('plugin_list','cache_')),
+ (('website','web site','publish','deploy','headline','menu item','opening hours','roll back'), ('website',)),
  (('process','screenshot','sign','pdf','image','photo','vision','sandbox','document','docx','xlsx','pptx','odt','audio','zip','archive','upload','file',
    'eval','trace','clipboard','notify','dream','new workspace'),
   ('start_process','process_output','stop_process','desktop_screenshot',
@@ -4307,6 +4309,14 @@ def shed_run(agent, name, args):
                 + str(args.get('label') or args.get('service'))
                 + '. Bat types it himself; values never reach you. '
                 'Wait for the result in browser state.')
+    if name == 'website':
+        _action = str(args.get('action') or 'status').strip().lower()
+        if _action in ('connect', 'adapt', 'edit', 'publish', 'rollback') \
+                and not agent.approve(name, dict(args)):
+            return ACTION_DENIED
+        agent.check()
+        import website_adapter as _wa
+        return _wa.run(agent, args)
     if name == 'plugin_list':
         agent.check()
         import plugins as _pl

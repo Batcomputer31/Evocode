@@ -1480,6 +1480,53 @@ def gate_offline():
                            'anchor-placed, flattened, verified'))
     except Exception as _e:
         checks.append((False, f'breaking-point smoke: {_e}'))
+    try:
+        import website_adapter as _wa, tempfile as _wt, brain as _bp2
+        with _wt.TemporaryDirectory() as _wd:
+            _wd = Path(_wd); _ws = _wd / 'ws'; _ws.mkdir()
+            _site = _wd / 'cafe'; _site.mkdir()
+            (_site / 'index.html').write_text(
+                '<html><head><title>Kai</title>'
+                '<link rel="stylesheet" href="style.css"></head><body>'
+                '<h1>Fresh kai</h1><p>Opening hours: Mon-Fri 7-3</p>'
+                '<ul class="menu"><li>Flat white $5</li></ul>'
+                '</body></html>', encoding='utf-8')
+            (_site / 'style.css').write_text(
+                ':root{--accent:#2a7a4a}h1{color:var(--accent)}',
+                encoding='utf-8')
+            _r = _wa.handle_message(
+                _ws, f'connect my website {_site} deploy to {_wd}/live')
+            _wa.handle_message(_ws, 'make my website crimson')
+            _wa.handle_message(_ws, 'change the headline to Best brunch')
+            _wa.handle_message(_ws, 'add Kumara hash $18 to the menu')
+            _wa.handle_message(_ws, 'change hours to Mon-Sun 8am-4pm')
+            _ask = _wa.handle_message(_ws, 'publish my website')
+            _pub = _wa.handle_message(_ws, 'publish confirm')
+            _live = (_wd / 'live' / 'index.html').read_text(encoding='utf-8')
+            _css = (_wd / 'live' / 'style.css').read_text(encoding='utf-8')
+            _body, _ctype = _wa.preview_file(_ws, '')
+            _wa.handle_message(_ws, 'roll back my website')
+            _guest_escape = False
+            try:
+                _wa.connect(_ws, '/etc', guest=True)
+            except ValueError:
+                _guest_escape = True
+            checks.append(('Website connected: cafe' in _r
+                           and 'publish confirm' in _ask
+                           and 'hashes verified' in _pub
+                           and 'Best brunch' in _live
+                           and 'Kumara hash' in _live
+                           and 'Mon-Sun 8am-4pm' in _live
+                           and '#dc143c' in _css
+                           and b'Best brunch' in _body
+                           and _guest_escape
+                           and 'website' in [t['function']['name']
+                                             for t in _bp2.TOOLS],
+                           'website adapter: connect real site, adapt '
+                           'colour/headline/menu/hours, publish approval, '
+                           'preview, rollback, guest boxed'))
+    except Exception as _e:
+        checks.append((False, f'website adapter smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)
