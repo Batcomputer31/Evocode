@@ -1617,6 +1617,36 @@ def gate_offline():
     except Exception as _e:
         checks.append((False, f'guest-fix smoke: {_e}'))
     try:
+        import tempfile as _tf3
+        import brain as _br3, website_adapter as _wa3
+        _id3 = _br3.identity_answer(
+            'Who are you, what do you call me, and what is your '
+            'colour theme? Answer as a tidy numbered list 1 to 3.',
+            'Juniper', guest=True, theme='coral', call_them='Sofia')
+        with _tf3.TemporaryDirectory() as _d3:
+            _root3 = Path(_d3) / 'mysite'
+            _root3.mkdir()
+            (_root3 / 'index.html').write_text(
+                '<html><head><title>Old</title></head><body>'
+                '<h1>Old Headline</h1></body></html>')
+            _wa3.connect(_d3, 'mysite', guest=True)
+            _ad3 = _wa3.handle_message(
+                _d3, 'change the headline of my website to '
+                     'Fresh Headline', guest=True)
+            _html3 = (_root3 / 'index.html').read_text()
+            # connect copies into a working site; check preview source
+            _body3, _ct3 = _wa3.preview_file(_d3, '')
+        checks.append((_id3 == '1. I am Juniper.\n'
+                               '2. I call you Sofia.\n'
+                               '3. My colour theme is coral.'
+                       and 'Fresh Headline' in _ad3
+                       and b'Fresh Headline' in _body3,
+                       'guest menu fixes: identity/theme/call facts '
+                       'deterministic numbered, website headline '
+                       'natural phrasing adapts + previews'))
+    except Exception as _e:
+        checks.append((False, f'guest-menu-fix smoke: {_e}'))
+    try:
         import pressure as _press
         _r1 = _press.run_suite(seed=1, write=False)
         _r2 = _press.run_suite(seed=2, write=False)

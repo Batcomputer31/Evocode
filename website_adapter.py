@@ -675,9 +675,13 @@ def adapt(workspace, instruction):
                        if re.search(rf'\b{c}\b', low)), None)
         hexm = re.search(r'#[0-9a-f]{6}\b', low)
         headline = re.search(
-            r'headline\s+(?:to|says?|reading)\s+["\']?(.+?)["\']?$', text, re.I)
+            r'headline(?:\s+(?:of|on|for)\s+(?:my\s+|the\s+)?'
+            r'(?:website|site|page))?\s+(?:to|says?|reading)\s+'
+            r'["\']?(.+?)["\']?$', text, re.I)
         title = re.search(
-            r'(?:page\s+)?title\s+(?:to|says?)\s+["\']?(.+?)["\']?$', text, re.I)
+            r'(?:page\s+)?title(?:\s+(?:of|on|for)\s+(?:my\s+|the\s+)?'
+            r'(?:website|site|page))?\s+(?:to|says?)\s+'
+            r'["\']?(.+?)["\']?$', text, re.I)
         menu = re.search(
             r'add\s+["\']?(.+?)["\']?\s+to\s+(?:the\s+)?(?:menu|list|nav)',
             text, re.I)

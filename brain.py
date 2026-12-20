@@ -2600,6 +2600,31 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
     text = ' '.join(str(prompt or '').lower().split())
     if len(text) > 220 or _INSTRUCTION_RE.search(text):
         return None
+    # Guest identity facts (chosen agent name, what to call them,
+    # colour theme) are profile facts, never model guesses: a model
+    # round invented a theme colour here. Narrow identity questions
+    # only; website/site theme talk is the adapter's, not this.
+    if not re.search(r'\b(?:website|site|page)\b', text) and re.search(
+            r'who are you|what(?:.s| is) your name|your name\?'
+            r'|what do you call me|what(?:.s| is) my name|who am i'
+            r'|(?:colour|color) theme|theme (?:colour|color)'
+            r'|what colou?r are you', text):
+        _name = agent_name if agent_name and agent_name != 'EVO' else 'Evo'
+        _facts = []
+        if re.search(r'who are you|your name', text):
+            _facts.append(f'I am {_name}.')
+        if call_them and re.search(
+                r'what do you call me|my name|who am i', text):
+            _facts.append(f'I call you {call_them}.')
+        if re.search(r'colou?r|theme', text):
+            _theme = theme or ('green' if guest else '')
+            if _theme:
+                _facts.append(f'My colour theme is {_theme}.')
+        if _facts:
+            if re.search(r'numbered|tidy|list|1\s*(?:to|-)\s*\d', text):
+                return '\n'.join(
+                    f'{i}. {f}' for i, f in enumerate(_facts, 1))
+            return ' '.join(_facts)
     if not re.search(
             r'who (built|created|made) you|who is your (creator|builder)'
             r'|how long.*(building|built|ai|multi-agent)'

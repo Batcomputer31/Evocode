@@ -1027,13 +1027,21 @@ def _action(data, role='owner', invite=''):
     action = str(data.get('action') or '').strip().lower()
     if role == 'guest' and action not in (
             'sign_pdf', 'voice_sample', 'voice_speak'):
-        raise ValueError('guest sandbox: owner action not available')
+        raise PermissionError('guest sandbox: owner action not available')
     ws = str(guest_workspace(invite) if role == 'guest' else WORKSPACE)
     if action == 'sign_pdf':
         # Authenticated click in the web UI is the approval; uploads are
         # already quarantined and inputs must stay inside the workspace.
         import files as _files
-        spec = json.loads(str(data.get('value') or '{}'))
+        try:
+            spec = json.loads(str(data.get('value') or '{}'))
+        except ValueError:
+            raise ValueError('sign_pdf needs a PDF and a signature '
+                             'image — pick both files first')
+        if not isinstance(spec, dict) or not spec.get('pdf') \
+                or not spec.get('signature'):
+            raise ValueError('sign_pdf needs a PDF and a signature '
+                             'image — pick both files first')
         root = Path(ws).resolve()
 
         class _Stub:
@@ -1050,6 +1058,8 @@ def _action(data, role='owner', invite=''):
 
         text = _files.sign_pdf(_Stub(), spec)
         rel = text.split('Signed PDF saved: ', 1)[1].split(' (page', 1)[0]
+        # Never hand a guest (or anyone) the absolute host path.
+        text = text.replace(str(root) + '/', '')
         return {'title': 'Signed PDF', 'text': text,
                 'download': '/download?root=workspace&path='
                             + urllib.parse.quote(str(Path(rel).relative_to(root)))}
@@ -1854,11 +1864,16 @@ def serve(agent_factory, port=8765, workspace=None):
                     import onboarding as _onb_theme
                     colour = str(data.get('colour') or '').strip().lower()[:40]
                     hexv = str(data.get('hex') or '').strip().lower()
-                    if colour and colour not in _onb_theme.THEME_COLOURS \
-                            and colour not in _onb_theme.MULTI_COLOURS:
-                        return self._send(400, {'error': 'unknown colour'})
                     if hexv and not re.fullmatch(r'#[0-9a-f]{6}', hexv):
                         return self._send(400, {'error': 'bad hex colour'})
+                    # Any colour name works when the page sends its
+                    # resolved hex (chartreuse, rebeccapurple, ...);
+                    # a bare unknown name with no hex is still refused.
+                    if colour and colour not in _onb_theme.THEME_COLOURS \
+                            and colour not in _onb_theme.MULTI_COLOURS \
+                            and not (hexv and re.fullmatch(
+                                r'[a-z][a-z -]{0,39}', colour)):
+                        return self._send(400, {'error': 'unknown colour'})
                     if not colour and not hexv:
                         return self._send(400, {'error': 'colour required'})
                     if colour and not hexv:
@@ -1933,6 +1948,8 @@ def serve(agent_factory, port=8765, workspace=None):
                          'status': str(data.get('status') or ''),
                          'detail': str(data.get('detail') or '')[:1000]})
                     return self._send(200, {'ok': True, 'text': text})
+            except PermissionError as e:
+                return self._send(403, {'error': str(e)})
             except (ValueError, KeyError) as e:
                 return self._send(400, {'error': str(e).strip("'")})
             except Exception as e:

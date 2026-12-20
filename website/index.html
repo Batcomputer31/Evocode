@@ -1986,7 +1986,7 @@ function setWorking(on) {
 }
 async function ask(text, opts={}) {
   let prompt = String(text ?? $('prompt').value).trim();
-  const colourAsk = prompt.match(/^(?:go|make it|theme|colour|color)\s+([a-z]+|#[0-9a-f]{6})\.?$/i);
+  const colourAsk = prompt.match(/^(?:go|make it|theme|colour|color)\s+([a-z]+(?: [a-z]+)?|#[0-9a-f]{6})\.?$/i);
   if (colourAsk && applyColourTheme(colourAsk[1])) {
     $('prompt').value = ''; showView('chat');
     addMessage('me', prompt);
