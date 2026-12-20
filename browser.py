@@ -1093,7 +1093,7 @@ def browser_run(name, args, ws):
                 url = tabs[i - 1].url; tabs[i - 1].close()
                 rest = page.tabs()
                 if not rest:
-                    pg = page()  # fresh blank tab keeps browser alive
+                    page()  # fresh blank tab keeps browser alive
                     return 'Closed tab %d (%s). No tabs left; blank tab open.' % (i, url)
                 page.set_active(rest[-1])
                 return 'Closed tab %d (%s). %d tab(s) left, active: %s' % (i, url, len(rest), rest[-1].url)

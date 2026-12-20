@@ -129,8 +129,6 @@ def _register_mcp_server(reg, server, spec):
                      f"MCP tool {t['name']} from server {server}. " + str(t.get('description') or '')[:200],
                      {'args_json': 'JSON object of tool arguments'}, [], handler)
 
-import shutil
-from pathlib import Path
 _connector_reg = _ConnectorRegistry()
 _connector_reg.register('connector_status', 'List loaded connectors (builtins + MCP servers) and any load errors.', {}, [], _connector_status)
 _connector_reg.register('connector_http_fetch', 'Fetch an http(s) URL via the connector layer (GET, capped). Approval required.', {'url': 'http(s) URL'}, ['url'], _connector_http_fetch)
@@ -584,7 +582,6 @@ def init_tools(tools_list):
 
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
-from pathlib import Path
 
 _TOR = [False]
 

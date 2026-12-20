@@ -1200,6 +1200,8 @@ def serve(agent_factory, port=8765, workspace=None):
             self.send_header('Permissions-Policy',
                              'camera=(), geolocation=(), microphone=(self)')
             self.send_header('Cross-Origin-Opener-Policy', 'same-origin')
+            self.send_header('Strict-Transport-Security',
+                             'max-age=31536000; includeSubDomains')
 
         def _send(self, code, obj, cookie=None):
             body = json.dumps(obj).encode()
@@ -1299,6 +1301,20 @@ def serve(agent_factory, port=8765, workspace=None):
 
         def do_OPTIONS(self):
             self._send(204, {})
+
+        def do_HEAD(self):
+            # Same headers as GET, no body (was 501: BaseHTTPRequestHandler
+            # default). Capture the GET response and send only its head.
+            import io as _io
+            _real = self.wfile
+            self.wfile = _io.BytesIO()
+            try:
+                self.do_GET()
+                _raw = self.wfile.getvalue()
+            finally:
+                self.wfile = _real
+            _head = _raw.split(b'\r\n\r\n', 1)[0] + b'\r\n\r\n'
+            self.wfile.write(_head)
 
         def do_GET(self):
             parsed = urllib.parse.urlparse(self.path)

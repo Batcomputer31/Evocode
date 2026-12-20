@@ -9,7 +9,6 @@ import uuid as _tracker_uuid
 from pathlib import Path
 
 # ===== TRACKER (folded in): tasks + sessions, atomic JSON, corrupt-file backup =====
-import uuid as _tracker_uuid
 
 _TRACKER_BASE = Path(__file__).parent / 'data'
 def _tasks_file(): return Path(os.environ.get('EVO_TASKS_FILE') or _TRACKER_BASE / 'tasks.json').expanduser()

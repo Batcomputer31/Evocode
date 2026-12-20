@@ -1,7 +1,7 @@
 """EVO plans: scheduler, background queue, goals, skills, daemon.
 Task tracking lives in task_manager.py."""
-import datetime, json, os, re, threading, time
-import tempfile, uuid as _uuid
+import datetime, json, os, re
+import uuid as _uuid
 from pathlib import Path
 
 from memory import (_EVO_BASE, _store_lock, _store, _json_load, _json_save,

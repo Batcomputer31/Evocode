@@ -33,7 +33,7 @@ def scan(seconds=8):
         secs = max(2, min(30, int(seconds)))
     except (TypeError, ValueError):
         secs = 8
-    out = _run(['--timeout', str(secs), 'scan', 'on'], timeout=secs + 10)
+    _run(['--timeout', str(secs), 'scan', 'on'], timeout=secs + 10)
     devices = _run(['devices'])
     return f'Scan {secs}s done.\n{devices}'
 

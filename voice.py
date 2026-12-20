@@ -381,7 +381,6 @@ def _qwen_synth(text, path, cfg):
 
 def _kokoro_synth(text, path, voice_name, kokoro_voice, cfg):
     """Natural local voice: Kokoro-82M ONNX, no cloud, no paid service."""
-    import wave
     try:
         from kokoro_onnx import Kokoro
     except ImportError as e:

@@ -14,7 +14,7 @@ import time
 import urllib.error
 import urllib.request
 from functools import lru_cache
-from memory import MemoryMixin, get_credential, memory_dream, memory_lock
+from memory import MemoryMixin, get_credential, memory_dream
 from agent import (ACTION_DENIED, ApprovalDenied, SpawnMixin, _cap, _msg_tokens,
                    context_budget, tools_tokens)
 from security import READ_ONLY_TOOLS, _hard_stopped, _touches_secret, is_safe_tool
@@ -2396,7 +2396,8 @@ def remember_instruction(prompt, memory_path):
     return (('Stored in memory: ' if added else 'Already in memory: ')
             + note + '\nProof: read back from MEMORY.md this turn.')
 
-def identity_answer(prompt, agent_name='Evo', guest=False, theme=''):
+def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
+                    call_them=''):
     """Identity/portfolio facts, fast: single source onboarding.py."""
     text = ' '.join(str(prompt or '').lower().split())
     if len(text) > 220 or _INSTRUCTION_RE.search(text):
@@ -2422,7 +2423,30 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme=''):
                         "running locally on Bat's own machine.")
         if theme and ('colour' in text or 'color' in text or 'theme' in text):
             text_out += f' My name is {name} and my colour theme is {theme}.'
-        if guest:
+        # Multi-part asks: answer every part, never steamroller.
+        if call_them and re.search(
+                r"what(?:'s| is) my name|who am i|my name\?", text):
+            text_out += f' Your name is {call_them}.'
+        _num = re.search(
+            r'(?:exactly\s+)?(\d|one|two|three|four|five)\s+'
+            r'(?:tidy\s+)?(?:numbered\s+)?(?:items|points|lines)', text)
+        if _num:
+            _words = {'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5}
+            _want = _words.get(_num.group(1), None)
+            if _want is None:
+                _want = int(_num.group(1))
+            _facts = [f"I'm {name}, built by Bat.",
+                      'Built on Linux and Python, running locally on '
+                      "Bat's own machine.",
+                      'Bat has been building AI and multi-agent systems '
+                      'for about two years.']
+            if call_them:
+                _facts.append(f'Your name is {call_them}.')
+            if theme:
+                _facts.append(f'My colour theme is {theme}.')
+            text_out = '\n'.join(
+                f'{i}. {f}' for i, f in enumerate(_facts[:_want], 1))
+        if guest or _num:
             return text_out
         return (text_out + '\nProof: onboarding.py '
                 'portfolio_text, the single portfolio source.')
@@ -2567,7 +2591,7 @@ class Agent(MemoryMixin, SpawnMixin):
             import connectors as _gc
             _names = set()
             try:
-                import api as _gapi, json as _gj
+                import json as _gj
                 from cryptography.fernet import Fernet as _GF
                 _ws = self.workspace
                 _kp, _sp = _ws / '.connector-key', _ws / '.connectors.enc'
@@ -3466,7 +3490,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         the model. Facts come from live code, never memory."""
         _ident = identity_answer(prompt, getattr(self, 'agent_name', 'Evo'),
                                 guest=bool(getattr(self, 'guest', False)),
-                                theme=getattr(self, 'theme_colour', ''))
+                                theme=getattr(self, 'theme_colour', ''),
+                                call_them=getattr(self, 'call_them', ''))
         if _ident:
             return _ident
         # Research prompts are never fast-answered: they need live
@@ -4305,6 +4330,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _ctx = self._volatile_context(prompt)
         start = len(self.messages)
         _call_counts = {}
+        _research_calls = 0
+        _research_q_turn = bool(re.search(
+            r'\b(research|compare|look up|find out|treaty|history of|'
+            r'when was|who was|what happened)\b', str(prompt or ''), re.I))
         _continue_retries = 0
         _clarify_retries = 0
         _missing_retries = 0
@@ -4517,6 +4546,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         self.messages.append({'role': 'assistant', 'content': final})
                         self.emit('final', final)
                         return
+                    if getattr(self, 'guest', False):
+                        message['content'] = '\n'.join(
+                            ln for ln in str(
+                                message.get('content') or '').splitlines()
+                            if not ln.strip().startswith(
+                                ('Handoff:', 'Proof:')))
                     try:
                         import problem_solving as _ps
                         message['content'] = _ps.clean_reply(
@@ -4536,8 +4571,24 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     _cs(prompt, self.messages, self.workspace)
                     _key = name + '|' + json.dumps(args, sort_keys=True, default=str)
                     _call_counts[_key] = _call_counts.get(_key, 0) + 1
+                    if name in ('web_search', 'browser_search',
+                                'read_webpage', 'browser_text',
+                                'browser_open', 'browser_reader'):
+                        _research_calls += 1
                     try:
-                        if _call_counts[_key] > 2 and name not in ('process_output',):
+                        if (_research_q_turn and _research_calls > 8
+                                and name in ('web_search', 'browser_search',
+                                             'read_webpage', 'browser_text',
+                                             'browser_open', 'browser_reader')):
+                            result = ('Research budget reached (8 source calls '
+                                      'this turn). Stop searching. Answer now '
+                                      'from the sources already read, as tidy '
+                                      'numbered items, citing at least two '
+                                      'distinct source URLs you actually read; '
+                                      'if only one source was read, say so '
+                                      'plainly. No status summary, no handoff '
+                                      'or internal lines.')
+                        elif _call_counts[_key] > 2 and name not in ('process_output',):
                             result = ('Duplicate tool call blocked: this exact action already ran twice '
                                       'this turn. It is done — do not repeat it; finish with the outcome.')
                         else:
@@ -4548,6 +4599,19 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         result = f'Error: {e}'
                     self.messages.append({'role': 'tool', 'tool_call_id': call['id'], 'content': _cap(result, 6000) if isinstance(result, str) else result})
                     self.emit('result', result)
+                    if isinstance(result, ApprovalDenied) and _research_q_turn \
+                            and name.startswith('browser_'):
+                        # Research must not dead-end on a browser approval
+                        # wall (guest audit: 161s, no answer). Fall back to
+                        # sources already read via web_search/read_webpage.
+                        self.messages.append({'role': 'user', 'content':
+                            'That browser action needs approval that is not '
+                            'available. Do not retry it or use browser tools '
+                            'again this turn. Answer now from the sources '
+                            'already read with web_search/read_webpage, tidy '
+                            'numbered, citing at least two distinct URLs you '
+                            'actually read; if fewer, say so plainly.'})
+                        continue
                     if isinstance(result, ApprovalDenied):
                         final = 'I stopped because approval was declined or unavailable. I will not retry that action or work around the approval.'
                         self.messages.append({'role': 'assistant', 'content': final})
@@ -4970,7 +5034,7 @@ def shed_run(agent, name, args):
         if getattr(agent, 'guest', False):
             return 'Credential window is owner-only; guests cannot capture credentials.'
         import browser as _browser
-        out = _browser.credential_request_start(
+        _browser.credential_request_start(
             args.get('service'), 'owner', args.get('label'), args.get('url'))
         return ('Private credential window open in the browser panel for '
                 + str(args.get('label') or args.get('service'))

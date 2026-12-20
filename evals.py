@@ -744,6 +744,19 @@ def gate_offline():
                        and _drift['stale_core'] == ['also_missing']
                        and len(_brain2.tool_registry()) == _reg['total'],
                        'tool registry audit live; permission/core drift caught'))
+        import ast as _ast
+        from pathlib import Path as _P
+        _bsrc = (_P(__file__).parent / 'brain.py').read_text(encoding='utf-8')
+        _lits = {n.value for n in _ast.walk(_ast.parse(_bsrc))
+                 if isinstance(n, _ast.Constant)
+                 and isinstance(n.value, str) and n.lineno > 300}
+        _no_handler = [t['function']['name'] for t in _brain2.TOOLS
+                       if t['function']['name'] not in _lits
+                       and not t['function']['name'].startswith(
+                           ('browser_', 'connector_'))]
+        checks.append((not _no_handler,
+                       'every registered tool has a dispatch handler '
+                       f'(missing: {_no_handler})'))
         _msgs13 = [{'role': 'user',
                     'content': 'audit modules tools memory caretaker'}]
         _routed13 = _agent_mod.tools_tokens(_msgs13)
@@ -1596,7 +1609,6 @@ def gate_offline():
         checks.append(('delete_file' in _names,
                        'breaking-point: delete_file tool registered, '
                        'gated, workspace-confined'))
-        import vision as _vis
         _vm = Path.home() / 'models' / 'vision' / 'SmolVLM-500M-Q8_0.gguf'
         checks.append((_vm.is_file() and 'SmolVLM' in Path('vision.py').read_text(),
                        'breaking-point: local SmolVLM vision model '

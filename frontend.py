@@ -5,7 +5,6 @@ import os
 import shutil
 import sys
 import threading
-import time
 import urllib.error
 import urllib.request
 
@@ -196,7 +195,7 @@ def banner():
                 time.sleep(0.05)
             rewind()
             show([starry(line, 999, 0.025) for line in out])
-            import os, platform, subprocess, json, urllib.request
+            import os, platform, subprocess
             results = {}
             def check(label, fn):
                 try:
