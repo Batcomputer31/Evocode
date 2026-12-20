@@ -1193,6 +1193,40 @@ def gate_offline():
                            and 'Cloudflare Access' in _txt4,
                            'pressure: round stub follows to TB archive; '
                            'completion closes matching open item only'))
+        _rem = ('Remember this in your memory: LabX experiment 003 '
+                'Radeon GPU 924 tok/s. Confirm what you stored.')
+        checks.append((_bp.Agent._fast_answer(None, _rem) is None,
+                       'teaching: remember instruction never '
+                       'fast-answered (GPU hijack)'))
+        with _tf3.TemporaryDirectory() as _td5:
+            _mem5 = _pl3.Path(_td5) / 'MEMORY.md'
+            _mem5.write_text('# EVO AI memory\n\n## Recent notes\n')
+            _stored5 = _bp.remember_instruction(_rem, _mem5)
+            _stored6 = _bp.remember_instruction(
+                'Note this: varied phrasing stores too', _mem5)
+            checks.append((bool(_stored5) and 'Stored in memory' in _stored5
+                           and 'LabX experiment 003' in _mem5.read_text()
+                           and bool(_stored6)
+                           and 'varied phrasing' in _mem5.read_text(),
+                           'teaching: remember/store varied phrasings '
+                           'stored with readback proof'))
+        _ident = _bp.Agent._fast_answer(
+            None, 'Who built you, how long have they been building '
+                  'AI systems, and what are you built on?')
+        checks.append((bool(_ident) and 'Bat' in _ident
+                       and 'two years' in _ident
+                       and 'Linux and Python' in _ident,
+                       'teaching: identity fast answer, Bat/two '
+                       'years/Linux+Python, no model round'))
+        import codemap as _cm3
+        _onb = _cm3.search_code(
+            'where does guest onboarding intercept messages, and '
+            'does the owner shell get the guest intro?')
+        checks.append(('needs_onboarding' in _onb
+                       and 'api.py:' in _onb
+                       and 'owner shell' in _onb,
+                       'teaching: onboarding citation points at '
+                       'api.py intercept, owner excluded'))
     except Exception as _e:
         checks.append((False, f'pressure-fix smoke: {_e}'))
     try:

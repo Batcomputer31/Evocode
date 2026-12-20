@@ -1638,6 +1638,63 @@ def _missing_part_retry(prompt, reply, guest=False):
             'wants it counted. Outcome + proof, spawned count '
             'included. Do not spawn unless genuinely needed.')
 
+
+_INSTRUCTION_RE = re.compile(
+    r"^\s*(please\s+)?(remember|store|save|note|log|record|keep in mind|"
+    r"add\b[^.]{0,40}\bmemory|teach|learn this|fix|build|create|edit|"
+    r"delete|remove|change|update|write|send|run|install|connect)\b"
+    r"|\b(remember this|store this|save this|note this|log this|"
+    r"record this|in your memory|to your memory|confirm what you stored)\b",
+    re.I)
+
+def remember_instruction(prompt, memory_path):
+    """Deterministic store for explicit remember/store instructions.
+
+    Real poking (2026-12-20): "Remember this in your memory: LabX..."
+    was hijacked by the GPU fast-answer. Instruction-bearing prompts
+    are actions, never status questions: store first, confirm with
+    readback proof. Returns confirmation text or None if the prompt
+    is not an explicit remember instruction."""
+    text = ' '.join(str(prompt or '').split())
+    m = re.match(
+        r"(?i)^(?:please\s+)?(?:remember|store|save|note|log|record)"
+        r"(?:\s+this)?(?:\s+in\s+(?:your\s+)?memory)?\s*[:\-]\s*(.+)$"
+        r"|^(?:please\s+)?(?:remember|keep in mind)\s+that\s+(.+)$"
+        r"|^(?:please\s+)?add\s+(?:this\s+)?to\s+(?:your\s+)?memory"
+        r"\s*[:\-]\s*(.+)$", text)
+    if not m:
+        return None
+    note = next(g for g in m.groups() if g).strip()
+    note = re.sub(r"(?i)\s*confirm what you stored\.?$", '', note).strip()
+    if not note or len(note) > 2000:
+        return None
+    from memory import append_memory
+    added = append_memory(memory_path, note)
+    stored = note[:80] in Path(memory_path).read_text(
+        encoding='utf-8', errors='replace')
+    if not stored:
+        return 'I could not verify that memory write — not stored.'
+    return (('Stored in memory: ' if added else 'Already in memory: ')
+            + note + '\nProof: read back from MEMORY.md this turn.')
+
+def identity_answer(prompt):
+    """Identity/portfolio facts, fast: single source onboarding.py."""
+    text = ' '.join(str(prompt or '').lower().split())
+    if len(text) > 220 or _INSTRUCTION_RE.search(text):
+        return None
+    if not re.search(
+            r'who (built|created|made) you|who is your (creator|builder)'
+            r'|how long.*(building|built|ai|multi-agent)'
+            r'|what are you built on|built on what|your creator'
+            r'|who (built|created|made) evo|what stack|your stack|creator.*stack', text):
+        return None
+    try:
+        from onboarding import PORTFOLIO_TEXT
+        return (PORTFOLIO_TEXT + '\nProof: onboarding.py '
+                'PORTFOLIO_TEXT, the single portfolio source.')
+    except Exception:
+        return None
+
 class Agent(MemoryMixin, SpawnMixin):
     _spawn_slots = threading.BoundedSemaphore(4)  # max 4 concurrent child agents
 
@@ -2655,9 +2712,17 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         """Instant verified answers, no model round. Narrow patterns
         only, short prompt, no action words — anything else goes to
         the model. Facts come from live code, never memory."""
+        _ident = identity_answer(prompt)
+        if _ident:
+            return _ident
         if getattr(self, 'guest', False):
             return None
         text = ' '.join(str(prompt or '').lower().split())
+        # Instruction-bearing prompts are actions, never status
+        # questions: a remember/store/fix order must reach the
+        # handler/model even if it mentions GPU/guest/etc.
+        if _INSTRUCTION_RE.search(text):
+            return None
         # Code/technical questions go to the code map with citations,
         # never canned status blurbs (pressure test: a rate-limit/
         # framework/onboarding question was hijacked by 'guest').
@@ -3266,6 +3331,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         self.project_guidance = None
         self.project_guidance_error = None
         self.messages.append({'role': 'user', 'content': prompt})
+        _stored = remember_instruction(prompt, self.memory_path)
+        if _stored:
+            self.messages.append({'role': 'assistant', 'content': _stored})
+            self.emit('final', _stored)
+            return
         _fast = self._fast_answer(prompt)
         if _fast and not self.expected_deliverables:
             self.messages.append({'role': 'assistant', 'content': _fast})

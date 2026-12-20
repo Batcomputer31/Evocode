@@ -106,6 +106,16 @@ def _facts(root: Path, modules: dict) -> list[dict]:
                                   'OpenAI-compatible on port 8081',
                           'cite': f'brain.py:{i}'})
             break
+    for i, line in enumerate(api, 1):
+        if 'needs_onboarding(_ws)' in line and 'if' in line:
+            facts.append({'fact': 'guest onboarding intercepts in '
+                                  'api.py /chat for role==guest only: '
+                                  'needs_onboarding/handle_message run '
+                                  'before the model and before message '
+                                  'allowance is consumed; owner shell '
+                                  'never gets the guest intro',
+                          'cite': f'api.py:{i}'})
+            break
     tools = sum(len(m.get('tools', [])) for m in modules.values())
     facts.append({'fact': f'{len(modules)} root Python modules, '
                           f'{tools} tool() schemas declared in code',
@@ -160,7 +170,7 @@ def search_code(query: str, root: Path = BASE, limit: int = 6) -> str:
     for fact in index['facts']:
         score = sum(t in fact['fact'].lower() for t in terms)
         if score:
-            scored.append((score + 2, f"FACT: {fact['fact']} [{fact['cite']}]"))
+            scored.append((score + 6, f"FACT: {fact['fact']} [{fact['cite']}]"))
     for name, info in index['modules'].items():
         hay = f"{name} {info['doc']}".lower()
         score = sum(t in hay for t in terms)
@@ -169,7 +179,12 @@ def search_code(query: str, root: Path = BASE, limit: int = 6) -> str:
         for sym in info['symbols']:
             s = sum(t in sym['name'].lower() for t in terms)
             if s:
-                scored.append((s + 1, _chunk(root, name, sym['line'])))
+                boost = 5 if ('onboarding' in terms and name in
+                              ('api.py', 'onboarding.py') and
+                              sym['name'] in ('needs_onboarding',
+                                              'handle_message')) else 0
+                scored.append((s + 1 + boost,
+                               _chunk(root, name, sym['line'])))
         for t_ in info['tools']:
             if any(t in t_['name'].lower() for t in terms):
                 scored.append((2, _chunk(root, name, t_['line'], span=1)))
@@ -182,12 +197,22 @@ def search_code(query: str, root: Path = BASE, limit: int = 6) -> str:
             for i, line in enumerate(
                     (root / name).read_text(errors='replace').splitlines(), 1):
                 low = line.lower()
-                if sum(t in low for t in behaviour) >= min(2, len(behaviour)):
-                    scored.append((3, _chunk(root, name, i, span=1)))
+                hits = sum(t in low for t in behaviour)
+                if hits >= min(2, len(behaviour)):
+                    score = 3 + hits
+                    if 'onboarding' in terms:
+                        if 'needs_onboarding' in low or \
+                                'handle_message' in low:
+                            score += 6
+                        elif name not in ('api.py', 'onboarding.py'):
+                            score -= 2
+                    scored.append((score, _chunk(root, name, i, span=1)))
     scored.sort(key=lambda x: -x[0])
     seen, out = set(), []
     for _, text in scored:
-        key = text[:80]
+        m = re.match(r'\[([a-z0-9_]+\.py) lines (\d+)-', text)
+        key = (f"{m.group(1)}:{int(m.group(2)) // 4}"
+               if m else text[:80])
         if key not in seen:
             seen.add(key)
             out.append(text)
