@@ -1281,6 +1281,27 @@ def gate_offline():
     except Exception as _e:
         checks.append((False, f'pressure-fix smoke: {_e}'))
     try:
+        import tempfile as _tf
+        import onboarding as _ob
+        with _tf.TemporaryDirectory() as _d:
+            _r1 = _ob.handle_message(_d, 'hi')
+            _r2 = _ob.handle_message(_d, 'Aroha')
+            _r3 = _ob.handle_message(_d, 'Steve')
+            _r4 = _ob.handle_message(_d, 'crimson')
+            checks.append((_r1.startswith('Hi.')
+                           and 'Nice to meet you, Aroha' in _r2
+                           and "My name's Evo" in _r2
+                           and 'Steve it is' in _r3
+                           and "Don't like green" in _r3
+                           and _r4.startswith('Crimson it is')
+                           and 'IRD' in _r4 and 'Linux and Python' in _r4
+                           and _ob.identity(_d) == ('Steve', 'Aroha')
+                           and _ob.theme(_d)[0] == 'crimson',
+                           'onboarding: Bat script, dynamic colour '
+                           'theme, per-guest identity'))
+    except Exception as _e:
+        checks.append((False, f'onboarding smoke: {_e}'))
+    try:
         import pressure as _press
         _r1 = _press.run_suite(seed=1, write=False)
         _r2 = _press.run_suite(seed=2, write=False)

@@ -27,6 +27,8 @@ POST /agents/delete   -> remove a finished agent thread (auth)
 GET  /browser-shot    -> live browser frame jpeg + meta headers (auth)
 POST /browser-connect -> phone takeover login start (auth + step-up)
 POST /browser-input   -> forwarded tap/type, never logged (auth + lease)
+POST /credential-request -> private credential window start (owner + step-up)
+POST /credential-submit  -> values to vault/browser only, never logged (owner)
 Password: evo --web-password stores only a salted PBKDF2 hash in
 data/web-auth.json (0600, git-ignored), never plaintext. Login is
 rate-limited per address. Token alternative: EVO_API_TOKEN env/vault.
@@ -1286,9 +1288,12 @@ def serve(agent_factory, port=8765, workspace=None):
                         import onboarding as _onb
                         _ws = guest_workspace(invite)
                         _agent, _call = _onb.identity(_ws)
+                        _cname, _chex = _onb.theme(_ws)
                         out['guest']['onboarding'] = {
                             'needed': _onb.needs_onboarding(_ws),
-                            'agent_name': _agent, 'call_them': _call}
+                            'agent_name': _agent, 'call_them': _call,
+                            'theme_colour': _cname,
+                            'theme_hex': _chex}
                     except Exception:
                         pass
                 return self._send(200, out)
@@ -1536,6 +1541,37 @@ def serve(agent_factory, port=8765, workspace=None):
                     except browser.LeaseConflict as e:
                         return self._send(409, {'error': str(e)})
                     return self._send(200, out)
+                if self.path in ('/credential-request',
+                                 '/credential-submit',
+                                 '/credential-cancel'):
+                    import browser
+                    if role != 'owner':
+                        return self._send(403, {'error': 'owner only'})
+                    if self.headers.get('X-Evo-Connect') != '1':
+                        return self._send(403, {'error': 'missing connect header'})
+                    origin = self.headers.get('Origin', '')
+                    if origin and not _origin_allowed(
+                            origin, self.headers.get('Host', '')):
+                        return self._send(403, {'error': 'origin not allowed'})
+                    try:
+                        if self.path == '/credential-request':
+                            if not self._step_up_ok(data):
+                                return self._send(403, {'error':
+                                    'step-up failed — re-enter your EVO password'})
+                            out = browser.credential_request_start(
+                                data.get('service'), self._owner(),
+                                data.get('label'), data.get('url'))
+                        elif self.path == '/credential-submit':
+                            out = browser.credential_submit(
+                                str(data.get('session') or ''), self._owner(),
+                                data.get('username'), data.get('password'),
+                                save=data.get('save') is not False)
+                        else:
+                            out = browser.credential_cancel(
+                                str(data.get('session') or ''), self._owner())
+                    except browser.LeaseConflict as e:
+                        return self._send(409, {'error': str(e)})
+                    return self._send(200, out)
                 if self.path == '/agents/delete':
                     from agent import live_agent_delete
                     if not live_agent_delete(str(data.get('id') or '')):
@@ -1546,6 +1582,29 @@ def serve(agent_factory, port=8765, workspace=None):
                         data, guest_workspace(invite) if role == 'guest' else None))
                 if self.path == '/settings':
                     return self._send(200, _update_settings(data))
+                if self.path == '/theme':
+                    colour = str(data.get('colour') or '').strip().lower()[:40]
+                    hexv = str(data.get('hex') or '').strip().lower()
+                    if not colour and not hexv:
+                        return self._send(400, {'error': 'colour required'})
+                    if role == 'guest':
+                        import onboarding as _onb
+                        _ws = guest_workspace(invite)
+                        _prof = _onb.load_profile(_ws) or {}
+                        _prof['theme_colour'] = colour or hexv
+                        if re.fullmatch(r'#[0-9a-f]{6}', hexv):
+                            _prof['theme_hex'] = hexv
+                        else:
+                            _prof.pop('theme_hex', None)
+                        _onb.save_profile(_ws, _prof)
+                    else:
+                        _vals = _settings()
+                        if re.fullmatch(r'#[0-9a-f]{6}', hexv):
+                            _vals['mood_color'] = hexv
+                            _vals['mood'] = 'custom'
+                        _save_settings(_vals)
+                    return self._send(200, {'ok': True,
+                                            'colour': colour, 'hex': hexv})
                 if self.path == '/action':
                     return self._send(200, _action(data, role, invite))
                 if self.path == '/tasks':

@@ -809,6 +809,18 @@ input[type="range"]{width:100%;accent-color:var(--green)}
   background:rgba(0,0,0,.72);color:var(--muted);font-weight:750}
 .bp-keys .bp-status{flex:1 1 100%;color:var(--muted);font-size:13px;font-weight:700}
 .bp-frame.takeover{cursor:pointer}
+
+.bp-cred{display:none;gap:8px;padding:12px 2px 2px;flex-wrap:wrap;align-items:center}
+#browser-panel.credential .bp-cred{display:flex}
+.bp-cred .bp-private{flex:1 1 100%;color:var(--gold2,#d8b84a);font-size:13px;font-weight:800}
+.bp-cred input{flex:1 1 150px;min-width:0;padding:11px 12px;border-radius:11px;border:1px solid var(--line2);background:rgba(0,0,0,.86);color:var(--text)}
+.bp-cred button{padding:10px 14px;border-radius:11px;border:1px solid var(--gold);background:var(--panel2);color:var(--text);font-weight:850}
+.bp-cred label{color:var(--muted);font-size:13px;font-weight:750}
+.voice-card{transition:transform .55s cubic-bezier(.22,.9,.26,1),opacity .35s ease}
+body.voice-open.browser-open #browser-panel{z-index:72}
+body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);transform-origin:top center}
+@media (max-width:900px){body.voice-open.browser-open .voice-card{transform:translateY(58dvh) scale(.62)}}
+
 @media (max-width:900px){
   #browser-panel{left:auto;right:10px;top:10px;width:75vw;height:75dvh;min-width:0;
     border-radius:20px;transform:translateY(-14px) scale(.985)}
@@ -1191,6 +1203,8 @@ input[type="range"]{width:100%;accent-color:var(--green)}
       <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
       <span id="bp-url">about:blank</span>
     </div>
+    <button class="bp-btn" id="bp-min" type="button" aria-label="Minimise browser panel" title="Minimise"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    <button class="bp-btn" id="bp-expand" type="button" aria-label="Expand browser panel" title="Expand"><svg viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg></button>
     <button class="bp-btn" id="bp-close" type="button" aria-label="Close browser panel" title="Close">
       <svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
     </button>
@@ -1211,6 +1225,15 @@ input[type="range"]{width:100%;accent-color:var(--green)}
       <button id="bp-back" type="button">Back</button>
       <button id="bp-cancel" type="button">Cancel</button>
     </div>
+
+    <form class="bp-cred" id="bp-cred" autocomplete="off">
+      <span class="bp-private" id="bp-cred-label">Private login — EVO never sees these values.</span>
+      <input id="bp-cred-user" type="text" placeholder="Username or email" autocomplete="username">
+      <input id="bp-cred-pass" type="password" placeholder="Password" autocomplete="current-password" required>
+      <label><input id="bp-cred-save" type="checkbox" checked> Save to vault</label>
+      <button type="submit">Log in privately</button>
+      <button type="button" id="bp-cred-cancel">Cancel</button>
+    </form>
   </div>
   <div class="bp-resize" id="bp-resize" aria-hidden="true" title="Drag to resize"></div>
 </section>
@@ -1300,6 +1323,64 @@ function setMood(state, holdMs) {
   clearTimeout(moodTimer); applyMood();
   if (holdMs) moodTimer = setTimeout(() => setMood('idle'), holdMs);
 }
+
+/* ---------- dynamic colour themes: say a colour, Evo invents the theme ---------- */
+function resolveColour(v) {
+  v = String(v || '').trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(v)) return v;
+  if (/^[0-9a-f]{6}$/.test(v)) return '#' + v;
+  const el = document.createElement('span');
+  el.style.color = v; el.style.display = 'none';
+  document.body.appendChild(el);
+  const c = getComputedStyle(el).color; el.remove();
+  const m = c.match(/(\d+),\s*(\d+),\s*(\d+)/);
+  if (!m || (m[1]==='0' && m[2]==='0' && m[3]==='0' && v !== 'black')) return '';
+  return '#' + m.slice(1).map(x => (+x).toString(16).padStart(2,'0')).join('');
+}
+function hsl(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  let r=(n>>16&255)/255, g=(n>>8&255)/255, b=(n&255)/255;
+  const mx=Math.max(r,g,b), mn=Math.min(r,g,b); let h=0, s=0, l=(mx+mn)/2;
+  if (mx!==mn) { const d=mx-mn; s=l>0.5?d/(2-mx-mn):d/(mx+mn);
+    if (mx===r) h=(g-b)/d+(g<b?6:0); else if (mx===g) h=(b-r)/d+2; else h=(r-g)/d+4;
+    h*=60; }
+  return [h, Math.round(s*100), Math.round(l*100)];
+}
+function applyColourTheme(value, persist=true) {
+  const hex = resolveColour(value);
+  if (!hex) return false;
+  const [h, s] = hsl(hex);
+  const sat = Math.max(28, Math.min(72, s));
+  const C = (hh, ss, ll) => `hsl(${((hh%360)+360)%360} ${ss}% ${ll}%)`;
+  const root = document.documentElement.style;
+  const vars = {
+    '--bg': C(h, sat, 4), '--bg2': C(h, sat, 9),
+    '--panel': C(h, sat, 10), '--panel2': C(h, sat, 13),
+    '--raise': C(h, sat, 16), '--line': C(h, sat, 20),
+    '--line2': C(h, sat, 34), '--text': C(h, 32, 88),
+    '--muted': C(h, 26, 68), '--faint': C(h, 20, 52),
+    '--green': C(h, sat, 12), '--bright': C(h, sat, 38),
+    '--gold': C(h+42, 72, 52), '--gold2': C(h+42, 72, 52),
+    '--me': C(h, sat, 20), '--mood': hex, '--mood2': C(h+42, 80, 64),
+    '--accent': hex,
+  };
+  for (const [k, v] of Object.entries(vars)) root.setProperty(k, v);
+  document.body.style.backgroundColor = C(h, sat, 3);
+  document.body.dataset.colourTheme = String(value).toLowerCase();
+  if (persist) {
+    try { localStorage.setItem('evo_colour_theme', JSON.stringify(
+      {name: String(value).toLowerCase(), hex})); } catch(e) {}
+    api('/theme', {method:'POST',
+      body: JSON.stringify({colour: String(value).toLowerCase(), hex})})
+      .catch(() => {});
+  }
+  return true;
+}
+try {
+  const saved = JSON.parse(localStorage.getItem('evo_colour_theme') || 'null');
+  if (saved && saved.hex) applyColourTheme(saved.hex, false);
+} catch(e) {}
+
 settings.mood = store.get('evo_mood', 'auto');
 settings.mood_color = store.get('evo_mood_color', '#2a7a4a');
 applyMood();
@@ -1345,7 +1426,12 @@ function fmtSize(n) {
 async function checkLogin() {
   try {
     const d = await api('/me');
-    if (d.logged_in) { await enterApp(d.role); return true; }
+    if (d.logged_in) {
+      const ob = d.guest && d.guest.onboarding;
+      if (ob && (ob.theme_hex || ob.theme_colour))
+        applyColourTheme(ob.theme_hex || ob.theme_colour, false);
+      await enterApp(d.role); return true;
+    }
     showSignin(d.password_set ? '' :
       'No password set yet — run evo --web-password at home.');
     return false;
@@ -1866,6 +1952,13 @@ function setWorking(on) {
 }
 async function ask(text, opts={}) {
   let prompt = String(text ?? $('prompt').value).trim();
+  const colourAsk = prompt.match(/^(?:go|make it|theme|colour|color)\s+([a-z]+|#[0-9a-f]{6})\.?$/i);
+  if (colourAsk && applyColourTheme(colourAsk[1])) {
+    $('prompt').value = ''; showView('chat');
+    addMessage('me', prompt);
+    addMessage('evo', colourAsk[1].toLowerCase() + ' it is. Theme generated.');
+    return;
+  }
   const pending = (text === undefined || text === null) ? pendingAttachments.slice() : [];
   if ((!prompt && !pending.length) || busy) return;
   showView('chat');
@@ -2778,7 +2871,7 @@ function openBrowserPanel() {
   const panel = $('browser-panel');
   panel.style.left = panel.style.top = panel.style.right = '';
   panel.style.width = panel.style.height = '';
-  panel.classList.add('open'); panel.classList.remove('min');
+  panel.classList.add('open'); panel.classList.remove('min'); document.body.classList.add('browser-open');
   panel.setAttribute('aria-hidden', 'false');
   if (!$('bp-img').classList.contains('on')) {
     const wait = $('bp-wait');
@@ -2791,7 +2884,7 @@ function closeBrowserPanel() {
   bpOpen = false;
   bpClosedAt = bpLastActivity || 0;
   const panel = $('browser-panel');
-  panel.classList.remove('open');
+  panel.classList.remove('open'); document.body.classList.remove('browser-open');
   panel.setAttribute('aria-hidden', 'true');
   clearTimeout(bpShotTimer);
 }
@@ -2932,6 +3025,64 @@ $('bp-scroll-down').onclick = () => bpInput({kind:'scroll', dy:500});
 $('bp-back').onclick = () => bpInput({kind:'back'});
 $('bp-cancel').onclick = () => bpInput({kind:'cancel'});
 
+
+$('bp-min').onclick = () => { bpMin = !bpMin;
+  $('browser-panel').classList.toggle('min', bpMin);
+  if (!bpMin) bpScheduleShot(); };
+$('bp-expand').onclick = () => { bpMin = false;
+  const panel = $('browser-panel'); panel.classList.remove('min');
+  panel.style.left = panel.style.top = ''; panel.style.right = '14px';
+  panel.style.width = 'min(75vw,1180px)'; panel.style.height = 'min(75dvh,860px)';
+  bpScheduleShot(); };
+let bpCred = null;
+function bpApplyCredential(st) {
+  const panel = $('browser-panel');
+  if (!st || !st.active) {
+    if (bpCred && st && st.result) toast(st.result);
+    bpCred = null; panel.classList.remove('credential');
+    $('bp-cred-pass').value = ''; return;
+  }
+  if (bpCred !== st.session) {
+    bpCred = st.session; openBrowserPanel();
+    $('bp-cred-label').textContent =
+      'Private login for ' + (st.label || st.service) +
+      ' — type here, EVO never sees these values. ' +
+      Math.ceil(st.expires_in / 60) + ' min left.';
+  }
+  panel.classList.add('credential');
+  $('bp-live-label').textContent = 'PRIVATE';
+}
+$('bp-cred').addEventListener('submit', async ev => {
+  ev.preventDefault(); if (!bpCred) return;
+  const user = $('bp-cred-user'), pass = $('bp-cred-pass');
+  const body = {session: bpCred, username: user.value,
+                password: pass.value, save: $('bp-cred-save').checked};
+  user.value = ''; pass.value = '';  // cleared before the request flies
+  try {
+    const out = await api('/credential-submit', {method:'POST',
+      headers:{'X-Evo-Connect':'1'}, body:JSON.stringify(body)});
+    bpApplyCredential(out.state); toast(out.state.result || 'Done privately.');
+  } catch (err) { toast(err.message); }
+});
+$('bp-cred-cancel').onclick = async () => {
+  if (!bpCred) return;
+  $('bp-cred-user').value = ''; $('bp-cred-pass').value = '';
+  try { const out = await api('/credential-cancel', {method:'POST',
+    headers:{'X-Evo-Connect':'1'},
+    body:JSON.stringify({session:bpCred})});
+    bpApplyCredential(out.state);
+  } catch (err) { toast(err.message); }
+};
+async function startCredential(service, label, url) {
+  const pw = $('connect-password');
+  const out = await api('/credential-request', {method:'POST',
+    headers:{'X-Evo-Connect':'1'},
+    body:JSON.stringify({service, label, url, password:pw ? pw.value : ''})});
+  if (pw) pw.value = '';
+  openBrowserPanel(); bpApplyCredential(out.state);
+  return out;
+}
+
 async function bpPollState() {
   clearTimeout(bpStateTimer);
   if ($('app').hidden) { bpStateTimer = setTimeout(bpPollState, 2500); return; }
@@ -2947,6 +3098,7 @@ async function bpPollState() {
     if (act > (bpLastActivity || 0)) bpLastActivity = act;
     if (bpOpen) bpApplyMeta(st);
     if (st.takeover) bpApplyTakeover(st.takeover);
+    if (st.credential) bpApplyCredential(st.credential);
   } catch {}
   bpStateTimer = setTimeout(bpPollState, bpOpen ? 1200 : 1500);
 }
