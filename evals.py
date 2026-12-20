@@ -1317,6 +1317,47 @@ def gate_offline():
     except Exception as _e:
         checks.append((False, f'round 39 fact lines smoke: {_e}'))
     try:
+        import brain as _brain40
+        _p40 = ('training round 40 check. spawn a separate '
+                'task agent for each part: 1) background queue - '
+                'how many jobs are queued, running and failed '
+                'right now, 2) how many skills are installed in '
+                'notes/skills, 3) memory archive - how many '
+                'archived entries are in notes/memory-archive.md '
+                'and how fresh is notes/last-session.md, '
+                '4) learn record - how many lessons are recorded '
+                'in data/learn.json and what is the success '
+                'versus failure split. answer in order, short '
+                'and plain, state how many task agents you '
+                'spawned.')
+        _a40 = _brain40.Agent._fast_answer(None, _p40)
+        _wrong40 = ('1. background queue idle, nothing queued '
+                    '2. skills none saved 3. core memory 50 '
+                    'entries, archive 297 lines 4. 8 lessons '
+                    'recorded. task agents spawned: 0')
+        checks.append((bool(_a40)
+                       and _a40.startswith('1) Background queue: ')
+                       and '2) Skills: ' in _a40
+                       and '3) Memory archive: ' in _a40
+                       and '4) Learn record: ' in _a40
+                       and 'spawned: 0' in _a40
+                       and 'Core MEMORY.md entries' not in _a40
+                       and 'Newest training lesson' not in _a40
+                       and bool(_brain40._missing_part_retry(
+                           _p40, _wrong40))
+                       and _brain40.background_queue_line(_p40)
+                       not in (_brain40._missing_part_retry(
+                           _p40, _wrong40, guest=True) or '')
+                       and _brain40.Agent._fast_answer(
+                           None, 'install a skill now') is None,
+                       'background queue/skills/memory archive/'
+                       'learn record checked live, part order, '
+                       'spawned 0; wrong counts caught, guest '
+                       'unpinned, install order not fast-answered '
+                       '(round 40)'))
+    except Exception as _e:
+        checks.append((False, f'round 40 fact lines smoke: {_e}'))
+    try:
         import brain as _bg, tempfile as _tf, time as _time
         _block = _bg.verified_facts_block()
         _bg._FACT_CACHE['stale-test'] = (_time.time() - _bg._FACT_TTL - 10,

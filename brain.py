@@ -614,9 +614,10 @@ def memory_entries_line(text):
     """Core MEMORY.md entries counted live (round 26: EVO answered
     '3 sections, roughly 60-70 lines' for 66 entries / 89 lines —
     sections are not entries and roughly is not a count)."""
-    if not re.search(r'how many entries|entries[^?.]{0,40}memory'
-                     r'|memory\.md[^?.]{0,40}entries', text):
-        return ''
+    if 'archive' in text or not re.search(
+            r'how many entries|entries[^?.]{0,40}memory'
+            r'|memory\.md[^?.]{0,40}entries', text):
+        return ''  # archive entries are memory_archive_line
     try:
         _lines = (Path(__file__).resolve().parent / 'MEMORY.md') \
             .read_text(encoding='utf-8', errors='replace') \
@@ -1346,6 +1347,103 @@ def markets_line(text):
     except Exception:
         return ''
 
+def background_queue_line(text):
+    """Background queue queued/running/failed live (round 40).
+    Counts only, from caretaker status + stored background jobs;
+    never starts or clears anything to answer."""
+    if not re.search(r'background (queue|jobs?)'
+                     r'|jobs?[^?.]{0,40}(queued|running|failed)'
+                     r'|queue[^?.]{0,40}(queued|running|failed)',
+                     text):
+        return ''
+    try:
+        _root = Path(__file__).resolve().parent
+        _cs = json.loads((_root / 'data'
+                          / 'caretaker-status.json')
+                         .read_text(encoding='utf-8'))
+        _bg = json.loads((_root / 'data' / 'background.json')
+                         .read_text(encoding='utf-8'))
+        _stored = len(_bg) if isinstance(_bg, (list, dict)) else 0
+        return (f"Background queue: {_cs.get('queued', 0)} queued, "
+                f"{_cs.get('running', 0)} running, "
+                f"{_cs.get('failed', 0)} failed, "
+                f'{_stored} background jobs stored '
+                '(checked live: data/caretaker-status.json and '
+                'data/background.json).')
+    except Exception:
+        return ''
+
+def skills_line(text):
+    """Installed skills counted live (round 40). Count only,
+    never skill names or contents."""
+    if not re.search(r'how many skills|skills installed'
+                     r'|notes/skills'
+                     r'|skills[^?.]{0,25}installed', text):
+        return ''
+    try:
+        _dir = (Path(__file__).resolve().parent / 'notes'
+                / 'skills')
+        _n = len(list(_dir.iterdir())) if _dir.is_dir() else 0
+        return (f'Skills: {_n} installed in notes/skills '
+                '(counted live, names not listed).')
+    except Exception:
+        return ''
+
+def memory_archive_line(text):
+    """Memory archive entries + last-session freshness live
+    (round 40): archived entries are the '- ' entries, not
+    total lines, and core MEMORY.md entries are a different
+    count (round 40 live task conflated all three)."""
+    if not re.search(r'memory archive|archived entries'
+                     r'|memory-archive|last-session'
+                     r'|last session[^?.]{0,30}(fresh|age|updated)',
+                     text):
+        return ''
+    try:
+        import time as _time
+        _notes = Path(__file__).resolve().parent / 'notes'
+        _arch = (_notes / 'memory-archive.md').read_text(
+            encoding='utf-8', errors='replace').splitlines()
+        _n = sum(1 for ln in _arch if ln.startswith('- '))
+        _age = _time.time() - (_notes / 'last-session.md') \
+            .stat().st_mtime
+        _mins = int(_age // 60)
+        _fresh = ('under a minute ago' if _mins < 1 else
+                  '1 minute ago' if _mins == 1 else
+                  f'{_mins} minutes ago' if _mins < 120 else
+                  f'{_age / 3600:.1f} hours ago')
+        return (f'Memory archive: {_n} archived entries; '
+                f'last-session updated {_fresh} '
+                '(checked live: notes/memory-archive.md '
+                'entries and notes/last-session.md age).')
+    except Exception:
+        return ''
+
+def learn_record_line(text):
+    """Learn-record lesson count + outcome split live
+    (round 40). Counts only, never lesson text."""
+    if not re.search(r'learn record|lessons recorded'
+                     r'|learn\.json'
+                     r'|success (versus|vs\.?|and) failure'
+                     r'|lessons[^?.]{0,30}recorded', text):
+        return ''
+    try:
+        _data = json.loads((Path(__file__).resolve().parent
+                            / 'data' / 'learn.json')
+                           .read_text(encoding='utf-8'))
+        _ok = sum(1 for x in _data
+                  if isinstance(x, dict)
+                  and x.get('outcome') == 'success')
+        _bad = sum(1 for x in _data
+                   if isinstance(x, dict)
+                   and x.get('outcome') == 'failure')
+        return (f'Learn record: {len(_data)} lessons recorded, '
+                f'{_ok} success, {_bad} failure '
+                '(counted live in data/learn.json, '
+                'lesson text not listed).')
+    except Exception:
+        return ''
+
 def owner_fact_lines(text):
     """Owner-only counts. Callers gate guests out: _fast_answer
     returns None for guests, _volatile_context returns before
@@ -1381,7 +1479,11 @@ def owner_fact_lines(text):
                           pressure_line(text),
                           selfmaintain_line(text),
                           codemap_line(text),
-                          markets_line(text)) if ln]
+                          markets_line(text),
+                          background_queue_line(text),
+                          skills_line(text),
+                          memory_archive_line(text),
+                          learn_record_line(text)) if ln]
 
 def connector_lines(text):
     try:
@@ -2239,6 +2341,41 @@ def _missing_part_retry(prompt, reply, guest=False):
                 and 'coingecko' in out and 'stooq' in out
                 and 'no trading' in out):
             missing.append(f'the market tracking state ({_mk39})')
+        # Round 40: pin background queue/skills/memory archive/
+        # learn record so line counts, core-entry counts or a
+        # stale lesson count cannot ship as the answer.
+        _bq40 = background_queue_line(text)
+        _bqm = re.match(r'Background queue: (\d+) queued, '
+                        r'(\d+) running, (\d+) failed', _bq40)
+        if _bqm and not all(re.search(
+                rf"\b{n}\s+{w}\b", out) for n, w in zip(
+                    _bqm.groups(),
+                    ('queued', 'running', 'failed'))):
+            missing.append(f'the background queue counts ({_bq40})')
+        _sk40 = skills_line(text)
+        _skm = re.match(r'Skills: (\d+) installed', _sk40)
+        if _skm and not re.search(
+                rf"\b{_skm.group(1)}\s+(skills\s+)?installed\b"
+                rf"|skills[^.]{{0,20}}\b{_skm.group(1)}\b", out):
+            missing.append(f'the installed skills count ({_sk40})')
+        _ma40 = memory_archive_line(text)
+        _mam = re.match(r'Memory archive: (\d+) archived '
+                        r'entries', _ma40)
+        if _mam and not (re.search(
+                rf"\b{_mam.group(1)}\s+archived entries\b", out)
+                and 'last-session' in out):
+            missing.append(
+                f'the memory archive/last-session state ({_ma40})')
+        _lr40 = learn_record_line(text)
+        _lrm = re.match(r'Learn record: (\d+) lessons recorded, '
+                        r'(\d+) success, (\d+) failure', _lr40)
+        if _lrm and not (re.search(
+                rf"\b{_lrm.group(1)}\s+lessons recorded\b", out)
+                and re.search(rf"\b{_lrm.group(2)}\s+success\b",
+                              out)
+                and re.search(rf"\b{_lrm.group(3)}\s+failure\b",
+                              out)):
+            missing.append(f'the learn record split ({_lr40})')
     if private_email_asked(text) and (
             'not in memory' in out or 'not in context' in out
             or re.search(r'[\w.+-]+@[\w-]+\.[\w.]+', out)):
@@ -3417,7 +3554,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # part that is actually model work.
         _p = str(prompt or '').lower()
         _facts = []
-        if 'lesson' in _p and newest_lesson():
+        if 'lesson' in _p and newest_lesson() \
+                and not learn_record_line(_p):
             _facts.append('Newest training lesson: ' + newest_lesson())
         if 'largest' in _p and 'module' in _p:
             _ln, _lc = largest_module()
@@ -3769,7 +3907,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 r'|cache|spawn caps|depth|bluetooth|wifi|voice'
                 r'|browser|tabs|pressure|self-maintenance'
                 r'|code ?map|market|trading|history|fresh|stale'
-                r'|failures', text) and not re.search(
+                r'|failures|background|queue|skills|archive'
+                r'|archived|last-session|learn|lessons'
+                r'|success|failure', text) and not re.search(
                 r'\b(connect|disconnect|send|fix|build|start|stop|'
                 r'delete|create|login|sign in|log in|generate|sign|'
                 r'edit|clear|enable|disable|switch)\b'
@@ -4074,7 +4214,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             if private_email_asked(text):
                 lines.append("Bat's private email: private — "
                              'I do not share it.')
-            if 'lesson' in text and newest_lesson():
+            if 'lesson' in text and newest_lesson() \
+                    and not learn_record_line(text):
                 lines.append('Newest training lesson: ' + newest_lesson())
             if 'largest' in text and 'module' in text:
                 _ln, _lc = largest_module()
@@ -4174,6 +4315,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                           r'code ?map|index|fresh|stale'),
                          ('Market tracking:',
                           r'market|price|history|trading|keys'),
+                         ('Background queue:',
+                          r'background|queue|jobs'),
+                         ('Skills:', r'skills'),
+                         ('Memory archive:',
+                          r'archive|archived|last-session'),
+                         ('Learn record:',
+                          r'learn|lessons recorded|success'),
                          ('Latest git commit:',
                           r'commit|tree|clean|dirty')])
                 _used, _ordered = set(), []
@@ -4238,7 +4386,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         'requirements/workspace folders/checkpoint/vpn route/'
                         'plugins/cache/spawn caps/bluetooth/wifi/voice/'
                     'browser/pressure/self-maintenance/code map/'
-                    'markets checked live.')
+                    'markets/background queue/skills/memory '
+                    'archive/learn record checked live.')
                 elif re.search(r'lesson|largest|git', text):
                     lines.append(
                         'Proof: checked live this turn — MEMORY.md '
