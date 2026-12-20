@@ -1012,6 +1012,48 @@ def gate_offline():
     except Exception as _e:
         checks.append((False, f'round 30 fact lines smoke: {_e}'))
     try:
+        import brain as _brain32
+        _p32 = ('training round 32 check. spawn a task agent '
+                'for each part and report back: 1) are '
+                'evo.service, evo-api.service and '
+                'evo-llama.service active, and is the model '
+                'server actually running? 2) how many packages '
+                'are in requirements.txt and what are they? '
+                '3) how many files are in workspace/quarantine, '
+                'workspace/signed and workspace/screenshots? '
+                '4) is there a checkpoint waiting to resume, '
+                'and if so how old is it?')
+        _a32 = _brain32.Agent._fast_answer(None, _p32)
+        _wrong32 = ('1) evo.service not verified, '
+                    'evo-api.service not verified, '
+                    'evo-llama.service not verified, model '
+                    'server connected 2) 999 packages in '
+                    'requirements.txt 3) quarantine 999 files, '
+                    'signed 998 files, screenshots 997 files '
+                    '4) checkpoint from a future session '
+                    'spawned 0')
+        checks.append((bool(_a32)
+                       and _a32.startswith('1) Services: ')
+                       and '2) Requirements: ' in _a32
+                       and '3) Workspace folders: ' in _a32
+                       and '4) Checkpoint: ' in _a32
+                       and 'Connectors catalog' not in _a32
+                       and 'spawned: 0' in _a32
+                       and bool(_brain32._missing_part_retry(
+                           _p32, _wrong32))
+                       and _brain32.requirements_line(
+                           _p32).split(' packages')[0].split(
+                               ': ')[-1] + ' packages' not in (
+                           _brain32._missing_part_retry(
+                               _p32, _wrong32, guest=True)
+                           or ''),
+                       'services/requirements/workspace folders/'
+                       'checkpoint checked live, part order, '
+                       'spawned 0; NOT VERIFIED caught, guest '
+                       'unpinned (round 32)'))
+    except Exception as _e:
+        checks.append((False, f'round 32 fact lines smoke: {_e}'))
+    try:
         import brain as _bg, tempfile as _tf, time as _time
         _block = _bg.verified_facts_block()
         _bg._FACT_CACHE['stale-test'] = (_time.time() - _bg._FACT_TTL - 10,

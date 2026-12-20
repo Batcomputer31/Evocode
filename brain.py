@@ -865,6 +865,129 @@ def uptime_line(text):
             f'{_load[0]:.2f}, {_load[1]:.2f}, {_load[2]:.2f} '
             '(read live from /proc/uptime and getloadavg).')
 
+def services_line(text):
+    """systemd unit states + model process live (round 32: EVO
+    shipped NOT VERIFIED for all three units, systemctl
+    approval-denied; and evo-llama inactive does not mean the
+    model is down — it runs as a manual llama-server process)."""
+    if not re.search(r'evo\.service|evo-api|evo-llama|systemd'
+                     r'|services? (active|running|status)'
+                     r'|model server[^?.]{0,25}running', text):
+        return ''
+    _units = ('evo.service', 'evo-api.service', 'evo-llama.service')
+    _states = []
+    try:
+        _r = subprocess.run(['systemctl', '--user', 'is-active',
+                             *_units], capture_output=True,
+                            text=True, timeout=10)
+        _states = [q.strip() for q in _r.stdout.splitlines()
+                   if q.strip()]
+    except Exception:
+        _states = []
+    if len(_states) != len(_units):
+        _states = ['unknown'] * len(_units)
+    _model = False
+    try:
+        for _p in Path('/proc').glob('[0-9]*/cmdline'):
+            try:
+                if b'llama-server' in _p.read_bytes():
+                    _model = True
+                    break
+            except Exception:
+                continue
+    except Exception:
+        pass
+    _note = ('model server process running'
+             + (' as a manual process, not the evo-llama unit'
+                if _states[2] != 'active' else '')
+             if _model else 'no model server process found')
+    return ('Services: ' + ', '.join(
+        f'{u} {s}' for u, s in zip(_units, _states))
+        + f'; {_note} (checked live with systemctl --user '
+        'is-active and /proc, no approval needed).')
+
+def requirements_line(text):
+    """requirements.txt packages counted live (round 32 part 2 was
+    right by reading the file, but uncovered, so the compound
+    still went to the model for 2m20s)."""
+    if not re.search(r'requirements\.txt|pip packages'
+                     r'|python packages', text):
+        return ''
+    try:
+        _names = []
+        for _ln in (Path(__file__).resolve().parent
+                    / 'requirements.txt').read_text(
+                        encoding='utf-8').splitlines():
+            _ln = _ln.strip()
+            if _ln and not _ln.startswith('#'):
+                _names.append(re.split(r'[<>=!~\[; ]', _ln)[0])
+    except Exception:
+        return ''
+    if not _names:
+        return ''
+    return (f'Requirements: {len(_names)} packages in '
+            f"requirements.txt: {', '.join(_names)} "
+            '(counted live in requirements.txt).')
+
+def workspace_folders_line(text):
+    """workspace quarantine/signed/screenshots counts live
+    (round 32 part 3 right by listing, but uncovered)."""
+    if not re.search(r'quarantine[^?.]{0,60}(signed|screenshots|files)'
+                     r'|(signed|screenshots)[^?.]{0,60}quarantine'
+                     r'|files in[^?.]{0,30}quarantine', text):
+        return ''
+    _ws = Path(__file__).resolve().parent / 'workspace'
+    try:
+        _counts = []
+        for _name in ('quarantine', 'signed', 'screenshots'):
+            _d = _ws / _name
+            _counts.append(sum(1 for q in _d.iterdir()
+                               if q.is_file()) if _d.is_dir() else 0)
+    except Exception:
+        return ''
+    return (f'Workspace folders: quarantine {_counts[0]} files, '
+            f'signed {_counts[1]} files, screenshots '
+            f'{_counts[2]} files (counted live in workspace/, '
+            'subdirectories excluded).')
+
+def checkpoint_line(text):
+    """Checkpoint presence + age live (round 32: EVO found its own
+    turn-start checkpoint, converted the epoch wrong to a future
+    date, and reported it as a leftover. A run writes the
+    checkpoint at turn start and clears it on clean finish, so a
+    fresh one during a run is that live run)."""
+    if 'checkpoint' not in text:
+        return ''
+    _f = (Path(__file__).resolve().parent / 'data'
+          / 'checkpoint.json')
+    if not _f.is_file():
+        return ('Checkpoint: none waiting to resume '
+                '(no data/checkpoint.json; a finished run '
+                'clears its own).')
+    try:
+        _ts = float(json.loads(_f.read_text(
+            encoding='utf-8')).get('ts') or _f.stat().st_mtime)
+    except Exception:
+        try:
+            _ts = _f.stat().st_mtime
+        except Exception:
+            return ''
+    _age = max(0, int(time.time() - _ts))
+    if _age < 60:
+        _when = f'{_age}s ago'
+    elif _age < 3600:
+        _when = f'{_age // 60}m ago'
+    else:
+        _when = f'{_age // 3600}h {(_age % 3600) // 60}m ago'
+    if _age < 900:
+        return (f'Checkpoint: one present, written {_when} — a '
+                'run writes its checkpoint at turn start and '
+                'clears it on clean finish, so a fresh one is '
+                'the live run, not a stale leftover '
+                '(checked live in data/checkpoint.json).')
+    return (f'Checkpoint: one waiting to resume, written '
+            f'{_when} (checked live in data/checkpoint.json).')
+
 def model_fact_line(text):
     if not re.search(r'what model|which model|model are you'
                      r'|model (is )?(running|served|loaded)', text):
@@ -890,7 +1013,11 @@ def owner_fact_lines(text):
                           website_folder_line(text),
                           log_lines_line(text),
                           git_tracked_line(text),
-                          uptime_line(text)) if ln]
+                          uptime_line(text),
+                          services_line(text),
+                          requirements_line(text),
+                          workspace_folders_line(text),
+                          checkpoint_line(text)) if ln]
 
 def connector_lines(text):
     try:
@@ -1529,6 +1656,57 @@ def _missing_part_retry(prompt, reply, guest=False):
             missing.append(f'the machine uptime ({_up})')
         if _um and 'load' in text and 'load' not in out:
             missing.append(f'the load average ({_up})')
+        # Round 32: pin services/requirements/workspace folders/
+        # checkpoint so NOT VERIFIED or a future-dated own
+        # checkpoint cannot ship when code checked them live.
+        _sv = services_line(text)
+        _sm3 = re.match(r'Services: evo\.service (\w+), '
+                        r'evo-api\.service (\w+), '
+                        r'evo-llama\.service (\w+); '
+                        r'(no )?model server process', _sv)
+        if _sm3:
+            for _unit, _state in zip(
+                    ('evo.service', 'evo-api.service',
+                     'evo-llama.service'), _sm3.groups()[:3]):
+                if not re.search(
+                        re.escape(_unit) + r'[^.]{0,25}\b'
+                        + _state + r'\b', out):
+                    missing.append(
+                        f'the {_unit} state ({_sv})')
+            if _sm3.group(4) and 'model server' in text and \
+                    'running' in out and 'not running' not in out:
+                missing.append(
+                    f'the model server process state ({_sv})')
+            if 'not verified' in out:
+                missing.append(
+                    'service states stated as verified from '
+                    'the live check, not NOT VERIFIED')
+        _rq = requirements_line(text)
+        _rm = re.match(r'Requirements: (\d+) packages', _rq)
+        if _rm and not re.search(
+                rf"\b{_rm.group(1)}\s+packages\b", out):
+            missing.append(f'the requirements count ({_rq})')
+        _wf2 = workspace_folders_line(text)
+        _wm3 = re.match(r'Workspace folders: quarantine (\d+) '
+                        r'files, signed (\d+) files, '
+                        r'screenshots (\d+) files', _wf2)
+        if _wm3:
+            for _name, _n in zip(
+                    ('quarantine', 'signed', 'screenshots'),
+                    _wm3.groups()):
+                if not re.search(
+                        _name + r'[^.]{0,25}\b' + _n + r'\b',
+                        out):
+                    missing.append(
+                        f'the {_name} file count ({_wf2})')
+        _ck = checkpoint_line(text)
+        if _ck.startswith('Checkpoint: none') and not re.search(
+                r'no checkpoint|none waiting|no .*checkpoint'
+                r'|checkpoint: none', out):
+            missing.append(f'the checkpoint state ({_ck})')
+        if _ck and 'future' in out:
+            missing.append(
+                f'the checkpoint age stated plainly ({_ck})')
         _pm = python_modules_line(text)
         _pm2 = re.match(r'Python modules: (\d+) modules, '
                         r'(\d+) total lines', _pm)
@@ -2940,7 +3118,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _status_text = re.sub(r'guest( invite)? login', 'guest', text)
         if _wants and _parts_ok('status') and len(text) <= 520 and re.search(
                 r'\b(status|connected|proven|unproven|whether|created|creator|apk|version|guest|composer|mic|principles|doctor|healthy|faulty|lesson|largest|biggest|days|private|git|commit|date|time|module|python|evals|disk|routines|connectors|catalog|coming|setup|tracker|goals|schedules|watchlist|entries|symbols|tasks|ram|cpu|cores|threads|folder|website|audit|traces|tracked|uptime|load)\b'
-                r'|now and next', text) and not re.search(
+                r'|services|requirements|packages|quarantine|screenshots'
+                r'|checkpoint|now and next', text) and not re.search(
                 r'\b(connect|disconnect|send|fix|build|start|stop|'
                 r'delete|create|login|sign in|log in)\b', _status_text):
             lines = []
@@ -3212,6 +3391,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                          ('Git tracked files:',
                           r'git|track|repo'),
                          ('Uptime:', r'up|load|machine'),
+                         ('Services:',
+                          r'evo\.service|evo-api|evo-llama'
+                          r'|model server|systemd|services?'),
+                         ('Requirements:',
+                          r'requirements|packages'),
+                         ('Workspace folders:',
+                          r'quarantine|signed|screenshots'),
+                         ('Checkpoint:', r'checkpoint'),
                          ('Latest git commit:',
                           r'commit|tree|clean|dirty')])
                 _used, _ordered = set(), []
@@ -3264,8 +3451,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         'counted in data/routines.json, connectors '
                         'catalog counted from its rows, tracker/'
                         'goals/schedules/memory entries/watchlist/'
-                        'agent threads/machine/apk file/data folder '
-                        'counted live in their files.')
+                        'agent threads/machine/apk file/data folder/services/'
+                        'requirements/workspace folders/checkpoint counted live.')
                 elif re.search(r'lesson|largest|git', text):
                     lines.append(
                         'Proof: checked live this turn — MEMORY.md '
