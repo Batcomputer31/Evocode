@@ -697,8 +697,11 @@ def data_folder_line(text):
     """data/ file count + biggest file live (round 28: EVO said
     29 files, biggest NOT VERIFIED; real count was 28 files
     plus 2 subdirectories, biggest audit.log)."""
+    # Round 30: bare 'biggest file' cross-fired on a website-folder
+    # part; the data context must be in the part itself.
     if not re.search(r'data folder|files in (the )?data'
-                     r'|biggest file', text):
+                     r'|data[^?.]{0,25}biggest'
+                     r'|biggest[^?.]{0,25}\bdata\b', text):
         return ''
     _dir = Path(__file__).resolve().parent / 'data'
     try:
@@ -782,6 +785,86 @@ def python_modules_line(text):
             f'{sum(c for _, c in _sizes)} total lines of Python '
             '(counted live in evocode/*.py).')
 
+def website_folder_line(text):
+    """website/ file count + biggest live (round 30: EVO miscounted
+    14 then 13 by eyeballing a listing, size NOT VERIFIED)."""
+    if not re.search(r'website folder|files in (the )?website'
+                     r'|website[^?.]{0,25}biggest', text):
+        return ''
+    _dir = Path(__file__).resolve().parent / 'website'
+    try:
+        _files = [q for q in _dir.iterdir() if q.is_file()]
+        _big = max(_files, key=lambda q: q.stat().st_size)
+        _sz = _big.stat().st_size
+    except Exception:
+        return ''
+    _size = (f'{_sz / 1000000:.1f} MB' if _sz >= 1000000
+             else f'{_sz / 1024:.0f} KB')
+    return (f'Website folder: {len(_files)} files, biggest is '
+            f'{_big.name} at {_size} '
+            '(counted live in website/, subdirectories excluded).')
+
+def log_lines_line(text):
+    """Audit/traces line counts live (round 30: NOT VERIFIED,
+    wc -l approval-denied; counting lines needs no approval)."""
+    if not re.search(r'audit log|traces (file|lines)'
+                     r'|lines in[^?.]{0,30}(audit|traces)', text):
+        return ''
+    _root = Path(__file__).resolve().parent
+    try:
+        _counts = []
+        for _name in ('audit.log', 'traces.jsonl'):
+            _data = (_root / 'data' / _name).read_bytes()
+            _counts.append(_data.count(b'\n') + (
+                1 if _data and not _data.endswith(b'\n') else 0))
+    except Exception:
+        return ''
+    return (f'Log lines: audit log {_counts[0]} lines, '
+            f'traces file {_counts[1]} lines '
+            '(counted live in data/audit.log and '
+            'data/traces.jsonl).')
+
+def git_tracked_line(text):
+    """Tracked-file count + .git size live (round 30: EVO answered
+    latest commit/tree instead — the git pin forced that topic)."""
+    if not re.search(r'git track|tracked files'
+                     r'|files[^?.]{0,30}\btrack'
+                     r'|\.git folder|git folder', text):
+        return ''
+    _root = Path(__file__).resolve().parent
+    try:
+        _r = subprocess.run(['git', '-C', str(_root), 'ls-files'],
+                            capture_output=True, text=True,
+                            timeout=10)
+        _n = len([q for q in _r.stdout.splitlines() if q.strip()])
+        _bytes = sum(q.stat().st_size for q in
+                     (_root / '.git').rglob('*') if q.is_file())
+    except Exception:
+        return ''
+    if _r.returncode or not _n:
+        return ''
+    return (f'Git tracked files: {_n} files tracked, '
+            f'.git folder {_bytes / 1000000:.0f} MB '
+            '(counted live with read-only git ls-files and a '
+            '.git walk).')
+
+def uptime_line(text):
+    """Machine uptime + load live (round 30: NOT VERIFIED,
+    uptime approval-denied; /proc needs no approval)."""
+    if not re.search(r'\buptime\b|load average|been up'
+                     r'|how long[^?.]{0,30}(machine|\bup\b)', text):
+        return ''
+    try:
+        _secs = float(Path('/proc/uptime').read_text(
+            encoding='utf-8').split()[0])
+        _load = os.getloadavg()
+    except Exception:
+        return ''
+    _h, _m = int(_secs // 3600), int(_secs % 3600 // 60)
+    return (f'Uptime: machine up {_h}h {_m}m, load average '
+            f'{_load[0]:.2f}, {_load[1]:.2f}, {_load[2]:.2f} '
+            '(read live from /proc/uptime and getloadavg).')
+
 def model_fact_line(text):
     if not re.search(r'what model|which model|model are you'
                      r'|model (is )?(running|served|loaded)', text):
@@ -803,7 +886,11 @@ def owner_fact_lines(text):
                           git_history_line(text),
                           gpu_line(text),
                           notes_folder_line(text),
-                          python_modules_line(text)) if ln]
+                          python_modules_line(text),
+                          website_folder_line(text),
+                          log_lines_line(text),
+                          git_tracked_line(text),
+                          uptime_line(text)) if ln]
 
 def connector_lines(text):
     try:
@@ -1243,7 +1330,10 @@ def _missing_part_retry(prompt, reply, guest=False):
         _ln, _lc = largest_module()
         if _ln and (_ln.lower() not in out or str(_lc) not in out):
             missing.append(f'the largest module ({_ln}, {_lc} lines)')
-    if re.search(r'\bgit\b|latest commit', text):
+    # Round 30: any 'git' mention pinned commit+clean, so a
+    # tracked-files/.git-size part shipped commit/tree instead.
+    if re.search(r'latest commit|git (commit|tree|status)'
+                 r'|tree (clean|dirty)|clean or dirty', text):
         _gs = git_state()
         _h = _gs.split()[0] if _gs else ''
         if _h and _h.lower() not in out:
@@ -1404,6 +1494,41 @@ def _missing_part_retry(prompt, reply, guest=False):
         if _nm and 'biggest' in text and \
                 _nm.group(2).lower() not in out:
             missing.append(f'the biggest notes file ({_nf})')
+        # Round 30: pin website/log-lines/git-tracked/uptime so a
+        # miscount or NOT VERIFIED cannot ship. Load values move
+        # every second, so only its presence is pinned.
+        _wf = website_folder_line(text)
+        _wm2 = re.match(r'Website folder: (\d+) files, biggest is '
+                        r'(\S+) at', _wf)
+        if _wm2 and re.search(r'how many|files', text) and not \
+                re.search(rf"\b{_wm2.group(1)}\s+files\b", out):
+            missing.append(f'the website folder file count ({_wf})')
+        if _wm2 and 'biggest' in text and \
+                _wm2.group(2).lower() not in out:
+            missing.append(f'the biggest website file ({_wf})')
+        _ll = log_lines_line(text)
+        _lm = re.match(r'Log lines: audit log (\d+) lines, '
+                       r'traces file (\d+) lines', _ll)
+        if _lm and not (re.search(rf"\b{_lm.group(1)}\b", out)
+                        and re.search(rf"\b{_lm.group(2)}\b", out)):
+            missing.append(f'the audit/traces line counts ({_ll})')
+        _gt = git_tracked_line(text)
+        _gm3 = re.match(r'Git tracked files: (\d+) files tracked, '
+                        r'\.git folder (\d+) MB', _gt)
+        if _gm3 and not re.search(
+                rf"\b{_gm3.group(1)}\s+files tracked\b"
+                rf"|tracked[^.]{{0,20}}\b{_gm3.group(1)}\b", out):
+            missing.append(f'the git tracked file count ({_gt})')
+        if _gm3 and '.git' in text and \
+                _gm3.group(2) not in out:
+            missing.append(f'the .git folder size ({_gt})')
+        _up = uptime_line(text)
+        _um = re.match(r'Uptime: machine up (\d+)h (\d+)m', _up)
+        if _um and not re.search(
+                rf"\b{_um.group(1)}\s*(h\b|hours?\b)", out):
+            missing.append(f'the machine uptime ({_up})')
+        if _um and 'load' in text and 'load' not in out:
+            missing.append(f'the load average ({_up})')
         _pm = python_modules_line(text)
         _pm2 = re.match(r'Python modules: (\d+) modules, '
                         r'(\d+) total lines', _pm)
@@ -2465,7 +2590,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             _ln, _lc = largest_module()
             if _ln:
                 _facts.append(f'Largest Python module: {_ln}, {_lc} lines.')
-        if ('git' in _p or 'latest commit' in _p) and git_state():
+        if re.search(r'latest commit|git (commit|tree|status)'
+                     r'|tree (clean|dirty)|clean or dirty', _p) \
+                and git_state():
             _facts.append('Latest git commit: ' + git_state() + '.')
         # Round 23: sizes/days/private-email pinned the same way.
         if module_size_line(_p):
@@ -2591,10 +2718,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _extra_pat = (r'heading|licen[cs]e|first line'
                       r'|count[^?.]{0,25}\blines?\b|\blines? (in|of)\b')
         _extra = bool(re.search(_extra_pat, text))
-        if (_extra and python_modules_line(text)
+        if (_extra and (python_modules_line(text)
+                        or log_lines_line(text))
                 and not re.search(r'heading|licen[cs]e|first line',
                                   text)):
-            _extra = False  # LOC counted live in code, not file-reading
+            _extra = False  # LOC/log lines counted live in code
         # Round 15: "1." parts bypassed coverage (only "1)" matched), so a
         # registry mention fast-answered a 3-part task and dropped it all.
         _marks = list(re.finditer(r'(?:^|\s)\(?\d+[.)]\s*', text))
@@ -2617,7 +2745,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                      or 'biggest' in q
                                      or 'over' in q)
                                     and 'module' in q)
-                                   or python_modules_line(q))
+                                   or python_modules_line(q)
+                                   or log_lines_line(q))
                              for q in _xsegs)
         # Round 22: date/time and a named module that does not
         # exist are live-code facts. An existing module's purpose
@@ -2745,7 +2874,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # login action; strip it before the action-verb guard.
         _status_text = re.sub(r'guest( invite)? login', 'guest', text)
         if _wants and _parts_ok('status') and len(text) <= 520 and re.search(
-                r'\b(status|connected|proven|unproven|whether|created|creator|apk|version|guest|composer|mic|principles|doctor|healthy|faulty|lesson|largest|biggest|days|private|git|commit|date|time|module|python|evals|disk|routines|connectors|catalog|coming|setup|tracker|goals|schedules|watchlist|entries|symbols|tasks|ram|cpu|cores|threads|folder)\b'
+                r'\b(status|connected|proven|unproven|whether|created|creator|apk|version|guest|composer|mic|principles|doctor|healthy|faulty|lesson|largest|biggest|days|private|git|commit|date|time|module|python|evals|disk|routines|connectors|catalog|coming|setup|tracker|goals|schedules|watchlist|entries|symbols|tasks|ram|cpu|cores|threads|folder|website|audit|traces|tracked|uptime|load)\b'
                 r'|now and next', text) and not re.search(
                 r'\b(connect|disconnect|send|fix|build|start|stop|'
                 r'delete|create|login|sign in|log in)\b', _status_text):
@@ -2956,7 +3085,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 if _ln:
                     lines.append(f'Largest Python module: {_ln}, '
                                  f'{_lc} lines.')
-            if 'git' in text or 'latest commit' in text:
+            if re.search(r'latest commit|git (commit|tree|status)'
+                         r'|tree (clean|dirty)|clean or dirty', text):
                 if git_state():
                     lines.append('Latest git commit: ' + git_state() + '.')
             if lines and _segs:
@@ -2979,7 +3109,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                           r'caretaker|now/next|now and next|queued'),
                          ('Machine:', r'ram|cpu|cores|machine'),
                          ('APK download file:', r'apk|download'),
-                         ('Data folder:', r'data|folder|biggest file'),
+                         ('Data folder:', r'data'),
                          ('Android APK:', r'apk|android'),
                          ('Creator:', r'creator|created'),
                          ('Doctor model endpoint:',
@@ -3005,12 +3135,18 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                           r'memory|entries'),
                          ('Market watchlist:',
                           r'watchlist|symbols|market'),
-                         ('Git history:', r'commits|git|commit'),
+                         ('Git history:', r'commits|commit'),
                          ('GPU:', r'gpu|vram|graphics'),
-                         ('Notes folder:', r'notes|folder|biggest'),
+                         ('Notes folder:', r'notes'),
                          ('Python modules:',
                           r'modules|lines|python'),
-                         ('Latest git commit:', r'git|commit')])
+                         ('Website folder:', r'website'),
+                         ('Log lines:', r'audit|traces|lines'),
+                         ('Git tracked files:',
+                          r'git|track|repo'),
+                         ('Uptime:', r'up|load|machine'),
+                         ('Latest git commit:',
+                          r'commit|tree|clean|dirty')])
                 _used, _ordered = set(), []
                 for _i, _seg in enumerate(_segs):
                     _group = [j for j, ln in enumerate(lines)

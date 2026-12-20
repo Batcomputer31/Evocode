@@ -974,6 +974,44 @@ def gate_offline():
     except Exception as _e:
         checks.append((False, f'round 29 fact lines smoke: {_e}'))
     try:
+        import brain as _brain30
+        _p30 = ('training round 30. spawn a task agent for '
+                'each part and report back in order: 1) how '
+                'many files are in the website folder and what '
+                'is the biggest file in it? 2) how many lines '
+                'are in the audit log and how many lines in the '
+                'traces file? 3) how many files does git track '
+                'in this repo and how big is the .git folder? '
+                '4) how long has this machine been up and what '
+                'is the load average?')
+        _a30 = _brain30.Agent._fast_answer(None, _p30)
+        _wrong30 = ('1) website folder 999 files, biggest '
+                    'nope.html 2) audit log 999 lines, traces '
+                    '998 lines 3) git tracked 999 files, .git '
+                    'folder 999 mb 4) uptime 999h, load average '
+                    '9.99 spawned 0')
+        checks.append((bool(_a30)
+                       and _a30.startswith('1) Website folder: ')
+                       and '2) Log lines: ' in _a30
+                       and '3) Git tracked files: ' in _a30
+                       and '4) Uptime: ' in _a30
+                       and 'Data folder' not in _a30
+                       and 'Latest git commit' not in _a30
+                       and 'spawned: 0' in _a30
+                       and bool(_brain30._missing_part_retry(
+                           _p30, _wrong30))
+                       and _brain30.git_tracked_line(_p30).split(
+                           ' files tracked')[0].split(': ')[-1]
+                           + ' files tracked' not in (
+                           _brain30._missing_part_retry(
+                               _p30, _wrong30, guest=True) or ''),
+                       'website/log lines/git tracked/uptime '
+                       'counted live, part order, spawned 0; '
+                       'wrong counts caught, guest unpinned '
+                       '(round 30)'))
+    except Exception as _e:
+        checks.append((False, f'round 30 fact lines smoke: {_e}'))
+    try:
         import brain as _bg, tempfile as _tf, time as _time
         _block = _bg.verified_facts_block()
         _bg._FACT_CACHE['stale-test'] = (_time.time() - _bg._FACT_TTL - 10,
