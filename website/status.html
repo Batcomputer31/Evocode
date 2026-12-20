@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EVO — Status</title>
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  html{font-size:16px}
+  body{
+    background:#0d0d0d;
+    color:#d4c5a0;
+    font-family:'Segoe UI',system-ui,-apple-system,sans-serif;
+    line-height:1.6;
+    padding:2rem 1rem;
+    min-height:100vh;
+  }
+  .container{max-width:720px;margin:0 auto}
+  h1{
+    font-size:1.8rem;
+    color:#f0c040;
+    letter-spacing:0.05em;
+    text-align:center;
+    padding-bottom:1rem;
+    border-bottom:1px solid #2a2518;
+    margin-bottom:2rem;
+  }
+  h2{
+    font-size:1.2rem;
+    color:#f0c040;
+    margin-bottom:0.75rem;
+    padding-bottom:0.3rem;
+    border-bottom:1px solid #1e1a10;
+  }
+  .section{margin-bottom:2rem}
+  .section p{margin-bottom:0.4rem;font-size:0.95rem}
+  .section .label{color:#a09060;font-size:0.85rem}
+  .section .value{color:#e8d8a8}
+  .divider{height:1px;background:#1e1a10;margin:2rem 0}
+  .footer{
+    text-align:center;
+    font-size:0.75rem;
+    color:#5a5040;
+    margin-top:3rem;
+    padding-top:1rem;
+    border-top:1px solid #1e1a10;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>EVO STATUS</h1>
+
+  <div class="section">
+    <h2>1 System</h2>
+    <p><span class="label">Python modules</span><br><span class="value">31</span></p>
+    <p><span class="label">Eval gate</span><br><span class="value">PASS</span></p>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="section">
+    <h2>2 Memory</h2>
+    <p><span class="label">Write-back strategy</span><br><span class="value">Newest-first, 12k rolling blocks to the terabyte archive</span></p>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="section">
+    <h2>3 Pressure and self-maintenance</h2>
+    <p><span class="label">Pressure score</span><br><span class="value">8/8</span></p>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="section">
+    <h2>4 LabX verdict</h2>
+    <p><span class="label">GPU</span><br><span class="value">Radeon</span></p>
+    <p><span class="label">Prompt throughput</span><br><span class="value">924 tok/s</span></p>
+    <p><span class="label">Generation throughput</span><br><span class="value">73.3 tok/s</span></p>
+    <p><span class="label">Role</span><br><span class="value">Small-model duty only</span></p>
+  </div>
+
+  <div class="footer">EVO &mdash; Bat Certified &mdash; 2026</div>
+</div>
+</body>
+</html>

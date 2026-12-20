@@ -291,6 +291,15 @@ def gate_offline():
         if not _sys2.stdin.isatty():
             _kind_ok = (not _unavail('run_command', {'command': 'ls'})
                         and _unavail.last_denial_kind == 'unavailable')
+        _owner_yes = _sec2.make_approve(True)
+        checks.append((_owner_yes('run_command', {'command': 'ls website'})
+                       and _owner_yes('write_file', {'path': 'website/status.html', 'content': 'x'})
+                       and not _owner_yes('run_command', {'command': 'rm -rf /'})
+                       and "args['yes'] = '1'" in Path(__file__).with_name('brain.py').read_text(encoding='utf-8'),
+                       'owner --yes non-interactive: safe writes proceed, hard stop wins, background inherits'))
+        checks.append(('BIG TASKS: attack in chunks' in Path(__file__).with_name('brain.py').read_text(encoding='utf-8')
+                       and 'resume from the last verified chunk' in Path(__file__).with_name('brain.py').read_text(encoding='utf-8'),
+                       'big tasks chunked: numbered chunks, verify each, resume last verified'))
         checks.append((_kind_ok
                        and _brain3._unavailable_guidance(_AD, 'unavailable', 'run_command')
                        and 'read-only' in _brain3._unavailable_guidance(_AD, 'unavailable', 'run_command')
