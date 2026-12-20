@@ -260,6 +260,21 @@ def gate_offline():
                        and _api._origin_allowed('https://x.example', 'h',
                                                 ['https://x.example']),
                        'CORS reflects same-host/allowlist only'))
+        _cred = _br.credential_request_start('evaltest', 'owner', 'Eval Test')
+        _out = _br.credential_submit(_cred['session'], 'owner',
+                                     'eval-user', 'eval-secret-xyz')
+        import memory as _mem2
+        _saved = _mem2.get_credential('EVALTEST_LOGIN') or ''
+        _mem2.delete_credential('EVALTEST_LOGIN')
+        _idx = Path('website/index.html').read_text(encoding='utf-8')
+        checks.append((_out['ok'] and 'eval-secret-xyz' in _saved
+                       and 'eval-secret-xyz' not in str(_out)
+                       and 'eval-secret-xyz' not in str(_br.credential_status())
+                       and 'bp-cred-pass' in _idx
+                       and 'body.voice-open.browser-open .voice-card' in _idx
+                       and 'bp-min' in _idx and 'bp-expand' in _idx,
+                       'private credential window: vault only, secret absent '
+                       'from state/result, PiP + voice layout present'))
     except Exception as e:
         checks.append((False, f'takeover smoke: {e}'))
     try:
@@ -853,13 +868,13 @@ def gate_offline():
         checks.append((len(_rows) >= 50
                        and _by['facebook']['action'] == 'Connect'
                        and _by['messenger']['support'] == 'ready'
-                       and _by['gmail']['support'] in ('setup', 'connected')
-                       and _by['spotify']['support'] == 'coming' and _by['cloudflare']['support'] in ('setup','connected') and _by['huggingface']['support'] in ('setup','connected') and _by['linkedin']['support'] == 'coming' and _by['canvas']['support'] == 'coming'
+                       and _by['gmail']['support'] in ('ready', 'connected') and [r['name'] for r in _rows[:10]] == list(_conn.CONNECTOR_TOP10)
+                       and _by['spotify']['support'] == 'ready' and _by['cloudflare']['support'] in ('setup','connected') and _by['huggingface']['support'] in ('setup','connected') and _by['linkedin']['support'] == 'coming' and _by['canvas']['support'] == 'coming'
                        and not _by['spotify']['connected']
-                       and 'coming — not built yet' in _conn._connector_connect({'name': 'spotify'})
+                       and 'floating panel' in _conn._connector_connect({'name': 'spotify'}) and 'connector-show-all' in _html3 and 'connector-disconnect' in _html3
                        and 'connector-card' in _html3
                        and 'startConnect(c.name)' in _html3 and 'connector-token' in _html3 and len(_conn.connector_catalog_rows(guest=True))>=50 and {r['name']:r for r in _conn.connector_catalog_rows(guest=True)}['facebook']['support']=='coming',
-                       'connectors catalog honest: FB/Messenger ready phone flow, Gmail/GitHub setup, Spotify etc coming no fake'))
+                       'connectors top10 ready browser sign-in, show-all + disconnect, rest honest coming'))
     except Exception as _e:
         checks.append((False, f'connectors catalog smoke: {_e}'))
     try:
@@ -871,7 +886,7 @@ def gate_offline():
             'is canvas built yet?')
         checks.append((any(f'{len(_rows2)} services' in x
                            for x in _facts)
-                       and any(x.startswith('Spotify: coming')
+                       and any(x.startswith('Spotify: ready')
                                for x in _facts)
                        and any(x.startswith('Canvas: coming')
                                for x in _facts)
@@ -1349,6 +1364,23 @@ def gate_offline():
                     '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
                     '<w:body><w:p><w:r><w:t>budget 12500</w:t></w:r></w:p></w:body></w:document>')
             _bp = Path(_td) / 't.png'; _bp.write_bytes(b'\x89PNG\x00\x01')
+            _pp = Path(_td) / 't.pptx'
+            with _zf.ZipFile(_pp, 'w') as _z:
+                _z.writestr('ppt/slides/slide1.xml',
+                    '<p:sld xmlns:p="urn:p" xmlns:a="urn:a"><a:t>budget 12500</a:t></p:sld>')
+            _od = Path(_td) / 't.odt'
+            with _zf.ZipFile(_od, 'w') as _z:
+                _z.writestr('content.xml',
+                    '<office:d xmlns:office="urn:o" xmlns:text="urn:t">'
+                    '<text:p>budget 12500</text:p></office:d>')
+            _names2 = [t['function']['name'] for t in _bp2.TOOLS]
+            checks.append(('budget 12500' in (_fl.extract_text(_pp) or '')
+                           and 'budget 12500' in (_fl.extract_text(_od) or '')
+                           and all(n in _names2 for n in
+                                   ('edit_document', 'image_edit',
+                                    'archive_extract', 'audio_transcribe')),
+                           'filetypes: pptx/odt extracted, edit/image/'
+                           'archive/audio tools registered'))
             checks.append(('budget 12500' in (_fl.extract_text(_dp) or '')
                            and 'vision_describe' in (_fl.extract_text(_bp) or ''),
                            'uploads: docx/pdf/xlsx text extracted, '
