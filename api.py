@@ -1094,6 +1094,14 @@ def serve(agent_factory, port=8765, workspace=None):
         def log_message(self, *a):
             pass
 
+        def _security_headers(self):
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.send_header('X-Frame-Options', 'DENY')
+            self.send_header('Referrer-Policy', 'no-referrer')
+            self.send_header('Permissions-Policy',
+                             'camera=(), geolocation=(), microphone=(self)')
+            self.send_header('Cross-Origin-Opener-Policy', 'same-origin')
+
         def _send(self, code, obj, cookie=None):
             body = json.dumps(obj).encode()
             self.send_response(code)
@@ -1106,6 +1114,7 @@ def serve(agent_factory, port=8765, workspace=None):
                 self.send_header('Vary', 'Origin')
             self.send_header('Access-Control-Allow-Headers',
                              'Authorization, Content-Type, X-Evo-Connect')
+            self._security_headers()
             if cookie:
                 self.send_header('Set-Cookie', cookie)
             self.end_headers()
@@ -1127,6 +1136,7 @@ def serve(agent_factory, port=8765, workspace=None):
                 self.send_header('Vary', 'Origin')
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
+            self._security_headers()
             self.end_headers()
             self.wfile.write(body)
 
@@ -1203,7 +1213,7 @@ def serve(agent_factory, port=8765, workspace=None):
                     self.send_response(200)
                     self.send_header('Content-Type', 'text/html; charset=utf-8')
                     self.send_header('Content-Length', str(len(body)))
-                    self.send_header('X-Content-Type-Options', 'nosniff')
+                    self._security_headers()
                     self.send_header('Cache-Control', 'no-store')
                     self.end_headers()
                     self.wfile.write(body)
@@ -1216,7 +1226,7 @@ def serve(agent_factory, port=8765, workspace=None):
                     self.send_response(200)
                     self.send_header('Content-Type', 'text/html; charset=utf-8')
                     self.send_header('Content-Length', str(len(body)))
-                    self.send_header('X-Content-Type-Options', 'nosniff')
+                    self._security_headers()
                     self.send_header('Cache-Control', 'no-store')
                     self.end_headers()
                     self.wfile.write(body)
@@ -1234,7 +1244,7 @@ def serve(agent_factory, port=8765, workspace=None):
                     self.send_response(200)
                     self.send_header('Content-Type', ctype)
                     self.send_header('Content-Length', str(len(body)))
-                    self.send_header('X-Content-Type-Options', 'nosniff')
+                    self._security_headers()
                     self.send_header('Cache-Control', 'public, max-age=86400')
                     self.end_headers()
                     self.wfile.write(body)
@@ -1252,7 +1262,7 @@ def serve(agent_factory, port=8765, workspace=None):
                     self.send_response(200)
                     self.send_header('Content-Type', ctype)
                     self.send_header('Content-Length', str(len(body)))
-                    self.send_header('X-Content-Type-Options', 'nosniff')
+                    self._security_headers()
                     if path.endswith('.apk'):
                         self.send_header('Content-Disposition',
                                          'attachment; filename="evo.apk"')

@@ -34,6 +34,22 @@ def _catalog_state(name):
     if token: return 'CONNECTED'
     return 'not connected'
 
+def connector_health() -> dict:
+    """Basic health: registry load errors + catalog connection states.
+    Names/counts only — credential values are never read out."""
+    states = {}
+    for name in CONNECTOR_CATALOG:
+        try:
+            state = _catalog_state(name)
+        except Exception as e:
+            state = f'error: {type(e).__name__}'
+        key = 'connected' if state.startswith('CONNECTED') else \
+            'error' if state.startswith('error') else 'not_connected'
+        states[key] = states.get(key, 0) + 1
+    return {'loaded_tools': len(_connector_reg.tools),
+            'load_errors': list(_connector_reg.errors),
+            'catalog_total': len(CONNECTOR_CATALOG), **states}
+
 def _connector_status(args):
     lines = ['Connectors loaded: ' + (', '.join(sorted(_connector_reg.tools)) or 'none')]
     lines.append('Catalog: ' + ', '.join(

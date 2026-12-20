@@ -15,7 +15,7 @@ READ_ONLY_TOOLS = {
     'browser_summarize', 'browser_watch_check', 'browser_screenshot_diff',
     'browser_whereami', 'vpn_status',
     'process_output', 'list_tasks',
-    'connector_status', 'connector_system', 'search_memory', 'connector_catalog',
+    'connector_status', 'connector_system', 'search_memory', 'search_code', 'connector_catalog',
     'email_inbox', 'email_read', 'browser_screenshot', 'list_schedules',
     'goal_list', 'skill_list', 'skill_run', 'doctor', 'notify',
     'market_check', 'market_patterns',

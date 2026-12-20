@@ -1,0 +1,5 @@
+#!/bin/sh
+# Eval gate must pass before any commit lands.
+cd "$(git rev-parse --show-toplevel)" || exit 1
+PY="$HOME/evo_env/bin/python"; [ -x "$PY" ] || PY=python3
+"$PY" -c "import evals,sys; ok,r=evals.gate_offline(); print(r.splitlines()[0], r.count(chr(10003)), chr(80)+chr(65)+chr(83)+chr(83)); sys.exit(0 if ok else 1)"

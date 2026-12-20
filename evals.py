@@ -601,7 +601,7 @@ def gate_offline():
             '1) how many python modules and tools, is facebook '
             'connected? 2) readme heading 3) count lines in '
             'license. state how many you spawned',
-            f'1) {len(list(BASE.glob("*.py")))} modules, 114 tools. Facebook is not connected. '
+            f'1) {len(list(BASE.glob("*.py")))} modules, {len(_brain2.TOOLS)} tools. Facebook is not connected. '
             '2) # EVO heading. 3) LICENSE 21 lines. spawned: 0')
         checks.append((bool(_mp) and 'tool count' in _mp
                        and _mp_ok is None,
@@ -1033,6 +1033,27 @@ def gate_offline():
                            'memory process creates no new MD files'))
     except Exception as _e:
         checks.append((False, f'memory process smoke: {_e}'))
+    try:
+        import codemap as _cm
+        _ans = _cm.search_code('does api.py have rate limiting what framework')
+        checks.append(('HAS rate limiting' in _ans and '429' in _ans
+                       and 'stdlib' in _ans and 'api.py:' in _ans,
+                       'code map: api.py rate-limit/framework answered with citation'))
+        _idx = _cm.load_index()
+        checks.append((len(_idx['modules']) >= 20 and bool(_idx['git'])
+                       and 'search_code' in _cm.search_code('search_code tool'),
+                       'code map index git-stamped, modules+tools indexed, auto-regen'))
+        _api_src = (BASE / 'api.py').read_text()
+        checks.append(('_security_headers' in _api_src
+                       and 'X-Frame-Options' in _api_src
+                       and 'Referrer-Policy' in _api_src,
+                       'api security headers on JSON/bytes responses'))
+        import connectors as _conn2
+        _h = _conn2.connector_health()
+        checks.append((_h['catalog_total'] > 0 and 'load_errors' in _h,
+                       'connector health check: counts + load errors, no values'))
+    except Exception as _e:
+        checks.append((False, f'code map/hardening smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

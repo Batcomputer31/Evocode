@@ -210,6 +210,13 @@ def doctor(agent=None):
     try:
         conn = _connector_status({}).splitlines()
         lines.append('✓ ' + conn[0][:140])
+        from connectors import connector_health as _ch
+        _h = _ch()
+        lines.append(f"{'✓' if not _h['load_errors'] else '✗'} connector health: "
+                     f"{_h.get('connected', 0)} connected, "
+                     f"{_h.get('not_connected', 0)} not connected, "
+                     f"{len(_h['load_errors'])} load errors "
+                     f"(catalog {_h['catalog_total']})")
         if len(conn) > 1:
             lines.append('  ' + conn[1][:140])
     except Exception as e:

@@ -13,14 +13,36 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from functools import lru_cache
 from memory import MemoryMixin, get_credential, memory_dream, memory_lock
 from agent import (ACTION_DENIED, ApprovalDenied, SpawnMixin, _cap, _msg_tokens,
                    context_budget, tools_tokens)
 from security import READ_ONLY_TOOLS, _hard_stopped, _touches_secret, is_safe_tool
 
+@lru_cache(maxsize=1)
+def _default_base_url():
+    # llama.cpp may bind loopback or the tailnet IP only; probe, don't guess.
+    import socket
+    hosts = ['127.0.0.1']
+    try:
+        out = subprocess.run(['tailscale', 'ip', '-4'], capture_output=True,
+                             text=True, timeout=3)
+        ip = out.stdout.strip().splitlines()[0].strip()
+        if ip:
+            hosts.append(ip)
+    except Exception:
+        pass
+    for host in hosts:
+        try:
+            with socket.create_connection((host, 8081), timeout=0.4):
+                return f'http://{host}:8081/v1'
+        except OSError:
+            continue
+    return 'http://127.0.0.1:8081/v1'
+
 def model_config():
     # Any OpenAI-compatible endpoint works. EVO_* names win, EVOCODE_* are aliases.
-    base = os.environ.get('EVO_BASE_URL') or os.environ.get('EVOCODE_BASE_URL') or 'http://127.0.0.1:8081/v1'
+    base = os.environ.get('EVO_BASE_URL') or os.environ.get('EVOCODE_BASE_URL') or _default_base_url()
     model = os.environ.get('EVO_MODEL') or os.environ.get('EVOCODE_MODEL') or 'evo'
     key_var = os.environ.get('EVO_API_KEY_ENV') or 'EVO_API_KEY'
     key = os.environ.get(key_var) or os.environ.get('EVOCODE_API_KEY') or ''
@@ -47,6 +69,7 @@ TOOLS = [
     tool("system_info", "Inspect the actual host: OS, CPU, memory, disks, failed services and listening ports. Read-only; no workspace restriction.", {}, []),
     tool("read_memory", "Read persistent MEMORY.md core notes (always-loaded small core).", {}, []),
     tool("search_memory", "Indexed memory search: returns only relevant MEMORY.md/archive sections by topic/keyword with section+line citations. Use instead of reading the whole memory file.", {"query": "Words to search for"}, ["query"]),
+    tool("search_code", "Code map search: Evo's own codebase index (modules, symbols, key facts) with file:line citations. Use FIRST for questions about evocode itself instead of re-reading files.", {"query": "What to find in evocode, e.g. api rate limiting framework"}, ["query"]),
     tool("remember", "Append a durable fact or user preference to MEMORY.md. Never store secrets or unverified claims.", {"note": "Fact to remember"}, ["note"]),
     tool('new_workspace', 'Create a scratch workspace under ~/evocode/workspace/<name> and switch to it. Use for tests and experiments.', {'name': 'Short folder name'}, ['name']),
     tool('browser_open', 'Open an http(s) URL in EVO own persistent browser (own profile/cookies, tabs persist across tasks; headed if EVO_BROWSER_HEADED=1). Private/localhost blocked unless EVO_BROWSER_ALLOW_PRIVATE=1.', {'url': 'Full URL'}, ['url']),
@@ -198,7 +221,7 @@ _CORE_TOOLS = {
  'spawn_agent','agent_board','orchestrate','council','task_dispatch',
  'checkpoint_resume','add_task','list_tasks','update_task',
  'background_task','background_list','background_status','background_cancel',
- 'doctor','read_memory','search_memory','remember','list_files','read_file',
+ 'doctor','read_memory','search_memory','search_code','remember','list_files','read_file',
  'search_in_files','find_files','system_info','routine','learn_lessons',
  'edit_file','write_file','run_command','run_check','run_python',
  'web_search','read_webpage','http_request'}
@@ -3313,6 +3336,9 @@ def shed_run(agent, name, args):
         return result
     if name == 'search_memory':
         return _files.search_memory(agent, args)
+    if name == 'search_code':
+        import codemap as _cm
+        return _cm.search_code(str(args.get('query') or ''))
     if name == 'quarantine_save':
         return _files.quarantine_save(agent, args, ACTION_DENIED)
     if name == 'add_task':
@@ -3498,6 +3524,7 @@ def shed_run(agent, name, args):
     if name == 'routine':
         agent.check()
         import learn as _learn
+        import problem_solving as _ps
         _action = str(args.get('action') or 'find').strip().lower()
         if _action in ('find', 'list'):
             return _learn.routines_text(args.get('query', ''))
