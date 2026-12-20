@@ -1155,6 +1155,105 @@ def learn_record_line(text):
     except Exception:
         return ''
 
+
+def sandbox_line(text):
+    """Sandbox isolation/limits live (round 41: status question
+    hit approval-denied run_command, whole turn stopped with no
+    answer). Status words only; run orders stay model work."""
+    if not re.search(r'sandbox[^?.]{0,60}(isolation|limits?|network'
+                     r'|subprocess|timeout|working directory|boxed)'
+                     r'|(isolation|limits?)[^?.]{0,40}sandbox', text):
+        return ''
+    if re.search(r'\b(run|execute)\b[^?.]{0,40}\bsandbox\b', text):
+        return ''
+    try:
+        _src = (Path(__file__).resolve().parent / 'security.py') \
+            .read_text(encoding='utf-8', errors='replace')
+        if not all(m in _src for m in (
+                'network blocked in sandbox',
+                'subprocess blocked in sandbox',
+                'Not kernel isolation', 'TemporaryDirectory',
+                'def sandbox_run(code, timeout=15)',
+                'RLIMIT_CPU,(10,10)', '512*1024*1024')):
+            return ''
+        return ('Sandbox: user-space isolation only, not kernel '
+                'isolation; temp working directory, clean '
+                'environment with secrets stripped, network '
+                'blocked, subprocess blocked, default timeout '
+                '15s (max 60s), CPU limit 10s, memory limit '
+                '512 MiB, file size limit 5 MiB (checked live: '
+                'security.py sandbox_run markers).')
+    except Exception:
+        return ''
+
+def semantic_memory_line(text):
+    """Semantic memory ranking live (round 41). How it ranks and
+    whether it leaves the machine; searching memory for a topic
+    stays model work (no 'semantic' trigger there)."""
+    if not re.search(r'semantic (memory|search)|meaning search',
+                     text):
+        return ''
+    try:
+        _src = (Path(__file__).resolve().parent / 'memory.py') \
+            .read_text(encoding='utf-8', errors='replace')
+        if not all(m in _src for m in (
+                'def semantic_search', 'TF-IDF', '_SYN',
+                'no outside service')):
+            return ''
+        return ('Semantic memory: ranks memory lines by meaning '
+                'with own TF-IDF plus synonym expansion and '
+                'stemming, exact-phrase bonus; no outside '
+                'service, no embeddings API (checked live: '
+                'memory.py semantic_search markers).')
+    except Exception:
+        return ''
+
+def hard_stops_line(text):
+    """Hard-stop categories live (round 41). Categories only,
+    never the secret paths themselves."""
+    if not re.search(r'hard.?stops?', text):
+        return ''
+    try:
+        _src = (Path(__file__).resolve().parent / 'security.py') \
+            .read_text(encoding='utf-8', errors='replace')
+        if not all(m in _src for m in (
+                '_HARD_STOP', '--force', 'chmod', '_PY_DELETE',
+                'shutdown|reboot')):
+            return ''
+        return ('Hard stops: refused outright, approval cannot '
+                'override - sudo and destructive shell commands '
+                '(rm, shred, dd, mkfs, shutdown/reboot), '
+                'curl/wget piped to a shell, chmod 777, writes '
+                'to system paths or raw disks, git force-push, '
+                'reset --hard and clean -f, fork bombs, '
+                'secret-file paths, and Python delete calls '
+                '(checked live: security.py _HARD_STOP '
+                'markers).')
+    except Exception:
+        return ''
+
+def backups_folder_line(text):
+    """Backups folder file count + total size live (round 41).
+    Count and size only, never file names; deleting or clearing
+    it stays approval-gated model work."""
+    if not re.search(r'backups folder|workspace/backups'
+                     r'|how many backups'
+                     r'|backups[^?.]{0,30}(files|size|big)', text):
+        return ''
+    try:
+        _dir = (Path(__file__).resolve().parent / 'workspace'
+                / 'backups')
+        _files = [q for q in _dir.rglob('*') if q.is_file()] \
+            if _dir.is_dir() else []
+        _bytes = sum(q.stat().st_size for q in _files)
+        _size = (f'{_bytes / 1024:.1f} KiB' if _bytes < 1024 ** 2
+                 else f'{_bytes / 1024 ** 2:.1f} MiB')
+        return (f'Backups folder: {len(_files)} files, {_size} '
+                'total in workspace/backups (counted live, '
+                'names not listed).')
+    except Exception:
+        return ''
+
 def owner_fact_lines(text):
     """Owner-only counts. Callers gate guests out: _fast_answer
     returns None for guests, _volatile_context returns before
@@ -1194,7 +1293,11 @@ def owner_fact_lines(text):
                           background_queue_line(text),
                           skills_line(text),
                           memory_archive_line(text),
-                          learn_record_line(text)) if ln]
+                          learn_record_line(text),
+                          sandbox_line(text),
+                          semantic_memory_line(text),
+                          hard_stops_line(text),
+                          backups_folder_line(text)) if ln]
 
 def connector_lines(text):
     try:

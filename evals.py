@@ -1359,6 +1359,50 @@ def gate_offline():
     except Exception as _e:
         checks.append((False, f'round 40 fact lines smoke: {_e}'))
     try:
+        import brain as _brain41
+        _p41 = ('answer these 4 parts in order, checking live, '
+                'no private details: 1) sandbox: what isolation '
+                'and limits does sandbox_run use (network, '
+                'subprocess, timeout, working directory)? '
+                '2) semantic memory: how does it rank results '
+                'and does it use any outside service? '
+                '3) hard stops: what kinds of actions are '
+                'hard-stopped outright instead of just '
+                'approval-gated? 4) backups folder: how many '
+                'files are in workspace/backups and how big is '
+                'it in total? state how many task agents you '
+                'spawned.')
+        _a41 = _brain41.Agent._fast_answer(None, _p41)
+        _wrong41 = ('1. sandbox is full kernel isolation with '
+                    'network allowed 2. semantic memory uses an '
+                    'outside embeddings service 3. hard stops '
+                    'are just approval prompts 4. backups folder '
+                    'is empty. task agents spawned: 0')
+        checks.append((bool(_a41)
+                       and _a41.startswith('1) Sandbox: ')
+                       and '2) Semantic memory: ' in _a41
+                       and '3) Hard stops: ' in _a41
+                       and '4) Backups folder: ' in _a41
+                       and 'spawned: 0' in _a41
+                       and bool(_brain41._missing_part_retry(
+                           _p41, _wrong41))
+                       and _brain41.sandbox_line(_p41)
+                       not in (_brain41._missing_part_retry(
+                           _p41, _wrong41, guest=True) or '')
+                       and _brain41.Agent._fast_answer(
+                           None, 'run this code in the sandbox '
+                           'now') is None
+                       and _brain41.Agent._fast_answer(
+                           None, 'delete the backups folder')
+                       is None,
+                       'sandbox/semantic memory/hard stops/'
+                       'backups folder checked live, part '
+                       'order, spawned 0; wrong claims caught, '
+                       'guest unpinned, run/delete orders not '
+                       'fast-answered (round 41)'))
+    except Exception as _e:
+        checks.append((False, f'round 41 fact lines smoke: {_e}'))
+    try:
         import brain as _bg, tempfile as _tf, time as _time
         _block = _bg.verified_facts_block()
         _bg._FACT_CACHE['stale-test'] = (_time.time() - _bg._FACT_TTL - 10,

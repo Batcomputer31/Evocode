@@ -393,7 +393,11 @@ from factlines import (
     selfmaintain_line as selfmaintain_line, codemap_line as codemap_line,
     markets_line as markets_line, background_queue_line as background_queue_line,
     skills_line as skills_line, memory_archive_line as memory_archive_line,
-    learn_record_line as learn_record_line, owner_fact_lines as owner_fact_lines,
+    learn_record_line as learn_record_line, sandbox_line as sandbox_line,
+    semantic_memory_line as semantic_memory_line,
+    hard_stops_line as hard_stops_line,
+    backups_folder_line as backups_folder_line,
+    owner_fact_lines as owner_fact_lines,
     connector_lines as connector_lines, safe_shell_answer as safe_shell_answer,
     host_fact_lines as host_fact_lines,)
 
@@ -1231,6 +1235,29 @@ def _missing_part_retry(prompt, reply, guest=False):
                 and re.search(rf"\b{_lrm.group(3)}\s+failure\b",
                               out)):
             missing.append(f'the learn record split ({_lr40})')
+        # Round 41: pin sandbox/semantic/hard-stops/backups so
+        # kernel-isolation, outside-embeddings or empty-folder
+        # claims cannot ship when code checked them live.
+        if sandbox_line(text) and not (
+                'network blocked' in out
+                and 'not kernel isolation' in out):
+            missing.append('the sandbox isolation/limits ('
+                           + sandbox_line(text) + ')')
+        if semantic_memory_line(text) and not (
+                'tf-idf' in out
+                and 'no outside service' in out):
+            missing.append('the semantic memory ranking ('
+                           + semantic_memory_line(text) + ')')
+        if hard_stops_line(text) and not (
+                'sudo' in out and 'force-push' in out):
+            missing.append('the hard-stop categories ('
+                           + hard_stops_line(text) + ')')
+        _bk41 = backups_folder_line(text)
+        _bkm = re.match(r'Backups folder: (\d+) files, '
+                        r'([\d.]+) (KiB|MiB)', _bk41)
+        if _bkm and not re.search(
+                rf"\b{_bkm.group(1)}\s+files\b", out):
+            missing.append(f'the backups folder count ({_bk41})')
     if private_email_asked(text) and (
             'not in memory' in out or 'not in context' in out
             or re.search(r'[\w.+-]+@[\w-]+\.[\w.]+', out)):
@@ -2904,6 +2931,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # Round 36: tool names / status phrases are not orders;
         # bare generate/sign/edit still are (action to model).
         _status_text = re.sub(
+            r'hard.?stops?(?![a-z])', 'hardstop', _status_text)
+        _status_text = re.sub(
             r'image_generate|sign_pdf|edit_document'
             r'|vision_describe|generates images'
             r'|describes images|can edit_document edit',
@@ -2918,7 +2947,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 r'|code ?map|market|trading|history|fresh|stale'
                 r'|failures|background|queue|skills|archive'
                 r'|archived|last-session|learn|lessons'
-                r'|success|failure', text) and not re.search(
+                r'|success|failure|sandbox|semantic'
+                r'|hard.?stops?|backups', text) and not re.search(
                 r'\b(connect|disconnect|send|fix|build|start|stop|'
                 r'delete|create|login|sign in|log in|generate|sign|'
                 r'edit|clear|enable|disable|switch)\b'
@@ -3331,6 +3361,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                           r'archive|archived|last-session'),
                          ('Learn record:',
                           r'learn|lessons recorded|success'),
+                         ('Sandbox:', r'sandbox'),
+                         ('Semantic memory:',
+                          r'semantic|meaning search'),
+                         ('Hard stops:', r'hard.?stops?'),
+                         ('Backups folder:', r'backups'),
                          ('Latest git commit:',
                           r'commit|tree|clean|dirty')])
                 _used, _ordered = set(), []
@@ -3396,7 +3431,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         'plugins/cache/spawn caps/bluetooth/wifi/voice/'
                     'browser/pressure/self-maintenance/code map/'
                     'markets/background queue/skills/memory '
-                    'archive/learn record checked live.')
+                    'archive/learn record/sandbox/semantic '
+                    'memory/hard stops/backups folder '
+                    'checked live.')
                 elif re.search(r'lesson|largest|git', text):
                     lines.append(
                         'Proof: checked live this turn — MEMORY.md '
