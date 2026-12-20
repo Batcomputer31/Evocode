@@ -2,12 +2,76 @@
 import datetime
 import os
 import re
+import subprocess
+import zipfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 # Tool results reach the model capped at 6000 chars (brain.py _cap).
 # Producers must fit that budget themselves: returning 48k meant the
 # model saw head+tail with the middle silently trimmed, then re-read.
 RESULT_BUDGET = 5600
+
+
+_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
+
+def extract_text(path):
+    """Text from an uploaded document, or None for plain text files.
+
+    PDF via pypdf, DOCX/XLSX via their zip/XML innards (stdlib).
+    Images return honest guidance instead of crashing read_file.
+    """
+    ext = path.suffix.lower()
+    if ext == ".pdf":
+        try:
+            from pypdf import PdfReader
+            pages = [(pg.extract_text() or "") for pg in PdfReader(str(path)).pages]
+            text = "\n".join(f"[page {i + 1}]\n{t}" for i, t in enumerate(pages)).strip()
+            return text or "(PDF has no extractable text - may be scanned images.)"
+        except Exception as e:
+            try:
+                r = subprocess.run(["pdftotext", "-layout", str(path), "-"],
+                                   capture_output=True, text=True, timeout=60)
+                if r.stdout.strip():
+                    return r.stdout.strip()
+            except Exception:
+                pass
+            return f"(could not extract PDF text: {e})"
+    if ext in (".docx", ".xlsx"):
+        try:
+            with zipfile.ZipFile(path) as z:
+                names = z.namelist()
+                if ext == ".docx":
+                    root = ET.fromstring(z.read("word/document.xml"))
+                    ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+                    paras = ["".join(t.text or "" for t in para.findall(".//w:t", ns))
+                             for para in root.findall(".//w:p", ns)]
+                    return "\n".join(x for x in paras if x.strip()) or "(empty document)"
+                shared = []
+                ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+                if "xl/sharedStrings.xml" in names:
+                    root = ET.fromstring(z.read("xl/sharedStrings.xml"))
+                    shared = ["".join(t.text or "" for t in si.findall(".//m:t", ns))
+                              for si in root.findall("m:si", ns)]
+                rows = []
+                for name in sorted(n for n in names if n.startswith("xl/worksheets/sheet")):
+                    root = ET.fromstring(z.read(name))
+                    for row in root.findall(".//m:row", ns):
+                        cells = []
+                        for c in row.findall("m:c", ns):
+                            v = c.find("m:v", ns)
+                            val = v.text if v is not None else ""
+                            if c.get("t") == "s" and (val or "").isdigit():
+                                val = shared[int(val)] if int(val) < len(shared) else val
+                            cells.append(val or "")
+                        if any(cells):
+                            rows.append(",".join(cells))
+                return "\n".join(rows) or "(empty spreadsheet)"
+        except Exception as e:
+            return f"(could not extract {ext} text: {e})"
+    if ext in _IMAGE_EXTS:
+        return "(image file - use vision_describe to see it; read_file cannot read pixels as text)"
+    return None
 
 def read_range(agent, args):
     p = agent.path(args['path'])
@@ -17,8 +81,24 @@ def read_range(agent, args):
         a = max(1, int(args.get('start') or 1)); z = int(args.get('end') or 10**9)
     except ValueError:
         raise ValueError('start and end must be numbers.')
+    extracted = extract_text(p)
+    if extracted is not None:
+        lines = extracted.splitlines() or [extracted]
+        out, used = [], 0
+        for i, ln in enumerate(lines, 1):
+            if not a <= i <= z:
+                continue
+            row = '%d: %s\n' % (i, ln)
+            if used + len(row) > RESULT_BUDGET:
+                out.append('[truncated: extracted text continues; read again with start/end slices]\n')
+                break
+            out.append(row); used += len(row)
+        return ''.join(out) or '(no lines in that range)'
+    with p.open('rb') as _bf:
+        if b'\x00' in _bf.read(8192):
+            return '(binary file - cannot read as text; use vision_describe for images)'
     out, used, last, total = [], 0, None, 0
-    with p.open(encoding='utf-8') as f:
+    with p.open(encoding='utf-8', errors='replace') as f:
         for i, line in enumerate(f, 1):
             if i > z: break
             if i < a: continue

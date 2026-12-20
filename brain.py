@@ -3917,7 +3917,10 @@ except Exception:
 
 def shed_run(agent, name, args):
     """Dispatch tools brain does not handle itself. None = not ours."""
-    if name == 'read_file' and (args.get('start') or args.get('end')):
+    if name == 'read_file' and (args.get('start') or args.get('end')
+            or str(args.get('path', '')).lower().endswith(
+                ('.pdf', '.docx', '.xlsx', '.png', '.jpg', '.jpeg',
+                 '.gif', '.webp', '.bmp', '.zip', '.exe'))):
         return _files.read_range(agent, args)
     if name == 'edit_file':
         return _files.edit_exact(agent, args)

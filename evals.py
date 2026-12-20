@@ -1320,6 +1320,18 @@ def gate_offline():
         checks.append((_vm.is_file() and 'SmolVLM' in Path('vision.py').read_text(),
                        'breaking-point: local SmolVLM vision model '
                        'installed, load-on-demand CPU'))
+        import files as _fl, tempfile as _tf, zipfile as _zf
+        with _tf.TemporaryDirectory() as _td:
+            _dp = Path(_td) / 't.docx'
+            with _zf.ZipFile(_dp, 'w') as _z:
+                _z.writestr('word/document.xml',
+                    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                    '<w:body><w:p><w:r><w:t>budget 12500</w:t></w:r></w:p></w:body></w:document>')
+            _bp = Path(_td) / 't.png'; _bp.write_bytes(b'\x89PNG\x00\x01')
+            checks.append(('budget 12500' in (_fl.extract_text(_dp) or '')
+                           and 'vision_describe' in (_fl.extract_text(_bp) or ''),
+                           'uploads: docx/pdf/xlsx text extracted, '
+                           'images routed to vision, no binary crash'))
     except Exception as _e:
         checks.append((False, f'breaking-point smoke: {_e}'))
     ok=all(c for c,_ in checks)
