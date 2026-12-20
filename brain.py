@@ -1426,8 +1426,8 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
     # round invented a theme colour here. Narrow identity questions
     # only; website/site theme talk is the adapter's, not this.
     if not re.search(r'\b(?:website|site|page)\b', text) and re.search(
-            r'who are you|what(?:.s| is) your name|your name\?'
-            r'|what do you call me|what(?:.s| is) my name|who am i'
+            r'who are you|what(?:.s| is) your name|your name'
+            r'|what do you call me|what(?:.s| is) my name|my name|who am i'
             r'|(?:colour|color) theme|theme (?:colour|color)'
             r'|what colou?r are you', text):
         _name = agent_name if agent_name and agent_name != 'EVO' else 'Evo'

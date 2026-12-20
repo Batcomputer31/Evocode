@@ -892,10 +892,11 @@ def guest_connector_verified(invite):
     return {k for k, v in _guest_connector_raw(invite).items()
             if isinstance(v, dict) and v.get('verified') is True}
 
-def save_guest_connector_token(invite, name, token, verified=None):
+def save_guest_connector_token(invite, name, token, verified=None, extra=None):
     f, store_path = _guest_token_store(invite)
     raw = _guest_connector_raw(invite)
-    raw[name] = {'token': token, 'verified': verified is True}
+    raw[name] = {'token': token, 'verified': verified is True,
+                 'extra': extra or {}}
     store_path.write_bytes(f.encrypt(json.dumps(raw).encode())); store_path.chmod(0o600)
 
 def save_guest_connector_tokens(invite, tokens):
@@ -1800,13 +1801,19 @@ def serve(agent_factory, port=8765, workspace=None):
                 name = str(data.get('name') or '').strip().lower()
                 token = str(data.get('token') or '').strip()
                 rows = {r['name']: r for r in _conn.connector_catalog_rows(guest=(role == 'guest'))}
-                if name not in rows or rows[name]['support'] != 'setup' or not token:
+                if name not in rows or not (rows[name]['support'] == 'setup'
+                                           or rows[name].get('token_paste')) or not token:
                     return self._send(400, {'error': 'setup connector + token required'})
-                verified, detail = _conn.verify_connector_token(name, token)
+                extra = {}
+                if name == 'whatsapp':
+                    extra['phone_number_id'] = str(
+                        data.get('phone_number_id') or '').strip()
+                verified, detail = _conn.verify_connector_token(
+                    name, token, extra=extra)
                 if verified is False:
                     return self._send(400, {'error': detail + ' — token not stored'})
                 if role == 'guest':
-                    save_guest_connector_token(invite, name, token, verified=verified)
+                    save_guest_connector_token(invite, name, token, verified=verified, extra=extra)
                 else:
                     import memory as _mem
                     _mem.store_credential(name.upper() + '_TOKEN', token)

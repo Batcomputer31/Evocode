@@ -1461,8 +1461,7 @@ async function checkLogin() {
       applyGuestIdentity(d.guest && d.guest.onboarding);
       await enterApp(d.role); return true;
     }
-    showSignin(d.password_set ? '' :
-      'No password set yet — run evo --web-password at home.');
+    showSignin('');
     return false;
   } catch {
     showSignin('Not reachable yet.');
@@ -2664,7 +2663,7 @@ function renderConnectors() {
         <div><h3>${esc(c.label || c.name)}</h3><span class="pill ${esc(c.support || 'setup')}">${esc(status)}</span></div></div>
       <p class="blurb">${esc(c.category || '')} · ${esc(c.blurb || '')}</p>
       <p class="connector-next">${esc(c.next || '')}</p>
-      ${c.support === 'setup' ? '<div class="connector-next row"><input class="field connector-token" type="password" placeholder="Paste token" autocomplete="off"><button class="btn small green connector-save" type="button">Save token</button></div>' : ''}
+      ${(c.support === 'setup' || c.token_paste) ? `<div class="connector-next row"><input class="field connector-token" type="password" placeholder="${c.name === 'youtube' ? 'Paste OAuth token (not API key)' : c.name === 'spotify' ? 'Paste OAuth token (~1h)' : 'Paste token'}" autocomplete="off">${c.extra_field ? '<input class="field connector-extra" type="text" inputmode="numeric" placeholder="Phone Number ID" autocomplete="off">' : ''}<button class="btn small green connector-save" type="button">Save token</button></div>` : ''}
       <div class="connector-foot">${(c.connected || c.has_token) ? '<button class="btn small danger connector-disconnect" type="button">Disconnect</button>' : ''}${c.support === 'ready' && userRole !== 'guest' ? '<button class="btn small connector-credential" type="button">Private login</button>' : ''}<button class="btn small connector-main ${c.support === 'ready' && !c.connected ? 'green' : ''}" type="button" ${c.connected || c.support === 'coming' ? 'disabled' : ''}>${esc(c.action || 'Setup')}</button></div>`;
     const btn = card.querySelector('.connector-main');
     btn.onclick = () => {
@@ -2687,8 +2686,9 @@ function renderConnectors() {
       const input = card.querySelector('.connector-token');
       save.disabled = true;
       try {
-        const out = await api('/connector-token', {method:'POST', body:JSON.stringify({name:c.name, token:input.value})});
-        input.value = ''; toast(out && out.connected ? c.label + ' connected (verified)' : c.label + ' token saved — unverified, not proven connected'); refreshDashboard(false);
+        const extraInput = card.querySelector('.connector-extra');
+        const out = await api('/connector-token', {method:'POST', body:JSON.stringify({name:c.name, token:input.value, phone_number_id: extraInput ? extraInput.value : ''})});
+        input.value = ''; if (extraInput) extraInput.value = ''; toast(out && out.connected ? c.label + ' connected (verified)' : c.label + ' token saved — unverified, not proven connected'); refreshDashboard(false);
       } catch (e) { toast(e.message); save.disabled = false; }
     };
     const disc = card.querySelector('.connector-disconnect');
@@ -3548,6 +3548,21 @@ main{position:relative}
 .composer .mic-btn svg{width:12px!important;height:19px!important}
 .composer .voice-send,.composer .voice-cancel{height:30px!important;border-radius:9px!important}
 }
+
+/* guest-loop visual fix: stars stay behind opaque controls, even spacing */
+body:before,body:after{opacity:.5}
+#signin:before{opacity:.45}
+.signin-banner{top:31%!important}
+.signin-bottom{top:59%!important;gap:12px!important;padding:16px!important;
+  background:rgba(0,0,0,.88);border:1px solid color-mix(in srgb,var(--gold) 45%,transparent);
+  border-radius:16px;box-shadow:0 18px 44px rgba(0,0,0,.55)}
+.signin-bottom .field,.signin-bottom .primary{background:#04120b!important}
+.nav-btn,.action-btn,.icon-btn,.btn,.card,.list-item,.modal-card{
+  background-color:color-mix(in srgb,var(--panel) 94%,black)!important}
+aside{background:color-mix(in srgb,var(--bg) 94%,transparent)!important}
+.topbar{background:color-mix(in srgb,var(--bg) 94%,transparent)!important}
+.connector-next.row{flex-wrap:wrap;gap:8px}
+.connector-next.row .field{flex:1 1 160px;min-width:0}
 </style>
 </body>
 </html>

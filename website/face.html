@@ -39,11 +39,14 @@
     border: 1px solid #2c3833; border-radius: 12px; padding: 14px; font: inherit; }
   #send { background: #14201b; color: #cfe8da; border: 1px solid #2c4a3a;
     border-radius: 12px; padding: 14px 16px; font: inherit; cursor: pointer; }
-  #login { position: absolute; inset: 0; display: none; place-items: center;
-    background: rgba(0,0,0,.82); z-index: 5; padding: 20px; }
+  #login { position: absolute; inset: 0; display: none;
+    place-items: end center;
+    background: linear-gradient(transparent 42%, rgba(0,0,0,.55));
+    z-index: 5; padding: 16px; pointer-events: none; }
   #login.open { display: grid; }
-  #login .card { width: min(360px, 100%); border: 1px solid #2c3833; border-radius: 16px;
-    padding: 22px; background: #060908; }
+  #login .card { width: min(380px, 100%); border: 1px solid #2c3833; border-radius: 16px;
+    padding: 16px 18px; background: rgba(6,9,8,.94); pointer-events: auto;
+    box-shadow: 0 18px 44px rgba(0,0,0,.55); }
   #login h2 { margin: 0 0 6px; font-size: 15px; letter-spacing: .3em; font-weight: 400; }
   #login p { color: #8fa89c; font-size: 13px; line-height: 1.5; }
   #login input { width: 100%; margin: 8px 0; background: #0a0e0d; color: #fff;
@@ -446,7 +449,7 @@ for (let i = 0; i < NV; i++) {
   vzone[i] = k;
   for (let ch = 0; ch < 3; ch++) {
     const zone = c1[ch] + (c2[ch] - c1[ch]) * fr;
-    vcol[i * 3 + ch] = Math.round(zone * 0.95 + BLUE[ch] * 0.42);
+    vcol[i * 3 + ch] = Math.round(zone * 1.18 + BLUE[ch] * 0.55);
   }
 }
 
@@ -582,8 +585,8 @@ function draw(now) {
   if (POSE === 'blink') blink = 1;
   const cy = Math.cos(yaw), syaw = Math.sin(yaw);
   const pitch = 0.04, cp = Math.cos(pitch), sp = Math.sin(pitch);
-  const scale = Math.min(W, H) * 0.185;
-  const cx = W / 2, cyy = H / 2 + scale * 0.55;
+  const scale = Math.min(W / 4.4, H / 6.6);
+  const cx = W / 2, cyy = H / 2 + scale * 1.0;
   const open = mouth.open, wide = mouth.wide, round = mouth.round;
 
   for (let i = 0; i < NV; i++) {
@@ -627,7 +630,7 @@ function draw(now) {
   const glowCol = mode === 'listening' ? '70,160,220'
     : mode === 'thinking' ? '120,70,180'
     : mode === 'speaking' ? '190,150,60' : '60,110,90';
-  const glowA = 0.10 + (mode === 'listening' ? micLevel * 0.10
+  const glowA = 0.17 + (mode === 'listening' ? micLevel * 0.10
     : mode === 'speaking' ? mouth.open * 0.08 : 0);
   const g = ctx.createRadialGradient(cx, cyy - scale * 1.2, 0,
                                      cx, cyy - scale * 1.2, scale * 4.4);
@@ -641,13 +644,13 @@ function draw(now) {
     edgeDepth[e] = (sz[edges[e * 2]] + sz[edges[e * 2 + 1]]) / 2;
   }
   const order = Array.from(edgeOrder).sort((a, b) => edgeDepth[a] - edgeDepth[b]);
-  ctx.lineWidth = 0.7;
+  ctx.lineWidth = 0.95;
   let curKey = '';
   ctx.beginPath();
   for (const e of order) {
     const a = edges[e * 2], b = edges[e * 2 + 1];
     const d = Math.max(0, Math.min(1, (edgeDepth[e] + 2.4) / 5.0));
-    let alpha = 0.05 + d * d * 0.75;
+    let alpha = Math.min(1, 0.14 + d * d * 0.95);
     alpha *= smooth(-2.0, -1.30, (base[a * 3 + 1] + base[b * 3 + 1]) / 2);
     const r = (vcol[a * 3] + vcol[b * 3]) >> 1;
     const gg = (vcol[a * 3 + 1] + vcol[b * 3 + 1]) >> 1;
@@ -685,7 +688,7 @@ function draw(now) {
   for (let i = 0; i < NV; i += 1) {
     const d = Math.max(0, Math.min(1, (sz[i] + 2.4) / 5.0));
     if (d < 0.42) continue;
-    const a = (d - 0.42) * 1.15;
+    const a = (d - 0.42) * 1.55;
     ctx.fillStyle = `rgba(165,220,255,${Math.min(0.9, a).toFixed(2)})`;
     const r = 0.7 + d * 1.1;
     ctx.fillRect(sx[i] - r / 2, sy[i] - r / 2, r, r);

@@ -293,12 +293,45 @@ CONNECTOR_CATALOG = {
         'scopes': ['whoami/models (read token)'],
         'auth_url': 'https://huggingface.co/settings/tokens',
         'endpoints': {'whoami': ('GET', '/whoami-v2'), 'models': ('GET', '/models')}},
-    # Coming: listed honestly, no endpoints/tools until a real flow is built.
-    'spotify': {'base_url': '', 'auth': 'coming', 'scopes': ['music library/playlists'], 'auth_url': '', 'endpoints': {}},
-    'instagram': {'base_url': '', 'auth': 'coming', 'scopes': ['profile/posts'], 'auth_url': '', 'endpoints': {}},
+    'spotify': {
+        'base_url': 'https://api.spotify.com/v1', 'auth': 'oauth2',
+        'scopes': ['user-read-private', 'playlist-read-private',
+                   'user-library-read'],
+        'auth_url': 'https://accounts.spotify.com/authorize',
+        'note': ('Paste a Spotify OAuth access token. It expires in '
+                 'about 1 hour; paste a fresh one when it stops.'),
+        'endpoints': {'me': ('GET', '/me'),
+                      'playlists': ('GET', '/me/playlists'),
+                      'tracks': ('GET', '/me/tracks')}},
+    'instagram': {
+        'base_url': 'https://graph.facebook.com/v21.0', 'auth': 'oauth2',
+        'scopes': ['instagram_basic', 'pages_show_list'],
+        'auth_url': 'https://www.facebook.com/v21.0/dialog/oauth',
+        'note': ('Business or Creator Instagram only, linked to a '
+                 'Facebook Page. Personal Instagram accounts cannot '
+                 'connect this way.'),
+        'endpoints': {'me': ('GET', '/me'),
+                      'accounts': ('GET', '/me/accounts'),
+                      'media': ('GET', '/{ig_id}/media')}},
     'threads': {'base_url': '', 'auth': 'coming', 'scopes': ['profile/posts'], 'auth_url': '', 'endpoints': {}},
-    'whatsapp': {'base_url': '', 'auth': 'coming', 'scopes': ['messages'], 'auth_url': '', 'endpoints': {}},
-    'youtube': {'base_url': '', 'auth': 'coming', 'scopes': ['videos/subscriptions'], 'auth_url': '', 'endpoints': {}},
+    'whatsapp': {
+        'base_url': 'https://graph.facebook.com/v21.0', 'auth': 'oauth2',
+        'scopes': ['whatsapp_business_management'],
+        'auth_url': 'https://developers.facebook.com/apps/',
+        'note': ('WhatsApp Business Cloud API only: paste the access '
+                 'token plus Phone Number ID. Personal WhatsApp '
+                 'chats cannot connect.'),
+        'endpoints': {'phone': ('GET', '/{phone_number_id}'),
+                      'templates': ('GET', '/{waba_id}/message_templates')}},
+    'youtube': {
+        'base_url': 'https://www.googleapis.com/youtube/v3',
+        'auth': 'oauth2',
+        'scopes': ['https://www.googleapis.com/auth/youtube.readonly'],
+        'auth_url': 'https://accounts.google.com/o/oauth2/v2/auth',
+        'note': ('Paste a YouTube OAuth access token, not an API key. '
+                 'It expires in about 1 hour; paste a fresh one.'),
+        'endpoints': {'channels': ('GET', '/channels'),
+                      'subscriptions': ('GET', '/subscriptions')}},
     'notion': {'base_url': '', 'auth': 'coming', 'scopes': ['pages/notes'], 'auth_url': '', 'endpoints': {}},
     'slack': {'base_url': '', 'auth': 'coming', 'scopes': ['channels/messages'], 'auth_url': '', 'endpoints': {}},
     'discord': {'base_url': '', 'auth': 'coming', 'scopes': ['servers/messages'], 'auth_url': '', 'endpoints': {}},
@@ -315,7 +348,7 @@ CONNECTOR_DISPLAY = {
     'icloud_mail': ('iCloud Mail', 'iC', 'Mail', 'Email'),
     'facebook': ('Facebook', 'f', 'Posts, pages and profile', 'Social'),
     'messenger': ('Messenger', 'M', 'Chats and messages', 'Social'),
-    'instagram': ('Instagram', 'IG', 'Profile and posts', 'Social'),
+    'instagram': ('Instagram', 'IG', 'Business/Creator profile and posts', 'Social'),
     'threads': ('Threads', '@', 'Profile and posts', 'Social'),
     'linkedin': ('LinkedIn', 'in', 'Profile and work', 'Social'),
     'x': ('X', 'X', 'Posts and profile', 'Social'),
@@ -323,7 +356,7 @@ CONNECTOR_DISPLAY = {
     'reddit': ('Reddit', 'R', 'Posts and communities', 'Social'),
     'pinterest': ('Pinterest', 'P', 'Boards and pins', 'Social'),
     'snapchat': ('Snapchat', 'Sn', 'Snaps and stories', 'Social'),
-    'whatsapp': ('WhatsApp', 'WA', 'Messages', 'Messages'),
+    'whatsapp': ('WhatsApp', 'WA', 'Business Cloud API only', 'Messages'),
     'telegram': ('Telegram', 'Tg', 'Chats and channels', 'Messages'),
     'signal': ('Signal', 'Sg', 'Messages', 'Messages'),
     'slack': ('Slack', '#', 'Channels and messages', 'Work'),
@@ -358,9 +391,9 @@ CONNECTOR_DISPLAY = {
     'jira': ('Jira', 'J', 'Issues and projects', 'Work'),
     'linear': ('Linear', 'L', 'Issues and projects', 'Work'),
     'airtable': ('Airtable', 'At', 'Bases and records', 'Work'),
-    'spotify': ('Spotify', 'S', 'Music and playlists', 'Music'),
+    'spotify': ('Spotify', 'S', 'Music and playlists · OAuth token ~1h', 'Music'),
     'apple_music': ('Apple Music', 'AM', 'Music and playlists', 'Music'),
-    'youtube': ('YouTube', 'YT', 'Videos and subscriptions', 'Music'),
+    'youtube': ('YouTube', 'YT', 'Videos and subscriptions · OAuth, not API key', 'Music'),
     'soundcloud': ('SoundCloud', 'SC', 'Music and tracks', 'Music'),
     'stripe': ('Stripe', 'St', 'Payments and customers', 'Money'),
     'paypal': ('PayPal', 'PP', 'Payments', 'Money'),
@@ -395,7 +428,8 @@ def connector_catalog_rows(guest=False, guest_connected=(), guest_verified=()):
             support, action, nxt = 'connected', 'Connected', state + '.'
         elif name in _BROWSER_SESSION_SERVICES and guest and spec.get('endpoints'):
             support, action = 'setup', 'Setup'
-            nxt = (f'Paste your own scoped {label} token below. '
+            nxt = ((spec.get('note') + ' ') if spec.get('note') else '') + (
+                   f'Paste your own scoped {label} token below. '
                    'Verified live, stored encrypted in your guest '
                    'sandbox only, then ask Evo to use it. Guest '
                    'browser login is not built yet; owner accounts '
@@ -408,7 +442,8 @@ def connector_catalog_rows(guest=False, guest_connected=(), guest_verified=()):
             nxt = ('Browser-only connect: enter your EVO password '
                    'above, then Connect. Login opens in the floating '
                    'panel; password and 2FA are never stored. '
-                   + ('API tools need a token as well.'
+                   + ((spec.get('note') + ' ') if spec.get('note') else '')
+                   + ('API tools need a token as well — paste it below.'
                       if _has_api else
                       'No API tools for this service yet — Evo uses '
                       'it through the browser only.'))
@@ -440,6 +475,10 @@ def connector_catalog_rows(guest=False, guest_connected=(), guest_verified=()):
                      'has_token': has_token, 'verified': verified,
                      'legacy_name': legacy_name,
                      'action': action, 'next': nxt, 'category': category, 'auth': spec.get('auth', ''),
+                     'note': spec.get('note', ''),
+                     'token_paste': bool(spec.get('endpoints')),
+                     'extra_field': ('phone_number_id'
+                                     if name == 'whatsapp' else ''),
                      'scopes': spec.get('scopes') or [], 'top10': name in CONNECTOR_TOP10})
     return rows
 
@@ -714,6 +753,17 @@ def _guest_tokens_from_workspace(workspace):
     except Exception:
         return {}
 
+def _guest_connector_extra(workspace, service):
+    try:
+        from cryptography.fernet import Fernet
+        ws = Path(workspace)
+        raw = json.loads(Fernet((ws / '.connector-key').read_bytes())
+                         .decrypt((ws / '.connectors.enc').read_bytes()))
+        v = (raw or {}).get(service) or {}
+        return v.get('extra') or {} if isinstance(v, dict) else {}
+    except Exception:
+        return {}
+
 def _format_connector_result(service, action, payload):
     """Tidy numbered summaries for common read actions; JSON otherwise."""
     try:
@@ -747,6 +797,30 @@ def _format_connector_result(service, action, payload):
         for i, c in enumerate(items[:30], 1):
             lines.append(f"{i}. {c.get('summary') or c.get('id')}")
         return '\n'.join(lines)
+    if service == 'spotify' and action == 'me' and isinstance(data, dict):
+        return ('Spotify account: ' + str(data.get('display_name') or data.get('id') or '?')
+                + ' · ' + str((data.get('product') or 'account')))
+    if service == 'spotify' and action in ('playlists', 'tracks') and isinstance(data, dict):
+        items = data.get('items') or []
+        names = []
+        for it in items[:30]:
+            obj = it.get('track') if action == 'tracks' else it
+            names.append(str((obj or {}).get('name') or '?'))
+        return (f'Spotify {action} ({len(items)} shown):\n'
+                + '\n'.join(f'{i}. {n}' for i, n in enumerate(names, 1)))
+    if service == 'youtube' and action in ('channels', 'subscriptions') and isinstance(data, dict):
+        items = data.get('items') or []
+        names = [str(((it.get('snippet') or {}).get('title')) or it.get('id') or '?')
+                 for it in items[:30]]
+        return (f'YouTube {action} ({len(items)} shown):\n'
+                + '\n'.join(f'{i}. {n}' for i, n in enumerate(names, 1)))
+    if service == 'instagram' and action == 'me' and isinstance(data, dict):
+        return 'Instagram/Facebook account: ' + str(data.get('name') or data.get('id') or '?')
+    if service == 'whatsapp' and action == 'phone' and isinstance(data, dict):
+        return ('WhatsApp Business number: '
+                + str(data.get('display_phone_number') or '?')
+                + ' · ' + str(data.get('verified_name') or '')
+                + ' · quality ' + str(data.get('quality_rating') or '?'))
     if service == 'google_drive' and action == 'files' and isinstance(data, dict):
         items = data.get('files') or []
         lines = [f'Google Drive files ({len(items)} shown):']
@@ -786,6 +860,12 @@ def connector_api_call(service, action, args=None, workspace=None, guest=False):
         token = _catalog_token_value(service)
         if not token:
             return f'Not connected: no {service} token stored for owner.'
+    if guest:
+        for k, v in _guest_connector_extra(workspace, service).items():
+            args.setdefault(k, v)
+    elif service == 'whatsapp':
+        args.setdefault('phone_number_id',
+                        os.environ.get('WHATSAPP_PHONE_NUMBER_ID', ''))
     url = spec['base_url'].rstrip('/') + path
     query = {}
     for k, v in args.items():
@@ -798,6 +878,20 @@ def connector_api_call(service, action, args=None, workspace=None, guest=False):
     if service == 'github' and action == 'repos':
         query.setdefault('per_page', '30')
         query.setdefault('sort', 'updated')
+    if service == 'youtube':
+        query.setdefault('part', 'snippet,statistics'
+                         if action == 'channels' else 'snippet')
+        query.setdefault('mine', 'true')
+        query.setdefault('maxResults', '30')
+    if service == 'instagram' and action == 'me':
+        query.setdefault('fields', 'id,name')
+    if service == 'instagram' and action == 'media':
+        query.setdefault('fields', 'id,caption,media_type,permalink,timestamp')
+    if service == 'whatsapp' and action == 'phone':
+        query.setdefault('fields',
+                         'verified_name,display_phone_number,quality_rating')
+    if service in ('spotify',) and action in ('playlists', 'tracks'):
+        query.setdefault('limit', '30')
     if query:
         url += '?' + urllib.parse.urlencode(query)
     result = _http_call('GET', url, None,
@@ -820,15 +914,29 @@ _VERIFY_ENDPOINTS = {
     'google_drive': ('https://www.googleapis.com/drive/v3/about?fields=user', 'Bearer'),
     'facebook': ('https://graph.facebook.com/v21.0/me', 'Bearer'),
     'messenger': ('https://graph.facebook.com/v21.0/me', 'Bearer'),
+    'spotify': ('https://api.spotify.com/v1/me', 'Bearer'),
+    'youtube': ('https://www.googleapis.com/youtube/v3/channels'
+                '?part=snippet&mine=true', 'Bearer'),
+    'instagram': ('https://graph.facebook.com/v21.0/me?fields=id,name',
+                  'Bearer'),
+    'whatsapp': ('https://graph.facebook.com/v21.0/{phone_number_id}'
+                 '?fields=verified_name,display_phone_number,quality_rating',
+                 'Bearer'),
 }
 
-def verify_connector_token(name, token):
+def verify_connector_token(name, token, extra=None):
     """Health-check a token against the service. Returns (ok, detail).
     Secret is used in the Authorization header only, never logged/returned."""
     name = str(name or '').strip().lower()
     if name not in _VERIFY_ENDPOINTS:
         return None, 'no live verify endpoint; stored encrypted, health unchecked'
     url, scheme = _VERIFY_ENDPOINTS[name]
+    if '{phone_number_id}' in url:
+        phone_id = str((extra or {}).get('phone_number_id') or '').strip()
+        if not phone_id.isdigit():
+            return False, ('WhatsApp needs the Phone Number ID as well '
+                           'as the Business Cloud API token')
+        url = url.replace('{phone_number_id}', phone_id)
     req = urllib.request.Request(url, headers={
         'Authorization': f'{scheme} {token}', 'Accept': 'application/json',
         'User-Agent': 'evocode-connector-verify'})
@@ -849,7 +957,7 @@ def init_tools(tools_list):
     TOOLS = tools_list
     _connector_reg.register('connector_catalog', 'List the connectors catalog (every service, ready/setup/coming) and connection status.', {}, [], _connector_catalog)
     _connector_reg.register('connector_connect', 'Connect a catalog service by name: registers its tools if a token is stored, else prints the honest auth steps. Approval required.', {'name': 'Catalog name, e.g. github'}, ['name'], _connector_connect)
-    _connector_reg.register('connector_api', 'Read-only connected-service API: service + action (github user/repos/repo, gmail profile/messages/message, google_calendar calendars/events, google_drive files/file, facebook/messenger me, cloudflare accounts/zones, huggingface whoami/models). Guests use only their own sandbox token; owner uses owner token. args_json for path/query params.', {'service': 'Catalog name, e.g. github', 'action': 'Endpoint action, e.g. repos', 'args_json': 'Optional JSON object of path/query params'}, ['service', 'action'], _connector_api)
+    _connector_reg.register('connector_api', 'Read-only connected-service API: service + action (github user/repos/repo, gmail profile/messages/message, google_calendar calendars/events, google_drive files/file, facebook/messenger/instagram me, spotify me/playlists/tracks, youtube channels/subscriptions, whatsapp phone/templates, cloudflare accounts/zones, huggingface whoami/models). Guests use only their own sandbox token; owner uses owner token. args_json for path/query params.', {'service': 'Catalog name, e.g. github', 'action': 'Endpoint action, e.g. repos', 'args_json': 'Optional JSON object of path/query params'}, ['service', 'action'], _connector_api)
     _connector_reg.register('connector_disconnect', 'Disconnect a catalog service: deletes its encrypted token and tools. Approval required.', {'name': 'Catalog name'}, ['name'], _connector_disconnect)
     for _cat_name in list(CONNECTOR_CATALOG):
         try:
