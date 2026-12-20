@@ -6,7 +6,7 @@ hosted endpoint) — same tools, memory, connectors, and personality.
 Your code, your machine, no outside services unless you plug them in.
 
 Plain-named files: `shell.py` + `commands.py` (terminal), `brain.py` (agent, tools,
-context), `memory.py` (memory + encrypted vault), `system.py`,
+context), `factlines.py` (live host fact lines, fast answers), `memory.py` (memory + encrypted vault), `system.py`,
 `files.py`, `task_manager.py` (tasks/sessions), `plans.py` (schedules/goals/skills/daemon), `security.py`
 (approvals, hard stops, guards), `browser.py` (EVO's own browser),
 `voice.py` (ears, voice, picker), `connectors.py` (catalog, web,

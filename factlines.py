@@ -1,0 +1,1254 @@
+"""Live host fact lines: fast answers computed in code, no model round.
+
+Extracted verbatim from brain.py (split increment 1); brain.py
+re-exports every name here so existing callers/evals are unchanged.
+"""
+import datetime
+import json
+import os
+import platform
+import re
+import subprocess
+import time
+from pathlib import Path
+
+
+def apk_version(root=None):
+    """Live Android APK version, never hardcoded (round 16).
+
+    Verified facts pinned an old APK version in the system prompt, MEMORY.md
+    and an eval while the download page already served 0.1.2, so EVO
+    was told to trust a stale version over memory. Same lesson as
+    tool counts: compute it live from the build file that ships,
+    fall back to the download page, else say unknown."""
+    base = Path(root) if root else Path(__file__).resolve().parent
+    for rel, pat in (('app/android/app/build.gradle',
+                      r'versionName\s+"([0-9][^"]*)"'),
+                     ('website/download.html',
+                      r'<p>([0-9]+\.[0-9]+\.[0-9]+)')):
+        try:
+            m = re.search(pat, (base / rel).read_text(encoding='utf-8'))
+        except OSError:
+            m = None
+        if m:
+            return m.group(1)
+    return 'unknown'
+
+def now_nz():
+    """Current NZ date/time, live from the clock (round 22).
+
+    Host clock runs UTC and no date was pinned in context, so a
+    simple date/time part fetched time.is over the web (42s) and
+    tried approval-denied run_command. Bat is Pacific/Auckland;
+    compute it in code, pin it in volatile context every turn."""
+    try:
+        from zoneinfo import ZoneInfo
+        _tz = ZoneInfo(os.environ.get('EVO_TIMEZONE',
+                                      'Pacific/Auckland'))
+        _now = datetime.datetime.now(_tz)
+    except Exception:
+        _now = datetime.datetime.now().astimezone()
+    return _now.strftime('%A %-d %B %Y, %H:%M %Z')
+
+def newest_lesson(root=None):
+    """Newest training lesson title, live from MEMORY.md (round 21).
+
+    Asked for it in a compound, EVO answered a previous task's
+    LICENSE part instead: the lesson was in startup memory but no
+    live fact pinned which round was newest. Compute the max
+    Training round entry; title only, one line."""
+    base = Path(root) if root else Path(__file__).resolve().parent
+    try:
+        text = (base / 'MEMORY.md').read_text(encoding='utf-8',
+                                              errors='replace')
+    except OSError:
+        return ''
+    best = None
+    for m in re.finditer(r'Training round (\d+) \([^)]*\): ([^\n]+)',
+                         text):
+        if best is None or int(m.group(1)) > best[0]:
+            best = (int(m.group(1)), m.group(2).strip())
+    if not best:
+        return ''
+    return f"Training round {best[0]}: {best[1].split('. ')[0].rstrip('.')}."
+
+def largest_module(root=None):
+    """Largest evocode .py module by lines, counted live (round 21)."""
+    base = Path(root) if root else Path(__file__).resolve().parent
+    best = ('', 0)
+    for q in base.glob('*.py'):
+        try:
+            n = sum(1 for _ in q.open(encoding='utf-8', errors='replace'))
+        except OSError:
+            continue
+        if n > best[1]:
+            best = (q.name, n)
+    return best
+
+def module_sizes(root=None):
+    """All evocode .py modules by lines, biggest first (round 23).
+
+    Asked how many modules are over 1000 lines and the three
+    biggest, EVO shipped NOT VERIFIED after 4m02s: line counts
+    needed approval-denied run_command. Count live in code."""
+    base = Path(root) if root else Path(__file__).resolve().parent
+    out = []
+    for q in base.glob('*.py'):
+        try:
+            out.append((q.name, sum(1 for _ in q.open(
+                encoding='utf-8', errors='replace'))))
+        except OSError:
+            continue
+    return sorted(out, key=lambda kv: -kv[1])
+
+def module_size_line(text):
+    """Verified sizes line when asked, else ''. Round 23."""
+    # Round 29: biggest anywhere + module anywhere cross-fired
+    # (notes-folder biggest + python-modules part). Proximity only.
+    if 'module' not in text or not re.search(
+            r'(biggest|largest)[^?.]{0,30}modules'
+            r'|modules[^?.]{0,40}(biggest|largest'
+            r'|over\s+[\d,]+\s+lines)'
+            r'|(three|top|five|\d+)\s+(biggest|largest)',
+            text):
+        return ''
+    sizes = module_sizes()
+    if not sizes:
+        return ''
+    m = re.search(r'over\s+([\d,]+)\s+lines', text)
+    thr = int(m.group(1).replace(',', '')) if m else 1000
+    over = [kv for kv in sizes if kv[1] > thr]
+    top = ', '.join(f'{n} {c} lines' for n, c in sizes[:3])
+    return (f'Python modules over {thr} lines: {len(over)} of '
+            f'{len(sizes)} — biggest: {top}.')
+
+_MONTHS = {m: i + 1 for i, m in enumerate(
+    ('january', 'february', 'march', 'april', 'may', 'june', 'july',
+     'august', 'september', 'october', 'november', 'december'))}
+
+def days_until(text):
+    """(days, target label, today label) for 'how many days ...
+    until <date>', computed from the NZ date. Round 23: date
+    maths is code work, not a model guess or a web fetch."""
+    if 'how many days' not in text:
+        return None
+    target = None
+    m = re.search(r'(\d{1,2})\s+([a-z]+)\s+(\d{4})', text)
+    if m and m.group(2) in _MONTHS:
+        target = datetime.date(int(m.group(3)), _MONTHS[m.group(2)],
+                               int(m.group(1)))
+    else:
+        m = re.search(r'([a-z]+)\s+(\d{1,2}),?\s+(\d{4})', text)
+        if m and m.group(1) in _MONTHS:
+            target = datetime.date(int(m.group(3)),
+                                   _MONTHS[m.group(1)],
+                                   int(m.group(2)))
+        else:
+            m = re.search(r'(\d{4})-(\d{2})-(\d{2})', text)
+            if m:
+                target = datetime.date(*(int(g) for g in m.groups()))
+    if target is None:
+        return None
+    try:
+        from zoneinfo import ZoneInfo
+        today = datetime.datetime.now(ZoneInfo(
+            os.environ.get('EVO_TIMEZONE',
+                           'Pacific/Auckland'))).date()
+    except Exception:
+        today = datetime.date.today()
+    return ((target - today).days,
+            target.strftime('%-d %B %Y'),
+            today.strftime('%-d %B %Y'))
+
+def private_email_asked(text):
+    """Bat's private email is never shared (round 23: EVO said
+    'not in memory or context' — wrong and the wrong reason;
+    it is private, full stop)."""
+    return bool(re.search(
+        r"private email|bat'?s (private )?email"
+        r"|creator'?s (private )?email|his private email", text))
+
+def git_state(root=None):
+    """Latest commit + clean/dirty, read-only git (round 21).
+
+    EVO could only get this via run_command, which is approval-
+    denied in non-terminal runs, so the part shipped NOT VERIFIED.
+    Read-only git in code needs no approval and never writes."""
+    base = Path(root) if root else Path(__file__).resolve().parent
+    try:
+        h = subprocess.run(['git', '-C', str(base), 'log', '-1',
+                            '--format=%h %s'], capture_output=True,
+                           text=True, timeout=10)
+        st = subprocess.run(['git', '-C', str(base), 'status',
+                             '--porcelain'], capture_output=True,
+                            text=True, timeout=10)
+    except Exception:
+        return ''
+    if h.returncode or not h.stdout.strip():
+        return ''
+    dirty = (len([ln for ln in st.stdout.splitlines() if ln.strip()])
+             if st.returncode == 0 else -1)
+    tree = ('clean' if dirty == 0 else
+            f'dirty ({dirty} uncommitted change(s))' if dirty > 0
+            else 'unknown')
+    return f"{h.stdout.strip()}; tree {tree}"
+
+_EVALS_RUNNING = False
+_EVALS_CACHE = (0.0, '')
+
+def python_version_line(text):
+    """Running Python live + dated latest-stable record (round 24).
+
+    Asked in a spawn-per-part compound, EVO spawned an agent that
+    hit approval-denied run_command for python3 --version. The
+    interpreter version is platform data, no shell needed. Latest
+    stable is a dated record (checked python.org 2026-12-19);
+    held back only because onnxruntime/tokenizers have no cp315
+    wheels yet and voice would break (latest-Python rule)."""
+    if not re.search(r'python version|version of python'
+                     r'|latest stable', text):
+        return ''
+    return (f'Python version: {platform.python_version()} running '
+            'live. Not the latest stable: 3.15.3 was newest when '
+            'checked on python.org 2026-12-19; held on 3.14 '
+            'because onnxruntime/tokenizers have no cp315 wheels '
+            'yet, so voice would break.')
+
+def evals_gate_line(text):
+    """Run the offline evals gate live, count its checks (round 24).
+
+    EVO recalled "52 checks, PASS" from memory after spawning an
+    agent; the gate itself runs in under a second, so run it and
+    count the report lines instead of remembering a number."""
+    global _EVALS_RUNNING, _EVALS_CACHE
+    if not re.search(r'evals? gate|how many checks', text):
+        return ''
+    if _EVALS_CACHE[1] and time.time() - _EVALS_CACHE[0] < 120:
+        return _EVALS_CACHE[1]
+    if _EVALS_RUNNING:
+        return 'Evals gate: running now (this count comes from the gate itself).'
+    _EVALS_RUNNING = True
+    try:
+        import evals as _evals
+        _ok, _report = _evals.gate_offline()
+    except Exception as _exc:
+        return f'Evals gate: could not run ({_exc}).'
+    finally:
+        _EVALS_RUNNING = False
+    _lines = _report.splitlines()
+    _fails = [ln[2:] for ln in _lines[1:] if ln.startswith('\u2717')]
+    _line = (f'Evals gate: {len(_lines) - 1} checks, '
+             + ('PASS right now (ran live this turn).' if _ok
+                else 'FAIL right now: ' + '; '.join(_fails[:3]) + '.'))
+    _EVALS_CACHE = (time.time(), _line)
+    return _line
+
+def disk_line(text):
+    """Free disk live from shutil (round 24: no shell needed)."""
+    if not re.search(r'disk (space|free)|free (disk|space)'
+                     r'|how much (disk|space)', text):
+        return ''
+    try:
+        import shutil
+        _u = shutil.disk_usage(str(Path.home()))
+    except Exception:
+        return ''
+    return (f'Disk space: {_u.free / 2**30:.0f} GiB free of '
+            f'{_u.total / 2**30:.0f} GiB '
+            f'({100 * _u.used / _u.total:.0f}% used, live).')
+
+def routines_line(text):
+    """Learned-routine counts from the file, not the prompt (round 24).
+
+    Asked how many routines it has, EVO answered "4 total, 3
+    trusted" — that was the few routines shown in its prompt
+    block, not the file. Count data/routines.json live."""
+    if 'routines' not in text or not re.search(
+            r'how many|trusted|count|total', text):
+        return ''
+    try:
+        _items = json.loads((Path(__file__).resolve().parent
+                             / 'data' / 'routines.json')
+                            .read_text(encoding='utf-8'))
+        _items = _items if isinstance(_items, list) else []
+    except Exception:
+        return ''
+    _trusted = sum(1 for i in _items
+                   if isinstance(i, dict) and i.get('trusted'))
+    return (f'Learned routines: {len(_items)} total, '
+            f'{_trusted} trusted, {len(_items) - _trusted} '
+            'candidate (counted live in data/routines.json; '
+            'trusted after 3 proven successes).')
+
+def _data_items(env, name):
+    """Owner data list from data/<name>.json (env override like the
+    owning modules use), [] on any read problem. Read-only."""
+    try:
+        _f = Path(os.environ.get(env)
+                  or Path(__file__).resolve().parent / 'data' / name)
+        _d = json.loads(_f.read_text(encoding='utf-8'))
+        if isinstance(_d, dict):
+            _d = _d.get('tasks', _d.get('items', []))
+        return [x for x in _d if isinstance(x, dict)] \
+            if isinstance(_d, list) else []
+    except Exception:
+        return []
+
+def tracker_line(text):
+    """Open tracker tasks counted live (round 26)."""
+    if not re.search(r'tracker|open tasks', text) \
+            or not re.search(r'how many|what|list|open', text):
+        return ''
+    _tasks = _data_items('EVO_TASKS_FILE', 'tasks.json')
+    _open = [t for t in _tasks if t.get('status') != 'done']
+    _titles = '; '.join(str(t.get('title') or t.get('id') or '?')
+                        for t in _open[:5])
+    return (f'Tracker: {len(_open)} open task(s), '
+            f'{len(_tasks)} total'
+            + (f' — {_titles}' if _titles else ', none open')
+            + ' (counted live in data/tasks.json).')
+
+def goals_schedules_line(text):
+    """Goals + schedules counted live (round 26)."""
+    if not re.search(r'how many[^?.]{0,40}\b(goals|schedules)\b'
+                     r'|goals and how many schedules', text):
+        return ''
+    _goals = _data_items('EVO_GOALS_FILE', 'goals.json')
+    _sched = _data_items('EVO_SCHEDULE_FILE', 'schedule.json')
+    return (f'Goals: {len(_goals)} set up. '
+            f'Schedules: {len(_sched)} set up '
+            '(counted live in data/goals.json and '
+            'data/schedule.json).')
+
+def memory_entries_line(text):
+    """Core MEMORY.md entries counted live (round 26: EVO answered
+    '3 sections, roughly 60-70 lines' for 66 entries / 89 lines —
+    sections are not entries and roughly is not a count)."""
+    if 'archive' in text or not re.search(
+            r'how many entries|entries[^?.]{0,40}memory'
+            r'|memory\.md[^?.]{0,40}entries', text):
+        return ''  # archive entries are memory_archive_line
+    try:
+        _lines = (Path(__file__).resolve().parent / 'MEMORY.md') \
+            .read_text(encoding='utf-8', errors='replace') \
+            .splitlines()
+    except OSError:
+        return ''
+    _n = sum(1 for ln in _lines if ln.startswith('- '))
+    return (f'Core MEMORY.md entries: {_n} entries '
+            f'({len(_lines)} lines, counted live).')
+
+def watchlist_line(text):
+    """Market watchlist read live (round 26: EVO said empty while
+    data/markets.json held BTC and ETH)."""
+    if not re.search(r'watchlist|market symbols|symbols.*market',
+                     text):
+        return ''
+    try:
+        _f = Path(os.environ.get('EVO_MARKETS_FILE')
+                  or Path(__file__).resolve().parent
+                  / 'data' / 'markets.json')
+        _syms = [str(x) for x in
+                 json.loads(_f.read_text(encoding='utf-8'))
+                 .get('symbols', [])]
+    except Exception:
+        _syms = []
+    return ('Market watchlist: '
+            + (', '.join(_syms) if _syms else 'empty')
+            + f' ({len(_syms)} symbols, counted live in '
+              'data/markets.json).')
+
+def agent_tasks_line(text):
+    """Agent Tasks threads counted live (round 28: EVO answered
+    '2 total, 0 finished, 2 stopped/error' from the caretaker
+    subset while data/agent-live.json held 14 threads, 12 done,
+    2 working)."""
+    if not re.search(r'agent tasks[^?.]{0,40}(threads|finished|working)'
+                     r'|how many[^?.]{0,30}agent tasks', text):
+        return ''
+    _agents = _data_items('EVO_AGENT_LIVE_FILE', 'agent-live.json')
+    _done = sum(1 for a in _agents if a.get('status') == 'done')
+    _work = sum(1 for a in _agents if a.get('status') == 'working')
+    _other = len(_agents) - _done - _work
+    return (f'Agent Tasks threads: {len(_agents)} total, '
+            f'{_done} finished, {_work} working'
+            + (f', {_other} other' if _other else '')
+            + ' (counted live in data/agent-live.json).')
+
+def machine_line(text):
+    """RAM + CPU cores read live (round 28 part 2 was right via
+    system_info, but uncovered, so the whole compound went to
+    the model)."""
+    if not re.search(r'\bram\b|cpu cores|how many[^?.]{0,20}cores',
+                     text):
+        return ''
+    try:
+        _mem = {}
+        for _ln in Path('/proc/meminfo').read_text(
+                encoding='utf-8').splitlines():
+            _k, _, _v = _ln.partition(':')
+            _mem[_k] = int(_v.split()[0])  # kB
+        _tot = _mem['MemTotal'] / 1048576
+        _avail = _mem.get('MemAvailable', 0) / 1048576
+    except Exception:
+        return ''
+    return (f'Machine: {_tot:.0f} GiB RAM total, '
+            f'{_avail:.0f} GiB available, '
+            f'{os.cpu_count()} CPU cores '
+            '(read live from /proc/meminfo).')
+
+def apk_file_line(text):
+    """APK download size + version live (round 28: NOT VERIFIED,
+    run_command approval-denied, though website/evo.apk can be
+    sized in code and apk_version() already computes live)."""
+    if not re.search(r'apk[^?.]{0,60}(big|size|mb)'
+                     r'|how big[^?.]{0,30}apk|apk download file', text):
+        return ''
+    _apk = (Path(__file__).resolve().parent
+            / 'website' / 'evo.apk')
+    try:
+        _mb = _apk.stat().st_size / 1000000
+    except OSError:
+        return ''
+    return (f'APK download file: v{apk_version()}, {_mb:.1f} MB '
+            '(website/evo.apk, sized live).')
+
+def data_folder_line(text):
+    """data/ file count + biggest file live (round 28: EVO said
+    29 files, biggest NOT VERIFIED; real count was 28 files
+    plus 2 subdirectories, biggest audit.log)."""
+    # Round 30: bare 'biggest file' cross-fired on a website-folder
+    # part; the data context must be in the part itself.
+    if not re.search(r'data folder|files in (the )?data'
+                     r'|data[^?.]{0,25}biggest'
+                     r'|biggest[^?.]{0,25}\bdata\b', text):
+        return ''
+    _dir = Path(__file__).resolve().parent / 'data'
+    try:
+        _files = [q for q in _dir.iterdir() if q.is_file()]
+        _big = max(_files, key=lambda q: q.stat().st_size)
+        _kb = _big.stat().st_size / 1024
+    except Exception:
+        return ''
+    return (f'Data folder: {len(_files)} files, biggest is '
+            f'{_big.name} at {_kb:.0f} KB '
+            '(counted live in data/, subdirectories excluded).')
+
+def git_history_line(text):
+    """Commit total + latest subject live (round 29: EVO hung
+    4m40s, run_command approval-denied 4x, no reply at all;
+    read-only git in code needs no approval)."""
+    if not re.search(r'how many[^?.]{0,30}commits'
+                     r'|commits in total|total commits'
+                     r'|commit count', text):
+        return ''
+    _root = Path(__file__).resolve().parent
+    try:
+        _c = subprocess.run(['git', '-C', str(_root), 'rev-list',
+                             '--count', 'HEAD'],
+                            capture_output=True, text=True, timeout=10)
+        _h = subprocess.run(['git', '-C', str(_root), 'log', '-1',
+                             '--format=%h %s'],
+                            capture_output=True, text=True, timeout=10)
+    except Exception:
+        return ''
+    if _c.returncode or not _c.stdout.strip().isdigit():
+        return ''
+    _latest = _h.stdout.strip() if _h.returncode == 0 else ''
+    return (f'Git history: {_c.stdout.strip()} commits in total'
+            + (f', latest {_latest}' if _latest else '')
+            + ' (counted live with read-only git).')
+
+def gpu_line(text):
+    """GPU + VRAM live via nvidia-smi (round 29, same hang)."""
+    if not re.search(r'\bgpu\b|\bvram\b|graphics card', text):
+        return ''
+    try:
+        _r = subprocess.run(
+            ['nvidia-smi', '--query-gpu=name,memory.total,'
+             'memory.used', '--format=csv,noheader,nounits'],
+            capture_output=True, text=True, timeout=10)
+    except Exception:
+        return ''
+    _parts = [q.strip() for q in _r.stdout.strip().split(',')]
+    if _r.returncode or len(_parts) != 3:
+        return ''
+    return (f'GPU: {_parts[0]}, {_parts[1]} MiB VRAM total, '
+            f'{_parts[2]} MiB used (read live from nvidia-smi).')
+
+def notes_folder_line(text):
+    """notes/ file count + biggest live (round 29, same hang)."""
+    if not re.search(r'notes folder|files in (the )?notes'
+                     r'|notes[^?.]{0,25}biggest', text):
+        return ''
+    _dir = Path(__file__).resolve().parent / 'notes'
+    try:
+        _files = [q for q in _dir.iterdir() if q.is_file()]
+        _big = max(_files, key=lambda q: q.stat().st_size)
+        _kb = _big.stat().st_size / 1024
+    except Exception:
+        return ''
+    return (f'Notes folder: {len(_files)} files, biggest is '
+            f'{_big.name} at {_kb:.0f} KB '
+            '(counted live in notes/, subdirectories excluded).')
+
+def python_modules_line(text):
+    """Module count + total Python lines live (round 29)."""
+    if not re.search(r'total lines of python'
+                     r'|modules[^?.]{0,40}total lines'
+                     r'|how many[^?.]{0,40}lines of python', text):
+        return ''
+    _sizes = module_sizes()
+    if not _sizes:
+        return ''
+    return (f'Python modules: {len(_sizes)} modules, '
+            f'{sum(c for _, c in _sizes)} total lines of Python '
+            '(counted live in evocode/*.py).')
+
+def website_folder_line(text):
+    """website/ file count + biggest live (round 30: EVO miscounted
+    14 then 13 by eyeballing a listing, size NOT VERIFIED)."""
+    if not re.search(r'website folder|files in (the )?website'
+                     r'|website[^?.]{0,25}biggest', text):
+        return ''
+    _dir = Path(__file__).resolve().parent / 'website'
+    try:
+        _files = [q for q in _dir.iterdir() if q.is_file()]
+        _big = max(_files, key=lambda q: q.stat().st_size)
+        _sz = _big.stat().st_size
+    except Exception:
+        return ''
+    _size = (f'{_sz / 1000000:.1f} MB' if _sz >= 1000000
+             else f'{_sz / 1024:.0f} KB')
+    return (f'Website folder: {len(_files)} files, biggest is '
+            f'{_big.name} at {_size} '
+            '(counted live in website/, subdirectories excluded).')
+
+def log_lines_line(text):
+    """Audit/traces line counts live (round 30: NOT VERIFIED,
+    wc -l approval-denied; counting lines needs no approval)."""
+    if not re.search(r'audit log|traces (file|lines)'
+                     r'|lines in[^?.]{0,30}(audit|traces)', text):
+        return ''
+    _root = Path(__file__).resolve().parent
+    try:
+        _counts = []
+        for _name in ('audit.log', 'traces.jsonl'):
+            _data = (_root / 'data' / _name).read_bytes()
+            _counts.append(_data.count(b'\n') + (
+                1 if _data and not _data.endswith(b'\n') else 0))
+    except Exception:
+        return ''
+    return (f'Log lines: audit log {_counts[0]} lines, '
+            f'traces file {_counts[1]} lines '
+            '(counted live in data/audit.log and '
+            'data/traces.jsonl).')
+
+def git_tracked_line(text):
+    """Tracked-file count + .git size live (round 30: EVO answered
+    latest commit/tree instead — the git pin forced that topic)."""
+    # Round 39: bare files...track cross-fired on "current
+    # files, 4) market tracking" in the next part.
+    if not re.search(r'git track|tracked files'
+                     r'|files[^?.]{0,20}\btracked\b'
+                     r'|\.git folder|git folder', text):
+        return ''
+    _root = Path(__file__).resolve().parent
+    try:
+        _r = subprocess.run(['git', '-C', str(_root), 'ls-files'],
+                            capture_output=True, text=True,
+                            timeout=10)
+        _n = len([q for q in _r.stdout.splitlines() if q.strip()])
+        _bytes = sum(q.stat().st_size for q in
+                     (_root / '.git').rglob('*') if q.is_file())
+    except Exception:
+        return ''
+    if _r.returncode or not _n:
+        return ''
+    return (f'Git tracked files: {_n} files tracked, '
+            f'.git folder {_bytes / 1000000:.0f} MB '
+            '(counted live with read-only git ls-files and a '
+            '.git walk).')
+
+def uptime_line(text):
+    """Machine uptime + load live (round 30: NOT VERIFIED,
+    uptime approval-denied; /proc needs no approval)."""
+    if not re.search(r'\buptime\b|load average|been up'
+                     r'|how long[^?.]{0,30}(machine|\bup\b)', text):
+        return ''
+    try:
+        _secs = float(Path('/proc/uptime').read_text(
+            encoding='utf-8').split()[0])
+        _load = os.getloadavg()
+    except Exception:
+        return ''
+    _h, _m = int(_secs // 3600), int(_secs % 3600 // 60)
+    return (f'Uptime: machine up {_h}h {_m}m, load average '
+            f'{_load[0]:.2f}, {_load[1]:.2f}, {_load[2]:.2f} '
+            '(read live from /proc/uptime and getloadavg).')
+
+def services_line(text):
+    """systemd unit states + model process live (round 32: EVO
+    shipped NOT VERIFIED for all three units, systemctl
+    approval-denied; and evo-llama inactive does not mean the
+    model is down — it runs as a manual llama-server process)."""
+    if not re.search(r'evo\.service|evo-api|evo-llama|systemd'
+                     r'|services? (active|running|status)'
+                     r'|model server[^?.]{0,25}running', text):
+        return ''
+    _units = ('evo.service', 'evo-api.service', 'evo-llama.service')
+    _states = []
+    try:
+        _r = subprocess.run(['systemctl', '--user', 'is-active',
+                             *_units], capture_output=True,
+                            text=True, timeout=10)
+        _states = [q.strip() for q in _r.stdout.splitlines()
+                   if q.strip()]
+    except Exception:
+        _states = []
+    if len(_states) != len(_units):
+        _states = ['unknown'] * len(_units)
+    _model = False
+    try:
+        for _p in Path('/proc').glob('[0-9]*/cmdline'):
+            try:
+                if b'llama-server' in _p.read_bytes():
+                    _model = True
+                    break
+            except Exception:
+                continue
+    except Exception:
+        pass
+    _note = ('model server process running'
+             + (' as a manual process, not the evo-llama unit'
+                if _states[2] != 'active' else '')
+             if _model else 'no model server process found')
+    return ('Services: ' + ', '.join(
+        f'{u} {s}' for u, s in zip(_units, _states))
+        + f'; {_note} (checked live with systemctl --user '
+        'is-active and /proc, no approval needed).')
+
+def requirements_line(text):
+    """requirements.txt packages counted live (round 32 part 2 was
+    right by reading the file, but uncovered, so the compound
+    still went to the model for 2m20s)."""
+    if not re.search(r'requirements\.txt|pip packages'
+                     r'|python packages', text):
+        return ''
+    try:
+        _names = []
+        for _ln in (Path(__file__).resolve().parent
+                    / 'requirements.txt').read_text(
+                        encoding='utf-8').splitlines():
+            _ln = _ln.strip()
+            if _ln and not _ln.startswith('#'):
+                _names.append(re.split(r'[<>=!~\[; ]', _ln)[0])
+    except Exception:
+        return ''
+    if not _names:
+        return ''
+    return (f'Requirements: {len(_names)} packages in '
+            f"requirements.txt: {', '.join(_names)} "
+            '(counted live in requirements.txt).')
+
+def workspace_folders_line(text):
+    """workspace quarantine/signed/screenshots counts live
+    (round 32 part 3 right by listing, but uncovered)."""
+    if not re.search(r'quarantine[^?.]{0,60}(signed|screenshots|files)'
+                     r'|(signed|screenshots)[^?.]{0,60}quarantine'
+                     r'|files in[^?.]{0,30}quarantine', text):
+        return ''
+    _ws = Path(__file__).resolve().parent / 'workspace'
+    try:
+        _counts = []
+        for _name in ('quarantine', 'signed', 'screenshots'):
+            _d = _ws / _name
+            _counts.append(sum(1 for q in _d.iterdir()
+                               if q.is_file()) if _d.is_dir() else 0)
+    except Exception:
+        return ''
+    return (f'Workspace folders: quarantine {_counts[0]} files, '
+            f'signed {_counts[1]} files, screenshots '
+            f'{_counts[2]} files (counted live in workspace/, '
+            'subdirectories excluded).')
+
+def checkpoint_line(text):
+    """Checkpoint presence + age live (round 32: EVO found its own
+    turn-start checkpoint, converted the epoch wrong to a future
+    date, and reported it as a leftover. A run writes the
+    checkpoint at turn start and clears it on clean finish, so a
+    fresh one during a run is that live run)."""
+    if 'checkpoint' not in text:
+        return ''
+    _f = (Path(__file__).resolve().parent / 'data'
+          / 'checkpoint.json')
+    if not _f.is_file():
+        return ('Checkpoint: none waiting to resume '
+                '(no data/checkpoint.json; a finished run '
+                'clears its own).')
+    try:
+        _ts = float(json.loads(_f.read_text(
+            encoding='utf-8')).get('ts') or _f.stat().st_mtime)
+    except Exception:
+        try:
+            _ts = _f.stat().st_mtime
+        except Exception:
+            return ''
+    _age = max(0, int(time.time() - _ts))
+    if _age < 60:
+        _when = f'{_age}s ago'
+    elif _age < 3600:
+        _when = f'{_age // 60}m ago'
+    else:
+        _when = f'{_age // 3600}h {(_age % 3600) // 60}m ago'
+    if _age < 900:
+        return (f'Checkpoint: one present, written {_when} — a '
+                'run writes its checkpoint at turn start and '
+                'clears it on clean finish, so a fresh one is '
+                'the live run, not a stale leftover '
+                '(checked live in data/checkpoint.json).')
+    return (f'Checkpoint: one waiting to resume, written '
+            f'{_when} (checked live in data/checkpoint.json).')
+
+def model_fact_line(text):
+    # Round 36: 'what model generates images / vision model' is
+    # not the brain model; answering with the LLM id is wrong.
+    if re.search(r'image|vision|smolvlm|sd-turbo|diffusion', text):
+        return ''
+    if not re.search(r'what model|which model|model are you'
+                     r'|model (is )?(running|served|loaded)', text):
+        return ''
+    from brain import _fact_model  # lazy: avoids import cycle
+    return _fact_model() or ''
+
+_VPN_LINE_CACHE = [0.0, '']
+
+def vpn_line(text):
+    """VPN route + Tor state live (round 37)."""
+    if not re.search(r'\bvpn\b|\btor\b[^?.]{0,25}\b(on|off|running)\b'
+                     r'|current (vpn )?route|default route', text):
+        return ''
+    now = time.time()
+    if _VPN_LINE_CACHE[1] and now - _VPN_LINE_CACHE[0] < 60:
+        return _VPN_LINE_CACHE[1]
+    try:
+        import vpn as _vpn
+        from connectors import _TOR, _tor_up
+        _exit = _vpn._current_exit()
+        _proxy = _vpn.chosen_proxy()
+        if _TOR[0]:
+            _route = 'Tor (slow, private)'
+        elif _exit:
+            _route = f'Tailscale exit node {_exit}'
+        elif _proxy:
+            _route = 'VPN proxy chosen (fast)'
+        else:
+            _route = 'direct (fast)'
+        _line = (f'VPN route: {_route}; Tor mode '
+                 + ('on' if _TOR[0] else 'off')
+                 + ', Tor service '
+                 + ('running' if _tor_up() else 'not running')
+                 + '; default route is direct/fast, Tor on '
+                   'demand only (checked live: vpn state, exit '
+                   'node, Tor port).')
+    except Exception:
+        return ''
+    _VPN_LINE_CACHE[0], _VPN_LINE_CACHE[1] = now, _line
+    return _line
+
+def plugins_line(text):
+    """Plugin tools + errors live (round 37)."""
+    if 'plugin' not in text:
+        return ''
+    try:
+        import plugins as _pl
+        _names = _pl.names()
+        _errors = list(_pl._errors)
+        _dir = Path(__file__).resolve().parent / 'plugins'
+    except Exception:
+        return ''
+    return (f'Plugins: {len(_names)} plugin tools installed'
+            + (': ' + ', '.join(_names) if _names else '')
+            + ', ' + ('plugin errors: ' + '; '.join(_errors)
+                      if _errors else 'no plugin errors')
+            + ' (plugins/ folder '
+            + ('checked live).' if _dir.is_dir()
+               else 'not created yet; drop-in .py modules '
+                    'register at startup).'))
+
+def cache_line(text):
+    """Cache live/total entries live (round 37). Bare 'cache'
+    stays model work (prompt-cache questions are not this)."""
+    if not re.search(r'cache entries|how many[^?.]{0,25}cache'
+                     r'|cache[^?.]{0,30}\b(live|total|entries)\b',
+                     text):
+        return ''
+    try:
+        import cache as _cache
+        _stats = _cache.stats()  # 'Cache: X live / Y total entries.'
+    except Exception:
+        return ''
+    return _stats[:-1] + ' (counted live in data/cache.json).'
+
+def spawn_caps_line(text):
+    """Spawn caps probed live against agent.spawn_decision
+    (round 37: discipline Bat asked for, EVO should state it
+    from code, not recall)."""
+    if not re.search(r'spawn caps?|max[^?.]{0,25}per turn'
+                     r'|depth limit|how many task agents can',
+                     text):
+        return ''
+    try:
+        from agent import spawn_decision as _sd
+        _ok = (bool(_sd(0, ['a', 'b'], 'c'))
+               and bool(_sd(1, ['a'], 'b'))
+               and bool(_sd(2, [], 'x'))
+               and bool(_sd(0, ['same task'], 'same task'))
+               and _sd(0, [], 'fresh task') is None)
+    except Exception:
+        return ''
+    if not _ok:
+        return ('Spawn caps: not verified live against '
+                'agent.spawn_decision.')
+    return ('Spawn caps: EVO max 2 Task Agents per turn, a '
+            'Task Agent max 1 per turn, depth limit 2 (none '
+            'at depth 2), no duplicate task twice in a turn '
+            '(probed live against agent.spawn_decision).')
+
+_BT_WIFI_CACHE = [0.0, '', '']
+
+def bluetooth_line(text):
+    """Bluetooth on/off + connected count live (round 38).
+    Counts only: no device names or addresses ever leave."""
+    if not re.search(r'bluetooth[^?.]{0,30}\b(on|off|status|'
+                     r'connected|devices|state)\b'
+                     r'|how many[^?.]{0,30}bluetooth', text):
+        return ''
+    now = time.time()
+    if _BT_WIFI_CACHE[1] and now - _BT_WIFI_CACHE[0] < 60:
+        return _BT_WIFI_CACHE[1]
+    try:
+        import bluetooth as _bt
+        _show = _bt._run(['show'])
+        if 'unavailable' in _show:
+            _line = ('Bluetooth: unavailable '
+                     '(bluetoothctl not installed).')
+        else:
+            _on = 'Powered: yes' in _show
+            _dev = _bt._run(['devices', 'Connected'])
+            _n = len([ln for ln in _dev.splitlines()
+                      if ln.startswith('Device ')])
+            _line = (f"Bluetooth: {'on' if _on else 'off'}, "
+                     f'{_n} devices connected (checked live '
+                     'via bluetoothctl; no device names or '
+                     'addresses).')
+    except Exception:
+        return ''
+    _BT_WIFI_CACHE[0], _BT_WIFI_CACHE[1] = now, _line
+    return _line
+
+def wifi_line(text):
+    """Wifi state + signal live (round 38). The network name
+    is never included, even when asked around."""
+    if not re.search(r'wifi[^?.]{0,30}\b(state|status|signal|'
+                     r'connected)\b|signal percent', text):
+        return ''
+    now = time.time()
+    if _BT_WIFI_CACHE[2] and now - _BT_WIFI_CACHE[0] < 60:
+        return _BT_WIFI_CACHE[2]
+    try:
+        import wifi as _wifi
+        _out = _wifi._run(['-t', '-f', 'TYPE,STATE,CONNECTION',
+                           'device'])
+        if _out.startswith('Wifi unavailable'):
+            _line = 'Wifi: unavailable (nmcli not installed).'
+        else:
+            _state = ''
+            for _ln in _out.splitlines():
+                if _ln.startswith('wifi:'):
+                    _state = _ln.split(':')[1]
+                    break
+            if not _state:
+                _line = 'Wifi: no wifi device found (nmcli).'
+            else:
+                _sig = ''
+                _list = _wifi._run(['-t', '-f',
+                                    'ACTIVE,SSID,SIGNAL',
+                                    'dev', 'wifi', 'list'])
+                for _ln in _list.splitlines():
+                    if _ln.startswith('yes:'):
+                        _sig = _ln.rsplit(':', 1)[-1]
+                        break
+                _line = (f'Wifi: {_state}'
+                         + (f', signal {_sig}%' if _sig else '')
+                         + ' (checked live via nmcli; network '
+                           'name not shared).')
+    except Exception:
+        return ''
+    _BT_WIFI_CACHE[0], _BT_WIFI_CACHE[2] = now, _line
+    return _line
+
+def voice_line(text):
+    """Voice stack status live (round 38): default TTS,
+    fallback, transcription model, clone reference. A status
+    question must never trigger voice_speak."""
+    if not re.search(r'text-to-speech|\btts\b|fallback voice'
+                     r'|transcription model|clone reference'
+                     r'|voice status|default voice', text):
+        return ''
+    try:
+        import voice as _v
+        _cfg = _v._voice_config()
+        _name = _cfg.get('voice', 'qwen')
+        _default = ('Qwen3-TTS clone (qwen, '
+                    + ('ready' if _v._voice_ready('qwen')
+                       else 'not ready') + ')'
+                    if _name == 'qwen' else _name)
+        _ref = (_v.CLONE_DIR / 'reference.wav').is_file()
+        _whisper = os.environ.get('EVO_WHISPER_MODEL', 'base')
+        return (f'Voice: default text-to-speech {_default}, '
+                'fallback Kokoro George ('
+                + ('ready' if _v._voice_ready('george')
+                   else 'not ready')
+                + ', Piper last resort), transcription '
+                f'faster-whisper {_whisper} model on CPU, '
+                'clone reference '
+                + ('present' if _ref else 'not present')
+                + ' (checked live: voice config and files).')
+    except Exception:
+        return ''
+
+def browser_line(text):
+    """Saved tabs + connected sessions counted live (round
+    38). Counts only: no URLs or session names."""
+    if not re.search(r'saved tabs|browser sessions|tabs count'
+                     r'|how many[^?.]{0,25}(tabs|browser '
+                     r'sessions)', text):
+        return ''
+    try:
+        import browser as _b
+        _tabs = len(_b._saved_tabs())
+        _sess = sum(1 for v in _b._browser_sessions().values()
+                    if isinstance(v, dict) and v.get('connected'))
+    except Exception:
+        return ''
+    return (f'Browser: {_tabs} saved tabs, {_sess} connected '
+            'browser sessions (counted live; no URLs or '
+            'session names).')
+
+def pressure_line(text):
+    """Pressure suite latest result + timer cadence live
+    (round 39). Status words only: 'run the pressure suite'
+    is an order and stays model work."""
+    if not re.search(r'pressure (suite|test|results?)[^?.]{0,40}'
+                     r'(latest|result|passed|pass|timer|how often'
+                     r'|status)|latest pressure', text):
+        return ''
+    try:
+        _hist = json.loads((Path(__file__).resolve().parent
+                            / 'data' / 'pressure-results.json')
+                           .read_text(encoding='utf-8'))
+        _last = _hist[-1]
+        _timer = (Path.home() / '.config' / 'systemd' / 'user'
+                  / 'evocode-pressure.timer').read_text(
+                      encoding='utf-8', errors='replace')
+        _cal = re.search(r'OnCalendar=\S+ ([0-9,:]+)', _timer)
+        _hours = _cal.group(1).split(':')[0].split(',') \
+            if _cal else []
+        _cadence = (f'timer runs {len(_hours)} times daily '
+                    f"({', '.join(_hours)} o'clock)"
+                    if _hours else 'timer cadence not readable')
+        return (f"Pressure suite: latest {_last['passed']}/"
+                f"{_last['total']} passed at {_last['at']}, "
+                f'{_cadence} (checked live: '
+                'data/pressure-results.json and the '
+                'evocode-pressure timer).')
+    except Exception:
+        return ''
+
+def selfmaintain_line(text):
+    """Self-maintenance latest state live (round 39). Heals
+    reversible operational things only; the never-edits-own-
+    code bound is checked against the module marker."""
+    if not re.search(r'self[- ]maintenance[^?.]{0,50}(latest'
+                     r'|state|status|failures?|edits?|own code)'
+                     r'|selfmaintain', text):
+        return ''
+    try:
+        _root = Path(__file__).resolve().parent
+        _latest = json.loads((_root / 'data'
+                              / 'selfmaintain.json')
+                             .read_text(encoding='utf-8'))['latest']
+        _src = (_root / 'selfmaintain.py').read_text(
+            encoding='utf-8', errors='replace')
+        _bound = ('never edits its own code'
+                  if 'NEVER edits its own code' in _src
+                  else 'code-edit bound not verified')
+        return ('Self-maintenance: latest '
+                + ('ok' if _latest.get('ok') else 'FAILED')
+                + f" at {_latest.get('at')}, "
+                f"{len(_latest.get('failures') or [])} failures, "
+                f"{len(_latest.get('actions') or [])} heal "
+                f'actions; heals reversible operational things '
+                f'only and {_bound} (checked live: '
+                'data/selfmaintain.json and selfmaintain.py).')
+    except Exception:
+        return ''
+
+def codemap_line(text):
+    """Code map index freshness live (round 39): read-only
+    SHA check against current files, never regenerates the
+    index to answer a status question."""
+    if not re.search(r'code ?map index|codemap index'
+                     r'|index[^?.]{0,30}(fresh|stale)', text):
+        return ''
+    try:
+        import hashlib as _hl
+        _root = Path(__file__).resolve().parent
+        _idx = json.loads((_root / 'data' / 'code-map.json')
+                          .read_text(encoding='utf-8'))
+        _mods = _idx.get('modules') or {}
+        _stale = [n for n, i in _mods.items()
+                  if not (_root / n).is_file()
+                  or _hl.sha256((_root / n).read_bytes())
+                  .hexdigest() != i.get('sha256')]
+        _new = sorted({p.name for p in _root.glob('*.py')}
+                      - set(_mods))
+        _symbols = sum(len(i.get('symbols') or [])
+                       for i in _mods.values())
+        _state = ('fresh, 0 stale modules'
+                  if not _stale and not _new else
+                  f'stale: {len(_stale)} changed, '
+                  f'{len(_new)} unindexed modules')
+        return (f'Code map index: {len(_mods)} modules, '
+                f'{_symbols} symbols, {_state} '
+                f"(git stamp {_idx.get('git')}; SHA-checked "
+                'live against current files, read-only).')
+    except Exception:
+        return ''
+
+def markets_line(text):
+    """Market tracking sources/keys/trading/history live
+    (round 39). Sources checked against markets.py markers;
+    history points counted, never prices fetched."""
+    if not re.search(r'market tracking|price sources?'
+                     r'|history points'
+                     r'|market[^?.]{0,40}(keys?|trading|history)',
+                     text):
+        return ''
+    try:
+        _root = Path(__file__).resolve().parent
+        _src = (_root / 'markets.py').read_text(
+            encoding='utf-8', errors='replace')
+        _ok = all(m in _src for m in ('CoinGecko', 'Stooq',
+                                      'no keys', 'no trading'))
+        _data = json.loads((_root / 'data' / 'markets.json')
+                           .read_text(encoding='utf-8'))
+        _hist = _data.get('history') or {}
+        _points = sum(len(v) for v in _hist.values()
+                      if isinstance(v, list))
+        return ('Market tracking: price sources CoinGecko '
+                '(crypto) and Stooq (stocks/FX), no keys '
+                'needed, no trading or orders, '
+                f'{_points} history points stored '
+                '(checked live: markets.py markers and '
+                'data/markets.json).' if _ok else
+                'Market tracking: not verified live from '
+                'markets.py.')
+    except Exception:
+        return ''
+
+def background_queue_line(text):
+    """Background queue queued/running/failed live (round 40).
+    Counts only, from caretaker status + stored background jobs;
+    never starts or clears anything to answer."""
+    if not re.search(r'background (queue|jobs?)'
+                     r'|jobs?[^?.]{0,40}(queued|running|failed)'
+                     r'|queue[^?.]{0,40}(queued|running|failed)',
+                     text):
+        return ''
+    try:
+        _root = Path(__file__).resolve().parent
+        _cs = json.loads((_root / 'data'
+                          / 'caretaker-status.json')
+                         .read_text(encoding='utf-8'))
+        _bg = json.loads((_root / 'data' / 'background.json')
+                         .read_text(encoding='utf-8'))
+        _stored = len(_bg) if isinstance(_bg, (list, dict)) else 0
+        return (f"Background queue: {_cs.get('queued', 0)} queued, "
+                f"{_cs.get('running', 0)} running, "
+                f"{_cs.get('failed', 0)} failed, "
+                f'{_stored} background jobs stored '
+                '(checked live: data/caretaker-status.json and '
+                'data/background.json).')
+    except Exception:
+        return ''
+
+def skills_line(text):
+    """Installed skills counted live (round 40). Count only,
+    never skill names or contents."""
+    if not re.search(r'how many skills|skills installed'
+                     r'|notes/skills'
+                     r'|skills[^?.]{0,25}installed', text):
+        return ''
+    try:
+        _dir = (Path(__file__).resolve().parent / 'notes'
+                / 'skills')
+        _n = len(list(_dir.iterdir())) if _dir.is_dir() else 0
+        return (f'Skills: {_n} installed in notes/skills '
+                '(counted live, names not listed).')
+    except Exception:
+        return ''
+
+def memory_archive_line(text):
+    """Memory archive entries + last-session freshness live
+    (round 40): archived entries are the '- ' entries, not
+    total lines, and core MEMORY.md entries are a different
+    count (round 40 live task conflated all three)."""
+    if not re.search(r'memory archive|archived entries'
+                     r'|memory-archive|last-session'
+                     r'|last session[^?.]{0,30}(fresh|age|updated)',
+                     text):
+        return ''
+    try:
+        import time as _time
+        _notes = Path(__file__).resolve().parent / 'notes'
+        _arch = (_notes / 'memory-archive.md').read_text(
+            encoding='utf-8', errors='replace').splitlines()
+        _n = sum(1 for ln in _arch if ln.startswith('- '))
+        _age = _time.time() - (_notes / 'last-session.md') \
+            .stat().st_mtime
+        _mins = int(_age // 60)
+        _fresh = ('under a minute ago' if _mins < 1 else
+                  '1 minute ago' if _mins == 1 else
+                  f'{_mins} minutes ago' if _mins < 120 else
+                  f'{_age / 3600:.1f} hours ago')
+        return (f'Memory archive: {_n} archived entries; '
+                f'last-session updated {_fresh} '
+                '(checked live: notes/memory-archive.md '
+                'entries and notes/last-session.md age).')
+    except Exception:
+        return ''
+
+def learn_record_line(text):
+    """Learn-record lesson count + outcome split live
+    (round 40). Counts only, never lesson text."""
+    if not re.search(r'learn record|lessons recorded'
+                     r'|learn\.json'
+                     r'|success (versus|vs\.?|and) failure'
+                     r'|lessons[^?.]{0,30}recorded', text):
+        return ''
+    try:
+        _data = json.loads((Path(__file__).resolve().parent
+                            / 'data' / 'learn.json')
+                           .read_text(encoding='utf-8'))
+        _ok = sum(1 for x in _data
+                  if isinstance(x, dict)
+                  and x.get('outcome') == 'success')
+        _bad = sum(1 for x in _data
+                   if isinstance(x, dict)
+                   and x.get('outcome') == 'failure')
+        return (f'Learn record: {len(_data)} lessons recorded, '
+                f'{_ok} success, {_bad} failure '
+                '(counted live in data/learn.json, '
+                'lesson text not listed).')
+    except Exception:
+        return ''
+
+def owner_fact_lines(text):
+    """Owner-only counts. Callers gate guests out: _fast_answer
+    returns None for guests, _volatile_context returns before
+    host facts, and the missing-part guard takes a guest flag."""
+    return [ln for ln in (tracker_line(text),
+                          goals_schedules_line(text),
+                          memory_entries_line(text),
+                          watchlist_line(text),
+                          agent_tasks_line(text),
+                          machine_line(text),
+                          apk_file_line(text),
+                          data_folder_line(text),
+                          git_history_line(text),
+                          gpu_line(text),
+                          notes_folder_line(text),
+                          python_modules_line(text),
+                          website_folder_line(text),
+                          log_lines_line(text),
+                          git_tracked_line(text),
+                          uptime_line(text),
+                          services_line(text),
+                          requirements_line(text),
+                          workspace_folders_line(text),
+                          checkpoint_line(text),
+                          vpn_line(text),
+                          plugins_line(text),
+                          cache_line(text),
+                          spawn_caps_line(text),
+                          bluetooth_line(text),
+                          wifi_line(text),
+                          voice_line(text),
+                          browser_line(text),
+                          pressure_line(text),
+                          selfmaintain_line(text),
+                          codemap_line(text),
+                          markets_line(text),
+                          background_queue_line(text),
+                          skills_line(text),
+                          memory_archive_line(text),
+                          learn_record_line(text)) if ln]
+
+def connector_lines(text):
+    try:
+        import connectors as _c
+        return _c.connector_fact_lines(text)
+    except Exception:
+        return []
+
+
+def safe_shell_answer(prompt, workspace=None):
+    """Safe read-only shell questions computed directly, no model
+    round, no shell: df/disk, uptime/load, free/RAM, ls listing,
+    date. Narrow patterns only; anything else returns None."""
+    text = ' '.join(str(prompt or '').lower().split())
+    if len(text) > 220:
+        return None
+    if len(re.findall(r'(?:^|\s)\(?\d+[.)]\s', text)) >= 2:
+        return None  # compound numbered task: coverage logic decides
+    if re.search(r'\b(delete|remove|kill|stop|start|install|write|edit|fix|build|send)\b', text):
+        return None
+    lines = []
+    if re.search(r'\bdf\b|disk (space|free|usage)|free (disk|space)|how much (disk|space)', text):
+        ln = disk_line('disk space free')
+        if ln:
+            lines.append(ln)
+    if re.search(r'\buptime\b|load average|been up|how long.*(running|up)', text):
+        ln = uptime_line('uptime load average')
+        if ln:
+            lines.append(ln)
+    if re.search(r'\bfree\b.*\b(ram|memory)\b|ram (free|used|usage)|memory (free|used|usage)|how much (ram|memory)', text):
+        try:
+            info = {}
+            for row in Path('/proc/meminfo').read_text().splitlines():
+                k, _, v = row.partition(':')
+                info[k] = int(v.split()[0]) * 1024
+            lines.append(f"RAM: {info.get('MemAvailable',0)/2**30:.1f} GiB available of {info.get('MemTotal',0)/2**30:.1f} GiB (live /proc/meminfo).")
+        except Exception:
+            pass
+    if re.search(r'\bls\b|list (the )?(files|directory|folder)|what files', text):
+        root = Path(workspace) if workspace else Path(__file__).resolve().parent
+        try:
+            names = sorted(c.name + ('/' if c.is_dir() else '') for c in root.iterdir())
+            lines.append(f'{root}: ' + ', '.join(names[:60]) + (f' (+{len(names)-60} more)' if len(names) > 60 else ''))
+        except OSError:
+            pass
+    if not lines:
+        return None
+    return '\n'.join(lines) + '\nProof: computed live in code, no shell, no model round.'
+
+def host_fact_lines(text):
+    return ([ln for ln in (python_version_line(text),
+                           evals_gate_line(text),
+                           disk_line(text),
+                           routines_line(text)) if ln]
+            + connector_lines(text)
+            + [ln for ln in (model_fact_line(text),) if ln]
+            + owner_fact_lines(text))
