@@ -1188,6 +1188,44 @@ def gate_offline():
     except Exception as _e:
         checks.append((False, f'round 32 fact lines smoke: {_e}'))
     try:
+        import brain as _brain37
+        _p37 = ('training round 37 check. spawn a separate '
+                'task agent for each part if you need to, and '
+                'state how many task agents you spawned. '
+                'answer every part in order: 1. what is your '
+                'current vpn route, is tor on or off, and what '
+                'is the default route? 2. how many plugin '
+                'tools are installed, and are there any plugin '
+                'errors? 3. how many cache entries do you '
+                'have, live and total? 4. what are your task '
+                'agent spawn caps: max per turn for you, max '
+                'for a task agent, and the depth limit?')
+        _a37 = _brain37.Agent._fast_answer(None, _p37)
+        _wrong37 = ('1. vpn route not verified, tor unknown '
+                    '2. 999 plugin tools, no errors '
+                    '3. 998 live, 997 total cache entries '
+                    '4. spawn caps max 9 per turn, depth '
+                    'limit 9. task agents spawned: 0')
+        checks.append((bool(_a37)
+                       and _a37.startswith('1) VPN route: ')
+                       and '2) Plugins: ' in _a37
+                       and '3) Cache: ' in _a37
+                       and '4) Spawn caps: ' in _a37
+                       and 'spawned: 0' in _a37
+                       and bool(_brain37._missing_part_retry(
+                           _p37, _wrong37))
+                       and _brain37.cache_line(_p37) not in (
+                           _brain37._missing_part_retry(
+                               _p37, _wrong37, guest=True)
+                           or ''),
+                       'vpn/plugins/cache/spawn caps checked '
+                       'live, part order, spawned 0; NOT '
+                       'VERIFIED and wrong counts caught on '
+                       'dot-numbered parts, guest unpinned '
+                       '(round 37)'))
+    except Exception as _e:
+        checks.append((False, f'round 37 fact lines smoke: {_e}'))
+    try:
         import brain as _bg, tempfile as _tf, time as _time
         _block = _bg.verified_facts_block()
         _bg._FACT_CACHE['stale-test'] = (_time.time() - _bg._FACT_TTL - 10,

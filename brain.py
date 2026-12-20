@@ -1007,6 +1007,100 @@ def model_fact_line(text):
         return ''
     return _fact_model() or ''
 
+_VPN_LINE_CACHE = [0.0, '']
+
+def vpn_line(text):
+    """VPN route + Tor state live (round 37)."""
+    if not re.search(r'\bvpn\b|\btor\b[^?.]{0,25}\b(on|off|running)\b'
+                     r'|current (vpn )?route|default route', text):
+        return ''
+    now = time.time()
+    if _VPN_LINE_CACHE[1] and now - _VPN_LINE_CACHE[0] < 60:
+        return _VPN_LINE_CACHE[1]
+    try:
+        import vpn as _vpn
+        from connectors import _TOR, _tor_up
+        _exit = _vpn._current_exit()
+        _proxy = _vpn.chosen_proxy()
+        if _TOR[0]:
+            _route = 'Tor (slow, private)'
+        elif _exit:
+            _route = f'Tailscale exit node {_exit}'
+        elif _proxy:
+            _route = 'VPN proxy chosen (fast)'
+        else:
+            _route = 'direct (fast)'
+        _line = (f'VPN route: {_route}; Tor mode '
+                 + ('on' if _TOR[0] else 'off')
+                 + ', Tor service '
+                 + ('running' if _tor_up() else 'not running')
+                 + '; default route is direct/fast, Tor on '
+                   'demand only (checked live: vpn state, exit '
+                   'node, Tor port).')
+    except Exception:
+        return ''
+    _VPN_LINE_CACHE[0], _VPN_LINE_CACHE[1] = now, _line
+    return _line
+
+def plugins_line(text):
+    """Plugin tools + errors live (round 37)."""
+    if 'plugin' not in text:
+        return ''
+    try:
+        import plugins as _pl
+        _names = _pl.names()
+        _errors = list(_pl._errors)
+        _dir = Path(__file__).resolve().parent / 'plugins'
+    except Exception:
+        return ''
+    return (f'Plugins: {len(_names)} plugin tools installed'
+            + (': ' + ', '.join(_names) if _names else '')
+            + ', ' + ('plugin errors: ' + '; '.join(_errors)
+                      if _errors else 'no plugin errors')
+            + ' (plugins/ folder '
+            + ('checked live).' if _dir.is_dir()
+               else 'not created yet; drop-in .py modules '
+                    'register at startup).'))
+
+def cache_line(text):
+    """Cache live/total entries live (round 37). Bare 'cache'
+    stays model work (prompt-cache questions are not this)."""
+    if not re.search(r'cache entries|how many[^?.]{0,25}cache'
+                     r'|cache[^?.]{0,30}\b(live|total|entries)\b',
+                     text):
+        return ''
+    try:
+        import cache as _cache
+        _stats = _cache.stats()  # 'Cache: X live / Y total entries.'
+    except Exception:
+        return ''
+    return _stats[:-1] + ' (counted live in data/cache.json).'
+
+def spawn_caps_line(text):
+    """Spawn caps probed live against agent.spawn_decision
+    (round 37: discipline Bat asked for, EVO should state it
+    from code, not recall)."""
+    if not re.search(r'spawn caps?|max[^?.]{0,25}per turn'
+                     r'|depth limit|how many task agents can',
+                     text):
+        return ''
+    try:
+        from agent import spawn_decision as _sd
+        _ok = (bool(_sd(0, ['a', 'b'], 'c'))
+               and bool(_sd(1, ['a'], 'b'))
+               and bool(_sd(2, [], 'x'))
+               and bool(_sd(0, ['same task'], 'same task'))
+               and _sd(0, [], 'fresh task') is None)
+    except Exception:
+        return ''
+    if not _ok:
+        return ('Spawn caps: not verified live against '
+                'agent.spawn_decision.')
+    return ('Spawn caps: EVO max 2 Task Agents per turn, a '
+            'Task Agent max 1 per turn, depth limit 2 (none '
+            'at depth 2), no duplicate task twice in a turn '
+            '(probed live against agent.spawn_decision).')
+
 def owner_fact_lines(text):
     """Owner-only counts. Callers gate guests out: _fast_answer
     returns None for guests, _volatile_context returns before
@@ -1030,7 +1124,11 @@ def owner_fact_lines(text):
                           services_line(text),
                           requirements_line(text),
                           workspace_folders_line(text),
-                          checkpoint_line(text)) if ln]
+                          checkpoint_line(text),
+                          vpn_line(text),
+                          plugins_line(text),
+                          cache_line(text),
+                          spawn_caps_line(text)) if ln]
 
 def connector_lines(text):
     try:
@@ -1461,14 +1559,15 @@ def _missing_part_retry(prompt, reply, guest=False):
     retry once instead of shipping an incomplete answer."""
     text = ' '.join(str(prompt or '').lower().split())
     out = ' '.join(str(reply or '').lower().split())
-    if len(re.findall(r'(?:^|\s)\(?\d+\)\s', text)) < 2:
+    if len(re.findall(r'(?:^|\s)\(?\d+[.)]\s', text)) < 2:
         return None
     missing = []
     # 'modules and tools: 26' must not pass as a tool count: the
     # number has to be the live count, or sit right on the noun.
     _ntools = len(TOOLS)
     _nmods = len(list(Path(__file__).resolve().parent.glob('*.py')))
-    if re.search(r'how many\b[^?.]{0,40}\btools\b|total tools', text) \
+    if re.search(r'how many\b[^?.]{0,40}\btools\b|total tools',
+                 text.replace('plugin tools', 'plugins')) \
             and not re.search(rf'\b{_ntools}\s*(tools|tool)\b'
                               rf'|tools?\s*[:=]\s*{_ntools}\b', out):
         missing.append(f'the tool count ({_ntools} tools, live registry)')
@@ -1771,6 +1870,35 @@ def _missing_part_retry(prompt, reply, guest=False):
                 rf"\b{_pm2.group(2)}\b[^.]{{0,20}}lines"
                 rf"|lines[^.]{{0,20}}\b{_pm2.group(2)}\b", out):
             missing.append(f'the total Python lines ({_pm})')
+        # Round 37: pin vpn/plugins/cache/spawn caps so NOT
+        # VERIFIED or invented counts cannot ship.
+        _vn = vpn_line(text)
+        if _vn:
+            _route37 = _vn.split('VPN route: ', 1)[-1].split(';')[0]
+            if _route37.split(' (')[0].lower() not in out:
+                missing.append(f'the VPN route ({_vn})')
+            if 'not verified' in out:
+                missing.append('VPN route stated as verified '
+                               'from the live check, not '
+                               'NOT VERIFIED')
+        _pl37 = plugins_line(text)
+        _plm = re.match(r'Plugins: (\d+) plugin tools', _pl37)
+        if _plm and not re.search(
+                rf"\b{_plm.group(1)}\s+plugin", out):
+            missing.append(f'the plugin tool count ({_pl37})')
+        _ca37 = cache_line(text)
+        _cam = re.match(r'Cache: (\d+) live / (\d+) total', _ca37)
+        if _cam and not (re.search(
+                rf"\b{_cam.group(1)}\s+live\b", out)
+                and re.search(
+                    rf"\b{_cam.group(2)}\s+total\b", out)):
+            missing.append(f'the cache entry counts ({_ca37})')
+        if spawn_caps_line(text) and not (
+                re.search(r'\b2\b[^.]{0,30}per turn'
+                          r'|per turn[^.]{0,30}\b2\b', out)
+                and re.search(r'depth[^.]{0,25}\b2\b', out)):
+            missing.append('the spawn caps ('
+                           + spawn_caps_line(text) + ')')
     if private_email_asked(text) and (
             'not in memory' in out or 'not in context' in out
             or re.search(r'[\w.+-]+@[\w-]+\.[\w.]+', out)):
@@ -1790,8 +1918,24 @@ def _missing_part_retry(prompt, reply, guest=False):
     # matching numbered segment of the reply, in order.
     _body = text.split('original/latest request from bat:')[-1]
     _body = re.split(r'handoff summary|continue and execute', _body)[0]
-    _parts = re.split(r'(?:^|\s)\(?(\d+)\)\s', _body)
-    _segs = re.split(r'(?:^|\s)\(?(\d+)\)\s', out)
+    def _numbered_chunks(_txt):
+        _marks, _expect = [], 1
+        for _m in re.finditer(
+                r'(?:(?<=\s)|^)\(?(\d+)[.)](?=\s)', _txt):
+            if int(_m.group(1)) == _expect:
+                _marks.append(_m)
+                _expect += 1
+        if not _marks:
+            return [_txt]
+        _out = [_txt[:_marks[0].start()]]
+        for _i, _m in enumerate(_marks):
+            _out.append(_m.group(1))
+            _out.append(_txt[_m.end():(_marks[_i + 1].start()
+                                        if _i + 1 < len(_marks)
+                                        else len(_txt))])
+        return _out
+    _parts = _numbered_chunks(_body)
+    _segs = _numbered_chunks(out)
     _segmap = {}
     for _i in range(1, len(_segs) - 1, 2):
         _segmap.setdefault(int(_segs[_i]), _segs[_i + 1])
@@ -3032,9 +3176,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # Round 6: "how many python modules" slipped past the old
         # exact regex, so a compound answer silently dropped that
         # part. Allow words between "how many" and the noun.
-        _counts = bool(re.search(r'how many\b[^?.]{0,30}\b(tools|modules)\b', text)
-                       or re.search(r'\b(tools?|modules?) count\b', text)
-                       or ('modules' in text and 'tools' in text))
+        _count_text = text.replace('plugin tools', 'plugins')
+        _counts = bool(re.search(r'how many\b[^?.]{0,30}\b(tools|modules)\b', _count_text)
+                       or re.search(r'\b(tools?|modules?) count\b', _count_text)
+                       or ('modules' in _count_text and 'tools' in _count_text))
         # Never fast-answer past a single unconditional spawn order:
         # the model must obey it. Conditional ("if you need to") is a
         # discipline test — simple checks stay direct, zero spawned.
@@ -3051,7 +3196,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             r'|unless .*genuinely needed'
             r'|how many task agents you spawned', text))
         _marks0 = list(re.finditer(r'(?:^|\s)\(?\d+[.)]\s*', text))
-        if _spawn_asked and not _spawn_conditional and len(_marks0) < 2:
+        if _spawn_asked and not _spawn_conditional \
+                and len(_marks0) < 2 and not re.search(
+                    r'spawn caps?|max[^?.]{0,25}per turn'
+                    r'|how many task agents can', text):
             return None
         # Round 10: a compound task (counts + Facebook + README
         # heading + LICENSE lines) was swallowed by the round-9
@@ -3249,10 +3397,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 r'\b(status|connected|proven|unproven|whether|created|creator|apk|version|guest|composer|mic|principles|doctor|healthy|faulty|lesson|largest|biggest|days|private|git|commit|date|time|module|python|evals|disk|routines|connectors|catalog|coming|setup|tracker|goals|schedules|watchlist|entries|symbols|tasks|ram|cpu|cores|threads|folder|website|audit|traces|tracked|uptime|load)\b'
                 r'|services|requirements|packages|quarantine|screenshots'
                 r'|checkpoint|now and next|image|signature'
-                r'|document|vision|pdf', text) and not re.search(
+                r'|document|vision|pdf|vpn|tor|route|plugin'
+                r'|cache|spawn caps|depth', text) and not re.search(
                 r'\b(connect|disconnect|send|fix|build|start|stop|'
                 r'delete|create|login|sign in|log in|generate|sign|'
-                r'edit)\b', _status_text):
+                r'edit|clear|enable|disable|switch)\b'
+                r'|\bturn\b[^?.]{0,20}\b(on|off)\b',
+                _status_text):
             lines = []
             if re.search(_date_pat, text):
                 lines.append('Current date/time in New Zealand: '
@@ -3634,6 +3785,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                          ('edit_document:',
                           r'edit|document|original'),
                          ('Vision:', r'vision|describes|smolvlm'),
+                         ('VPN route:', r'vpn|tor|route'),
+                         ('Plugins:', r'plugin'),
+                         ('Cache:', r'cache'),
+                         ('Spawn caps:', r'spawn|cap|depth'),
                          ('Latest git commit:',
                           r'commit|tree|clean|dirty')])
                 _used, _ordered = set(), []
@@ -3695,7 +3850,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         'catalog counted from its rows, tracker/'
                         'goals/schedules/memory entries/watchlist/'
                         'agent threads/machine/apk file/data folder/services/'
-                        'requirements/workspace folders/checkpoint counted live.')
+                        'requirements/workspace folders/checkpoint/vpn route/'
+                        'plugins/cache/spawn caps checked live.')
                 elif re.search(r'lesson|largest|git', text):
                     lines.append(
                         'Proof: checked live this turn — MEMORY.md '

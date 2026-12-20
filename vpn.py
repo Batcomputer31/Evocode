@@ -99,7 +99,10 @@ def status():
     nodes = exit_nodes()
     cur = _current_exit()
     proxy = chosen_proxy()
-    route = 'Tor (slow, private)' if _TOR[0] else (f'VPN proxy {proxy} (fast)' if proxy else 'direct (fast)')
+    route = ('Tor (slow, private)' if _TOR[0]
+             else f'Tailscale exit node {cur}' if cur
+             else f'VPN proxy {proxy} (fast)' if proxy
+             else 'direct (fast)')
     return ('Route: %s\nTailscale exit nodes: %s%s\nTor service: %s\n'
             'Free only: own tailnet + Tor + your proxies. /vpn tor|exit <name>|proxy|off'
             % (route, ', '.join(nodes) or 'none offered',
