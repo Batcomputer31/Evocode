@@ -120,32 +120,135 @@ class Orchestrator:
 
 
 class Council:
-    """3 agents argue different angles in parallel, then synthesize."""
-    ANGLES = [('advocate', 'Argue FOR the strongest approach, with evidence.'),
-              ('skeptic', 'Argue AGAINST / find risks, failure modes, costs.'),
-              ('pragmatist', 'Argue the simplest practical path that works today.')]
+    """Lean multi-agent council that actually finishes.
+
+    Audit fix: members are NOT full tool agents. Full children queued
+    behind the one-model lock with 13k-token prompts and a 900s join,
+    so a council could stall for a quarter hour and guests were
+    denied outright. Now: three lean no-tool model members
+    (advocate / skeptic / pragmatist, capped output) run in parallel
+    threads, one deterministic evidence clerk (no model) extracts the
+    facts/citations actually supplied, then one synthesis call keeps
+    disagreement visible. No member can call tools, read files, or
+    escape a guest sandbox; the only inputs are the question and a
+    short conversation summary. Hard deadline with partial-result
+    synthesis; deterministic fallback if synthesis fails.
+    """
+    ANGLES = [
+        ('Advocate', 'Argue FOR the proposition, or the first named option '
+         'in an either/or question, as strongly as honestly '
+         'possible. Give the best reasons and conditions where '
+         'it wins. Do not agree with the other side.'),
+        ('Skeptic', 'Argue AGAINST the proposition, or for the second named '
+         'option. Find risks, failure modes, hidden '
+         'costs, and what would prove the idea wrong.'),
+        ('Pragmatist', 'Argue the simplest practical path that works '
+         'today with what is already available.'),
+    ]
+    DEADLINE_S = 240
+
     def __init__(self, agent):
         self.agent = agent
+
+    @staticmethod
+    def _evidence(question: str, context: str) -> str:
+        """Deterministic clerk: only facts/citations actually supplied."""
+        blob = question + '\n' + context
+        urls = sorted(set(re.findall(r'https?://[^\s)\]]+', blob)))[:8]
+        numbers = sorted(set(re.findall(
+            r'\$?\b\d[\d,]*(?:\.\d+)?\s*(?:%|GB|MB|hours?|days?|minutes?|seconds?|NZD|USD)?\b',
+            blob)))[:12]
+        lines = ['Evidence clerk (deterministic, no model):']
+        lines.append('Citations supplied: ' + (', '.join(urls) if urls
+                     else 'none — treat factual claims as unverified, '
+                          'do not invent sources'))
+        lines.append('Numbers supplied: ' + (', '.join(numbers)
+                     if numbers else 'none'))
+        return '\n'.join(lines)
+
+    def _member(self, name: str, angle: str, question: str,
+                context: str) -> str:
+        who = getattr(self.agent, 'call_them', 'Bat') or 'Bat'
+        guest = getattr(self.agent, 'guest', False)
+        scope = ('You are advising a guest in their own sandbox; '
+                 'never claim owner access or owner data.'
+                 if guest else f'You are advising {who}, the owner.')
+        msg = self.agent.chat([
+            {'role': 'system', 'content':
+             f'You are the {name} on a council. {angle} {scope} '
+             'No tools. Never invent citations, URLs, prices or facts; '
+             'label assumptions. Reply in at most 5 short numbered '
+             'points: position, strongest reason, biggest risk or '
+             'condition, what evidence would change your mind.'},
+            {'role': 'user', 'content':
+             f'Question: {question}\n\nContext supplied:\n{context}'}],
+            use_tools=False, max_tokens_cap=260)
+        text = str(msg.get('content') or '').strip()
+        if not text:
+            raise RuntimeError('empty member reply')
+        return text[:2400]
+
     def run(self, question: str) -> str:
-        orch = Orchestrator(self.agent)
-        context = summarize_messages(self.agent.messages, limit_chars=2000)
-        self.agent.emit('notice', '⚖ council of 3 arguing…')
-        results = {}
+        import time
+        question = ' '.join(str(question or '').split())[:2000]
+        if not question:
+            raise ValueError('council question must not be empty')
+        if getattr(self.agent, 'depth', 0) >= 2:
+            return 'Denied: council depth limit (2) reached.'
+        context = summarize_messages(self.agent.messages,
+                                     limit_chars=1500)
+        evidence = self._evidence(question, context)
+        self.agent.emit('notice', '⚖ council: advocate, skeptic, '
+                                  'pragmatist, evidence clerk…')
+        results: dict[str, str] = {}
+        errors: dict[str, str] = {}
         def work(name, angle):
-            results[name] = orch._run_one(0, f'{angle}\nQuestion: {question}', context)
-        threads = [threading.Thread(target=work, args=a, daemon=True) for a in self.ANGLES]
-        for t in threads: t.start()
-        for t in threads: t.join(timeout=900)
-        merged = '\n\n'.join(f'{name}: {results.get(name, "(timed out)")}' for name, _ in self.ANGLES)
-        try:
-            msg = self.agent.chat([
-                {'role': 'system', 'content': 'You are EVO. Synthesize the council: verdict first, then why, risks, next step. Short.'},
-                {'role': 'user', 'content': f'Question: {question}\n\n{merged[:12000]}'}], use_tools=False)
-            if msg.get('content'):
-                return msg['content']
-        except Exception:
-            pass
-        return 'Council:\n' + merged
+            try:
+                results[name] = self._member(name, angle, question,
+                                             context)
+            except Exception as e:  # member failure never kills council
+                errors[name] = f'{type(e).__name__}: {e}'[:160]
+        threads = [threading.Thread(target=work, args=a, daemon=True)
+                   for a in self.ANGLES]
+        started = time.monotonic()
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=max(1, self.DEADLINE_S
+                               - (time.monotonic() - started)))
+        sections = []
+        for name, _ in self.ANGLES:
+            body = results.get(name) or (
+                f'(no reply — {errors.get(name, "deadline reached")})')
+            sections.append(f'{name}:\n{body}')
+        sections.append(evidence)
+        merged = '\n\n'.join(sections)
+        elapsed = round(time.monotonic() - started)
+        verdict = ''
+        if results:
+            try:
+                msg = self.agent.chat([
+                    {'role': 'system', 'content':
+                     'You synthesize a council. Tidy numbered format '
+                     'exactly: 1. Verdict. 2. Why. 3. Disagreement '
+                     '(name who disagrees and on what; if none, say '
+                     'so). 4. Risks. 5. Next step. 6. Confidence '
+                     '(low/medium/high and why). Never invent '
+                     'citations or facts; only use the council text. '
+                     'Short, plain, witty if natural.'},
+                    {'role': 'user', 'content':
+                     f'Question: {question}\n\n{merged[:9000]}'}],
+                    use_tools=False, max_tokens_cap=420)
+                verdict = str(msg.get('content') or '').strip()
+            except Exception:
+                verdict = ''
+        header = (f'Council ({len(results)}/3 members replied, '
+                  f'{elapsed}s):')
+        if verdict:
+            return header + '\n' + verdict + '\n\n' + merged
+        # Deterministic fallback: members + evidence, no fake verdict.
+        return (header + '\nSynthesis unavailable — member views '
+                'below, disagreement preserved.\n\n' + merged)
 
 
 class Caretaker:

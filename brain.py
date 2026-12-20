@@ -138,7 +138,7 @@ TOOLS = [
     tool('desktop_screenshot', 'Screenshot the whole desktop to a PNG in the workspace. Approval required. Graceful if no screenshot tool.', {'path': 'Optional file path, default screenshot.png'}, []),
     tool('doctor', 'Self-check: model, memory, tools, connectors, disk, GPU, voice, browser, schedules, goals. One screen, read-only.', {}, []),
     tool('orchestrate', 'Plan a multi-part task, split into subtasks, spawn task-named agents in parallel (max 4), collect and synthesize results. Approval required.', {'task': 'Complete multi-part task to orchestrate'}, ['task']),
-    tool('council', 'Spawn 3 agents (advocate, skeptic, pragmatist) to argue a question in parallel, then synthesize a verdict. Approval required.', {'question': 'Question or decision to debate'}, ['question']),
+    tool('council', 'Council of lean no-tool agents (advocate, skeptic, pragmatist) plus a deterministic evidence clerk argue a question in parallel, then synthesize a verdict with disagreement, risks, next step and confidence. Read-only reasoning, no tools or file access; works for owner and guest sandbox.', {'question': 'Question or decision to debate'}, ['question']),
     tool('caretaker_run', 'Caretaker audit of evocode files: syntax, duplicates, clutter. dry_run=1 (default) reports only; dry_run=0 applies safe fixes, verifies, commits, leaves notes/caretaker.md. Approval required.', {'dry_run': 'Optional: 1 report only (default), 0 fix safe issues'}, []),
     tool('memory_dream', 'Dream consolidation: dedupe memory lines, summarize archive into notes/dream.md, nothing lost (archive kept). Approval required.', {}, []),
     tool('background_task', 'Queue a task to run in the background until proof-checked finished (daemon auto-starts, tracker task + Agent Tasks thread created, retry then escalate). Approval required. yes=1 pre-approves writes/commands; without it writes are denied. Returns background + task id.', {'prompt': 'Task for daemon EVO to run', 'yes': 'Optional: 1 to pre-approve writes for this task', 'name': 'Optional short name'}, ['prompt']),
@@ -1634,7 +1634,7 @@ class Agent(MemoryMixin, SpawnMixin):
         'problem_solve', 'http_request', 'vision_describe',
         'image_generate', 'image_edit', 'edit_document',
         'archive_extract', 'audio_transcribe', 'sign_pdf', 'website',
-        'connector_catalog', 'connector_api', 'doctor', 'system_info',
+        'connector_catalog', 'connector_api', 'doctor', 'system_info', 'council',
         'quarantine_save'}
     def _guest_guard(self, name, args):
         if not getattr(self, 'guest', False):
@@ -1876,8 +1876,6 @@ class Agent(MemoryMixin, SpawnMixin):
                             return '\n'.join(matches)
             return '\n'.join(matches) if matches else '(no matching files)'
         if name == 'council':
-            if not self.approve(name, {'question': args['question'][:200]}):
-                return ACTION_DENIED
             from orchestrator import Council
             return Council(self).run(args['question'])
         if name == 'caretaker_run':
@@ -3507,6 +3505,21 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             self.messages.append({'role': 'assistant', 'content': _stored})
             self.emit('final', _stored)
             return
+        # Explicit council requests route deterministically: fast
+        # answers and model tool-choice both hijacked them in tests.
+        _council_m = re.search(
+            r'\b(?:use (?:the )?council(?: tool)?|council(?:,|\s+decide|\s+debate)?|'
+            r'ask (?:the )?council|run (?:a |the )?council)\b[:\-]?\s*(.*)',
+            prompt, re.I | re.S)
+        if _council_m:
+            _q = ' '.join((_council_m.group(1) or prompt).split())
+            _q = re.sub(r'^(?:on|about|whether)\s+', '', _q, flags=re.I)
+            if len(_q) >= 8:
+                from orchestrator import Council
+                _out = Council(self).run(_q)
+                self.messages.append({'role': 'assistant', 'content': _out})
+                self.emit('final', _out)
+                return
         _fast = self._fast_answer(prompt)
         if _fast and not self.expected_deliverables:
             self.messages.append({'role': 'assistant', 'content': _fast})

@@ -1882,7 +1882,6 @@ def gate_offline():
                               ('sandbox_run', {'code': 'print(1)'}),
                               ('search_code', {'query': 'x'}),
                               ('market_check', {}),
-                              ('council', {'question': 'x'}),
                               ('orchestrate', {'task': 'x'}),
                               ('credential_window', {'service': 'x'}),
                               ('brand_new_tool_xyz', {}),
@@ -1899,7 +1898,7 @@ def gate_offline():
                                     'problem': 'test'})
             checks.append((_denied and 'Guest sandbox' not in str(_plan),
                            'guest allowlist canary: default-deny, '
-                           'sandbox/search_code/market/council/'
+                           'sandbox/search_code/market/'
                            'orchestrate/credential/self_fix denied'))
             _owner = _b.Agent(_ws, lambda n, v: False,
                               lambda k, v: None,
@@ -2200,6 +2199,38 @@ def gate_offline():
                     _os_lab.environ[_k_lab] = _v_lab
     except Exception as _e:
         checks.append((False, f'connector label smoke: {_e}'))
+
+    try:
+        # Council: lean no-tool members + deterministic evidence
+        # clerk, guest allowed, disagreement preserved, fake model.
+        import orchestrator as _orch_c
+        class _FakeCouncilAgent:
+            guest = True; depth = 0; call_them = 'Rongo'
+            messages = [{'role': 'user', 'content': 'budget $500, see https://example.com/proof'}]
+            def emit(self, *a): pass
+            def chat(self, messages, use_tools=True, max_tokens_cap=None):
+                assert use_tools is False
+                sys = messages[0]['content']
+                if 'synthesize' in sys:
+                    return {'content': '1. Verdict: proceed small. 2. Why: cheap. 3. Disagreement: Skeptic on cost. 4. Risks: time. 5. Next step: trial. 6. Confidence: medium.'}
+                role = sys.split('the ')[1].split(' on')[0]
+                return {'content': f'1. {role} position. 2. Reason. 3. Risk.'}
+        _c_out = _orch_c.Council(_FakeCouncilAgent()).run(
+            'Should we spend $500? Source https://example.com/proof')
+        import brain as _b_c, security as _sec_c
+        checks.append((
+            'Council (3/3 members replied' in _c_out
+            and 'Disagreement: Skeptic' in _c_out
+            and 'Evidence clerk' in _c_out
+            and 'https://example.com/proof' in _c_out
+            and 'Advocate:' in _c_out and 'Skeptic:' in _c_out
+            and 'Pragmatist:' in _c_out
+            and 'council' in _b_c.Agent._GUEST_ALLOWED
+            and not _sec_c.needs_approval('council', {'question': 'x'}),
+            'council: lean no-tool members, evidence clerk, guest '
+            'allowed, disagreement + confidence in synthesis'))
+    except Exception as _e:
+        checks.append((False, f'council smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)
