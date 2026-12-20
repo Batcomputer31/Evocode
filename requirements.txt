@@ -7,3 +7,5 @@ kokoro-onnx
 pypdf
 reportlab
 pillow
+diffusers
+torch

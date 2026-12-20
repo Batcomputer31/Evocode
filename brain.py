@@ -156,6 +156,7 @@ TOOLS = [
     tool('eval_history', 'Show past eval scores. Read-only.', {}, []),
     tool('sign_pdf', 'Stamp a signature image + date onto a PDF (e.g. uploaded form + signature photo, both usually in workspace/quarantine). Never overwrites the original; signed copy goes to workspace/signed/. User approval required.', {'pdf': 'PDF path, absolute or workspace-relative', 'signature': 'Signature image path (png/jpg)', 'page': 'Optional page number or last (default last)', 'position': 'Optional: bottom-left (default), bottom-right, top-left, top-right', 'date': 'Optional date text (default today)', 'name': 'Optional printed name beside the date'}, ['pdf', 'signature']),
     tool('vision_describe', 'Describe a screenshot/photo image file (multimodal model if plugged in, else OCR, else honest facts). Read-only.', {'path': 'Image file path', 'question': 'Optional question about the image'}, ['path']),
+    tool('image_generate', 'Generate an image locally with Stable Diffusion Turbo (CPU while the brain owns the GPU, CUDA only with free VRAM). Saves PNG to workspace/images. Approval required.', {'prompt': 'What to draw', 'steps': 'Optional steps 1-8, default 4', 'size': 'Optional square size 256-768, default 512', 'seed': 'Optional seed for reproducibility'}, ['prompt']),
     tool('plugin_list', 'List drop-in plugin tools from plugins/ and any plugin errors. Read-only.', {}, []),
     tool('cache_stats', 'Show response/tool cache size. Read-only.', {}, []),
     tool('cache_clear', 'Clear the response/tool cache. Approval required.', {}, []),
@@ -4167,6 +4168,13 @@ def shed_run(agent, name, args):
         if not _p.is_absolute():
             _p = agent.workspace / _p
         return _vision.describe(str(_p), args.get('question') or 'Describe this image briefly.')
+    if name == 'image_generate':
+        agent.check()
+        import imagegen as _imagegen
+        return _imagegen.generate(args.get('prompt') or '',
+                                  steps=args.get('steps') or 4,
+                                  size=args.get('size') or 512,
+                                  seed=args.get('seed'))
     if name == 'plugin_list':
         agent.check()
         import plugins as _pl
