@@ -1261,6 +1261,49 @@ def gate_offline():
     except Exception as _e:
         checks.append((False, f'round 38 fact lines smoke: {_e}'))
     try:
+        import brain as _brain39
+        _p39 = ('training round 39 check. spawn a separate '
+                'task agent for each part: 1) pressure suite '
+                'latest result passed/total and how often its '
+                'timer runs, 2) self-maintenance latest state, '
+                'failures, and whether it ever edits its own '
+                'code, 3) code map index module count and '
+                'whether the index is fresh or stale against '
+                'current files, 4) market tracking price '
+                'sources, whether it needs keys or does '
+                'trading, and how many history points are '
+                'stored. answer in order, short and plain, '
+                'state how many task agents you spawned.')
+        _a39 = _brain39.Agent._fast_answer(None, _p39)
+        _wrong39 = ('1. pressure suite 1/99 passed, timer '
+                    'unknown 2. self-maintenance failed, 9 '
+                    'failures, edits its own code 3. code map '
+                    'index 9 modules, stale 4. market tracking '
+                    'unknown sources, trading yes, 9 history '
+                    'points. task agents spawned: 2')
+        checks.append((bool(_a39)
+                       and _a39.startswith('1) Pressure suite: ')
+                       and '2) Self-maintenance: ' in _a39
+                       and '3) Code map index: ' in _a39
+                       and '4) Market tracking: ' in _a39
+                       and 'spawned: 0' in _a39
+                       and bool(_brain39._missing_part_retry(
+                           _p39, _wrong39))
+                       and _brain39.pressure_line(_p39) not in (
+                           _brain39._missing_part_retry(
+                               _p39, _wrong39, guest=True)
+                           or '')
+                       and _brain39.Agent._fast_answer(
+                           None, 'run the pressure suite now')
+                       is None,
+                       'pressure/self-maintenance/code-map/'
+                       'markets checked live, part order, '
+                       'spawned 0; wrong counts caught, guest '
+                       'unpinned, run order not fast-answered '
+                       '(round 39)'))
+    except Exception as _e:
+        checks.append((False, f'round 39 fact lines smoke: {_e}'))
+    try:
         import brain as _bg, tempfile as _tf, time as _time
         _block = _bg.verified_facts_block()
         _bg._FACT_CACHE['stale-test'] = (_time.time() - _bg._FACT_TTL - 10,

@@ -836,8 +836,10 @@ def log_lines_line(text):
 def git_tracked_line(text):
     """Tracked-file count + .git size live (round 30: EVO answered
     latest commit/tree instead — the git pin forced that topic)."""
+    # Round 39: bare files...track cross-fired on "current
+    # files, 4) market tracking" in the next part.
     if not re.search(r'git track|tracked files'
-                     r'|files[^?.]{0,30}\btrack'
+                     r'|files[^?.]{0,20}\btracked\b'
                      r'|\.git folder|git folder', text):
         return ''
     _root = Path(__file__).resolve().parent
@@ -1222,6 +1224,128 @@ def browser_line(text):
             'browser sessions (counted live; no URLs or '
             'session names).')
 
+def pressure_line(text):
+    """Pressure suite latest result + timer cadence live
+    (round 39). Status words only: 'run the pressure suite'
+    is an order and stays model work."""
+    if not re.search(r'pressure (suite|test|results?)[^?.]{0,40}'
+                     r'(latest|result|passed|pass|timer|how often'
+                     r'|status)|latest pressure', text):
+        return ''
+    try:
+        _hist = json.loads((Path(__file__).resolve().parent
+                            / 'data' / 'pressure-results.json')
+                           .read_text(encoding='utf-8'))
+        _last = _hist[-1]
+        _timer = (Path.home() / '.config' / 'systemd' / 'user'
+                  / 'evocode-pressure.timer').read_text(
+                      encoding='utf-8', errors='replace')
+        _cal = re.search(r'OnCalendar=\S+ ([0-9,:]+)', _timer)
+        _hours = _cal.group(1).split(':')[0].split(',') \
+            if _cal else []
+        _cadence = (f'timer runs {len(_hours)} times daily '
+                    f"({', '.join(_hours)} o'clock)"
+                    if _hours else 'timer cadence not readable')
+        return (f"Pressure suite: latest {_last['passed']}/"
+                f"{_last['total']} passed at {_last['at']}, "
+                f'{_cadence} (checked live: '
+                'data/pressure-results.json and the '
+                'evocode-pressure timer).')
+    except Exception:
+        return ''
+
+def selfmaintain_line(text):
+    """Self-maintenance latest state live (round 39). Heals
+    reversible operational things only; the never-edits-own-
+    code bound is checked against the module marker."""
+    if not re.search(r'self[- ]maintenance[^?.]{0,50}(latest'
+                     r'|state|status|failures?|edits?|own code)'
+                     r'|selfmaintain', text):
+        return ''
+    try:
+        _root = Path(__file__).resolve().parent
+        _latest = json.loads((_root / 'data'
+                              / 'selfmaintain.json')
+                             .read_text(encoding='utf-8'))['latest']
+        _src = (_root / 'selfmaintain.py').read_text(
+            encoding='utf-8', errors='replace')
+        _bound = ('never edits its own code'
+                  if 'NEVER edits its own code' in _src
+                  else 'code-edit bound not verified')
+        return ('Self-maintenance: latest '
+                + ('ok' if _latest.get('ok') else 'FAILED')
+                + f" at {_latest.get('at')}, "
+                f"{len(_latest.get('failures') or [])} failures, "
+                f"{len(_latest.get('actions') or [])} heal "
+                f'actions; heals reversible operational things '
+                f'only and {_bound} (checked live: '
+                'data/selfmaintain.json and selfmaintain.py).')
+    except Exception:
+        return ''
+
+def codemap_line(text):
+    """Code map index freshness live (round 39): read-only
+    SHA check against current files, never regenerates the
+    index to answer a status question."""
+    if not re.search(r'code ?map index|codemap index'
+                     r'|index[^?.]{0,30}(fresh|stale)', text):
+        return ''
+    try:
+        import hashlib as _hl
+        _root = Path(__file__).resolve().parent
+        _idx = json.loads((_root / 'data' / 'code-map.json')
+                          .read_text(encoding='utf-8'))
+        _mods = _idx.get('modules') or {}
+        _stale = [n for n, i in _mods.items()
+                  if not (_root / n).is_file()
+                  or _hl.sha256((_root / n).read_bytes())
+                  .hexdigest() != i.get('sha256')]
+        _new = sorted({p.name for p in _root.glob('*.py')}
+                      - set(_mods))
+        _symbols = sum(len(i.get('symbols') or [])
+                       for i in _mods.values())
+        _state = ('fresh, 0 stale modules'
+                  if not _stale and not _new else
+                  f'stale: {len(_stale)} changed, '
+                  f'{len(_new)} unindexed modules')
+        return (f'Code map index: {len(_mods)} modules, '
+                f'{_symbols} symbols, {_state} '
+                f"(git stamp {_idx.get('git')}; SHA-checked "
+                'live against current files, read-only).')
+    except Exception:
+        return ''
+
+def markets_line(text):
+    """Market tracking sources/keys/trading/history live
+    (round 39). Sources checked against markets.py markers;
+    history points counted, never prices fetched."""
+    if not re.search(r'market tracking|price sources?'
+                     r'|history points'
+                     r'|market[^?.]{0,40}(keys?|trading|history)',
+                     text):
+        return ''
+    try:
+        _root = Path(__file__).resolve().parent
+        _src = (_root / 'markets.py').read_text(
+            encoding='utf-8', errors='replace')
+        _ok = all(m in _src for m in ('CoinGecko', 'Stooq',
+                                      'no keys', 'no trading'))
+        _data = json.loads((_root / 'data' / 'markets.json')
+                           .read_text(encoding='utf-8'))
+        _hist = _data.get('history') or {}
+        _points = sum(len(v) for v in _hist.values()
+                      if isinstance(v, list))
+        return ('Market tracking: price sources CoinGecko '
+                '(crypto) and Stooq (stocks/FX), no keys '
+                'needed, no trading or orders, '
+                f'{_points} history points stored '
+                '(checked live: markets.py markers and '
+                'data/markets.json).' if _ok else
+                'Market tracking: not verified live from '
+                'markets.py.')
+    except Exception:
+        return ''
+
 def owner_fact_lines(text):
     """Owner-only counts. Callers gate guests out: _fast_answer
     returns None for guests, _volatile_context returns before
@@ -1253,7 +1377,11 @@ def owner_fact_lines(text):
                           bluetooth_line(text),
                           wifi_line(text),
                           voice_line(text),
-                          browser_line(text)) if ln]
+                          browser_line(text),
+                          pressure_line(text),
+                          selfmaintain_line(text),
+                          codemap_line(text),
+                          markets_line(text)) if ln]
 
 def connector_lines(text):
     try:
@@ -2076,6 +2204,41 @@ def _missing_part_retry(prompt, reply, guest=False):
             missing.append(f'the browser counts ({_br38})')
         if _br38 and 'http' in out:
             missing.append('browser counts without URLs')
+        # Round 39: pin pressure/self-maintenance/code-map/
+        # markets so NOT VERIFIED or invented counts cannot
+        # ship when code checked them live.
+        _pr39 = pressure_line(text)
+        _prm = re.match(r'Pressure suite: latest (\d+)/(\d+) '
+                        r'passed', _pr39)
+        if _prm and not re.search(
+                rf"\b{_prm.group(1)}/{_prm.group(2)}\b", out):
+            missing.append(f'the pressure suite result ({_pr39})')
+        if _pr39 and 'not verified' in out:
+            missing.append('pressure suite stated as verified '
+                           'from the live check, not '
+                           'NOT VERIFIED')
+        _sm39 = selfmaintain_line(text)
+        _smm = re.match(r'Self-maintenance: latest (ok|FAILED)'
+                        r' at \S+, (\d+) failures', _sm39)
+        if _smm and not (re.search(
+                rf"\b{_smm.group(2)}\s+failures\b", out)
+                and 'never edits its own code' in out):
+            missing.append(
+                f'the self-maintenance state ({_sm39})')
+        _cm39 = codemap_line(text)
+        _cmm = re.match(r'Code map index: (\d+) modules, '
+                        r'(\d+) symbols, (fresh|stale)', _cm39)
+        if _cmm and not (re.search(
+                rf"\b{_cmm.group(1)}\s+modules\b", out)
+                and _cmm.group(3) in out):
+            missing.append(f'the code map index state ({_cm39})')
+        _mk39 = markets_line(text)
+        _mkm = re.search(r'(\d+) history points', _mk39)
+        if _mkm and not (re.search(
+                rf"\b{_mkm.group(1)}\s+history points\b", out)
+                and 'coingecko' in out and 'stooq' in out
+                and 'no trading' in out):
+            missing.append(f'the market tracking state ({_mk39})')
     if private_email_asked(text) and (
             'not in memory' in out or 'not in context' in out
             or re.search(r'[\w.+-]+@[\w-]+\.[\w.]+', out)):
@@ -3334,6 +3497,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             r'|defined)|what does [a-z0-9_]+\.py do'
             r'|guest onboarding|onboarding\.py|api\.py', text))
         if (_code_q and not _numbered and 'how many' not in text
+                and not re.search(r'code ?map index|codemap index'
+                                  r'|index[^?.]{0,30}(fresh|stale)',
+                                  text)
                 and not re.search(
                     r'\b(fix|edit|build|create|delete|change|update'
                     r'|write|add|remove|refactor)\b', text)):
@@ -3576,7 +3742,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 r'|checkpoint|now and next|image|signature'
                 r'|document|vision|pdf|vpn|tor|route|plugin'
                 r'|cache|spawn caps|depth|bluetooth|wifi|voice'
-                r'|browser|tabs', text) and not re.search(
+                r'|browser|tabs|pressure|self-maintenance'
+                r'|code ?map|market|trading|history|fresh|stale'
+                r'|failures', text) and not re.search(
                 r'\b(connect|disconnect|send|fix|build|start|stop|'
                 r'delete|create|login|sign in|log in|generate|sign|'
                 r'edit|clear|enable|disable|switch)\b'
@@ -3592,7 +3760,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                              '(checked live against the module '
                              'listing).')
             if _counts and not ((module_size_line(text)
-                                 or python_modules_line(text))
+                                 or python_modules_line(text)
+                                 or codemap_line(text))
                                 and 'tools' not in text):
                 _mods = len(list(Path(__file__).resolve().parent.glob('*.py')))
                 _line = f'Modules: {_mods}. Tools: {len(TOOLS)}.'
@@ -3972,6 +4141,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                          ('Voice:', r'voice|speech|tts|clone'
                           r'|transcription|fallback'),
                          ('Browser:', r'browser|tabs|sessions'),
+                         ('Pressure suite:',
+                          r'pressure|timer|passed'),
+                         ('Self-maintenance:',
+                          r'self-maintenance|failures|own code'),
+                         ('Code map index:',
+                          r'code ?map|index|fresh|stale'),
+                         ('Market tracking:',
+                          r'market|price|history|trading|keys'),
                          ('Latest git commit:',
                           r'commit|tree|clean|dirty')])
                 _used, _ordered = set(), []
@@ -4035,7 +4212,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         'agent threads/machine/apk file/data folder/services/'
                         'requirements/workspace folders/checkpoint/vpn route/'
                         'plugins/cache/spawn caps/bluetooth/wifi/voice/'
-                    'browser checked live.')
+                    'browser/pressure/self-maintenance/code map/'
+                    'markets checked live.')
                 elif re.search(r'lesson|largest|git', text):
                     lines.append(
                         'Proof: checked live this turn — MEMORY.md '
