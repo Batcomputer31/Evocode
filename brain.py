@@ -3129,9 +3129,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     _want = max(1, min(_want, len(_items)))
                     lines.append(
                         f'Bat principles (first {_want} of '
-                        f'{len(_items)}): '
-                        + '; '.join(i.strip() for i in _items[:_want])
-                        + '.')
+                        f'{len(_items)}):\n'
+                        + '\n'.join(
+                            f'{_n}. {i.strip().rstrip(".")}.'
+                            for _n, i in enumerate(
+                                _items[:_want], 1)))
             lines += host_fact_lines(text)
             if module_size_line(text):
                 lines.append(module_size_line(text))
