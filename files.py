@@ -69,6 +69,9 @@ def extract_text(path):
                 return "\n".join(rows) or "(empty spreadsheet)"
         except Exception as e:
             return f"(could not extract {ext} text: {e})"
+    more = _extract_more(path)
+    if more is not None:
+        return more
     if ext in _IMAGE_EXTS:
         return "(image file - use vision_describe to see it; read_file cannot read pixels as text)"
     return None
@@ -316,3 +319,239 @@ def sign_pdf(agent, args):
             'Original untouched: %s'
             % (out, page_no, pages, date_text, out.stat().st_size, pdf))
 
+
+
+_AUDIO_EXTS = {".wav", ".mp3", ".m4a", ".ogg", ".flac", ".opus", ".aac"}
+_ARCHIVE_EXTS = {".zip", ".tar", ".tgz", ".gz", ".bz2", ".xz", ".7z", ".rar"}
+_LEGACY_EXTS = {".doc", ".xls", ".ppt"}
+
+def _strip_tags(xml):
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", xml)).strip()
+
+def _zip_xml_text(path, members):
+    out = []
+    with zipfile.ZipFile(path) as z:
+        for name in sorted(z.namelist()):
+            if any(name.startswith(m) and name.endswith(".xml") for m in members):
+                root = ET.fromstring(z.read(name))
+                texts = [e.text for e in root.iter()
+                         if e.text and e.text.strip()
+                         and e.tag.rsplit("}", 1)[-1] in ("t", "p", "h", "span")]
+                # leaf text nodes only, de-duplicated in order
+                seen = []
+                for t in texts:
+                    if t not in seen:
+                        seen.append(t)
+                if seen:
+                    out.append(" ".join(seen))
+    return "\n".join(out)
+
+def _extract_more(path):
+    ext = path.suffix.lower()
+    try:
+        if ext == ".pptx":
+            return _zip_xml_text(path, ["ppt/slides/slide"]) or "(empty presentation)"
+        if ext in (".odt", ".ods", ".odp"):
+            return _zip_xml_text(path, ["content.xml"]) or "(empty document)"
+        if ext == ".epub":
+            out = []
+            with zipfile.ZipFile(path) as z:
+                for name in sorted(z.namelist()):
+                    if name.endswith((".xhtml", ".html", ".htm")):
+                        out.append(_strip_tags(z.read(name).decode("utf-8", "replace")))
+            return "\n".join(x for x in out if x) or "(empty ebook)"
+        if ext == ".rtf":
+            raw = path.read_text(encoding="utf-8", errors="replace")
+            raw = re.sub(r"\\par[d]?\b", "\n", raw)
+            raw = re.sub(r"\\[a-z]+-?\d* ?", "", raw).replace("{", "").replace("}", "")
+            return re.sub(r"\n{3,}", "\n\n", raw).strip() or "(empty rtf)"
+        if ext == ".eml":
+            import email
+            from email import policy
+            msg = email.message_from_bytes(path.read_bytes(), policy=policy.default)
+            body = ""
+            if msg.is_multipart():
+                for part in msg.walk():
+                    if part.get_content_type() == "text/plain":
+                        body += part.get_payload(decode=True).decode("utf-8", "replace")
+            else:
+                payload = msg.get_payload(decode=True)
+                body = payload.decode("utf-8", "replace") if payload else str(msg.get_payload())
+            return ("From: %s\nTo: %s\nSubject: %s\nDate: %s\n\n%s"
+                    % (msg.get("From"), msg.get("To"), msg.get("Subject"),
+                       msg.get("Date"), body.strip()))
+        if ext in _ARCHIVE_EXTS:
+            names = []
+            if ext == ".zip":
+                with zipfile.ZipFile(path) as z:
+                    names = [f"{i.filename} ({i.file_size} bytes)" for i in z.infolist()]
+            elif ext in (".tar", ".tgz", ".gz", ".bz2", ".xz"):
+                import tarfile
+                try:
+                    with tarfile.open(path) as t:
+                        names = [f"{m.name} ({m.size} bytes)" for m in t.getmembers()]
+                except tarfile.ReadError:
+                    return "(compressed file - not a tar archive; contents not listed)"
+            else:
+                return f"({ext} archive - listing not supported; convert to zip/tar)"
+            return "Archive contents (%d entries):\n%s" % (len(names), "\n".join(names[:200]))
+        if ext in _AUDIO_EXTS:
+            return "(audio file - use audio_transcribe to hear it as text)"
+        if ext in (".mp4", ".mov", ".mkv", ".webm", ".avi"):
+            return "(video file - extract audio/frames first; not read as text)"
+        if ext in _LEGACY_EXTS:
+            return ("(legacy %s binary format - convert to %sx or PDF for reliable reading)"
+                    % (ext, ext))
+    except Exception as e:
+        return f"(could not extract {ext} text: {e})"
+    return None
+
+def _backup(agent, p):
+    import shutil
+    bdir = agent.workspace / "backups"
+    bdir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    dest = bdir / f"{p.stem}-{stamp}{p.suffix}"
+    shutil.copy2(p, dest)
+    return dest
+
+def edit_document(agent, args):
+    """Replace exact text in any readable document. Original backed up
+    to workspace/backups first; read-back verified after the edit."""
+    p = agent.path(args["path"])
+    if not p.is_file():
+        raise ValueError("File not found: " + args["path"])
+    old, new = args["old"], args["new"]
+    if not old:
+        raise ValueError("old text must not be empty.")
+    ext = p.suffix.lower()
+    if ext in (".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".epub"):
+        backup = _backup(agent, p)
+        count = 0
+        tmp = p.with_suffix(p.suffix + ".tmp")
+        with zipfile.ZipFile(p) as zin, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
+            for item in zin.infolist():
+                data = zin.read(item.filename)
+                if item.filename.endswith((".xml", ".xhtml", ".html")):
+                    text = data.decode("utf-8", "replace")
+                    if old in text:
+                        count += text.count(old)
+                        data = text.replace(old, new).encode("utf-8")
+                zout.writestr(item, data)
+        if count == 0:
+            tmp.unlink(missing_ok=True)
+            raise ValueError("old text not found in document text.")
+        tmp.replace(p)
+        after = extract_text(p) or ""
+        if new not in after:
+            raise RuntimeError("edit verification failed: new text not read back")
+        return (f"Edited {p.name}: {count} replacement(s), verified by read-back. "
+                f"Original backed up: {backup}")
+    if ext == ".pdf":
+        # PDFs are not rewritten in place: annotated corrected copy.
+        from pypdf import PdfReader, PdfWriter
+        from reportlab.pdfgen import canvas
+        import io
+        reader = PdfReader(str(p))
+        text = extract_text(p) or ""
+        if old not in text:
+            raise ValueError("old text not found in PDF text.")
+        buf = io.BytesIO()
+        c = canvas.Canvas(buf)
+        c.setFont("Helvetica-Bold", 13); c.drawString(56, 770, "Correction")
+        c.setFont("Helvetica", 11)
+        c.drawString(56, 740, f"Replace: {old}"[:110])
+        c.drawString(56, 720, f"With: {new}"[:110])
+        c.save(); buf.seek(0)
+        writer = PdfWriter(clone_from=reader)
+        writer.add_page(PdfReader(buf).pages[0])
+        out_dir = agent.workspace / "edited"; out_dir.mkdir(parents=True, exist_ok=True)
+        out = out_dir / (p.stem + "-edited.pdf")
+        with out.open("wb") as f:
+            writer.write(f)
+        if new not in (extract_text(out) or ""):
+            raise RuntimeError("PDF edit verification failed")
+        return (f"PDF annotated copy saved: {out} (correction page added; "
+                f"original untouched: {p}). Verified by read-back.")
+    if ext in _IMAGE_EXTS or ext in _AUDIO_EXTS or ext in _ARCHIVE_EXTS or ext in _LEGACY_EXTS:
+        raise ValueError(f"{ext} is not text-editable; use image_edit/audio_transcribe/archive_extract.")
+    # plain text / code / csv / json / yaml / html / md ...
+    backup = _backup(agent, p)
+    result = edit_exact(agent, args)
+    if new not in p.read_text(encoding="utf-8"):
+        raise RuntimeError("edit verification failed")
+    return f"{result} Original backed up: {backup}. Verified by read-back."
+
+def image_edit(agent, args):
+    """Crop/resize/convert/rotate an image with PIL. New file, original kept."""
+    p = agent.path(args["path"])
+    if p.suffix.lower() not in _IMAGE_EXTS or not p.is_file():
+        raise ValueError("Image not found: " + args["path"])
+    from PIL import Image
+    img = Image.open(p)
+    action = str(args.get("action") or "convert").lower()
+    if action == "resize":
+        w = int(args.get("width") or img.width); h = int(args.get("height") or img.height)
+        img = img.resize((max(1, w), max(1, h)))
+    elif action == "crop":
+        box = [int(x) for x in str(args.get("box", "")).split(",")]
+        if len(box) != 4:
+            raise ValueError("crop needs box=left,top,right,bottom")
+        img = img.crop(tuple(box))
+    elif action == "rotate":
+        img = img.rotate(float(args.get("degrees") or 90), expand=True)
+    fmt = str(args.get("format") or "png").lower().lstrip(".")
+    if fmt not in ("png", "jpg", "jpeg", "webp", "bmp", "gif"):
+        raise ValueError("format must be png/jpg/webp/bmp/gif")
+    if fmt in ("jpg", "jpeg") and img.mode in ("RGBA", "LA", "P"):
+        img = img.convert("RGB")
+    out_dir = agent.workspace / "images"; out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / f"{p.stem}-{action}.{fmt}"
+    img.save(out)
+    check = Image.open(out)
+    return (f"Image {action} saved: {out} ({check.width}x{check.height}, "
+            f"{out.stat().st_size} bytes). Original untouched: {p}")
+
+def archive_extract(agent, args):
+    """Safely extract zip/tar into workspace/extracted/<stem>. No traversal."""
+    p = agent.path(args["path"])
+    if not p.is_file():
+        raise ValueError("Archive not found: " + args["path"])
+    dest = (agent.workspace / "extracted" / p.stem).resolve()
+    dest.mkdir(parents=True, exist_ok=True)
+    names = []
+    def _safe(name):
+        target = (dest / name).resolve()
+        if dest not in target.parents and target != dest:
+            raise ValueError(f"archive path escape blocked: {name}")
+        return target
+    if p.suffix.lower() == ".zip":
+        with zipfile.ZipFile(p) as z:
+            for item in z.infolist():
+                if item.is_dir():
+                    continue
+                target = _safe(item.filename)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(z.read(item.filename))
+                names.append(item.filename)
+    elif p.suffix.lower() in (".tar", ".tgz", ".gz", ".bz2", ".xz"):
+        import tarfile
+        with tarfile.open(p) as t:
+            for m in t.getmembers():
+                if not m.isfile():
+                    continue
+                target = _safe(m.name)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(t.extractfile(m).read())
+                names.append(m.name)
+    else:
+        raise ValueError("Only zip/tar archives can be extracted.")
+    return f"Extracted {len(names)} file(s) to {dest}: " + ", ".join(names[:50])
+
+def audio_transcribe(agent, args):
+    p = agent.path(args["path"])
+    if p.suffix.lower() not in _AUDIO_EXTS or not p.is_file():
+        raise ValueError("Audio file not found: " + args["path"])
+    import voice as _voice
+    text = _voice._voice_transcribe(str(p))
+    return text or "(no speech detected)"
