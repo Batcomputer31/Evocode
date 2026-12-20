@@ -59,7 +59,28 @@ def describe(path_value, question='Describe this image briefly.'):
                 return facts + '\n' + text[:2000]
         except Exception:
             pass  # not multimodal / unreachable: fall through honestly
-    # 2) OCR
+    # 2) Local SmolVLM on CPU, load-on-demand, never fights the
+    # brain for VRAM (500M Q8 + mmproj in ~/models/vision).
+    _vm = Path.home() / 'models' / 'vision' / 'SmolVLM-500M-Q8_0.gguf'
+    _mm = Path.home() / 'models' / 'vision' / 'mmproj-SmolVLM-500M.gguf'
+    _cli = Path.home() / 'llama.cpp' / 'build' / 'bin' / 'llama-mtmd-cli'
+    if _vm.is_file() and _mm.is_file() and _cli.is_file():
+        try:
+            r = subprocess.run(
+                [str(_cli), '-m', str(_vm), '--mmproj', str(_mm),
+                 '--image', str(path), '-p', str(question)[:300],
+                 '-n', '200', '-t', '6', '--temp', '0.1', '-ngl', '0'],
+                capture_output=True, text=True, timeout=300)
+            out = r.stdout.strip()
+            # Strip llama.cpp banner/timing lines, keep the answer.
+            keep = [ln for ln in out.splitlines()
+                    if ln.strip() and not ln.startswith(('llama_', 'main:', 'clip_', 'load_', 'ggml_', 'system_info', 'sampler', 'generate:'))]
+            text = '\n'.join(keep).strip()
+            if text:
+                return facts + '\nVision (SmolVLM-500M local CPU): ' + text[:2000]
+        except Exception:
+            pass
+    # 3) OCR
     if shutil.which('tesseract'):
         try:
             r = subprocess.run(['tesseract', str(path), 'stdout'],
@@ -68,6 +89,4 @@ def describe(path_value, question='Describe this image briefly.'):
                 return facts + '\nText in image (OCR):\n' + r.stdout.strip()[:2000]
         except Exception:
             pass
-    return (facts + '\nNo vision model available (plugged-in model did not '
-            'accept the image, no tesseract OCR). Set EVO_VISION_MODEL to a '
-            'multimodal model to describe images.')
+    return (facts + '\nNo vision model available (endpoint did not accept the image, local SmolVLM not installed, no OCR).')

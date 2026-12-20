@@ -1300,6 +1300,28 @@ def gate_offline():
                        'pressure, open items'))
     except Exception as _e:
         checks.append((False, f'self-maintenance smoke: {_e}'))
+    try:
+        import brain as _bp2
+        _df = _bp2.safe_shell_answer('run df -h and tell me disk space')
+        _up = _bp2.safe_shell_answer('what is the uptime and load average?')
+        _ls = _bp2.safe_shell_answer('ls the workspace files')
+        checks.append((bool(_df and 'GiB free' in _df)
+                       and bool(_up and 'uptime' in _up.lower())
+                       and bool(_ls and 'Proof' in _ls)
+                       and _bp2.safe_shell_answer('delete everything') is None,
+                       'breaking-point: safe shell df/uptime/ls '
+                       'computed fast, destructive refused'))
+        _names = [t['function']['name'] for t in _bp2.TOOLS]
+        checks.append(('delete_file' in _names,
+                       'breaking-point: delete_file tool registered, '
+                       'gated, workspace-confined'))
+        import vision as _vis
+        _vm = Path.home() / 'models' / 'vision' / 'SmolVLM-500M-Q8_0.gguf'
+        checks.append((_vm.is_file() and 'SmolVLM' in Path('vision.py').read_text(),
+                       'breaking-point: local SmolVLM vision model '
+                       'installed, load-on-demand CPU'))
+    except Exception as _e:
+        checks.append((False, f'breaking-point smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

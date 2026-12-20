@@ -110,6 +110,7 @@ TOOLS = [
     tool('list_files', 'List a directory. Absolute, ~ or workspace-relative path.', {'path': 'Relative directory; use . for workspace'}, ['path']),
     tool('read_file', 'Read a UTF-8 text file anywhere. Absolute, ~ or workspace-relative path. For big files use start/end line slices or search_in_files first; whole-file reads burn context and trigger handoffs.', {'path': 'Relative file path', 'start': 'Optional first line number (1-based) to read a slice of a big file', 'end': 'Optional last line number'}, ['path']),
     tool('write_file', 'Create or replace a UTF-8 file. User approval required; show complete intended contents.', {'path': 'Relative file path', 'content': 'Complete new file contents'}, ['path', 'content']),
+    tool('delete_file', 'Delete one regular file inside the workspace. User approval required (owner --yes approves; guests only inside their sandbox). Never directories, never secrets, never outside workspace. Use this instead of shell rm.', {'path': 'Relative file path inside workspace'}, ['path']),
     tool('run_command', 'Run a general Bash command on this computer, starting in the workspace. User approval required, so never use it for read-only checks: read_file, list_files, search_in_files and find_files need no approval and answer most file questions. This is NOT sandboxed. For code verification, use run_check.', {'command': 'Exact bash command'}, ['command']),
     tool('run_check', 'Run a project test, lint, build, or syntax check after a code change. User approval required. Its exit result is recorded to prevent unverified completion claims.', {'command': 'Exact project check command'}, ['command']),
     tool('run_python', 'Execute Python code using the current Python interpreter, with the selected workspace as the working directory. User approval required. Can access host files and installed modules with your account permissions; not sandboxed.', {'code': 'Complete Python source code to execute'}, ['code']),
@@ -224,7 +225,7 @@ _CORE_TOOLS = {
  'background_task','background_list','background_status','background_cancel',
  'doctor','read_memory','search_memory','search_code','remember','list_files','read_file',
  'search_in_files','find_files','system_info','routine','learn_lessons',
- 'edit_file','write_file','run_command','run_check','run_python',
+ 'edit_file','write_file','delete_file','run_command','run_check','run_python',
  'web_search','read_webpage','http_request'}
 _TOOL_ROUTES = [
  (('browser','website','webpage','url','facebook','messenger','internet','search online','study online','open site'),
@@ -1026,6 +1027,47 @@ def connector_lines(text):
         return _c.connector_fact_lines(text)
     except Exception:
         return []
+
+
+def safe_shell_answer(prompt, workspace=None):
+    """Safe read-only shell questions computed directly, no model
+    round, no shell: df/disk, uptime/load, free/RAM, ls listing,
+    date. Narrow patterns only; anything else returns None."""
+    text = ' '.join(str(prompt or '').lower().split())
+    if len(text) > 220:
+        return None
+    if len(re.findall(r'(?:^|\s)\(?\d+[.)]\s', text)) >= 2:
+        return None  # compound numbered task: coverage logic decides
+    if re.search(r'\b(delete|remove|kill|stop|start|install|write|edit|fix|build|send)\b', text):
+        return None
+    lines = []
+    if re.search(r'\bdf\b|disk (space|free|usage)|free (disk|space)|how much (disk|space)', text):
+        ln = disk_line('disk space free')
+        if ln:
+            lines.append(ln)
+    if re.search(r'\buptime\b|load average|been up|how long.*(running|up)', text):
+        ln = uptime_line('uptime load average')
+        if ln:
+            lines.append(ln)
+    if re.search(r'\bfree\b.*\b(ram|memory)\b|ram (free|used|usage)|memory (free|used|usage)|how much (ram|memory)', text):
+        try:
+            info = {}
+            for row in Path('/proc/meminfo').read_text().splitlines():
+                k, _, v = row.partition(':')
+                info[k] = int(v.split()[0]) * 1024
+            lines.append(f"RAM: {info.get('MemAvailable',0)/2**30:.1f} GiB available of {info.get('MemTotal',0)/2**30:.1f} GiB (live /proc/meminfo).")
+        except Exception:
+            pass
+    if re.search(r'\bls\b|list (the )?(files|directory|folder)|what files', text):
+        root = Path(workspace) if workspace else Path(__file__).resolve().parent
+        try:
+            names = sorted(c.name + ('/' if c.is_dir() else '') for c in root.iterdir())
+            lines.append(f'{root}: ' + ', '.join(names[:60]) + (f' (+{len(names)-60} more)' if len(names) > 60 else ''))
+        except OSError:
+            pass
+    if not lines:
+        return None
+    return '\n'.join(lines) + '\nProof: computed live in code, no shell, no model round.'
 
 def host_fact_lines(text):
     return ([ln for ln in (python_version_line(text),
@@ -2219,8 +2261,26 @@ class Agent(MemoryMixin, SpawnMixin):
             self.workspace = d.resolve()
             self.project_guidance_read = False
             return 'Workspace is now ' + str(self.workspace)
-        if name in ('list_files', 'read_file', 'write_file'):
+        if name in ('list_files', 'read_file', 'write_file', 'delete_file'):
             p = self.path(args['path'])
+        if name == 'delete_file':
+            # Workspace-confined, single regular file, approval-gated
+            # like write_file: owner --yes approves, guests stay in
+            # their sandbox workspace, hard stops/secrets refused.
+            try:
+                p.resolve().relative_to(self.workspace.resolve())
+            except ValueError:
+                return 'Refused: delete_file only inside the workspace.'
+            if not p.is_file() or p.is_symlink():
+                return 'Refused: not a regular file: ' + args['path']
+            if any(m in str(p) for m in ('.ssh/', 'credentials', '.config/evocode/env', 'guest-codes')):
+                return 'Refused: protected file.'
+            if not self.approve(name, dict(args)):
+                return ACTION_DENIED
+            self.check()
+            size = p.stat().st_size
+            p.unlink()
+            return f'Deleted {self.rel(p)} ({size} bytes, verified gone: {not p.exists()}).'
         if name == 'write_file' and p.is_file():
             try:
                 unchanged = p.read_text(encoding='utf-8') == args['content']
@@ -2896,6 +2956,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             return _ident
         if getattr(self, 'guest', False):
             return None
+        _shell = safe_shell_answer(prompt, getattr(self, 'workspace', None))
+        if _shell:
+            return _shell
         text = ' '.join(str(prompt or '').lower().split())
         # Instruction-bearing prompts are actions, never status
         # questions: a remember/store/fix order must reach the
