@@ -534,6 +534,92 @@ def routines_line(text):
             'candidate (counted live in data/routines.json; '
             'trusted after 3 proven successes).')
 
+def _data_items(env, name):
+    """Owner data list from data/<name>.json (env override like the
+    owning modules use), [] on any read problem. Read-only."""
+    try:
+        _f = Path(os.environ.get(env)
+                  or Path(__file__).resolve().parent / 'data' / name)
+        _d = json.loads(_f.read_text(encoding='utf-8'))
+        if isinstance(_d, dict):
+            _d = _d.get('tasks', _d.get('items', []))
+        return [x for x in _d if isinstance(x, dict)] \
+            if isinstance(_d, list) else []
+    except Exception:
+        return []
+
+def tracker_line(text):
+    """Open tracker tasks counted live (round 26)."""
+    if not re.search(r'tracker|open tasks', text) \
+            or not re.search(r'how many|what|list|open', text):
+        return ''
+    _tasks = _data_items('EVO_TASKS_FILE', 'tasks.json')
+    _open = [t for t in _tasks if t.get('status') != 'done']
+    _titles = '; '.join(str(t.get('title') or t.get('id') or '?')
+                        for t in _open[:5])
+    return (f'Tracker: {len(_open)} open task(s), '
+            f'{len(_tasks)} total'
+            + (f' — {_titles}' if _titles else ', none open')
+            + ' (counted live in data/tasks.json).')
+
+def goals_schedules_line(text):
+    """Goals + schedules counted live (round 26)."""
+    if not re.search(r'how many[^?.]{0,40}\b(goals|schedules)\b'
+                     r'|goals and how many schedules', text):
+        return ''
+    _goals = _data_items('EVO_GOALS_FILE', 'goals.json')
+    _sched = _data_items('EVO_SCHEDULE_FILE', 'schedule.json')
+    return (f'Goals: {len(_goals)} set up. '
+            f'Schedules: {len(_sched)} set up '
+            '(counted live in data/goals.json and '
+            'data/schedule.json).')
+
+def memory_entries_line(text):
+    """Core MEMORY.md entries counted live (round 26: EVO answered
+    '3 sections, roughly 60-70 lines' for 66 entries / 89 lines —
+    sections are not entries and roughly is not a count)."""
+    if not re.search(r'how many entries|entries[^?.]{0,40}memory'
+                     r'|memory\.md[^?.]{0,40}entries', text):
+        return ''
+    try:
+        _lines = (Path(__file__).resolve().parent / 'MEMORY.md') \
+            .read_text(encoding='utf-8', errors='replace') \
+            .splitlines()
+    except OSError:
+        return ''
+    _n = sum(1 for ln in _lines if ln.startswith('- '))
+    return (f'Core MEMORY.md entries: {_n} entries '
+            f'({len(_lines)} lines, counted live).')
+
+def watchlist_line(text):
+    """Market watchlist read live (round 26: EVO said empty while
+    data/markets.json held BTC and ETH)."""
+    if not re.search(r'watchlist|market symbols|symbols.*market',
+                     text):
+        return ''
+    try:
+        _f = Path(os.environ.get('EVO_MARKETS_FILE')
+                  or Path(__file__).resolve().parent
+                  / 'data' / 'markets.json')
+        _syms = [str(x) for x in
+                 json.loads(_f.read_text(encoding='utf-8'))
+                 .get('symbols', [])]
+    except Exception:
+        _syms = []
+    return ('Market watchlist: '
+            + (', '.join(_syms) if _syms else 'empty')
+            + f' ({len(_syms)} symbols, counted live in '
+              'data/markets.json).')
+
+def owner_fact_lines(text):
+    """Owner-only counts. Callers gate guests out: _fast_answer
+    returns None for guests, _volatile_context returns before
+    host facts, and the missing-part guard takes a guest flag."""
+    return [ln for ln in (tracker_line(text),
+                          goals_schedules_line(text),
+                          memory_entries_line(text),
+                          watchlist_line(text)) if ln]
+
 def connector_lines(text):
     try:
         import connectors as _c
@@ -546,7 +632,8 @@ def host_fact_lines(text):
                            evals_gate_line(text),
                            disk_line(text),
                            routines_line(text)) if ln]
-            + connector_lines(text))
+            + connector_lines(text)
+            + owner_fact_lines(text))
 
 class Cancelled(Exception):
     pass
@@ -587,7 +674,7 @@ def _no_tool_retry(prompt, tools_used):
                 'genuinely needed.')
     return None
 
-def _missing_part_retry(prompt, reply):
+def _missing_part_retry(prompt, reply, guest=False):
     """Round 10: a mixed compound task finally reached the model
     and every part was attempted except the tool count, which was
     silently dropped. Before shipping, check the parts a reply
@@ -711,6 +798,41 @@ def _missing_part_retry(prompt, reply):
         if _sm and not (_sm.group(1).lower() in out
                         and _sm.group(2) in out):
             missing.append(f"{_sm.group(1)} support level ({_cl})")
+    # Round 26: pin tracker/goals/schedules/memory/watchlist live
+    # values (owner only) so 'watchlist empty' or a sections-for-
+    # entries guess cannot ship when code counted the files.
+    if not guest:
+        _trk = tracker_line(text)
+        _tm = re.match(r'Tracker: (\d+) open', _trk)
+        if _tm and not re.search(
+                rf"\b{_tm.group(1)}\s+open\b"
+                rf"|open tasks?:?\s*{_tm.group(1)}\b"
+                + (r'|no open tasks|tracker is empty'
+                   if _tm.group(1) == '0' else ''), out):
+            missing.append(f'the open tracker tasks ({_trk})')
+        _gs = goals_schedules_line(text)
+        _gm = re.match(r'Goals: (\d+) set up\. Schedules: (\d+)',
+                       _gs)
+        if _gm and not (re.search(
+                rf"goals?:?\s*{_gm.group(1)}\b"
+                rf"|\b{_gm.group(1)}\s+goals?\b", out)
+                and re.search(
+                rf"schedules?:?\s*{_gm.group(2)}\b"
+                rf"|\b{_gm.group(2)}\s+schedules?\b", out)):
+            missing.append(f'the goals/schedules counts ({_gs})')
+        _me = memory_entries_line(text)
+        _mm = re.match(r'Core MEMORY\.md entries: (\d+)', _me)
+        if _mm and not re.search(
+                rf"\b{_mm.group(1)}\s+entries\b"
+                rf"|entries:?\s*{_mm.group(1)}\b", out):
+            missing.append(f'the core memory entry count ({_me})')
+        _wl = watchlist_line(text)
+        _wm = re.match(r'Market watchlist: (.+?) \(\d+ symbols',
+                       _wl)
+        if _wm and _wm.group(1) != 'empty' and not all(
+                sym.strip().lower() in out
+                for sym in _wm.group(1).split(',')):
+            missing.append(f'the market watchlist symbols ({_wl})')
     if private_email_asked(text) and (
             'not in memory' in out or 'not in context' in out
             or re.search(r'[\w.+-]+@[\w-]+\.[\w.]+', out)):
@@ -2001,7 +2123,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # login action; strip it before the action-verb guard.
         _status_text = re.sub(r'guest( invite)? login', 'guest', text)
         if _wants and _parts_ok('status') and len(text) <= 520 and re.search(
-                r'\b(status|connected|proven|unproven|whether|created|creator|apk|version|guest|composer|mic|principles|doctor|healthy|faulty|lesson|largest|biggest|days|private|git|commit|date|time|module|python|evals|disk|routines|connectors|catalog|coming|setup)\b'
+                r'\b(status|connected|proven|unproven|whether|created|creator|apk|version|guest|composer|mic|principles|doctor|healthy|faulty|lesson|largest|biggest|days|private|git|commit|date|time|module|python|evals|disk|routines|connectors|catalog|coming|setup|tracker|goals|schedules|watchlist|entries|symbols|tasks)\b'
                 r'|now and next', text) and not re.search(
                 r'\b(connect|disconnect|send|fix|build|start|stop|'
                 r'delete|create|login|sign in|log in)\b', _status_text):
@@ -2245,6 +2367,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                          ('Learned routines:', r'routines'),
                          ('Connectors catalog:',
                           r'connectors|catalog|services'),
+                         ('Tracker:', r'tracker|open tasks'),
+                         ('Goals:', r'goals|schedules'),
+                         ('Core MEMORY.md entries:',
+                          r'memory|entries'),
+                         ('Market watchlist:',
+                          r'watchlist|symbols|market'),
                          ('Latest git commit:', r'git|commit')])
                 _used, _ordered = set(), []
                 for _i, _seg in enumerate(_segs):
@@ -2294,7 +2422,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         'platform Python version, evals gate run '
                         'in code, shutil disk usage, routines '
                         'counted in data/routines.json, connectors '
-                        'catalog counted from its rows.')
+                        'catalog counted from its rows, tracker/'
+                        'goals/schedules/memory entries/watchlist '
+                        'counted live in their files.')
                 elif re.search(r'lesson|largest|git', text):
                     lines.append(
                         'Proof: checked live this turn — MEMORY.md '
@@ -2543,7 +2673,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         self.messages.append({'role': 'user',
                                               'content': _retry})
                         continue
-                    _retry = _missing_part_retry(prompt, _text)
+                    _retry = _missing_part_retry(
+                        prompt, _text,
+                        guest=getattr(self, 'guest', False))
                     if _retry and _missing_retries < 2:
                         _missing_retries += 1
                         self.messages.append({'role': 'user',

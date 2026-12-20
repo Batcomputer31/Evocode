@@ -873,6 +873,38 @@ def gate_offline():
                        'support live, no eyeballed totals (round 25)'))
     except Exception as _e:
         checks.append((False, f'catalog fact lines smoke: {_e}'))
+    try:
+        import brain as _brain26
+        _p26 = ('spawn a task agent for each of these 4 parts and '
+                'report back numbered 1-4 in order: 1) how many '
+                'open tasks are in your tracker right now, and what '
+                'are they? 2) how many goals and how many schedules '
+                'do you have set up? 3) how many entries are in your '
+                'core memory.md? 4) what symbols are on your market '
+                'watchlist?')
+        _a26 = _brain26.Agent._fast_answer(None, _p26)
+        _wrong26 = ('1) open tasks 0, tracker empty 2) goals 0, '
+                    'schedules 0 3) memory.md entries: 3 sections '
+                    '4) market watchlist empty, no symbols')
+        checks.append((bool(_a26)
+                       and _a26.startswith('1) Tracker: ')
+                       and '2) Goals: ' in _a26
+                       and 'Schedules: ' in _a26
+                       and '3) Core MEMORY.md entries: ' in _a26
+                       and '4) Market watchlist: ' in _a26
+                       and 'spawned: 0' in _a26
+                       and bool(_brain26._missing_part_retry(
+                           _p26, _wrong26))
+                       and not _brain26._missing_part_retry(
+                           _p26, _wrong26, guest=True)
+                       and _brain26.owner_fact_lines(
+                           'what is the weather') == [],
+                       'tracker/goals/schedules/memory/watchlist '
+                       'counted live, part order, spawned 0; wrong '
+                       'watchlist/entries caught, guest unpinned '
+                       '(round 26)'))
+    except Exception as _e:
+        checks.append((False, f'owner fact lines smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)
