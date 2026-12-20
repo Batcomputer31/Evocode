@@ -174,14 +174,13 @@ def gate_offline():
         import brain as _brain
         _dl = (Path(__file__).resolve().parent / 'website'
                / 'download.html').read_text(encoding='utf-8')
-        checks.append(('evonation.net/download' in _brain_src
-                       and 'APK v0.1.0' not in _brain_src
-                       and _brain.apk_version() != 'unknown'
+        _vf_block = _brain.verified_facts_block()
+        checks.append((_brain.apk_version() != 'unknown'
                        and _brain.apk_version() in _dl
-                       and 'awaiting Bat approval' in _brain_src
-                       and 'sudo paste' in _brain_src
-                       and 'only name' in _brain_src,
-                       'verified facts: APK version live (matches download page, no stale pin), face preview, benchmark sudo pending'))
+                       and _brain.apk_version() in _vf_block
+                       and not _brain.stale_fact_markers_in(_vf_block)
+                       and 'computed live' in _vf_block,
+                       'verified facts live-only: APK version computed, no stale prose pins'))
         _doc = _cmd.safe('model x @ http://192.168.1.50:8081/v1 /home/u/f.py')
         checks.append(('192.168' not in _doc and '/home/u' not in _doc,
                        'terminal safe() redacts private address + home path'))
@@ -939,6 +938,101 @@ def gate_offline():
                        'counts caught, guest unpinned (round 28)'))
     except Exception as _e:
         checks.append((False, f'round 28 fact lines smoke: {_e}'))
+    try:
+        import brain as _bg, tempfile as _tf, time as _time
+        _block = _bg.verified_facts_block()
+        _bg._FACT_CACHE['stale-test'] = (_time.time() - _bg._FACT_TTL - 10,
+                                         'stale value')
+        _deleted = _bg._purge_fact_cache()
+        checks.append(('computed live' in _block
+                       and not _bg.stale_fact_markers_in(_block)
+                       and 'stale-test' in _deleted
+                       and 'stale-test' not in _bg._FACT_CACHE,
+                       'verified facts live-only: no stale markers, '
+                       'expired facts auto-deleted'))
+        with _tf.TemporaryDirectory() as _td:
+            _task = 'Write the report to top3-evo.md before finishing.'
+            _missing = _bg.deliverable_problem_for(_task, _td)
+            (Path(_td) / 'top3-evo.md').write_text('report',
+                                                   encoding='utf-8')
+            checks.append((_bg.expected_deliverables(_task)
+                           == ['top3-evo.md']
+                           and bool(_missing)
+                           and _bg.deliverable_problem_for(_task, _td)
+                           is None
+                           and _bg.expected_deliverables(
+                               'what is in top3-evo.md?') == [],
+                           'deliverable gate: missing file blocked, '
+                           'present passes, mentions ignored'))
+        with _tf.TemporaryDirectory() as _td2:
+            _newdir = Path(_td2) / 'brand' / 'new' / 'subdir'
+            _newdir.mkdir(parents=True)
+            (_newdir / 'fresh-notes.md').write_text(
+                'face preview built, awaiting Bat approval, '
+                'not applied live yet', encoding='utf-8')
+            (_newdir / 'api-key.txt').write_text(
+                'sudo paste', encoding='utf-8')
+            _dyn = _bg.stale_marker_scan(_td2)
+            checks.append((any('fresh-notes.md' in h for h in _dyn)
+                           and not any('api-key' in h for h in _dyn),
+                           'stale scan discovers new files/subdirs '
+                           'dynamically, secret-named files skipped'))
+        _stale_hits = _bg.stale_marker_scan()
+        checks.append((not _stale_hits,
+                       'whole-codebase stale scan clean'
+                       + ('' if not _stale_hits
+                          else ' STALE: ' + '; '.join(_stale_hits[:5]))))
+    except Exception as _e:
+        checks.append((False, f'grounding smoke: {_e}'))
+
+    try:  # memory process: write-back, demotion, lessons, no new MD
+        import tempfile as _tf2, pathlib as _pl2
+        import memory as _mem, learn as _lrn
+        with _tf2.TemporaryDirectory() as _td3:
+            _d = _pl2.Path(_td3); _mp = _d / 'MEMORY.md'
+            _mp.write_text('# EVO AI memory\n\n## Core\n- identity\n\n## Recent notes\n' +
+                '\n'.join(f'- Training round {i} (2026-12-01): ' + 'lesson '*90 for i in range(1, 25)) + '\n')
+            _mem.write_recent_activity(_mp, 'first task', 'done proof', ['write_file'])
+            _mem.write_recent_activity(_mp, 'second task', 'done proof', ['run_check'])
+            _txt = _mp.read_text()
+            checks.append((_txt.index('second task') < _txt.index('first task'),
+                           'write-back newest-first in existing MEMORY.md'))
+            _r = _mem.demote_memory(_mp, cap=3000, archive_dir=_d / 'archive')
+            _arch = (_d / 'archive' / 'training-rounds-archive.md')
+            checks.append((_r['demoted'] > 0 and len(_mp.read_text()) <= 3000
+                           and _arch.exists() and 'archived to EVOCODE_MEMORY' in _mp.read_text(),
+                           'demotion archives oldest to EVOCODE_MEMORY, stub + cap respected'))
+            class _A(_mem.MemoryMixin):
+                memory_path = _mp
+            checks.append(('second task' in _A().read_memory(budget=2000),
+                           'recent-first loading carries newest activity'))
+            _lp = _d / 'learn.json'
+            _lrn.record('write report file', 'success', 'verify deliverable exists',
+                        path=_lp, trigger='write file report', proof='ls')
+            checks.append((bool(_lrn.relevant_lessons('write the report file', path=_lp))
+                           and not _lrn.relevant_lessons('zebra quantum banana', path=_lp),
+                           'structured lessons relevance-filtered, no dump'))
+            checks.append((bool(_mem.search_sections('training lessons', _mp))
+                           and '## Recent notes' in _mem.search_sections('training lessons', _mp)[0]
+                           and len(''.join(_mem.search_sections('training lessons', _mp))) < 4000,
+                           'indexed retrieval returns relevant section chunk with citation, not whole file'))
+            _mp2 = _d / 'MEMORY2.md'
+            _mp2.write_text('# EVO AI memory\n\n## EVO identity and core values\n- Creator: Bat Certified\n\n## Open items\n- code map\n\n## Recent notes\n- OLD FACT face not live\n' + '\n'.join(f'- Training round {i} (2026-12-01): ' + 'lesson '*40 for i in range(1, 25)) + '\n')
+            _mem.write_recent_activity(_mp2, 'latest task', 'done proof', ['write_file'])
+            _sup = _mem.supersede_memory(_mp2, 'OLD FACT face not live', 'Face v3 live proven')
+            checks.append((_sup and 'OLD FACT' not in _mp2.read_text() and 'Face v3 live' in _mp2.read_text(),
+                           'superseded fact deleted from live memory, proven replacement kept'))
+            _rot = _mem.rotate_memory_block(_mp2, cap=3000, archive_dir=_d / 'archive2')
+            _live = _mp2.read_text()
+            checks.append((_rot.get('rotated') and _pl2.Path(_rot['block']).exists()
+                           and (_d / 'archive2' / 'blocks-index.txt').exists()
+                           and 'Bat Certified' in _live and 'latest task' in _live
+                           and len(_live) <= 3000,
+                           '12k block rotation archives full block to TB, fresh block carries continuity'))
+            checks.append((sorted(x.name for x in _d.glob('*.md')) == ["MEMORY.md", "MEMORY2.md"],
+                           'memory process creates no new MD files'))
+    except Exception as _e:
+        checks.append((False, f'memory process smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

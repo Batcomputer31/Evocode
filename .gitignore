@@ -20,3 +20,5 @@ app/android/build/
 app/android/.gradle/
 app/android/capacitor-cordova-android-plugins/build/
 website/evo.apk
+
+website/face-v2-backup.html

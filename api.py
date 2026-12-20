@@ -1,13 +1,18 @@
 """EVO web chat + API. Login (Bat's own password) or token, never open.
 
 GET  /                -> website/index.html (page itself holds no secrets)
+GET  /face            -> website/face.html wireframe voice face (no secrets;
+                         all data endpoints still require login)
+POST /voice/transcribe -> raw 16-bit WAV body (auth, guests allowed)
+                         -> {"text": ...} via whisper; temp file deleted
 GET  /health          -> {"ok": true, "name": "EVO"} (no auth, no data)
 POST /login           -> {"password": "..."} owner session cookie
 POST /guest-login     -> {"code": "EVO-..."} guest sandbox session
 GET/POST /guest-invites -> owner only: list/create/revoke guest codes
 POST /logout          -> clears session
 GET  /me              -> {"logged_in": bool, "password_set": bool}
-POST /chat            -> {"job": id}   (session cookie or Bearer token)
+POST /chat            -> {"job": id}   (session cookie or Bearer token;
+                                        guests get onboarding intro first)
 GET  /chat/<id>       -> {"status": "working"|"approval"|"done"|"error", ...}
 POST /approve         -> {"job": id, "approval": id, "allow": true|false|"always"}
 GET  /dashboard       -> tasks/goals/files/settings/status (auth)
@@ -449,6 +454,15 @@ def _start_job(agent_factory, prompt, history=None, role='owner', invite='', own
                 agent.approve = approve
             if history:
                 agent.messages = list(history)
+            if role == 'guest':
+                # Per-guest identity from their own sandbox profile;
+                # owner agents never get this and keep EVO/Bat defaults.
+                try:
+                    import onboarding as _onb
+                    agent.agent_name, agent.call_them = _onb.identity(
+                        guest_workspace(invite))
+                except Exception:
+                    pass
             agent.run(prompt)
             final = [m.get('content', '') for m in agent.messages
                      if m.get('role') == 'assistant' and m.get('content')]
@@ -461,6 +475,18 @@ def _start_job(agent_factory, prompt, history=None, role='owner', invite='', own
             _save_jobs()
 
     threading.Thread(target=work, daemon=True, name='evo-api-' + job_id).start()
+    return job_id
+
+
+def _start_static_job(reply, role='owner', invite='', owner_key=''):
+    """A chat job that is already done (guest onboarding replies)."""
+    job_id = secrets.token_hex(8)
+    with _lock:
+        _jobs[job_id] = {'status': 'done', 'reply': reply, 'error': '',
+                         'approval': None, 'always': set(),
+                         'ts': time.time(), 'role': role,
+                         'invite': invite, 'owner': owner_key}
+        _save_jobs()
     return job_id
 
 
@@ -1020,6 +1046,41 @@ def _origin_allowed(origin, host, allowed=None):
     except Exception:
         return False
 
+
+def _transcribe_upload(body: bytes) -> str:
+    """Browser push-to-talk WAV -> whisper text. Size/duration capped,
+    temp file always deleted. Face page sends 16 kHz mono 16-bit WAV
+    (encoded client-side; no ffmpeg needed on evo)."""
+    import io
+    import tempfile
+    import wave as _wave
+    if len(body) < 1000:
+        raise ValueError('audio too short — hold TALK while you speak')
+    if len(body) > 2_000_000:
+        raise ValueError('audio too large — keep it under about 45 seconds')
+    try:
+        with _wave.open(io.BytesIO(body), 'rb') as wav:
+            rate, channels = wav.getframerate(), wav.getnchannels()
+            width, frames = wav.getsampwidth(), wav.getnframes()
+    except Exception:
+        raise ValueError('expected a WAV recording')
+    if width != 2 or channels not in (1, 2) or not (8000 <= rate <= 48000):
+        raise ValueError('expected 16-bit WAV audio')
+    if frames / max(rate, 1) > 50:
+        raise ValueError('audio too long — keep it under about 45 seconds')
+    import voice as _voice
+    fd, path = tempfile.mkstemp(suffix='.wav', prefix='evo-face-')
+    try:
+        with os.fdopen(fd, 'wb') as f:
+            f.write(body)
+        return _voice._voice_transcribe(path, prompt='Evo, Bat.')
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
 def serve(agent_factory, port=8765, workspace=None):
     saved_model = _settings().get('model')
     if saved_model:
@@ -1148,6 +1209,19 @@ def serve(agent_factory, port=8765, workspace=None):
                     self.wfile.write(body)
                     return
                 return self._send(404, {'error': 'website/index.html missing'})
+            if path in ('/face', '/face.html'):
+                page = BASE / 'website' / 'face.html'
+                if page.is_file():
+                    body = page.read_bytes()
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'text/html; charset=utf-8')
+                    self.send_header('Content-Length', str(len(body)))
+                    self.send_header('X-Content-Type-Options', 'nosniff')
+                    self.send_header('Cache-Control', 'no-store')
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                return self._send(404, {'error': 'website/face.html missing'})
             if path in ('/favicon-32.png', '/evo-icon-192.png',
                         '/evo-icon-512.png', '/apple-touch-icon.png',
                         '/manifest.webmanifest'):
@@ -1198,6 +1272,15 @@ def serve(agent_factory, port=8765, workspace=None):
                                     'expires': inv.get('expires'),
                                     'messages_left': max(0, int(inv.get('max_messages') or 0)
                                                          - int(inv.get('used') or 0))}
+                    try:
+                        import onboarding as _onb
+                        _ws = guest_workspace(invite)
+                        _agent, _call = _onb.identity(_ws)
+                        out['guest']['onboarding'] = {
+                            'needed': _onb.needs_onboarding(_ws),
+                            'agent_name': _agent, 'call_them': _call}
+                    except Exception:
+                        pass
                 return self._send(200, out)
             if not self._authed():
                 return self._send(401, {'error': 'unauthorized'})
@@ -1274,6 +1357,27 @@ def serve(agent_factory, port=8765, workspace=None):
             return self._send(404, {'error': 'not found'})
 
         def do_POST(self):
+            if self.path == '/voice/transcribe':
+                # Raw WAV upload from the /face page (not JSON). Same
+                # login as chat; guests allowed, like voice_speak.
+                if not self._authed():
+                    return self._send(401, {'error': 'unauthorized — log in first'})
+                try:
+                    length = int(self.headers.get('Content-Length') or 0)
+                except ValueError:
+                    length = -1
+                if length < 0 or length > 2_000_000:
+                    return self._send(413, {'error': 'audio too large — '
+                                            'keep it under about 45 seconds'})
+                body = self.rfile.read(length) if length else b''
+                try:
+                    text = _transcribe_upload(body)
+                except ValueError as e:
+                    return self._send(400, {'error': str(e)})
+                except Exception as e:
+                    return self._send(500, {'error':
+                                            f'transcription failed: {e}'[:200]})
+                return self._send(200, {'ok': True, 'text': text})
             try:
                 data = self._body(12 * 1024 * 1024 if self.path == '/upload'
                                   else 262144 if self.path == '/chat' else 65536)
@@ -1357,6 +1461,19 @@ def serve(agent_factory, port=8765, workspace=None):
                 if not prompt:
                     return self._send(400, {'error': 'prompt required'})
                 if role == 'guest':
+                    # First messages are the onboarding intro (name,
+                    # call-them, agent name). They don't eat the guest's
+                    # message allowance and never reach the model.
+                    try:
+                        import onboarding as _onb
+                        _ws = guest_workspace(invite)
+                        if _onb.needs_onboarding(_ws):
+                            return self._send(202, {'job': _start_static_job(
+                                _onb.handle_message(_ws, prompt),
+                                role=role, invite=invite,
+                                owner_key=self._owner())})
+                    except Exception:
+                        pass  # onboarding must never break guest chat
                     ok, err = consume_guest_message(invite)
                     if not ok:
                         return self._send(429, {'error': err})

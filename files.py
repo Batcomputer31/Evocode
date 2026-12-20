@@ -124,8 +124,10 @@ def search_memory(agent, args):
     if not q:
         raise ValueError('query must not be empty')
     import memory as _memory
-    hits = [f'{name}:{ln}: {text} (score {score})'
-            for score, name, ln, text in _memory.semantic_search(q, agent.memory_path)]
+    hits = _memory.search_sections(q, agent.memory_path)
+    if not hits:
+        hits = [f'{name}:{ln}: {text} (score {score})'
+                for score, name, ln, text in _memory.semantic_search(q, agent.memory_path)]
     try:
         pats = [x for x in _memory.patterns(agent.memory_path.parent) if q.lower() in x.lower()]
     except Exception:

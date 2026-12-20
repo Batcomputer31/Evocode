@@ -214,6 +214,14 @@ def doctor(agent=None):
             lines.append('  ' + conn[1][:140])
     except Exception as e:
         lines.append(f'✗ connectors error: {str(e)[:120]}')
+    try:
+        _surf, _hist = _brain.stale_marker_scan_all()
+        lines.append(f"{'✓' if not _surf else '✗'} stale-data scan "
+                     f"(whole tree, dynamic): {len(_surf)} surface, "
+                     f"{len(_hist)} history-flagged"
+                     + ('' if not _surf else ' ' + '; '.join(_surf[:3])))
+    except Exception as e:
+        lines.append(f'✗ stale-data scan error: {str(e)[:120]}')
     disk = _shutil.disk_usage(str(Path.home()))
     lines.append(f'✓ disk {disk.free // 2**30} GiB free / {disk.total // 2**30} GiB')
     gpu = 'not detected'

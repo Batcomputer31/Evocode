@@ -207,7 +207,9 @@ memory_lock = threading.RLock()
 
 
 
-_MANAGED_SECTIONS = ('Recent notes', 'Task Agent results')
+_MANAGED_SECTIONS = ('Recent activity', 'Recent notes', 'Task Agent results')
+HOT_CAP = 12000
+RECENT_ACTIVITY_KEEP = 20
 
 def _split_sections(text):
     """(title_block, [(section, body), ...]) split on ## headings."""
@@ -224,7 +226,7 @@ def _entry_key(entry):
 
 def _join_sections(title, sections):
     out = [title] if title else ['# EVO AI memory']
-    for name, body in sorted(sections, key=lambda x: x[0].casefold()):
+    for name, body in sorted(sections, key=lambda x: (x[0] != 'Recent activity', x[0].casefold())):
         out.append('## ' + name + ('\n' + body.rstrip() if body.strip() else ''))
     return '\n\n'.join(out) + '\n'
 
@@ -274,13 +276,18 @@ def append_memory(memory_path, note, section='Recent notes'):
         for name, body in sections:
             if name in _MANAGED_SECTIONS:
                 entries = _sorted_entries(body)
+                if name == 'Recent activity':
+                    entries = sorted(entries, key=lambda e: _entry_date(e), reverse=True)[:RECENT_ACTIVITY_KEEP]
                 if name == section:
                     key = ' '.join(note.casefold().split())
                     if key not in {' '.join(_entry_key(e).split()) for e in entries}:
                         stamp = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
                         added_entry = stamp + ': ' + note
                         entries = sorted(entries + [added_entry],
-                                         key=lambda e: (_entry_date(e), _entry_key(e)))
+                                         key=lambda e: (_entry_date(e), _entry_key(e)),
+                                         reverse=(name == 'Recent activity'))
+                        if name == 'Recent activity':
+                            entries = entries[:RECENT_ACTIVITY_KEEP]
                         added = True
                 body = '\n'.join('- ' + e for e in entries)
             new_sections.append((name, body))
@@ -321,30 +328,119 @@ def append_memory(memory_path, note, section='Recent notes'):
         path.chmod(0o600)
         return added
 
+
+def _archive_dir(memory_path):
+    env = os.environ.get('EVO_MEMORY_ARCHIVE_DIR')
+    if env:
+        return Path(env)
+    big = Path('/mnt/big/EVOCODE_MEMORY/archive')
+    if Path('/mnt/big').is_dir():
+        return big
+    return Path(memory_path).parent / 'notes'
+
+def write_recent_activity(memory_path, prompt, outcome, tools=None, errors=None):
+    """Write-back on completion: newest-first entry in existing MEMORY.md.
+    No new MD files. Short, timestamped, capped."""
+    prompt = ' '.join(str(prompt).split())[:180]
+    outcome = ' '.join(str(outcome).split())[:220]
+    if not prompt or not outcome:
+        return False
+    bits = [f"Did: {prompt}", f"Result: {outcome}"]
+    if tools:
+        bits.append('Tools: ' + ', '.join(sorted(set(tools))[:8]))
+    if errors:
+        bits.append(f"Open: {len(errors)} tool error(s) to check")
+    return append_memory(memory_path, ' | '.join(bits)[:600], section='Recent activity')
+
+def demote_memory(memory_path, cap=HOT_CAP, archive_dir=None):
+    """Cap + demotion: oldest training rounds/activity archive to the
+    terabyte drive (verified readback) with a one-line stub remaining.
+    Proof is truth: nothing leaves live memory until archive copy proves."""
+    path = Path(memory_path)
+    if not path.exists():
+        return {'demoted': 0, 'size': 0}
+    with memory_lock:
+        text = path.read_text(encoding='utf-8')
+        if len(text) <= cap:
+            return {'demoted': 0, 'size': len(text)}
+        adir = Path(archive_dir) if archive_dir else _archive_dir(path)
+        adir.mkdir(parents=True, exist_ok=True)
+        archive = adir / 'training-rounds-archive.md'
+        # Bat block rotation: full ~12k block rolls to TB, fresh block starts.
+        # Only for the real hot cap; small test caps use entry demotion.
+        if cap >= HOT_CAP:
+            rot = rotate_memory_block(path, cap=cap, archive_dir=adir)
+            if rot.get('rotated'):
+                return {'demoted': 1, 'rotated': True, 'block': rot['block'],
+                        'size': rot['size'], 'archive': str(archive)}
+        demoted = 0
+        while len(text) > cap:
+            title, sections = _split_sections(text)
+            cands = []
+            for idx, (name, body) in enumerate(sections):
+                for e in [x.strip() for x in re.split(r'(?m)^- ', body) if x.strip()]:
+                    if 'archived to EVOCODE_MEMORY' in e:
+                        continue
+                    if 'Training round' in e or name in _MANAGED_SECTIONS:
+                        cands.append((0 if 'Training round' in e else 2 if name == 'Recent activity' else 1, _entry_date(e), idx, name, e))
+            if not cands:
+                break
+            cands.sort(key=lambda c: (c[0], c[1], _entry_key(c[4])))
+            _, _, idx, name, oldest = cands[0]
+            # Archive full text first, verify readback, only then stub.
+            with archive.open('a', encoding='utf-8') as f:
+                f.write('\n## Archived ' + datetime.datetime.now().astimezone().isoformat(timespec='seconds') + f' from {name}\n- ' + oldest + '\n')
+            if oldest[:120] not in archive.read_text(encoding='utf-8', errors='replace'):
+                break  # proof failed: keep live entry
+            m = re.search(r'Training round (\d+)', oldest)
+            label = f"Training round {m.group(1)}" if m else name
+            stub = f"{label}: archived to EVOCODE_MEMORY/archive/training-rounds-archive.md — {' '.join(oldest.split())[:80]}"
+            if len(stub) >= len(oldest):
+                stub = f"{label}: archived to EVOCODE_MEMORY/archive/training-rounds-archive.md"
+            sec_name, body = sections[idx]
+            entries = [x.strip() for x in re.split(r'(?m)^- ', body) if x.strip()]
+            entries = [stub if e == oldest else e for e in entries]
+            sections[idx] = (sec_name, '\n'.join('- ' + e for e in entries))
+            text = _join_sections(title, sections)
+            demoted += 1
+        path.write_text(text, encoding='utf-8')
+        path.chmod(0o600)
+        return {'demoted': demoted, 'size': len(text), 'archive': str(archive)}
+
 class MemoryMixin:
     """MEMORY.md core read/rotate, mixed into brain.Agent."""
 
-    def read_memory(self):
+    def read_memory(self, budget=HOT_CAP):
+        """Recent-first loading: newest activity/lessons first, then core.
+        Newest material is never silently middle-omitted."""
         if not self.memory_path.exists():
             return '(No persistent notes yet.)'
-        with self.memory_path.open(encoding='utf-8') as f:
-            data = f.read(12001)
-        if len(data) > 12000:
-            with self.memory_path.open('rb') as f:
-                f.seek(0, 2); size = f.tell()
-                f.seek(max(0, size - 6000))
-                tail = f.read().decode('utf-8', 'replace')[-6000:]
-            # Recent notes sits mid-file (sections are alphabetical), so
-            # head+tail alone omits the newest lessons at startup once
-            # core passes the cap (round 20: round 20 lesson at 7296 of
-            # 12377 chars was invisible). Always carry its tail.
-            m = re.search(r'(?ms)^## Recent notes\n(.*?)(?=^## |\Z)',
-                          self.memory_path.read_text(encoding='utf-8'))
-            recent = ('\n## Recent notes (newest lessons)\n'
-                      + m.group(1).strip()[-3000:] + '\n') if m else ''
-            return (data[:4500] + '\n[Middle omitted: compact MEMORY.md]\n'
-                    + recent + tail[-4500:])
-        return data
+        text = self.memory_path.read_text(encoding='utf-8')
+        if len(text) <= budget:
+            return text
+        title, sections = _split_sections(text)
+        order = {'Recent activity': 0, 'Recent notes': 1}
+        sections.sort(key=lambda x: (order.get(x[0], 2), x[0].casefold()))
+        out, omitted = [title], []
+        used = len(title)
+        for name, body in sections:
+            if name in ('Recent activity', 'Recent notes'):
+                entries = [e.strip() for e in re.split(r'(?m)^- ', body) if e.strip()]
+                entries.sort(key=lambda e: _entry_date(e), reverse=True)
+                body = '\n'.join('- ' + e for e in entries)
+            chunk = '## ' + name + ('\n' + body.rstrip() if body.strip() else '')
+            if used + len(chunk) + 2 <= budget:
+                out.append(chunk); used += len(chunk) + 2
+            elif name in ('Recent activity', 'Recent notes') and used < budget - 200:
+                keep = chunk[:budget - used - 60].rsplit('\n- ', 1)[0]
+                out.append(keep + '\n[older entries in this section omitted: archived/over cap]')
+                used = budget
+            else:
+                omitted.append(name)
+        if omitted:
+            out.append('[Omitted over memory cap: ' + ', '.join(omitted) +
+                       ' — full text in MEMORY.md/archive, search before claiming]')
+        return '\n\n'.join(out) + '\n'
 
     def _rotate_memory(self, limit: int = 6000) -> None:
         # Overflow archiving lives in append_memory (ordered sections).
@@ -465,3 +561,147 @@ def semantic_search(query, memory_path, limit=20):
         if score>0: scored.append((round(score,3),name,ln,text[:300]))
     scored.sort(reverse=True)
     return scored[:limit]
+
+# ===== indexed retrieval: go straight to the section, not the whole file =====
+_TOPIC_ALIASES = {
+    'identity': ('identity', 'core values', 'who evo is', 'creator'),
+    'current facts': ('system baseline', 'model server', 'current', 'baseline'),
+    'recent activity': ('recent activity', 'last session', 'recent notes'),
+    'lessons': ('training', 'lessons', 'architecture lessons', 'grounding'),
+    'open items': ('open items', 'task agent results', 'projects'),
+    'preferences': ('user preferences', 'user info'),
+    'how evo works': ('how evo works', 'soul'),
+}
+
+def memory_index(memory_path):
+    """Section index: [(section, start_line, end_line, chars, topics)] for
+    live MEMORY.md plus the terabyte archive when present."""
+    out = []
+    roots = [Path(memory_path)]
+    arch = _archive_dir(memory_path) / 'training-rounds-archive.md'
+    if arch.is_file():
+        roots.append(arch)
+    for fp in roots:
+        try:
+            lines = fp.read_text(encoding='utf-8', errors='replace').splitlines()
+        except OSError:
+            continue
+        starts = [(i + 1, ln[3:].strip()) for i, ln in enumerate(lines)
+                  if ln.startswith('## ')]
+        for j, (ln, name) in enumerate(starts):
+            end = (starts[j + 1][0] - 1) if j + 1 < len(starts) else len(lines)
+            topics = [t for t, keys in _TOPIC_ALIASES.items()
+                      if any(k in name.casefold() for k in keys)]
+            out.append({'file': fp.name, 'path': str(fp), 'section': name,
+                        'start': ln, 'end': end,
+                        'chars': sum(len(x) for x in lines[ln - 1:end]),
+                        'topics': topics})
+    return out
+
+def search_sections(query, memory_path, limit=3, max_chars=3500):
+    """Return only relevant section chunks with citations
+    (file ## section lines a-b), scored by topic/heading/token match.
+    Never loads/returns the whole file."""
+    q = set(_tokens(query))
+    if not q:
+        return []
+    scored = []
+    for sec in memory_index(memory_path):
+        head = set(_tokens(sec['section'] + ' ' + ' '.join(sec['topics'])))
+        try:
+            lines = Path(sec['path']).read_text(
+                encoding='utf-8', errors='replace').splitlines()
+        except OSError:
+            continue
+        body = '\n'.join(lines[sec['start'] - 1:sec['end']])
+        score = 3 * len(q & head) + len(q & set(_tokens(body)))
+        if score:
+            scored.append((score, sec, body))
+    scored.sort(key=lambda x: x[0], reverse=True)
+    out, used = [], 0
+    for score, sec, body in scored[:limit]:
+        chunk = body[:max(0, max_chars - used)]
+        if not chunk:
+            break
+        out.append(f"[{sec['file']} ## {sec['section']} lines "
+                   f"{sec['start']}-{sec['end']} score {score}]\n{chunk}")
+        used += len(chunk)
+    return out
+
+# ===== block rotation (Bat): ~12k blocks roll to EVOCODE_MEMORY =====
+def rotate_memory_block(memory_path, cap=HOT_CAP, archive_dir=None):
+    """Once live memory passes ~12k, the whole block shifts to
+    EVOCODE_MEMORY on the terabyte drive (dated block + index entry,
+    verified by readback hash) and a fresh block starts carrying
+    identity/current facts/open items + newest activity, so continuity
+    isn't lost. Keeps rolling block after block."""
+    import hashlib
+    path = Path(memory_path)
+    if not path.exists():
+        return {'rotated': False, 'size': 0}
+    with memory_lock:
+        text = path.read_text(encoding='utf-8')
+        if len(text) <= cap:
+            return {'rotated': False, 'size': len(text)}
+        adir = Path(archive_dir) if archive_dir else _archive_dir(path)
+        blocks = adir / 'blocks'
+        blocks.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.datetime.now().astimezone().strftime('%Y-%m-%d-%H%M%S')
+        block = blocks / f'memory-block-{stamp}.md'
+        block.write_text(text, encoding='utf-8')
+        digest = hashlib.sha256(text.encode()).hexdigest()
+        if hashlib.sha256(block.read_bytes()).hexdigest() != digest:
+            return {'rotated': False, 'size': len(text), 'error': 'archive verify failed'}
+        with (adir / 'blocks-index.txt').open('a', encoding='utf-8') as f:
+            f.write(f'{stamp} {block.name} {len(text)} chars sha256:{digest[:16]}\n')
+        title, sections = _split_sections(text)
+        keep_names = ('Recent activity', 'EVO identity and core values',
+                      'Grounding', 'How EVO works', 'Open items',
+                      'User preferences', 'Projects')
+        carried = []
+        for name, body in sections:
+            if any(name.startswith(k) for k in keep_names):
+                if name == 'Recent activity':
+                    entries = [e.strip() for e in re.split(r'(?m)^- ', body) if e.strip()]
+                    entries.sort(key=lambda e: _entry_date(e), reverse=True)
+                    body = '\n'.join('- ' + e for e in entries[:5])
+                carried.append((name, body))
+        header = (title + f'\n\n<!-- Block rotated {stamp}: previous {len(text)}-char '
+                  f'block archived to EVOCODE_MEMORY/archive/blocks/{block.name} '
+                  f'(sha256:{digest[:16]}). Continuity carried below. -->')
+        new_text = _join_sections(header, carried)
+        if len(new_text) > cap:  # trim carried sections oldest-first by size
+            while len(new_text) > cap and len(carried) > 1:
+                carried.pop()
+                new_text = _join_sections(header, carried)
+        path.write_text(new_text, encoding='utf-8')
+        path.chmod(0o600)
+        return {'rotated': True, 'block': str(block), 'archived_chars': len(text),
+                'size': len(new_text)}
+
+def supersede_memory(memory_path, old_marker, new_note, section='Recent notes'):
+    """Stale/superseded deletion: when a newer proven fact replaces an
+    old one, the old entry is deleted from live memory (nightly TB
+    snapshot is the safety net), not kept as current truth."""
+    path = Path(memory_path)
+    if not path.exists() or not old_marker:
+        return False
+    with memory_lock:
+        text = path.read_text(encoding='utf-8')
+        title, sections = _split_sections(text)
+        removed = 0
+        new_sections = []
+        for name, body in sections:
+            entries = [e.strip() for e in re.split(r'(?m)^- ', body) if e.strip()]
+            if entries and body.lstrip().startswith('- '):
+                keep = [e for e in entries if old_marker.casefold() not in e.casefold()]
+                removed += len(entries) - len(keep)
+                body = '\n'.join('- ' + e for e in keep)
+            new_sections.append((name, body))
+        if not removed:
+            return False
+        path.write_text(_join_sections(title, new_sections), encoding='utf-8')
+        path.chmod(0o600)
+    if new_note:
+        append_memory(memory_path, new_note, section=section)
+    return True

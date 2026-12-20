@@ -35,13 +35,15 @@ def _save(items, path=FILE, keep=500):
     tmp.replace(path)
 
 
-def record(task, outcome, lesson, path=None):
+def record(task, outcome, lesson, path=None, trigger='', proof=''):
     items = _load(Path(path) if path else FILE)
     items.append({
         'ts': datetime.datetime.now().astimezone().isoformat(timespec='seconds'),
         'task': str(task)[:300],
         'outcome': 'success' if str(outcome).lower().startswith(('s', 'ok', 'pass')) else 'failure',
         'lesson': str(lesson)[:500],
+        'trigger': str(trigger)[:200],
+        'proof': str(proof)[:300],
     })
     _save(items, Path(path) if path else FILE)
     return f"Lesson saved ({items[-1]['outcome']}): {items[-1]['lesson'][:160]}"
@@ -146,9 +148,55 @@ def auto_record(prompt, tool_names, ok, proof):
         return ''
 
 
+def relevant_lessons(query='', limit=5, path=None):
+    """Relevance-filtered lessons: token overlap with query/trigger.
+    No query -> newest few. Query with no match -> none (no dumping)."""
+    items = _load(Path(path) if path else FILE)
+    if not query:
+        return items[-limit:]
+    q = set(_tokens(query))
+    scored = []
+    for i in items:
+        toks = set(_tokens(i.get('task','') + ' ' + i.get('lesson','') + ' ' + i.get('trigger','')))
+        score = len(q & toks)
+        if score:
+            scored.append((score, i.get('ts',''), i))
+    scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    return [i for _, _, i in scored[:limit]]
+
+
+def seed_training_rounds(memory_path, path=None):
+    """Seed structured lessons from Training rounds in MEMORY.md.
+    Idempotent: existing round records are not duplicated."""
+    path = Path(path) if path else FILE
+    items = _load(path)
+    have = {i.get('round') for i in items}
+    try:
+        text = Path(memory_path).read_text(encoding='utf-8')
+    except OSError:
+        return 0
+    added = 0
+    for m in re.finditer(r'(?m)^- Training round (\d+) \((\d{4}-\d{2}-\d{2})\): (.+)$', text):
+        rnd = int(m.group(1))
+        if rnd in have:
+            continue
+        body = m.group(3)
+        lm = re.search(r'Lesson: (.+?)(?: Evals gate|$)', body)
+        lesson = (lm.group(1) if lm else body)[:500]
+        items.append({'ts': m.group(2) + 'T00:00:00+00:00', 'round': rnd,
+                      'task': f'Training round {rnd}',
+                      'outcome': 'success', 'lesson': lesson,
+                      'trigger': ' '.join(_tokens(body)[:12]),
+                      'proof': 'MEMORY.md training round ' + str(rnd)})
+        added += 1
+    if added:
+        _save(items, path)
+    return added
+
+
 def prompt_block(query='', limit=5):
     parts = []
-    items = _load()[-limit:]
+    items = relevant_lessons(query, limit)
     if items:
         parts.append('\nLessons from past work (apply them):\n' + '\n'.join(
             f"- [{i['outcome']}] {i['lesson'][:200]}" for i in items))
