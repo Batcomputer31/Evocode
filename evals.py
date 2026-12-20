@@ -1089,6 +1089,94 @@ def gate_offline():
                        'connector health check: counts + load errors, no values'))
     except Exception as _e:
         checks.append((False, f'code map/hardening smoke: {_e}'))
+    try:
+        import brain as _bp, memory as _mp3, tempfile as _tf3
+        import pathlib as _pl3, os as _os3
+        _q = ('does api.py have rate limiting, what framework does '
+              'it use, where is guest onboarding implemented, and '
+              'what does codemap.py do?')
+        _a = _bp.Agent._fast_answer(None, _q)
+        checks.append((bool(_a) and 'HAS rate limiting' in _a
+                       and '429' in _a and 'stdlib' in _a
+                       and 'api.py:' in _a
+                       and 'Guest invite login: built' not in _a,
+                       'pressure: code question cited from code map, '
+                       'not hijacked by guest status blurb'))
+        _g = _bp.Agent._fast_answer(None, 'how many python modules '
+            'and total lines of python does evocode have, and what '
+            'model are you running? answer exact numbers.')
+        checks.append((bool(_g) and 'total lines of Python' in _g
+                       and 'model' in _g.lower(),
+                       'pressure: modules/LOC/model exact fast answer, '
+                       'no model round, no approval hang'))
+        _block2 = _bp.verified_facts_block()
+        _root3 = _pl3.Path(_bp.__file__).resolve().parent
+        _loc3 = sum(len(f.read_text(errors='replace').splitlines())
+                    for f in _root3.glob('*.py'))
+        _mods3 = len(list(_root3.glob('*.py')))
+        checks.append((f'{_mods3} Python modules' in _block2
+                       and f'{_loc3} total lines of Python' in _block2
+                       and ('Model served live' in _block2
+                            or 'Configured model alias' in _block2),
+                       'pressure: LOC/module/model facts computed live, '
+                       'exact values in verified facts'))
+        with _tf3.TemporaryDirectory() as _td4:
+            _d4 = _pl3.Path(_td4); _mem4 = _d4 / 'MEMORY.md'
+            _mem4.write_text('# EVO AI memory\n\n## Open items\n'
+                             '- Code map/index for evocode\n'
+                             '- Cloudflare Access front door\n\n'
+                             '## Recent notes\n'
+                             '- Training round 27: archived to '
+                             'EVOCODE_MEMORY/archive/'
+                             'training-rounds-archive.md — stub\n')
+            _arch4 = _d4 / 'archive'; _arch4.mkdir()
+            (_arch4 / 'training-rounds-archive.md').write_text(
+                '## Archived x\n- Training round 27 (2026-12-20): '
+                'verify claims and deliverables, FULL LESSON TEXT '
+                'with proof detail that must be retrieved.\n')
+            _old_env = _os3.environ.get('EVO_MEMORY_ARCHIVE_DIR')
+            _os3.environ['EVO_MEMORY_ARCHIVE_DIR'] = str(_arch4)
+            try:
+                _hits4 = _mp3.search_sections(
+                    'what is training round 27', _mem4)
+            finally:
+                if _old_env is None:
+                    _os3.environ.pop('EVO_MEMORY_ARCHIVE_DIR', None)
+                else:
+                    _os3.environ['EVO_MEMORY_ARCHIVE_DIR'] = _old_env
+            _mp3.write_recent_activity(
+                _mem4, 'build the code map index',
+                'Done: code map built and proven, eval PASS',
+                ['search_code'])
+            _txt4 = _mem4.read_text()
+            checks.append((bool(_hits4)
+                           and 'FULL LESSON TEXT' in _hits4[0]
+                           and 'Code map/index for evocode' not in _txt4
+                           and 'Cloudflare Access' in _txt4,
+                           'pressure: round stub follows to TB archive; '
+                           'completion closes matching open item only'))
+    except Exception as _e:
+        checks.append((False, f'pressure-fix smoke: {_e}'))
+    try:
+        import pressure as _press
+        _r1 = _press.run_suite(seed=1, write=False)
+        _r2 = _press.run_suite(seed=2, write=False)
+        checks.append((_r1['passed'] == _r1['total']
+                       and _r2['passed'] == _r2['total']
+                       and _r1['seed'] != _r2['seed'],
+                       'continuous pressure suite green on rotating '
+                       'seeds, no-write eval mode'))
+    except Exception as _e:
+        checks.append((False, f'pressure suite smoke: {_e}'))
+    try:
+        import selfmaintain as _sm2
+        _r = _sm2.run(write=False, restart=False)
+        checks.append((_r['ok'] and bool(_r['actions']),
+                       'self-maintenance safe pass healthy: services, '
+                       'code map, memory, stale, backup, compile, '
+                       'pressure, open items'))
+    except Exception as _e:
+        checks.append((False, f'self-maintenance smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

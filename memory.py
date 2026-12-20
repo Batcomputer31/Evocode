@@ -290,6 +290,17 @@ def append_memory(memory_path, note, section='Recent notes'):
                             entries = entries[:RECENT_ACTIVITY_KEEP]
                         added = True
                 body = '\n'.join('- ' + e for e in entries)
+            elif name == section:
+                # Unmanaged sections (Open items etc.) must append
+                # too — silently no-oping hid failure escalations.
+                entries = [e.strip() for e in re.split(r'(?m)^- ', body)
+                           if e.strip()]
+                key = ' '.join(note.casefold().split())
+                if key not in {' '.join(e.casefold().split())
+                               for e in entries}:
+                    entries.append(note)
+                    added = True
+                body = '\n'.join('- ' + e for e in entries)
             new_sections.append((name, body))
         text = _join_sections(title, new_sections)
         # Overflow: archive oldest managed entries verbatim, only as many
@@ -338,6 +349,56 @@ def _archive_dir(memory_path):
         return big
     return Path(memory_path).parent / 'notes'
 
+_DONE_WORDS = re.compile(
+    r'\b(done|completed|complete|built|fixed|committed|pushed|live|'
+    r'pass|passed|proven|finished|implemented|deployed|resolved)\b', re.I)
+_OPEN_STOP = {'the', 'and', 'for', 'with', 'after', 'before', 'from',
+              'into', 'that', 'this', 'items', 'item', 'open', 'bat',
+              'review', 'changes', 'change', 'evocode', 'evo'}
+
+def close_open_items(memory_path, prompt, outcome):
+    """Completion closes matching Open items (pressure-test fix:
+    code map/commit stayed 'pending' after they were done).
+    Only on completion language + real token overlap; asking about
+    open items never closes them."""
+    blob = f'{prompt} {outcome}'
+    if not _DONE_WORDS.search(str(outcome)) or re.search(
+            r'open items|what is (still )?open|still pending',
+            str(prompt), re.I):
+        return []
+    path = Path(memory_path)
+    if not path.exists():
+        return []
+    want = {t for t in _tokens(blob) if t not in _OPEN_STOP}
+    with memory_lock:
+        text = path.read_text(encoding='utf-8')
+        title, sections = _split_sections(text)
+        closed, changed = [], False
+        new_sections = []
+        for name, body in sections:
+            if name.casefold().startswith('open items'):
+                entries = [e.strip() for e in re.split(r'(?m)^- ', body)
+                           if e.strip()]
+                keep = []
+                for e in entries:
+                    toks = {t for t in _tokens(e)
+                            if t not in _OPEN_STOP}
+                    hit = toks & want
+                    if toks and (len(hit) >= 2
+                                 or hit == toks):
+                        closed.append(e)
+                    else:
+                        keep.append(e)
+                if closed:
+                    changed = True
+                    body = '\n'.join('- ' + e for e in keep)
+            new_sections.append((name, body))
+        if changed:
+            path.write_text(_join_sections(title, new_sections),
+                            encoding='utf-8')
+            path.chmod(0o600)
+    return closed
+
 def write_recent_activity(memory_path, prompt, outcome, tools=None, errors=None):
     """Write-back on completion: newest-first entry in existing MEMORY.md.
     No new MD files. Short, timestamped, capped."""
@@ -345,6 +406,10 @@ def write_recent_activity(memory_path, prompt, outcome, tools=None, errors=None)
     outcome = ' '.join(str(outcome).split())[:220]
     if not prompt or not outcome:
         return False
+    try:  # finishing work closes its open item, same write-back
+        close_open_items(memory_path, prompt, outcome)
+    except Exception:
+        pass
     bits = [f"Did: {prompt}", f"Result: {outcome}"]
     if tools:
         bits.append('Tools: ' + ', '.join(sorted(set(tools))[:8]))
@@ -605,6 +670,34 @@ def search_sections(query, memory_path, limit=3, max_chars=3500):
     q = set(_tokens(query))
     if not q:
         return []
+    # Stub-follow: 'Training round N' in live memory may be a one-line
+    # stub; the full lesson lives in the TB archive. Follow it.
+    _rm = re.search(r'training round (\d+)', str(query), re.I)
+    if _rm:
+        _adir = _archive_dir(memory_path)
+        _cands = [_adir / 'training-rounds-archive.md']
+        _blocks = _adir / 'blocks'
+        if _blocks.is_dir():
+            _cands += sorted(_blocks.glob('*.md'), reverse=True)
+        _best = None
+        for _fp in _cands:
+            if not _fp.is_file():
+                continue
+            try:
+                _txt = _fp.read_text(encoding='utf-8', errors='replace')
+            except OSError:
+                continue
+            for _e in re.split(r'(?m)^- ', _txt):
+                _e = _e.strip()
+                if (re.search(r'training round ' + _rm.group(1) + r'\b',
+                              _e, re.I)
+                        and 'archived to EVOCODE_MEMORY' not in _e
+                        and (_best is None or len(_e) > len(_best[1]))):
+                    _best = (_fp, _e)
+        if _best:
+            return [f'[{_best[0].name} ## Training round '
+                    f'{_rm.group(1)} full archived lesson]\n'
+                    + _best[1][:max_chars]]
     scored = []
     for sec in memory_index(memory_path):
         head = set(_tokens(sec['section'] + ' ' + ' '.join(sec['topics'])))

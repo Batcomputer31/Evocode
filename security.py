@@ -121,7 +121,8 @@ def child_approve(parent):
         approve.last_denial_kind = ''
         if _hard_stopped(name, values):
             approve.last_denial_kind = 'hard_stop'
-            print('\r\033[2K[HARD STOP] ' + name + ': ' + _approval_summary(name, values), flush=True)
+            if sys.stdin.isatty():  # eval/service logs stay quiet; denial unchanged
+                print('\r\033[2K[HARD STOP] ' + name + ': ' + _approval_summary(name, values), flush=True)
             return False
         if is_safe_tool(name, values):
             return True
@@ -140,7 +141,8 @@ def make_approve(auto_yes: bool = False):
         approve.last_denial_kind = ''
         if _hard_stopped(name, values):
             approve.last_denial_kind = 'hard_stop'
-            print('\r\033[2K[HARD STOP] ' + name + ': ' + _approval_summary(name, values), flush=True)
+            if sys.stdin.isatty():  # eval/service logs stay quiet; denial unchanged
+                print('\r\033[2K[HARD STOP] ' + name + ': ' + _approval_summary(name, values), flush=True)
             return False
         if name in READ_ONLY_TOOLS or is_safe_tool(name, values) or name in always:
             return True

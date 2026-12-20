@@ -229,6 +229,32 @@ def doctor(agent=None):
                      + ('' if not _surf else ' ' + '; '.join(_surf[:3])))
     except Exception as e:
         lines.append(f'✗ stale-data scan error: {str(e)[:120]}')
+    try:
+        import pressure as _pressure
+        _latest = _pressure.latest()
+        if _latest:
+            _fail = [c['name'] for c in _latest['checks'] if not c['ok']]
+            lines.append(
+                f"{'✓' if not _fail else '✗'} pressure suite "
+                f"{_latest['passed']}/{_latest['total']} PASS "
+                f"at {_latest['at']}"
+                + (f" FAILURES: {', '.join(_fail)}" if _fail else ''))
+        else:
+            lines.append('– pressure suite: no run recorded yet')
+    except Exception as e:
+        lines.append(f'✗ pressure suite error: {str(e)[:120]}')
+    try:
+        import selfmaintain as _sm
+        _latest_sm = _sm.latest()
+        if _latest_sm:
+            lines.append(
+                f"{'✓' if _latest_sm['ok'] else '✗'} self-maintenance "
+                f"{'healthy' if _latest_sm['ok'] else 'FAILURES: ' + '; '.join(_latest_sm['failures'][:2])} "
+                f"at {_latest_sm['at']}")
+        else:
+            lines.append('– self-maintenance: no pass recorded yet')
+    except Exception as e:
+        lines.append(f'✗ self-maintenance error: {str(e)[:120]}')
     disk = _shutil.disk_usage(str(Path.home()))
     lines.append(f'✓ disk {disk.free // 2**30} GiB free / {disk.total // 2**30} GiB')
     gpu = 'not detected'

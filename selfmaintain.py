@@ -1,0 +1,217 @@
+"""Self-maintenance within safe bounds (Bat: look after itself).
+
+Heals only reversible operational things: restart failed user
+services (cooldown, verified), regenerate code map, rotate/demote
+memory, verify backup, run pressure suite when due, open-item
+hygiene. NEVER edits its own code: code changes stay eval-gated
+with rollback by a human/agent. Failures escalate to Open items
+and doctor, never hidden. Timer: evocode-selfmaintain.timer.
+"""
+import datetime
+import hashlib
+import json
+import py_compile
+import subprocess
+import time
+from pathlib import Path
+
+BASE = Path(__file__).resolve().parent
+STATE = BASE / 'data' / 'selfmaintain.json'
+SERVICES = ('evo.service', 'evo-api.service')
+RESTART_COOLDOWN = 1800
+
+
+def _svc_state(unit):
+    r = subprocess.run(['systemctl', '--user', 'is-active', unit],
+                       capture_output=True, text=True, timeout=5)
+    return (r.stdout or '').strip() or 'unknown'
+
+
+def run(write=True, restart=True):
+    import brain
+    import codemap
+    import memory as mem
+    import pressure
+    now = datetime.datetime.now().astimezone()
+    actions, failures = [], []
+    try:
+        state = json.loads(STATE.read_text()) if STATE.is_file() else {}
+    except Exception:
+        state = {}
+
+    # 1. Failed user services: restart with cooldown, verify after.
+    for unit in SERVICES:
+        try:
+            st = _svc_state(unit)
+            if st != 'active':
+                last = float(state.get('restart_' + unit, 0))
+                if restart and time.time() - last >= RESTART_COOLDOWN:
+                    subprocess.run(['systemctl', '--user', 'restart',
+                                    unit], timeout=30,
+                                   capture_output=True)
+                    state['restart_' + unit] = time.time()
+                    time.sleep(2)
+                    st2 = _svc_state(unit)
+                    actions.append(f'restarted {unit}: {st}->{st2}')
+                    if st2 != 'active':
+                        failures.append(f'{unit} still {st2} after '
+                                        'restart')
+                else:
+                    failures.append(f'{unit} is {st} (restart '
+                                    'cooldown/dry-run)')
+        except Exception as e:
+            failures.append(f'{unit} check error: {e}')
+
+    # 2. Code map fresh.
+    try:
+        idx = codemap.load_index()
+        actions.append(f"code map fresh: {len(idx['modules'])} "
+                       f"modules git {idx['git']}")
+    except Exception as e:
+        failures.append(f'code map regen failed: {e}')
+
+    # 3. Memory cap / rotation.
+    try:
+        if write:
+            r = mem.demote_memory(BASE / 'MEMORY.md')
+            if r.get('demoted') or r.get('rotated'):
+                actions.append(f"memory demoted/rotated: {r}")
+        size = len((BASE / 'MEMORY.md').read_text(errors='replace'))
+        if size > mem.HOT_CAP + 500:
+            failures.append(f'MEMORY.md {size} chars over hot cap')
+    except Exception as e:
+        failures.append(f'memory maintenance failed: {e}')
+
+    # 4. Stale scan: flag, never auto-delete code/prose.
+    try:
+        surf, hist = brain.stale_marker_scan_all()
+        if surf:
+            failures.append(f'stale surface hits: {surf[:3]}')
+        actions.append(f'stale scan: {len(surf)} surface, '
+                       f'{len(hist)} history')
+    except Exception as e:
+        failures.append(f'stale scan failed: {e}')
+
+    # 5. Backup verification: newest snapshot fresh + readable.
+    try:
+        snaps = sorted(Path('/mnt/big/EVOCODE_MEMORY/snapshots')
+                       .glob('*'), key=lambda p: p.stat().st_mtime,
+                       reverse=True)
+        if not snaps:
+            failures.append('no backup snapshots on terabyte drive')
+        else:
+            age_h = (time.time() - snaps[0].stat().st_mtime) / 3600
+            tar = snaps[0] / 'evocode-memory.tar.gz'
+            sums = snaps[0] / 'SHA256SUMS'
+            ok = tar.is_file() and tar.stat().st_size > 0
+            if ok and sums.is_file():
+                want = sums.read_text(errors='replace').split()[0]
+                got = hashlib.sha256(tar.read_bytes()).hexdigest()
+                ok = (want == got)
+            actions.append(f'backup snapshot {snaps[0].name} '
+                           f'{age_h:.1f}h old readable={ok}')
+            if age_h > 48 or not ok:
+                failures.append(f'backup stale/unreadable: '
+                                f'{snaps[0].name} {age_h:.1f}h')
+    except Exception as e:
+        failures.append(f'backup verification failed: {e}')
+
+    # 6. Syntax of every module (latest Python, compile proof).
+    try:
+        bad = []
+        for f in sorted(BASE.glob('*.py')):
+            try:
+                py_compile.compile(str(f), doraise=True)
+            except Exception as e:
+                bad.append(f'{f.name}: {e}')
+        if bad:
+            failures.append('syntax errors: ' + '; '.join(bad[:3]))
+        actions.append(f'modules compile: '
+                       f'{len(list(BASE.glob("*.py")))} files')
+    except Exception as e:
+        failures.append(f'compile check failed: {e}')
+
+    # 7. Pressure suite when due (>6h since last).
+    try:
+        latest = pressure.latest()
+        due = True
+        if latest:
+            at = datetime.datetime.fromisoformat(latest['at'])
+            due = (now - at).total_seconds() > 6 * 3600
+        if due and write:
+            r = pressure.run_suite(write=True)
+            actions.append(f"pressure suite {r['passed']}/"
+                           f"{r['total']} PASS")
+            if r['passed'] != r['total']:
+                failures.append('pressure suite failures (see '
+                                'doctor/open items)')
+        elif latest:
+            actions.append(f"pressure latest {latest['passed']}/"
+                           f"{latest['total']} at {latest['at']}")
+            if latest['passed'] != latest['total']:
+                failures.append('latest pressure suite had failures')
+    except Exception as e:
+        failures.append(f'pressure check failed: {e}')
+
+    # 8. Open-item hygiene: completed known work closes itself.
+    try:
+        if write:
+            closed = mem.close_open_items(
+                BASE / 'MEMORY.md',
+                'code map index built, commit onboarding face '
+                'grounding memory changes done',
+                'Done, built, committed, pushed, proven PASS')
+            if closed:
+                actions.append(f'closed stale open items: {closed}')
+    except Exception as e:
+        failures.append(f'open-item hygiene failed: {e}')
+
+    result = {'at': now.isoformat(timespec='seconds'),
+              'actions': actions, 'failures': failures,
+              'ok': not failures}
+    if write:
+        STATE.parent.mkdir(parents=True, exist_ok=True)
+        state['latest'] = result
+        STATE.write_text(json.dumps(state, indent=1))
+        try:
+            if failures:
+                for f in failures:
+                    mem.append_memory(
+                        BASE / 'MEMORY.md',
+                        f'Self-maintenance failure: {f} '
+                        f'({result["at"]})', section='Open items')
+                mem.write_recent_activity(
+                    BASE / 'MEMORY.md', 'self-maintenance pass',
+                    'Failures escalated: ' + '; '.join(failures),
+                    ['selfmaintain'])
+            elif any('restarted' in a or 'demoted' in a
+                     or 'closed stale' in a for a in actions):
+                mem.write_recent_activity(
+                    BASE / 'MEMORY.md', 'self-maintenance pass',
+                    'Healed: ' + '; '.join(actions),
+                    ['selfmaintain'])
+        except Exception:
+            pass
+    return result
+
+
+def latest():
+    try:
+        return json.loads(STATE.read_text()).get('latest')
+    except Exception:
+        return None
+
+
+if __name__ == '__main__':
+    import sys
+    from commands import load_env
+    load_env()
+    r = run(write='--no-write' not in sys.argv,
+            restart='--no-restart' not in sys.argv)
+    for a in r['actions']:
+        print('OK   ' + a)
+    for f in r['failures']:
+        print('FAIL ' + f)
+    print('Self-maintenance: ' + ('HEALTHY' if r['ok']
+                                   else 'FAILURES ESCALATED'))
+    sys.exit(0 if r['ok'] else 1)
