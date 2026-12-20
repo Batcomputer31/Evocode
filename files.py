@@ -232,13 +232,52 @@ def quarantine_save(agent, args, denied):
     target.write_text(args['content'], encoding='utf-8')
     return f'Quarantined (not executed): {target}'
 
+def _extract_signature(sig):
+    """Photo/scan -> clean transparent signature.
+
+    Soft luminance alpha: paper (bright) becomes transparent, ink stays
+    opaque, edges feather instead of a hard white halo. Trimmed to ink.
+    Returns (PIL RGBA image, ink_coverage_fraction)."""
+    from PIL import Image
+    import numpy as np
+    img = Image.open(sig).convert('RGB')
+    img.thumbnail((1600, 1600))
+    arr = np.asarray(img).astype(np.float32)
+    lum = arr @ np.array([0.299, 0.587, 0.114], dtype=np.float32)
+    bg = float(np.percentile(lum, 95))          # paper level
+    ink = float(np.percentile(lum, 2))          # darkest ink level
+    span = max(40.0, bg - ink)
+    alpha = np.clip((bg - lum) / span, 0.0, 1.0)
+    alpha[alpha < 0.04] = 0.0                   # kill paper noise
+    out = np.dstack([arr, alpha * 255]).astype(np.uint8)
+    img = Image.fromarray(out, 'RGBA')
+    bbox = img.getchannel('A').getbbox()
+    if not bbox:
+        raise ValueError('No signature ink found in image - '
+                         'use a darker signature on light paper.')
+    img = img.crop(bbox)
+    coverage = float((np.asarray(img)[:, :, 3] > 127).mean())
+    return img, coverage
+
+
 def sign_pdf(agent, args):
-    """Stamp a signature image + date onto a PDF. Original is never
-    overwritten; output lands in workspace/signed/. Approval is handled
+    """Place a signature photo on a PDF, flattened, verified.
+
+    Signature extracted to transparent ink; placed by position preset,
+    exact x/y/width in PDF points (origin bottom-left), or above an
+    anchor text (e.g. anchor='Signature:'). Inputs must live inside the
+    workspace (uploads land in workspace/quarantine); output goes to
+    workspace/signed/, original never overwritten. Approval is handled
     by the caller (brain dispatch / authenticated web action)."""
+    import hashlib
     import io
-    pdf = agent.path(args['pdf'])
-    sig = agent.path(args['signature'])
+    root = Path(agent.workspace).resolve()
+    pdf = agent.path(args['pdf']).resolve()
+    sig = agent.path(args['signature']).resolve()
+    for p, label in ((pdf, 'PDF'), (sig, 'signature')):
+        if not p.is_relative_to(root):
+            raise ValueError(f'{label} must be inside the workspace '
+                             '(upload it first so it lands in quarantine).')
     if pdf.suffix.lower() != '.pdf' or not pdf.is_file():
         raise ValueError('PDF not found: ' + str(args['pdf']))
     if sig.suffix.lower() not in ('.png', '.jpg', '.jpeg', '.webp') \
@@ -251,21 +290,10 @@ def sign_pdf(agent, args):
         from pypdf import PdfReader, PdfWriter
         from reportlab.lib.utils import ImageReader
         from reportlab.pdfgen import canvas
-        from PIL import Image
     except ImportError as e:
         raise RuntimeError('sign_pdf needs: pip install pypdf reportlab pillow') from e
-    # Trim blank borders and drop near-white background so a photo/scan
-    # of a signature stamps cleanly.
-    img = Image.open(sig).convert('RGBA')
-    img.thumbnail((1600, 1600))
-    import numpy as np
-    arr = np.array(img)
-    arr[(arr[:, :, 0] > 242) & (arr[:, :, 1] > 242)
-        & (arr[:, :, 2] > 242), 3] = 0
-    img = Image.fromarray(arr)
-    bbox = img.getchannel('A').getbbox()
-    if bbox:
-        img = img.crop(bbox)
+    before = hashlib.sha256(pdf.read_bytes()).hexdigest()
+    img, coverage = _extract_signature(sig)
     sig_buf = io.BytesIO()
     img.save(sig_buf, 'PNG')
     sig_buf.seek(0)
@@ -279,15 +307,40 @@ def sign_pdf(agent, args):
         raise ValueError(f'page must be 1-{pages} or last')
     page = reader.pages[page_no - 1]
     width_pt, height_pt = float(page.mediabox.width), float(page.mediabox.height)
-    sig_w = min(220.0, max(90.0, width_pt * 0.32))
+    sig_w = float(args.get('width') or 0) or \
+        min(220.0, max(90.0, width_pt * 0.32))
+    sig_w = min(max(sig_w, 30.0), width_pt - 24.0)
     sig_h = sig_w * img.height / max(1, img.width)
-    if sig_h > 90:
-        sig_h = 90.0
+    if sig_h > 120:
+        sig_h = 120.0
         sig_w = sig_h * img.width / max(1, img.height)
-    position = str(args.get('position') or 'bottom-left').strip().lower()
-    margin = 48.0
-    x = width_pt - margin - sig_w if 'right' in position else margin
-    y = height_pt - margin - sig_h - 16 if 'top' in position else margin + 18
+    anchor = str(args.get('anchor') or '').strip()
+    x = y = None
+    if anchor:
+        hits = []
+
+        def _visit(text, cm, tm, font, size):
+            if anchor.lower() in (text or '').lower():
+                hits.append((tm[4] * cm[0] + cm[4], tm[5] * cm[3] + cm[5]))
+        page.extract_text(visitor_text=_visit)
+        if not hits:
+            raise ValueError(f'anchor text not found on page {page_no}: '
+                             f'{anchor!r}')
+        x, y = hits[0][0], hits[0][1] + 16   # sit just above the label line
+    if args.get('x') not in (None, ''):
+        x = float(args['x'])
+    if args.get('y') not in (None, ''):
+        y = float(args['y'])
+    if x is None or y is None:
+        position = str(args.get('position') or 'bottom-left').strip().lower()
+        margin = 48.0
+        if x is None:
+            x = width_pt - margin - sig_w if 'right' in position else margin
+        if y is None:
+            y = height_pt - margin - sig_h - 16 if 'top' in position \
+                else margin + 18
+    x = min(max(x, 6.0), max(6.0, width_pt - sig_w - 6.0))
+    y = min(max(y, 20.0), max(20.0, height_pt - sig_h - 6.0))
     date_text = str(args.get('date') or '').strip() or \
         datetime.date.today().strftime('%d %b %Y')
     name_text = str(args.get('name') or '').strip()[:80]
@@ -298,26 +351,40 @@ def sign_pdf(agent, args):
     c.setFont('Helvetica', 10)
     c.setFillColorRGB(0.1, 0.1, 0.1)
     label = (name_text + '   ' if name_text else '') + date_text
-    c.drawString(x, y - 14, label)
+    c.drawString(x, y - (32 if anchor else 14), label)
     c.save()
     overlay_buf.seek(0)
     writer = PdfWriter(clone_from=reader)
     writer.pages[page_no - 1].merge_page(PdfReader(overlay_buf).pages[0])
-    out_dir = agent.workspace / 'signed'
+    out_dir = root / 'signed'
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / (pdf.stem + '-signed.pdf')
     n = 2
-    while out.exists() or out.resolve() == pdf.resolve():
+    while out.exists() or out.resolve() == pdf:
         out = out_dir / f'{pdf.stem}-signed-{n}.pdf'
         n += 1
     with out.open('wb') as f:
         writer.write(f)
+    # Verify: flattened output readable, same pages, signature image
+    # embedded on the target page, original byte-identical.
     check = PdfReader(str(out))
-    if len(check.pages) != pages or out.stat().st_size == 0:
-        raise RuntimeError('signed PDF failed verification')
+    images = 0
+    try:
+        images = len(check.pages[page_no - 1].images)
+    except Exception:
+        images = 0
+    if len(check.pages) != pages or out.stat().st_size == 0 or images == 0:
+        raise RuntimeError('signed PDF failed verification '
+                           f'(pages={len(check.pages)}/{pages}, '
+                           f'images on page={images})')
+    if hashlib.sha256(pdf.read_bytes()).hexdigest() != before:
+        raise RuntimeError('original PDF changed during signing')
     return ('Signed PDF saved: %s (page %d of %d, %s, %d bytes). '
-            'Original untouched: %s'
-            % (out, page_no, pages, date_text, out.stat().st_size, pdf))
+            'Signature extracted transparent (ink %.0f%% of trimmed image), '
+            'placed at x=%.0f y=%.0f, %.0fx%.0fpt, flattened and verified '
+            '(image embedded, original untouched: %s)'
+            % (out, page_no, pages, date_text, out.stat().st_size,
+               coverage * 100, x, y, sig_w, sig_h, pdf))
 
 
 

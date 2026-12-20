@@ -769,14 +769,54 @@ def gate_offline():
     try:
         import api as _api_g, tempfile as _tf_g
         with _tf_g.TemporaryDirectory() as _td_g:
-            _old_g = (_api_g.GUEST_FILE, _api_g.GUEST_ROOT)
+            _old_g = (_api_g.GUEST_FILE, _api_g.GUEST_ROOT,
+                      _api_g.SESSIONS_FILE, dict(_api_g._sessions))
             _api_g.GUEST_FILE = Path(_td_g) / 'invites.json'
             _api_g.GUEST_ROOT = Path(_td_g) / 'guests'
+            _api_g.SESSIONS_FILE = Path(_td_g) / 'sessions.json'
+            _api_g._sessions.clear()
             try:
                 _made = _api_g.create_guest_invite('Eval guest', 1, 2)
                 _stored = _api_g.GUEST_FILE.read_text()
-                _ok_code = _api_g.verify_guest_code(_made['code']) is not None
+                # Verify checks without consuming; redeem disposes.
+                _ok_code = (_made.get('one_time') is True
+                            and _api_g.verify_guest_code(_made['code'])
+                            is not None
+                            and _api_g.verify_guest_code(_made['code'])
+                            is not None)
                 _ws = _api_g.guest_workspace(_made['id'])
+                (_ws / 'profile.json').write_text(
+                    '{"agent_name": "Rimu"}', encoding='utf-8')
+                _redeemed = _api_g.redeem_guest_code(_made['code'])
+                _reuse = _api_g.redeem_guest_code(_made['code'])
+                _verify_after = _api_g.verify_guest_code(_made['code'])
+                _rec = _api_g._guest_invite(_made['id']) or {}
+                _disposed = (bool(_rec.get('redeemed_at'))
+                             and 'salt' not in _rec and 'hash' not in _rec)
+                _profile_live = 'Rimu' in (_ws / 'profile.json').read_text()
+                _sid = _api_g._new_session('guest', _made['id'], ttl=3600)
+                _session_live = _api_g._session_info(_sid) is not None
+                _msg_ok, _ = _api_g.consume_guest_message(_made['id'])
+                _listed = {r['id']: r
+                           for r in _api_g.list_guest_invites()}[_made['id']]
+                _listed_ok = (_listed['one_time'] and _listed['redeemed']
+                              and _listed['active']
+                              and not _listed['code_active'])
+                # Fresh code for same profile: old stays dead, new works once.
+                _reissued = _api_g.reissue_guest_code(_made['id'])
+                _old_dead = _api_g.verify_guest_code(_made['code']) is None
+                _new_ok = (_reissued['code'] != _made['code']
+                           and _api_g.redeem_guest_code(_reissued['code'])
+                           is not None
+                           and _api_g.redeem_guest_code(_reissued['code'])
+                           is None
+                           and 'Rimu' in (_ws / 'profile.json').read_text())
+                # Legacy portfolio code (no one-time) keeps working.
+                _legacy = _api_g.create_guest_invite(
+                    'Legacy', 1, 5, one_time=False)
+                _legacy_ok = (
+                    _api_g.redeem_guest_code(_legacy['code']) is not None
+                    and _api_g.redeem_guest_code(_legacy['code']) is not None)
                 import brain as _brain_g
                 _ga = _brain_g.Agent(_ws, lambda n, v: True,
                                      lambda k, v: None,
@@ -793,14 +833,23 @@ def gate_offline():
                 _revoked = _api_g.revoke_guest_invite(_made['id'])
                 _after = _api_g.verify_guest_code(_made['code'])
             finally:
-                _api_g.GUEST_FILE, _api_g.GUEST_ROOT = _old_g
+                (_api_g.GUEST_FILE, _api_g.GUEST_ROOT,
+                 _api_g.SESSIONS_FILE) = _old_g[:3]
+                _api_g._sessions.clear(); _api_g._sessions.update(_old_g[3])
         checks.append((_ok_code and _made['code'] not in _stored
+                       and _redeemed is not None and _reuse is None
+                       and _verify_after is None and _disposed
+                       and _profile_live and _session_live and _msg_ok
+                       and _listed_ok and _old_dead and _new_ok
+                       and _legacy_ok
                        and 'hello.txt' in _write and 'guest-ok' in _shell
                        and 'No such file' in _shell and _escape
                        and 'Guest sandbox' in _denied and _revoked
                        and _after is None,
-                       'guest invite hashed/revocable; tools work in sandbox, '
-                       'owner paths/connectors denied (temp)'))
+                       'one-time guest code disposed on first login, reuse '
+                       'rejected, profile/session/allowance persist, '
+                       'reissue fresh code same profile, legacy code keeps '
+                       'working; sandbox tools, owner paths denied (temp)'))
     except Exception as e:
         checks.append((False, f'guest sandbox smoke: {e}'))
     try:
@@ -1404,6 +1453,31 @@ def gate_offline():
                            and 'vision_describe' in (_fl.extract_text(_bp) or ''),
                            'uploads: docx/pdf/xlsx text extracted, '
                            'images routed to vision, no binary crash'))
+        import files as _sf
+        with _tf.TemporaryDirectory() as _sd:
+            from PIL import Image as _Im, ImageDraw as _Dr
+            _sig = Path(_sd) / 'sig.png'
+            _im = _Im.new('RGB', (600, 200), (248, 246, 240))
+            _dr = _Dr.Draw(_im)
+            _dr.line([(60, 140), (180, 60), (300, 130), (430, 55), (540, 120)],
+                     fill=(25, 25, 90), width=7)
+            _im.save(_sig)
+            from reportlab.pdfgen import canvas as _cv
+            _doc = Path(_sd) / 'form.pdf'
+            _c = _cv.Canvas(str(_doc)); _c.drawString(72, 700, 'Agreement')
+            _c.drawString(72, 120, 'Signature:'); _c.save()
+            class _Stub:
+                workspace = Path(_sd)
+                def path(self, v):
+                    return Path(_sd) / v
+            _out = _sf.sign_pdf(_Stub(), {'pdf': 'form.pdf',
+                'signature': 'sig.png', 'anchor': 'Signature:',
+                'width': 180})
+            _signed = list((Path(_sd) / 'signed').glob('*.pdf'))
+            checks.append((bool(_signed) and 'verified' in _out
+                           and 'transparent' in _out,
+                           'signature: photo extracted transparent, '
+                           'anchor-placed, flattened, verified'))
     except Exception as _e:
         checks.append((False, f'breaking-point smoke: {_e}'))
     ok=all(c for c,_ in checks)

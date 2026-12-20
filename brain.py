@@ -155,7 +155,7 @@ TOOLS = [
     tool('problem_solve', 'Structured problem solving and self-fix. FIRST action=plan (problem, known, tried) when stuck, planning, or asked how to approach; check_reply (text) read-only; action=self_fix (code + check) spots a fault in a Python snippet, tries targeted repairs in the sandbox on temp data only, and returns fault, fix and passing proof or exact blocker; action=system_scan checks the WHOLE system whenever (modules, registry, doctor, health, memory, composer, guest, evals, git, caretaker), reports faults and smallest safe fixes, applies nothing, fixes stay approval-gated; action=record ONLY after work finished with outcome+proof+lesson, never instead of planning, never to record a plan. Call plan before improvising.', {'action':'plan, check_reply, self_fix, system_scan or record','problem':'Problem in one line','known':'Verified facts only','tried':'What was already tried','text':'Reply text for check_reply','code':'Faulty Python snippet for self_fix','check':'Python assert/check that must pass for self_fix','outcome':'success or failure for record','proof':'Proof it worked','lesson':'Lesson to save'}, ['action']),
     tool('eval_run', 'Run benchmark eval tasks (maths, identity, creator, code, plain words) and save the score. Approval required; uses the model.', {}, []),
     tool('eval_history', 'Show past eval scores. Read-only.', {}, []),
-    tool('sign_pdf', 'Stamp a signature image + date onto a PDF (e.g. uploaded form + signature photo, both usually in workspace/quarantine). Never overwrites the original; signed copy goes to workspace/signed/. User approval required.', {'pdf': 'PDF path, absolute or workspace-relative', 'signature': 'Signature image path (png/jpg)', 'page': 'Optional page number or last (default last)', 'position': 'Optional: bottom-left (default), bottom-right, top-left, top-right', 'date': 'Optional date text (default today)', 'name': 'Optional printed name beside the date'}, ['pdf', 'signature']),
+    tool('sign_pdf', 'Place a signature photo on a PDF: signature extracted clean with transparent background, placed at position preset, exact x/y/width points, or above anchor text (e.g. anchor=Signature:), flattened and verified. Inputs inside workspace (uploads in workspace/quarantine); signed copy in workspace/signed/, original untouched. Approval required.', {'pdf': 'PDF path, absolute or workspace-relative', 'signature': 'Signature image path (png/jpg)', 'page': 'Optional page number or last (default last)', 'position': 'Optional: bottom-left (default), bottom-right, top-left, top-right', 'x': 'Optional exact x in PDF points from left', 'y': 'Optional exact y in PDF points from bottom', 'width': 'Optional signature width in points', 'anchor': 'Optional text to sign above, e.g. Signature:', 'date': 'Optional date text (default today)', 'name': 'Optional printed name beside the date'}, ['pdf', 'signature']),
     tool('vision_describe', 'Describe a screenshot/photo image file (multimodal model if plugged in, else OCR, else honest facts). Read-only.', {'path': 'Image file path', 'question': 'Optional question about the image'}, ['path']),
     tool('edit_document', 'Replace exact text in any document: txt/md/code/csv/json/yaml/html, docx/xlsx/pptx/odt/ods/odp/epub (zip-XML), pdf (annotated corrected copy, original untouched). Original backed up to workspace/backups, read-back verified. Approval required.', {'path': 'File path', 'old': 'Exact existing text', 'new': 'Replacement text'}, ['path', 'old', 'new']),
     tool('image_edit', 'Edit an image: action resize|crop|rotate|convert, format png/jpg/webp. New file in workspace/images, original untouched. Approval required.', {'path': 'Image path', 'action': 'resize, crop, rotate or convert', 'width': 'Optional width', 'height': 'Optional height', 'box': 'Crop box left,top,right,bottom', 'degrees': 'Rotate degrees', 'format': 'Output format'}, ['path']),
@@ -1180,10 +1180,13 @@ def _fact_guest_invite():
     root = Path(__file__).resolve().parent
     if 'def create_guest_invite' in (root / 'api.py').read_text(
             encoding='utf-8', errors='replace'):
-        return ('Guest invite login is built: Bat creates a code in '
-                'Settings, guest gets full tools in their own sandbox '
-                'workspace/memory only, no access to Bat shell, files, '
-                'memory, connectors, tasks or settings.')
+        return ('Guest invite login is built: Bat creates a one-time '
+                'code in Settings, disposed after first login while the '
+                'guest profile/session persists (a fresh code can be '
+                'generated for the same profile). Guest gets full tools '
+                'in their own sandbox workspace/memory only, no access '
+                'to Bat shell, files, memory, connectors, tasks or '
+                'settings.')
     return None
 
 
@@ -3973,7 +3976,7 @@ def shed_run(agent, name, args):
         return _files.search_in_files(agent, args)
     if name == 'sign_pdf':
         shown = {k: args.get(k, '') for k in
-                 ('pdf', 'signature', 'page', 'position', 'date', 'name')}
+                 ('pdf', 'signature', 'page', 'position', 'x', 'y', 'width', 'anchor', 'date', 'name')}
         if not agent.approve(name, shown):
             return ACTION_DENIED
         agent.check()
