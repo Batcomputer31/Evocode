@@ -1226,6 +1226,41 @@ def gate_offline():
     except Exception as _e:
         checks.append((False, f'round 37 fact lines smoke: {_e}'))
     try:
+        import brain as _brain38
+        _p38 = ('training round 38 check. spawn a separate '
+                'task agent for each part and state how many '
+                'you spawned. 1) bluetooth on or off and how '
+                'many devices connected 2) wifi state and '
+                'signal percent, no network name 3) voice '
+                'status: default text-to-speech, fallback '
+                'voice, transcription model, clone reference '
+                'present or not 4) browser saved tabs count '
+                'and connected browser sessions count')
+        _a38 = _brain38.Agent._fast_answer(None, _p38)
+        _wrong38 = ('1. bluetooth off, 9 devices connected '
+                    '2. wifi disconnected, signal 1% '
+                    '3. voice unknown 4. browser 9 saved tabs, '
+                    '9 connected browser sessions. '
+                    'task agents spawned: 2')
+        checks.append((bool(_a38)
+                       and _a38.startswith('1) Bluetooth: ')
+                       and '2) Wifi: ' in _a38
+                       and '3) Voice: ' in _a38
+                       and '4) Browser: ' in _a38
+                       and 'spawned: 0' in _a38
+                       and bool(_brain38._missing_part_retry(
+                           _p38, _wrong38))
+                       and _brain38.bluetooth_line(_p38) not in (
+                           _brain38._missing_part_retry(
+                               _p38, _wrong38, guest=True)
+                           or ''),
+                       'bluetooth/wifi/voice/browser checked '
+                       'live counts-only, part order, spawned '
+                       '0; wrong counts caught, guest unpinned '
+                       '(round 38)'))
+    except Exception as _e:
+        checks.append((False, f'round 38 fact lines smoke: {_e}'))
+    try:
         import brain as _bg, tempfile as _tf, time as _time
         _block = _bg.verified_facts_block()
         _bg._FACT_CACHE['stale-test'] = (_time.time() - _bg._FACT_TTL - 10,

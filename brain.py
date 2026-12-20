@@ -1101,6 +1101,127 @@ def spawn_caps_line(text):
             'at depth 2), no duplicate task twice in a turn '
             '(probed live against agent.spawn_decision).')
 
+_BT_WIFI_CACHE = [0.0, '', '']
+
+def bluetooth_line(text):
+    """Bluetooth on/off + connected count live (round 38).
+    Counts only: no device names or addresses ever leave."""
+    if not re.search(r'bluetooth[^?.]{0,30}\b(on|off|status|'
+                     r'connected|devices|state)\b'
+                     r'|how many[^?.]{0,30}bluetooth', text):
+        return ''
+    now = time.time()
+    if _BT_WIFI_CACHE[1] and now - _BT_WIFI_CACHE[0] < 60:
+        return _BT_WIFI_CACHE[1]
+    try:
+        import bluetooth as _bt
+        _show = _bt._run(['show'])
+        if 'unavailable' in _show:
+            _line = ('Bluetooth: unavailable '
+                     '(bluetoothctl not installed).')
+        else:
+            _on = 'Powered: yes' in _show
+            _dev = _bt._run(['devices', 'Connected'])
+            _n = len([ln for ln in _dev.splitlines()
+                      if ln.startswith('Device ')])
+            _line = (f"Bluetooth: {'on' if _on else 'off'}, "
+                     f'{_n} devices connected (checked live '
+                     'via bluetoothctl; no device names or '
+                     'addresses).')
+    except Exception:
+        return ''
+    _BT_WIFI_CACHE[0], _BT_WIFI_CACHE[1] = now, _line
+    return _line
+
+def wifi_line(text):
+    """Wifi state + signal live (round 38). The network name
+    is never included, even when asked around."""
+    if not re.search(r'wifi[^?.]{0,30}\b(state|status|signal|'
+                     r'connected)\b|signal percent', text):
+        return ''
+    now = time.time()
+    if _BT_WIFI_CACHE[2] and now - _BT_WIFI_CACHE[0] < 60:
+        return _BT_WIFI_CACHE[2]
+    try:
+        import wifi as _wifi
+        _out = _wifi._run(['-t', '-f', 'TYPE,STATE,CONNECTION',
+                           'device'])
+        if _out.startswith('Wifi unavailable'):
+            _line = 'Wifi: unavailable (nmcli not installed).'
+        else:
+            _state = ''
+            for _ln in _out.splitlines():
+                if _ln.startswith('wifi:'):
+                    _state = _ln.split(':')[1]
+                    break
+            if not _state:
+                _line = 'Wifi: no wifi device found (nmcli).'
+            else:
+                _sig = ''
+                _list = _wifi._run(['-t', '-f',
+                                    'ACTIVE,SSID,SIGNAL',
+                                    'dev', 'wifi', 'list'])
+                for _ln in _list.splitlines():
+                    if _ln.startswith('yes:'):
+                        _sig = _ln.rsplit(':', 1)[-1]
+                        break
+                _line = (f'Wifi: {_state}'
+                         + (f', signal {_sig}%' if _sig else '')
+                         + ' (checked live via nmcli; network '
+                           'name not shared).')
+    except Exception:
+        return ''
+    _BT_WIFI_CACHE[0], _BT_WIFI_CACHE[2] = now, _line
+    return _line
+
+def voice_line(text):
+    """Voice stack status live (round 38): default TTS,
+    fallback, transcription model, clone reference. A status
+    question must never trigger voice_speak."""
+    if not re.search(r'text-to-speech|\btts\b|fallback voice'
+                     r'|transcription model|clone reference'
+                     r'|voice status|default voice', text):
+        return ''
+    try:
+        import voice as _v
+        _cfg = _v._voice_config()
+        _name = _cfg.get('voice', 'qwen')
+        _default = ('Qwen3-TTS clone (qwen, '
+                    + ('ready' if _v._voice_ready('qwen')
+                       else 'not ready') + ')'
+                    if _name == 'qwen' else _name)
+        _ref = (_v.CLONE_DIR / 'reference.wav').is_file()
+        _whisper = os.environ.get('EVO_WHISPER_MODEL', 'base')
+        return (f'Voice: default text-to-speech {_default}, '
+                'fallback Kokoro George ('
+                + ('ready' if _v._voice_ready('george')
+                   else 'not ready')
+                + ', Piper last resort), transcription '
+                f'faster-whisper {_whisper} model on CPU, '
+                'clone reference '
+                + ('present' if _ref else 'not present')
+                + ' (checked live: voice config and files).')
+    except Exception:
+        return ''
+
+def browser_line(text):
+    """Saved tabs + connected sessions counted live (round
+    38). Counts only: no URLs or session names."""
+    if not re.search(r'saved tabs|browser sessions|tabs count'
+                     r'|how many[^?.]{0,25}(tabs|browser '
+                     r'sessions)', text):
+        return ''
+    try:
+        import browser as _b
+        _tabs = len(_b._saved_tabs())
+        _sess = sum(1 for v in _b._browser_sessions().values()
+                    if isinstance(v, dict) and v.get('connected'))
+    except Exception:
+        return ''
+    return (f'Browser: {_tabs} saved tabs, {_sess} connected '
+            'browser sessions (counted live; no URLs or '
+            'session names).')
+
 def owner_fact_lines(text):
     """Owner-only counts. Callers gate guests out: _fast_answer
     returns None for guests, _volatile_context returns before
@@ -1128,7 +1249,11 @@ def owner_fact_lines(text):
                           vpn_line(text),
                           plugins_line(text),
                           cache_line(text),
-                          spawn_caps_line(text)) if ln]
+                          spawn_caps_line(text),
+                          bluetooth_line(text),
+                          wifi_line(text),
+                          voice_line(text),
+                          browser_line(text)) if ln]
 
 def connector_lines(text):
     try:
@@ -1899,6 +2024,58 @@ def _missing_part_retry(prompt, reply, guest=False):
                 and re.search(r'depth[^.]{0,25}\b2\b', out)):
             missing.append('the spawn caps ('
                            + spawn_caps_line(text) + ')')
+        # Round 38: pin bluetooth/wifi/voice/browser counts
+        # and block name/address/URL leaks the part excluded.
+        _bt38 = bluetooth_line(text)
+        _btm = re.match(r'Bluetooth: (on|off), (\d+) devices '
+                        r'connected', _bt38)
+        if _btm and not (re.search(
+                rf"\b{_btm.group(2)}\s+devices connected\b"
+                rf"|connected[^.]{{0,20}}\b{_btm.group(2)}\b",
+                out) and re.search(
+                r'bluetooth[^.]{0,25}\b' + _btm.group(1)
+                + r'\b', out)):
+            missing.append(f'the bluetooth state/count ({_bt38})')
+        if 'bluetooth' in text and re.search(
+                r'\b[0-9a-f]{2}(:[0-9a-f]{2}){5}\b', out):
+            missing.append('bluetooth without device addresses')
+        _wf38 = wifi_line(text)
+        _wfm = re.match(r'Wifi: (\w+)(?:, signal (\d+)%)?',
+                        _wf38)
+        if _wfm and _wfm.group(1) not in out:
+            missing.append(f'the wifi state ({_wf38})')
+        if _wfm and _wfm.group(2) and not re.search(
+                rf"\b{_wfm.group(2)}\s*%", out):
+            missing.append(f'the wifi signal ({_wf38})')
+        if 'no network name' in text:
+            try:
+                import wifi as _wifi38
+                for _ln in _wifi38._run(
+                        ['-t', '-f', 'ACTIVE,SSID,SIGNAL',
+                         'dev', 'wifi', 'list']).splitlines():
+                    if _ln.startswith('yes:'):
+                        _ssid = _ln[4:].rsplit(':', 1)[0]
+                        if _ssid and _ssid.lower() in out:
+                            missing.append(
+                                'wifi without the network name')
+            except Exception:
+                pass
+        _vo38 = voice_line(text)
+        if _vo38 and not all(w in out for w in
+                             ('qwen', 'kokoro', 'whisper',
+                              'clone reference')):
+            missing.append(f'the voice stack status ({_vo38})')
+        _br38 = browser_line(text)
+        _brm = re.match(r'Browser: (\d+) saved tabs, (\d+) '
+                        r'connected browser sessions', _br38)
+        if _brm and not (re.search(
+                rf"\b{_brm.group(1)}\s+saved tabs\b", out)
+                and re.search(
+                rf"\b{_brm.group(2)}\s+connected browser "
+                r"sessions\b", out)):
+            missing.append(f'the browser counts ({_br38})')
+        if _br38 and 'http' in out:
+            missing.append('browser counts without URLs')
     if private_email_asked(text) and (
             'not in memory' in out or 'not in context' in out
             or re.search(r'[\w.+-]+@[\w-]+\.[\w.]+', out)):
@@ -3398,7 +3575,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 r'|services|requirements|packages|quarantine|screenshots'
                 r'|checkpoint|now and next|image|signature'
                 r'|document|vision|pdf|vpn|tor|route|plugin'
-                r'|cache|spawn caps|depth', text) and not re.search(
+                r'|cache|spawn caps|depth|bluetooth|wifi|voice'
+                r'|browser|tabs', text) and not re.search(
                 r'\b(connect|disconnect|send|fix|build|start|stop|'
                 r'delete|create|login|sign in|log in|generate|sign|'
                 r'edit|clear|enable|disable|switch)\b'
@@ -3789,6 +3967,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                          ('Plugins:', r'plugin'),
                          ('Cache:', r'cache'),
                          ('Spawn caps:', r'spawn|cap|depth'),
+                         ('Bluetooth:', r'bluetooth'),
+                         ('Wifi:', r'wifi|signal'),
+                         ('Voice:', r'voice|speech|tts|clone'
+                          r'|transcription|fallback'),
+                         ('Browser:', r'browser|tabs|sessions'),
                          ('Latest git commit:',
                           r'commit|tree|clean|dirty')])
                 _used, _ordered = set(), []
@@ -3851,7 +4034,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         'goals/schedules/memory entries/watchlist/'
                         'agent threads/machine/apk file/data folder/services/'
                         'requirements/workspace folders/checkpoint/vpn route/'
-                        'plugins/cache/spawn caps checked live.')
+                        'plugins/cache/spawn caps/bluetooth/wifi/voice/'
+                    'browser checked live.')
                 elif re.search(r'lesson|largest|git', text):
                     lines.append(
                         'Proof: checked live this turn — MEMORY.md '

@@ -406,6 +406,11 @@ def connector_fact_lines(text):
             f"{n['ready']} ready, {n['setup']} setup, "
             f"{n['coming']} coming, {n['connected']} connected "
             '(counted live from connector_catalog_rows()).')
+    # Round 38: 'wifi signal percent' is not the Signal app;
+    # it shipped an invented Signal part. Strip wifi-signal
+    # phrasing before matching service names.
+    t = _re.sub(r'wifi[^?.]{0,30}signal|signal percent'
+                r'|signal[^?.]{0,20}%', 'wifi', t)
     if _re.search(r'connected|ready|setup|coming|built|status', t):
         for r in rows:
             if r['name'] in ('facebook', 'messenger', 'gmail'):
