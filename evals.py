@@ -997,7 +997,7 @@ def gate_offline():
                        and not _by['spotify']['connected']
                        and 'floating panel' in _conn._connector_connect({'name': 'spotify'}) and 'connector-show-all' in _html3 and 'connector-disconnect' in _html3
                        and 'connector-card' in _html3
-                       and 'startConnect(c.name)' in _html3 and 'connector-token' in _html3 and len(_conn.connector_catalog_rows(guest=True))>=50 and {r['name']:r for r in _conn.connector_catalog_rows(guest=True)}['facebook']['support']=='coming',
+                       and 'startConnect(c.name)' in _html3 and 'connector-token' in _html3 and len(_conn.connector_catalog_rows(guest=True))>=50 and {r['name']:r for r in _conn.connector_catalog_rows(guest=True)}['facebook']['support']=='setup' and {r['name']:r for r in _conn.connector_catalog_rows(guest=True)}['instagram']['support']=='coming',
                        'connectors top10 ready browser sign-in, show-all + disconnect, rest honest coming'))
     except Exception as _e:
         checks.append((False, f'connectors catalog smoke: {_e}'))
@@ -1945,9 +1945,15 @@ def gate_offline():
                 ('B', 'https://example.com/2', 'y' * 30),
                 ('C', 'https://www.bing.com/x', 'z' * 30)])) == 1
             and not _conn2.connector_catalog_rows(
-                guest=True, guest_connected={'github'})[8]['connected'],
+                guest=True, guest_connected={'github'})[8]['connected']
+            and _conn2.connector_catalog_rows(
+                guest=True, guest_connected={'github'},
+                guest_verified={'github'})[8]['connected']
+            and 'Not connected' in _conn2.connector_api_call(
+                'github', 'repos', {}, workspace='/tmp', guest=True),
             'research NZ stamp + domain dedupe/junk filter, '
-            'guest token not claimed connected'))
+            'guest connector verified-only connected, no-token '
+            'guest API refused'))
         import website_adapter as _wa2
         with _tf2.TemporaryDirectory() as _td:
             _td = Path(_td); _ws = _td / 'ws'; _ws.mkdir()

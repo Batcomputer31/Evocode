@@ -50,17 +50,12 @@ def _is_secret_rel(rel):
             or 'credential' in name or 'secret' in name
             or name.startswith('id_rsa') or name.startswith('id_ed25519'))
 
-COLOURS = {
-    'green': '#2a7a4a', 'purple': '#8a5fd0', 'gold': '#c9971c',
-    'blue': '#2f7fb8', 'red': '#b0483a', 'pink': '#c45f8a',
-    'teal': '#1f8a7a', 'orange': '#c46a1c', 'crimson': '#dc143c',
-    'magenta': '#c2188a', 'cyan': '#1597b8', 'lime': '#7ab648',
-    'indigo': '#4b4fc4', 'violet': '#7c4fc4', 'turquoise': '#1fa8a0',
-    'coral': '#e06a4f', 'amber': '#d99413', 'maroon': '#8a2a35',
-    'navy': '#2a4a8a', 'olive': '#7a8430', 'black': '#111111',
-    'white': '#f5f5f0', 'brown': '#7a4a2a', 'grey': '#6b7280',
-    'gray': '#6b7280', 'yellow': '#d9a514',
-}
+try:
+    from onboarding import THEME_COLOURS as _TC, MULTI_COLOURS as _MC
+    COLOURS = {**_TC, **_MC}
+except Exception:
+    COLOURS = {'green': '#2a7a4a', 'crimson': '#dc143c',
+               'burgundy': '#800020'}
 
 
 # ---------------------------------------------------------------- state
@@ -669,7 +664,7 @@ def adapt(workspace, instruction):
     text = ' '.join(str(instruction or '').split())
     low = text.lower()
     snap = _snapshot(workspace, name, root, 'before-adapt')
-    changed, summary = [], ''
+    changed, summaries = [], []
     try:
         colour = next((c for c in COLOURS
                        if re.search(rf'\b{c}\b', low)), None)
@@ -694,34 +689,40 @@ def adapt(workspace, instruction):
                           text, re.I)
         email = re.search(r'email\s+to\s+([\w.+-]+@[\w-]+\.[\w.]+)',
                           text, re.I)
+        # Compound instructions apply every part, never drop one
+        # silently (colour + headline in one sentence both land).
         if replace:
-            changed = _replace_text(root, replace.group(1), replace.group(2))
-            summary = f'Replaced "{replace.group(1)}" with "{replace.group(2)}"'
-        elif headline:
-            changed = _set_tag_text(root, 'h1', headline.group(1).strip(' .'))
-            summary = f'Headline is now "{headline.group(1).strip(" .")}"'
-        elif title:
-            changed = _set_tag_text(root, 'title', title.group(1).strip(' .'))
-            summary = f'Page title is now "{title.group(1).strip(" .")}"'
-        elif menu:
-            changed = _add_list_item(root, menu.group(1).strip(' .'))
-            summary = f'Added "{menu.group(1).strip(" .")}" to the list'
-        elif hours:
-            changed = _set_hours(root, hours.group(1).strip(' .'))
-            summary = f'Opening hours are now {hours.group(1).strip(" .")}'
-        elif phone:
-            changed = _replace_text(
+            changed += _replace_text(root, replace.group(1), replace.group(2))
+            summaries.append(f'Replaced "{replace.group(1)}" with "{replace.group(2)}"')
+        if headline:
+            _h = re.split(r'\s+and\s+(?:make|change|set|add)\b',
+                          headline.group(1))[0].strip(' .')
+            changed += _set_tag_text(root, 'h1', _h)
+            summaries.append(f'Headline is now "{_h}"')
+        if title:
+            changed += _set_tag_text(root, 'title', title.group(1).strip(' .'))
+            summaries.append(f'Page title is now "{title.group(1).strip(" .")}"')
+        if menu:
+            changed += _add_list_item(root, menu.group(1).strip(' .'))
+            summaries.append(f'Added "{menu.group(1).strip(" .")}" to the list')
+        if hours:
+            changed += _set_hours(root, hours.group(1).strip(' .'))
+            summaries.append(f'Opening hours are now {hours.group(1).strip(" .")}')
+        if phone:
+            changed += _replace_text(
                 root, _find_phone(root), phone.group(1).strip())
-            summary = f'Phone number is now {phone.group(1).strip()}'
-        elif email:
-            changed = _replace_text(
+            summaries.append(f'Phone number is now {phone.group(1).strip()}')
+        if email:
+            changed += _replace_text(
                 root, _find_email(root), email.group(1).strip())
-            summary = f'Email is now {email.group(1).strip()}'
-        elif colour or hexm:
+            summaries.append(f'Email is now {email.group(1).strip()}')
+        if colour or hexm:
             hexv = hexm.group(0) if hexm else COLOURS[colour]
-            changed = _set_colour(root, hexv)
-            summary = f'Theme colour is now {colour or hexv} ({hexv})'
-        else:
+            changed += _set_colour(root, hexv)
+            summaries.append(f'Theme colour is now {colour or hexv} ({hexv})')
+        changed = sorted(set(changed))
+        summary = '. '.join(summaries)
+        if not summaries:
             raise ValueError(
                 'I can adapt colour, headline, title, menu items, hours, '
                 'phone, email, or exact text ("replace \\"old\\" with '

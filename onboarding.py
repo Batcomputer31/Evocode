@@ -68,6 +68,15 @@ THEME_COLOURS = {
     'navy': '#2a4a8a', 'olive': '#7a8430', 'silver': '#9aa5ad',
     'black': '#111111', 'white': '#f5f5f0', 'brown': '#7a4a2a',
     'grey': '#6b7280', 'gray': '#6b7280', 'yellow': '#d9a514',
+    'burgundy': '#800020', 'lavender': '#9678c8', 'peach': '#e8a87c',
+    'mint': '#5fc8a8', 'charcoal': '#3a4149', 'cream': '#e8dcc0',
+    'rust': '#b5502a', 'sage': '#8aa87a', 'plum': '#7a3a6e',
+    'khaki': '#a89a5a', 'beige': '#c9b896', 'ivory': '#ece5d0',
+    'scarlet': '#d92b20', 'azure': '#2a7ac8', 'emerald': '#1f9a6a',
+    'sapphire': '#2a4a9a', 'ruby': '#b01a3a', 'topaz': '#d9a514',
+    'slate': '#5a6a7a', 'bronze': '#a8763a', 'copper': '#b56a3a',
+    'lilac': '#b89ad6', 'mauve': '#a87a9a', 'ochre': '#c48a1c',
+    'terracotta': '#c46a4f', 'mustard': '#c8a81c', 'denim': '#3a5a8a',
 }
 MULTI_COLOURS = {
     'dark blue': '#1e3a6e', 'sky blue': '#5aa7d6',

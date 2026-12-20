@@ -369,15 +369,17 @@ CONNECTOR_DISPLAY = {
 }
 CONNECTOR_ORDER = list(CONNECTOR_DISPLAY)
 
-def connector_catalog_rows(guest=False, guest_connected=()):
+def connector_catalog_rows(guest=False, guest_connected=(), guest_verified=()):
     rows = []
     for name in CONNECTOR_TOP10 + tuple(n for n in CONNECTOR_ORDER if n not in CONNECTOR_TOP10):
         spec = CONNECTOR_CATALOG[name]
         label, icon, blurb, category = CONNECTOR_DISPLAY[name]
         coming = spec.get('auth') == 'coming' and name not in _BROWSER_SESSION_SERVICES
-        if guest and name in guest_connected:
-            state = ('token saved in guest sandbox — guest connector '
-                     'tools not built yet, not connected')
+        if guest and name in guest_verified:
+            state = 'CONNECTED (verified token in guest sandbox)'
+        elif guest and name in guest_connected:
+            state = ('token saved in guest sandbox — unverified, '
+                     'not proven connected')
         elif coming:
             state = 'coming'
         elif guest:
@@ -391,6 +393,13 @@ def connector_catalog_rows(guest=False, guest_connected=()):
         legacy_name = 'legacy credential name mismatch' in state
         if connected:
             support, action, nxt = 'connected', 'Connected', state + '.'
+        elif name in _BROWSER_SESSION_SERVICES and guest and spec.get('endpoints'):
+            support, action = 'setup', 'Setup'
+            nxt = (f'Paste your own scoped {label} token below. '
+                   'Verified live, stored encrypted in your guest '
+                   'sandbox only, then ask Evo to use it. Guest '
+                   'browser login is not built yet; owner accounts '
+                   'are never shared with guests.')
         elif name in _BROWSER_SESSION_SERVICES and guest:
             support, action, nxt = 'coming', 'Coming', 'Guest browser login not built yet. Owner accounts are never shared with guests.'
         elif name in _BROWSER_SESSION_SERVICES:
@@ -406,7 +415,7 @@ def connector_catalog_rows(guest=False, guest_connected=()):
         elif coming:
             support, action, nxt = 'coming', 'Coming', 'Not built yet. No fake connect.'
         elif name in ('cloudflare', 'huggingface'):
-            support, action, nxt = 'setup', 'Setup', f'Paste your own scoped {label} token below. Stored encrypted ' + ('in your guest sandbox only; guest connector tools are not built yet, so saving a token does not connect it yet.' if guest else 'on EVO.') + ' Nothing connects without you.'
+            support, action, nxt = 'setup', 'Setup', f'Paste your own scoped {label} token below. Stored encrypted ' + ('in your guest sandbox only.' if guest else 'on EVO.') + ' Nothing connects without you.'
         elif name == 'canvas':
             support, action, nxt = 'coming', 'Coming', 'Not built yet: needs your Canvas instance address plus a token flow. No fake connect.'
         elif name == 'github':
@@ -420,7 +429,7 @@ def connector_catalog_rows(guest=False, guest_connected=()):
             # whatever the underlying ready/setup category is.
             nxt = (state + '. ' + ('Re-save a token below to '
                    'verify it live, or Disconnect to remove it.'
-                   if support == 'setup' and not guest else
+                   if support == 'setup' else
                    'Browser connect is separate; the API token '
                    'stays unverified until verified live.'
                    if not guest else ''))
@@ -688,6 +697,120 @@ def _connector_disconnect(args):
 
 
 
+
+def _guest_tokens_from_workspace(workspace):
+    """Decrypt guest sandbox connector tokens. Values stay internal."""
+    try:
+        from cryptography.fernet import Fernet
+        ws = Path(workspace)
+        kp, sp = ws / '.connector-key', ws / '.connectors.enc'
+        if not kp.exists() or not sp.exists():
+            return {}
+        raw = json.loads(Fernet(kp.read_bytes()).decrypt(sp.read_bytes()))
+        out = {}
+        for k, v in (raw or {}).items():
+            out[str(k).lower()] = v.get('token') if isinstance(v, dict) else v
+        return {k: v for k, v in out.items() if v}
+    except Exception:
+        return {}
+
+def _format_connector_result(service, action, payload):
+    """Tidy numbered summaries for common read actions; JSON otherwise."""
+    try:
+        data = json.loads(payload)
+    except Exception:
+        return payload[:8000]
+    if service == 'github' and action == 'repos' and isinstance(data, list):
+        if not data:
+            return 'GitHub repos: none found for this account.'
+        lines = [f'GitHub repos ({len(data)} shown):']
+        for i, r in enumerate(data[:30], 1):
+            lines.append(f"{i}. {r.get('full_name') or r.get('name')} "
+                         f"({'private' if r.get('private') else 'public'})"
+                         + (f" — {r.get('description')}" if r.get('description') else ''))
+        return '\n'.join(lines)
+    if service == 'github' and action == 'user' and isinstance(data, dict):
+        return ('GitHub account: ' + str(data.get('login') or '?')
+                + f" · public repos {data.get('public_repos')} · "
+                + f"private repos {data.get('total_private_repos')}")
+    if service == 'gmail' and action == 'profile' and isinstance(data, dict):
+        return ('Gmail account: ' + str(data.get('emailAddress') or '?')
+                + f" · messages {data.get('messagesTotal')} · "
+                + f"threads {data.get('threadsTotal')}")
+    if service == 'gmail' and action == 'messages' and isinstance(data, dict):
+        msgs = data.get('messages') or []
+        return ('Gmail messages: ' + str(len(msgs)) + ' ids shown'
+                + (': ' + ', '.join(str(m.get('id')) for m in msgs[:10]) if msgs else ''))
+    if service == 'google_calendar' and action == 'calendars' and isinstance(data, dict):
+        items = data.get('items') or []
+        lines = [f'Google calendars ({len(items)}):']
+        for i, c in enumerate(items[:30], 1):
+            lines.append(f"{i}. {c.get('summary') or c.get('id')}")
+        return '\n'.join(lines)
+    if service == 'google_drive' and action == 'files' and isinstance(data, dict):
+        items = data.get('files') or []
+        lines = [f'Google Drive files ({len(items)} shown):']
+        for i, f in enumerate(items[:30], 1):
+            lines.append(f"{i}. {f.get('name') or f.get('id')}")
+        return '\n'.join(lines)
+    return json.dumps(data, indent=2)[:8000]
+
+def connector_api_call(service, action, args=None, workspace=None, guest=False):
+    """Read-only catalog API call with the caller's own token.
+
+    Guest: token from guest sandbox only, never owner credentials.
+    Owner: token from owner credential store. Fixed GET endpoints
+    only; token is used in the Authorization header, never returned.
+    """
+    service = str(service or '').strip().lower()
+    action = str(action or '').strip().lower()
+    args = args if isinstance(args, dict) else {}
+    spec = CONNECTOR_CATALOG.get(service)
+    if not spec or not spec.get('endpoints'):
+        return f'ERROR: {service or "?"} has no API connector tools yet.'
+    endpoints = spec['endpoints']
+    if action not in endpoints:
+        return (f'ERROR: {service} actions: '
+                + ', '.join(sorted(endpoints)) + '.')
+    method, path = endpoints[action]
+    if method.upper() != 'GET':
+        return 'ERROR: connector_api is read-only (GET endpoints only).'
+    if guest:
+        token = _guest_tokens_from_workspace(workspace).get(service)
+        if not token:
+            return (f'Not connected: no {service} token in your guest '
+                    'sandbox. Open Connectors, choose '
+                    + CONNECTOR_DISPLAY.get(service, (service,))[0]
+                    + ', paste your own scoped token, then ask again.')
+    else:
+        token = _catalog_token_value(service)
+        if not token:
+            return f'Not connected: no {service} token stored for owner.'
+    url = spec['base_url'].rstrip('/') + path
+    query = {}
+    for k, v in args.items():
+        if '{' + k + '}' in url:
+            url = url.replace('{' + k + '}', urllib.parse.quote(str(v), safe=''))
+        elif v not in (None, ''):
+            query[k] = v
+    if '{' in url:
+        return 'ERROR: missing path parameter for ' + service + ' ' + action + '.'
+    if service == 'github' and action == 'repos':
+        query.setdefault('per_page', '30')
+        query.setdefault('sort', 'updated')
+    if query:
+        url += '?' + urllib.parse.urlencode(query)
+    result = _http_call('GET', url, None,
+                        {'Authorization': 'Bearer ' + str(token),
+                         'Accept': 'application/json'})
+    head, _, body = result.partition('\n')
+    if not head.startswith('HTTP 2'):
+        return _redact(head + '\n' + body[:1000])
+    return _format_connector_result(service, action, body)
+
+def _connector_api(args):
+    return 'ERROR: connector_api needs agent context (guest sandbox or owner).'
+
 _VERIFY_ENDPOINTS = {
     'github': ('https://api.github.com/user', 'Bearer'),
     'huggingface': ('https://huggingface.co/api/whoami-v2', 'Bearer'),
@@ -726,6 +849,7 @@ def init_tools(tools_list):
     TOOLS = tools_list
     _connector_reg.register('connector_catalog', 'List the connectors catalog (every service, ready/setup/coming) and connection status.', {}, [], _connector_catalog)
     _connector_reg.register('connector_connect', 'Connect a catalog service by name: registers its tools if a token is stored, else prints the honest auth steps. Approval required.', {'name': 'Catalog name, e.g. github'}, ['name'], _connector_connect)
+    _connector_reg.register('connector_api', 'Read-only connected-service API: service + action (github user/repos/repo, gmail profile/messages/message, google_calendar calendars/events, google_drive files/file, facebook/messenger me, cloudflare accounts/zones, huggingface whoami/models). Guests use only their own sandbox token; owner uses owner token. args_json for path/query params.', {'service': 'Catalog name, e.g. github', 'action': 'Endpoint action, e.g. repos', 'args_json': 'Optional JSON object of path/query params'}, ['service', 'action'], _connector_api)
     _connector_reg.register('connector_disconnect', 'Disconnect a catalog service: deletes its encrypted token and tools. Approval required.', {'name': 'Catalog name'}, ['name'], _connector_disconnect)
     for _cat_name in list(CONNECTOR_CATALOG):
         try:

@@ -873,26 +873,43 @@ def _guest_token_store(invite):
         key_path.write_bytes(Fernet.generate_key()); key_path.chmod(0o600)
     return Fernet(key_path.read_bytes()), store_path
 
-def guest_connector_tokens(invite):
+def _guest_connector_raw(invite):
     try:
         f, store_path = _guest_token_store(invite)
         if not store_path.exists(): return {}
-        return json.loads(f.decrypt(store_path.read_bytes()))
+        raw = json.loads(f.decrypt(store_path.read_bytes()))
+        return raw if isinstance(raw, dict) else {}
     except Exception:
         return {}
 
-def save_guest_connector_token(invite, name, token):
+def guest_connector_tokens(invite):
+    out = {}
+    for k, v in _guest_connector_raw(invite).items():
+        out[k] = v.get('token') if isinstance(v, dict) else v
+    return {k: v for k, v in out.items() if v}
+
+def guest_connector_verified(invite):
+    return {k for k, v in _guest_connector_raw(invite).items()
+            if isinstance(v, dict) and v.get('verified') is True}
+
+def save_guest_connector_token(invite, name, token, verified=None):
     f, store_path = _guest_token_store(invite)
-    tokens = guest_connector_tokens(invite); tokens[name] = token
-    store_path.write_bytes(f.encrypt(json.dumps(tokens).encode())); store_path.chmod(0o600)
+    raw = _guest_connector_raw(invite)
+    raw[name] = {'token': token, 'verified': verified is True}
+    store_path.write_bytes(f.encrypt(json.dumps(raw).encode())); store_path.chmod(0o600)
 
 def save_guest_connector_tokens(invite, tokens):
     f, store_path = _guest_token_store(invite)
     store_path.write_bytes(f.encrypt(json.dumps(tokens).encode())); store_path.chmod(0o600)
 
+def remove_guest_connector_token(invite, name):
+    f, store_path = _guest_token_store(invite)
+    raw = _guest_connector_raw(invite); raw.pop(name, None)
+    store_path.write_bytes(f.encrypt(json.dumps(raw).encode())); store_path.chmod(0o600)
+
 def _guest_connectors(invite):
     import connectors as _c
-    return _c.connector_catalog_rows(guest=True, guest_connected=set(guest_connector_tokens(invite)))
+    return _c.connector_catalog_rows(guest=True, guest_connected=set(guest_connector_tokens(invite)), guest_verified=guest_connector_verified(invite))
 
 def _dashboard(role='owner', invite=''):
     tasks, goals = [], []
@@ -1789,7 +1806,7 @@ def serve(agent_factory, port=8765, workspace=None):
                 if verified is False:
                     return self._send(400, {'error': detail + ' — token not stored'})
                 if role == 'guest':
-                    save_guest_connector_token(invite, name, token)
+                    save_guest_connector_token(invite, name, token, verified=verified)
                 else:
                     import memory as _mem
                     _mem.store_credential(name.upper() + '_TOKEN', token)
@@ -1803,12 +1820,16 @@ def serve(agent_factory, port=8765, workspace=None):
                     _conn._catalog_register(name)
                 if role == 'guest':
                     return self._send(200, {
-                        'ok': True, 'name': name, 'connected': False,
+                        'ok': True, 'name': name,
+                        'connected': verified is True,
                         'verified': verified,
-                        'detail': 'Token saved encrypted in your guest '
-                                  'sandbox. Guest connector tools are '
-                                  'not built yet, so this is not '
-                                  'connected yet. ' + str(detail)})
+                        'detail': ('Connected. Token verified live and '
+                                   'saved encrypted in your guest '
+                                   'sandbox; ask Evo to use it.'
+                                   if verified is True else
+                                   'Token saved encrypted in your guest '
+                                   'sandbox but unverified — not proven '
+                                   'connected. ' + str(detail))})
                 return self._send(200, {
                     'ok': True, 'name': name,
                     'connected': verified is True,
@@ -1822,9 +1843,7 @@ def serve(agent_factory, port=8765, workspace=None):
                 if name not in _conn.CONNECTOR_CATALOG:
                     return self._send(400, {'error': 'unknown connector'})
                 if role == 'guest':
-                    tokens = guest_connector_tokens(invite)
-                    tokens.pop(name, None)
-                    save_guest_connector_tokens(invite, tokens)
+                    remove_guest_connector_token(invite, name)
                     return self._send(200, {'ok': True, 'name': name, 'connected': False})
                 return self._send(200, {'ok': True, 'name': name, 'connected': False,
                                         'detail': _conn.disconnect_connector(name)})
