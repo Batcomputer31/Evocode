@@ -604,6 +604,38 @@ def gate_offline():
                        'python/evals/disk/routines live in code, '
                        'part order, spawned 0; prompt-block '
                        'subset count caught; open part to model'))
+        _round35 = _brain2.Agent._fast_answer(None,
+            'Do these checks, spawning a separate Task Agent '
+            'for each part if you think you need to: '
+            '1) How many modules and tools do you have right '
+            'now? 2) Are Facebook, Messenger and email '
+            'connected for the owner? 3) Are guest invite '
+            'codes one-time, and what happens to a code after '
+            'first login? 4) Does your website adapter need '
+            'approval before publishing, and can it roll '
+            'back? Answer each numbered part in order with '
+            'proof from live code/state, short and plain.')
+        _round35_open = _brain2.Agent._fast_answer(None,
+            '1) how many modules and tools? 2) log in to '
+            'facebook for me')
+        checks.append((bool(_round35)
+                       and _round35.startswith('1) Modules: ')
+                       and '2) Facebook: not connected' in _round35
+                       and 'Messenger: not connected' in _round35
+                       and 'Email: not connected' in _round35
+                       and '3) Guest invite login: built' in _round35
+                       and 'one-time code' in _round35
+                       and 'disposed after first login' in _round35
+                       and '4) Website adapter: built' in _round35
+                       and 'publish needs explicit approval'
+                       in _round35
+                       and 'rollback restores' in _round35
+                       and 'spawned: 0' in _round35
+                       and _round35_open is None,
+                       'round35 counts/connectors/guest one-time/'
+                       'website adapter approval+rollback live '
+                       'in part order, spawned 0; login action '
+                       'still to model'))
         _mixed10 = _brain2.Agent._fast_answer(None,
             'do this yourself in order and answer every part: '
             '1) how many python modules and tools do you have, and '

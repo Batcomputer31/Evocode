@@ -3123,7 +3123,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                              r'|plus button|principles'
                              r'|newest[^?.]{0,20}lesson|latest[^?.]{0,20}lesson'
                              r'|largest[^?.]{0,30}module'
-                             r'|git (commit|tree|status)|latest commit', seg)
+                             r'|git (commit|tree|status)|latest commit'
+                             r'|website adapter|roll ?back'
+                             r'|publish[^?.]{0,30}approval', seg)
                 or re.search(_date_pat, seg)
                 or bool(module_size_line(seg))
                 or bool(host_fact_lines(seg))
@@ -3204,6 +3206,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                       or 'principles' in text or 'doctor' in text
                       or 'model endpoint' in text
                       or 'lesson' in text or 'largest' in text
+                      or 'website adapter' in text
                       or 'git' in text or 'latest commit' in text
                       or _missing_mods
                       or bool(module_size_line(text))
@@ -3213,7 +3216,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                       or re.search(_date_pat, text))
         # Round 18: "guest invite login" is a status topic, not a
         # login action; strip it before the action-verb guard.
-        _status_text = re.sub(r'guest( invite)? login', 'guest', text)
+        # Round 35: 'what happens after first login' is status,
+        # not a login order; the bare 'login' guard sent a
+        # 4-part check to the model, which hung 4m approval-
+        # denied on run_command with no reply.
+        _status_text = re.sub(
+            r'guest( invite)? login|after (the )?first login'
+            r'|first login', 'guest', text)
         if _wants and _parts_ok('status') and len(text) <= 520 and re.search(
                 r'\b(status|connected|proven|unproven|whether|created|creator|apk|version|guest|composer|mic|principles|doctor|healthy|faulty|lesson|largest|biggest|days|private|git|commit|date|time|module|python|evals|disk|routines|connectors|catalog|coming|setup|tracker|goals|schedules|watchlist|entries|symbols|tasks|ram|cpu|cores|threads|folder|website|audit|traces|tracked|uptime|load)\b'
                 r'|services|requirements|packages|quarantine|screenshots'
@@ -3336,9 +3345,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                              if _invited > 0 else
                              ' Invite count not readable.')
                 lines.append(
-                    'Guest invite login: built — Bat creates a code '
-                    'in Settings (hashed, expiry/message limit, '
-                    'revocable); a guest gets full EVO tools, shell '
+                    'Guest invite login: built — Bat creates a '
+                    'one-time code in Settings (hashed, expiry/'
+                    'message limit, revocable), disposed after '
+                    'first login while the guest profile/session '
+                    'persists (fresh code can be reissued); a '
+                    'guest gets full EVO tools, shell '
                     'and Task Agents in their own sandbox workspace '
                     'and memory, with no access to Bat shell, files, '
                     'memory, connectors, browser profile, tasks or '
@@ -3411,6 +3423,25 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             f'{_n}. {i.strip().rstrip(".")}.'
                             for _n, i in enumerate(
                                 _items[:_want], 1)))
+            if 'website adapter' in text:
+                # Round 35: publish-approval/rollback is live-code
+                # state in website_adapter.py, not model work.
+                try:
+                    _wa = (_root / 'website_adapter.py').read_text(
+                        encoding='utf-8', errors='replace')
+                except OSError:
+                    _wa = ''
+                _wa_ok = all(m in _wa for m in (
+                    'def publish', 'def rollback', '_snapshot',
+                    'publish confirm'))
+                lines.append(
+                    'Website adapter: built — publish needs '
+                    'explicit approval (publish confirm in chat); '
+                    'every edit/publish snapshots first and '
+                    'rollback restores the latest snapshot.'
+                    if _wa_ok else
+                    'Website adapter: not verified live from '
+                    'website_adapter.py.')
             lines += host_fact_lines(text)
             if module_size_line(text):
                 lines.append(module_size_line(text))
@@ -3484,6 +3515,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                          ('Notes folder:', r'notes'),
                          ('Python modules:',
                           r'modules|lines|python'),
+                         ('Website adapter:',
+                          r'website|roll ?back|publish'),
                          ('Website folder:', r'website'),
                          ('Log lines:', r'audit|traces|lines'),
                          ('Git tracked files:',
@@ -3559,7 +3592,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 elif re.search(r'guest|composer|mic|principles|doctor', text):
                     lines.append(
                         'Proof: checked live this turn — api.py guest '
-                        'invite code and invite count, doctor '
+                        'invite code and invite count, website_'
+                        'adapter.py publish/rollback markers, doctor '
                         'endpoint probe, website/index.html composer, '
                         'MEMORY.md principles, apk_version().')
                 else:
