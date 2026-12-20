@@ -137,6 +137,31 @@ def run_suite(seed=None, write=True):
         return ok, f'4 parallel fast answers ok={ok}'
     checks.append(_check('concurrency light', concurrency))
 
+    def tonight():
+        files = {p.name for p in BASE.glob('*.py')}
+        html = (BASE / 'website' / 'index.html').read_text(errors='replace')
+        brain_t = (BASE / 'brain.py').read_text(errors='replace')
+        mem_t = (BASE / 'MEMORY.md').read_text(errors='replace')
+        need = {
+            'face': (BASE / 'website' / 'face.html').exists(),
+            'pip+credentials': 'credential_window' in brain_t,
+            'connectors': 'connector_catalog' in brain_t,
+            'onboarding': 'onboarding.py' in files,
+            'one-time': 'redeem_guest_code' in (BASE / 'api.py').read_text(errors='replace'),
+            'signature': 'sign_pdf' in (BASE / 'files.py').read_text(errors='replace'),
+            'website': 'website_adapter.py' in files,
+            'imagegen': 'imagegen.py' in files,
+            'vision': 'vision' in brain_t.lower(),
+            'codemap': 'codemap.py' in files,
+            'selfmaintain': 'selfmaintain.py' in files,
+            'guest-ui': 'Guest invites' in html,
+            'labx': 'LabX' in mem_t,
+            'numbered': 'numbered' in brain_t.lower(),
+        }
+        missing = [k for k, v in need.items() if not v]
+        return not missing, f"tonight surfaces missing={missing}"
+    checks.append(_check('tonight checklist surfaces', tonight))
+
     passed = sum(c['ok'] for c in checks)
     result = {'at': now.isoformat(timespec='seconds'), 'seed': seed,
               'passed': passed, 'total': len(checks),

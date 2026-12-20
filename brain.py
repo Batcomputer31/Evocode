@@ -1908,7 +1908,7 @@ def remember_instruction(prompt, memory_path):
     return (('Stored in memory: ' if added else 'Already in memory: ')
             + note + '\nProof: read back from MEMORY.md this turn.')
 
-def identity_answer(prompt, agent_name='Evo', guest=False):
+def identity_answer(prompt, agent_name='Evo', guest=False, theme=''):
     """Identity/portfolio facts, fast: single source onboarding.py."""
     text = ' '.join(str(prompt or '').lower().split())
     if len(text) > 220 or _INSTRUCTION_RE.search(text):
@@ -1932,6 +1932,8 @@ def identity_answer(prompt, agent_name='Evo', guest=False):
         elif ('built on' in text or 'stack' in text) and 'who' not in text and 'how long' not in text:
             text_out = (f"I'm {name}, built on Linux and Python, "
                         "running locally on Bat's own machine.")
+        if theme and ('colour' in text or 'color' in text or 'theme' in text):
+            text_out += f' My name is {name} and my colour theme is {theme}.'
         if guest:
             return text_out
         return (text_out + '\nProof: onboarding.py '
@@ -2975,7 +2977,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         only, short prompt, no action words — anything else goes to
         the model. Facts come from live code, never memory."""
         _ident = identity_answer(prompt, getattr(self, 'agent_name', 'Evo'),
-                                guest=bool(getattr(self, 'guest', False)))
+                                guest=bool(getattr(self, 'guest', False)),
+                                theme=getattr(self, 'theme_colour', ''))
         if _ident:
             return _ident
         # Research prompts are never fast-answered: they need live

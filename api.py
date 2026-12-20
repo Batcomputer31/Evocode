@@ -550,6 +550,8 @@ def _start_job(agent_factory, prompt, history=None, role='owner', invite='', own
                     import onboarding as _onb
                     agent.agent_name, agent.call_them = _onb.identity(
                         guest_workspace(invite))
+                    agent.theme_colour = _onb.load_profile(
+                        guest_workspace(invite)).get('theme_colour', '')
                 except Exception:
                     pass
             agent.run(prompt)
@@ -1630,6 +1632,18 @@ def serve(agent_factory, port=8765, workspace=None):
                     ok, err = consume_guest_message(invite)
                     if not ok:
                         return self._send(429, {'error': err})
+                # Owner chat: generate/list/revoke guest codes easily.
+                if role == 'owner':
+                    _gm = re.match(r'(?i)(?:please )?(?:generate|create|make) (?:a )?(?:one-time )?guest code(?: for (.+?))?(?:,? (\d+) messages?)?(?:,? (\d+) hours?)?[.!]?$', prompt)
+                    if _gm:
+                        _made = create_guest_invite((_gm.group(1) or 'Guest').strip(), int(_gm.group(3) or 24), int(_gm.group(2) or 50))
+                        return self._send(202, {'job': _start_static_job(
+                            'One-time guest code for ' + _made['label'] + ' (' + str(_made['max_messages']) + ' messages):\n' + _made['code'] + '\nShare this one code only. It is disposed after first login; their profile then persists.',
+                            role=role, invite=invite, owner_key=self._owner())})
+                    if re.match(r'(?i)(?:list|show) guest codes[.!]?$', prompt):
+                        _rows = list_guest_invites()
+                        _out = '\n'.join(f"{i+1}. {r['label']} — {'revoked' if r['revoked'] else 'active' if r['active'] else 'ended'}, code {'unused' if r.get('code_active') else 'used/legacy'}, {r['used']}/{r['max_messages']} messages" for i, r in enumerate(_rows)) or 'No guest codes yet.'
+                        return self._send(202, {'job': _start_static_job(_out, role=role, invite=invite, owner_key=self._owner())})
                 # Website adapter: connected-site talk is deterministic
                 # (connect/adapt/preview/publish-confirm/rollback), so a
                 # website owner never waits on the model to change a
