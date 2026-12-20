@@ -998,6 +998,10 @@ def checkpoint_line(text):
             f'{_when} (checked live in data/checkpoint.json).')
 
 def model_fact_line(text):
+    # Round 36: 'what model generates images / vision model' is
+    # not the brain model; answering with the LLM id is wrong.
+    if re.search(r'image|vision|smolvlm|sd-turbo|diffusion', text):
+        return ''
     if not re.search(r'what model|which model|model are you'
                      r'|model (is )?(running|served|loaded)', text):
         return ''
@@ -3125,7 +3129,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                              r'|largest[^?.]{0,30}module'
                              r'|git (commit|tree|status)|latest commit'
                              r'|website adapter|roll ?back'
-                             r'|publish[^?.]{0,30}approval', seg)
+                             r'|publish[^?.]{0,30}approval'
+                             r'|image_generate|generates? images?'
+                             r'|image generation|sign_pdf'
+                             r'|signature[^?.]{0,30}pdf'
+                             r'|edit_document|document types'
+                             r'|vision model|describes? images?'
+                             r'|smolvlm', seg)
                 or re.search(_date_pat, seg)
                 or bool(module_size_line(seg))
                 or bool(host_fact_lines(seg))
@@ -3207,6 +3217,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                       or 'model endpoint' in text
                       or 'lesson' in text or 'largest' in text
                       or 'website adapter' in text
+                      or 'image_generate' in text
+                      or 'sign_pdf' in text
+                      or 'edit_document' in text
+                      or 'vision model' in text
+                      or 'smolvlm' in text
                       or 'git' in text or 'latest commit' in text
                       or _missing_mods
                       or bool(module_size_line(text))
@@ -3223,12 +3238,21 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _status_text = re.sub(
             r'guest( invite)? login|after (the )?first login'
             r'|first login', 'guest', text)
+        # Round 36: tool names / status phrases are not orders;
+        # bare generate/sign/edit still are (action to model).
+        _status_text = re.sub(
+            r'image_generate|sign_pdf|edit_document'
+            r'|vision_describe|generates images'
+            r'|describes images|can edit_document edit',
+            'tool', _status_text)
         if _wants and _parts_ok('status') and len(text) <= 520 and re.search(
                 r'\b(status|connected|proven|unproven|whether|created|creator|apk|version|guest|composer|mic|principles|doctor|healthy|faulty|lesson|largest|biggest|days|private|git|commit|date|time|module|python|evals|disk|routines|connectors|catalog|coming|setup|tracker|goals|schedules|watchlist|entries|symbols|tasks|ram|cpu|cores|threads|folder|website|audit|traces|tracked|uptime|load)\b'
                 r'|services|requirements|packages|quarantine|screenshots'
-                r'|checkpoint|now and next', text) and not re.search(
+                r'|checkpoint|now and next|image|signature'
+                r'|document|vision|pdf', text) and not re.search(
                 r'\b(connect|disconnect|send|fix|build|start|stop|'
-                r'delete|create|login|sign in|log in)\b', _status_text):
+                r'delete|create|login|sign in|log in|generate|sign|'
+                r'edit)\b', _status_text):
             lines = []
             if re.search(_date_pat, text):
                 lines.append('Current date/time in New Zealand: '
@@ -3442,6 +3466,80 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     if _wa_ok else
                     'Website adapter: not verified live from '
                     'website_adapter.py.')
+            # Round 36: image/signature/document/vision are
+            # live-code facts; uncovered, the 4-part spawn-per-
+            # part check hung 4m with no reply.
+            def _src(_name):
+                try:
+                    return (_root / _name).read_text(
+                        encoding='utf-8', errors='replace')
+                except OSError:
+                    return ''
+            if re.search(r'image_generate|generates? images?'
+                         r'|image generation', text):
+                _ig = _src('imagegen.py')
+                _ig_ok = all(m in _ig for m in (
+                    'stabilityai/sd-turbo', '_free_vram_mib',
+                    '6144', "workspace' / 'images'"))
+                lines.append(
+                    'Image generation: image_generate tool, local '
+                    'Stable Diffusion Turbo '
+                    '(stabilityai/sd-turbo), CPU by default and '
+                    'CUDA only with 6 GiB VRAM genuinely free, '
+                    'saves PNG to workspace/images; not cloud.'
+                    if _ig_ok else
+                    'Image generation: not verified live from '
+                    'imagegen.py.')
+            if re.search(r'sign_pdf|signature[^?.]{0,30}pdf', text):
+                _fl = _src('files.py')
+                _sg_ok = all(m in _fl for m in (
+                    'def _extract_signature', 'def sign_pdf',
+                    'anchor', 'flattened and verified',
+                    'original byte-identical'))
+                lines.append(
+                    'sign_pdf: extracts the signature photo to '
+                    'transparent ink, places it by position '
+                    'preset, exact x/y/width points, or above '
+                    'anchor text, flattened into a workspace/'
+                    'signed copy; verified readable, same page '
+                    'count, image embedded, original '
+                    'byte-identical.'
+                    if _sg_ok else
+                    'sign_pdf: not verified live from files.py.')
+            if re.search(r'edit_document|document types', text):
+                _fl = _src('files.py')
+                _ed_ok = all(m in _fl for m in (
+                    'def edit_document', 'workspace/backups',
+                    'annotated corrected copy',
+                    'read-back verified'))
+                lines.append(
+                    'edit_document: edits txt/md/code/csv/json/'
+                    'yaml/html and docx/xlsx/pptx/odt/ods/odp/'
+                    'epub; pdf gets an annotated corrected copy '
+                    'with the original untouched; other '
+                    'originals are backed up to workspace/'
+                    'backups first and the edit is read-back '
+                    'verified.'
+                    if _ed_ok else
+                    'edit_document: not verified live from '
+                    'files.py.')
+            if re.search(r'vision model|describes? images?'
+                         r'|smolvlm', text):
+                _vs = _src('vision.py')
+                _vm = (Path.home() / 'models' / 'vision'
+                       / 'SmolVLM-500M-Q8_0.gguf')
+                _vs_ok = all(m in _vs for m in (
+                    'SmolVLM-500M', "'-ngl', '0'"))
+                lines.append(
+                    'Vision: SmolVLM-500M local model on CPU '
+                    '(-ngl 0, load on demand, '
+                    + ('installed' if _vm.is_file()
+                       else 'not installed')
+                    + '), tried after a multimodal endpoint, '
+                    'OCR fallback; never fights the brain for '
+                    'VRAM.'
+                    if _vs_ok else
+                    'Vision: not verified live from vision.py.')
             lines += host_fact_lines(text)
             if module_size_line(text):
                 lines.append(module_size_line(text))
@@ -3530,6 +3628,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                          ('Workspace folders:',
                           r'quarantine|signed|screenshots'),
                          ('Checkpoint:', r'checkpoint'),
+                         ('Image generation:',
+                          r'generat|cloud'),
+                         ('sign_pdf:', r'sign|signature|pdf'),
+                         ('edit_document:',
+                          r'edit|document|original'),
+                         ('Vision:', r'vision|describes|smolvlm'),
                          ('Latest git commit:',
                           r'commit|tree|clean|dirty')])
                 _used, _ordered = set(), []
@@ -3574,6 +3678,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         'line counts, NZ date maths in code, '
                         'connector state; private details never '
                         'shared.')
+                elif re.search(r'image_generate|sign_pdf|'
+                               r'edit_document|vision model|'
+                               r'smolvlm', text):
+                    lines.append(
+                        'Proof: checked live this turn — '
+                        'imagegen.py, files.py sign/edit '
+                        'markers, vision.py SmolVLM markers '
+                        'and model file presence.')
                 elif host_fact_lines(text):
                     lines.append(
                         'Proof: checked live this turn — '

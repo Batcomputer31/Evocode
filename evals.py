@@ -636,6 +636,35 @@ def gate_offline():
                        'website adapter approval+rollback live '
                        'in part order, spawned 0; login action '
                        'still to model'))
+        _round36 = _brain2.Agent._fast_answer(None,
+            'Spawn a separate Task Agent for each part and '
+            'report back: 1) What tool generates images, what '
+            'model does it use, and does it run locally or in '
+            'the cloud? 2) How does sign_pdf place a signature '
+            'on a PDF and how is the result verified? '
+            '3) What document types can edit_document edit, '
+            'and what happens to the original file? 4) What '
+            'local vision model describes images, and does it '
+            'run on CPU or GPU?')
+        _round36_open = _brain2.Agent._fast_answer(None,
+            '1) how many modules and tools? 2) generate an '
+            'image of a cat for me')
+        checks.append((bool(_round36)
+                       and _round36.startswith(
+                           '1) Image generation: ')
+                       and 'sd-turbo' in _round36
+                       and 'not cloud' in _round36
+                       and '2) sign_pdf:' in _round36
+                       and 'byte-identical' in _round36
+                       and '3) edit_document:' in _round36
+                       and 'workspace/backups' in _round36
+                       and '4) Vision: SmolVLM-500M' in _round36
+                       and 'CPU' in _round36
+                       and 'spawned: 0' in _round36
+                       and _round36_open is None,
+                       'round36 image/sign/edit/vision live in '
+                       'part order, spawned 0; generate action '
+                       'still to model'))
         _mixed10 = _brain2.Agent._fast_answer(None,
             'do this yourself in order and answer every part: '
             '1) how many python modules and tools do you have, and '
