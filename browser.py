@@ -14,7 +14,8 @@ from pathlib import Path
 from connectors import _TOR
 from security import _public_url
 
-_BROWSER_SESSION_SERVICES = ('facebook', 'messenger')
+_BROWSER_SESSION_SERVICES = ('gmail', 'google_calendar', 'google_drive',
+    'facebook', 'messenger', 'instagram', 'spotify', 'whatsapp', 'github', 'youtube')
 
 def _browser_sessions_file():
     return os.path.expanduser(os.environ.get('EVO_BROWSER_SESSIONS_FILE') or
@@ -101,7 +102,8 @@ def _live_public():
            ('active', 'activity', 'tool', 'url', 'title', 'tabs', 'shot_ts')}
     out.update(route=_route_label(), tor=bool(_TOR[0]),
                has_shot=bool(_LIVE.get('shot')) or _live_shot_file().is_file(),
-               takeover=takeover_status())
+               takeover=takeover_status(),
+               credential=credential_status())
     return out
 
 def _write_live(shot=None):
@@ -435,8 +437,31 @@ def browser_signup_gmail(first='EVO', last='Agent', username=''):
                   'then email tools are wired.')
     return _b_call(f, timeout=120)
 
-_CONNECT_URLS = {'facebook': 'https://www.facebook.com/login',
-                 'messenger': 'https://www.messenger.com/login'}
+_CONNECT_URLS = {
+    'gmail': 'https://mail.google.com/mail/u/0/#inbox',
+    'google_calendar': 'https://calendar.google.com/calendar/u/0/r',
+    'google_drive': 'https://drive.google.com/drive/my-drive',
+    'facebook': 'https://www.facebook.com/login',
+    'messenger': 'https://www.messenger.com/login',
+    'instagram': 'https://www.instagram.com/accounts/login/',
+    'spotify': 'https://open.spotify.com/',
+    'whatsapp': 'https://web.whatsapp.com/',
+    'github': 'https://github.com/login',
+    'youtube': 'https://www.youtube.com/',
+}
+# host suffix -> session cookie names (names only, never values)
+_SERVICE_HOSTS = {
+    'gmail': ('mail.google.com',), 'google_calendar': ('calendar.google.com',),
+    'google_drive': ('drive.google.com',), 'youtube': ('youtube.com',),
+    'instagram': ('instagram.com',), 'spotify': ('open.spotify.com',),
+    'whatsapp': ('web.whatsapp.com',), 'github': ('github.com',),
+}
+_SERVICE_COOKIES = {
+    'gmail': {'sid', 'hsid', 'ssid'}, 'google_calendar': {'sid', 'hsid', 'ssid'},
+    'google_drive': {'sid', 'hsid', 'ssid'}, 'youtube': {'sid', 'hsid', 'ssid', 'login_info'},
+    'instagram': {'sessionid', 'ds_user_id'}, 'spotify': {'sp_dc'},
+    'whatsapp': {'wa_ul', 'wa_lang_pref'}, 'github': {'user_session', 'logged_in'},
+}
 _CONNECT_SIGNALS_JS = """() => {
   const checks = {profile: '[aria-label="Your profile"]',
     notifications: '[aria-label="Notifications"]',
@@ -463,14 +488,22 @@ def _service_logged_in(service, url, cookie_names=(), signals=()):
                 or host == 'facebook.com' or host.endswith('.facebook.com')):
             return False
         wanted = {'chats', 'new_message', 'search_messenger', 'profile', 'logout'}
+    elif service in _SERVICE_HOSTS:
+        if not any(host == h or host.endswith('.' + h) for h in _SERVICE_HOSTS[service]):
+            return False
+        wanted = set()
     else:
         return False
     if any(seg in path for seg in ('/login', '/checkpoint', '/recover',
-                                    '/two_step', '/two-factor', '/authentication')):
+                                    '/two_step', '/two-factor', '/authentication',
+                                    '/accounts/login', '/signin')):
         return False
-    if 'c_user' in {str(c).lower() for c in cookie_names}:
-        return True
-    return len(wanted & {str(x) for x in signals}) >= 2
+    names = {str(c).lower() for c in cookie_names}
+    if service in ('facebook', 'messenger'):
+        if 'c_user' in names:
+            return True
+        return len(wanted & {str(x) for x in signals}) >= 2
+    return bool(_SERVICE_COOKIES.get(service, set()) & names)
 
 def _facebook_logged_in(url, cookie_names=(), signals=()):
     return _service_logged_in('facebook', url, cookie_names, signals)
@@ -555,7 +588,7 @@ def browser_connect(service, announce=None, timeout_s=None):
     never read, typed or stored. Session stays in the browser profile."""
     service = str(service).strip().lower()
     if service not in _CONNECT_URLS:
-        raise ValueError('Guided connect: facebook or messenger.')
+        raise ValueError('Guided connect: ' + ', '.join(_CONNECT_URLS) + '.')
     if timeout_s is None:
         try: timeout_s = int(os.environ.get('EVO_CONNECT_TIMEOUT') or 600)
         except ValueError: timeout_s = 600
@@ -744,7 +777,7 @@ def takeover_start(service, owner, url_override=None, timeout_s=None):
     service = str(service or '').strip().lower()
     mock = service == 'mock' and os.environ.get('EVO_BROWSER_CONNECT_MOCK') == '1'
     if service not in _CONNECT_URLS and not mock:
-        raise ValueError('Connect: facebook or messenger.')
+        raise ValueError('Connect: ' + ', '.join(_CONNECT_URLS) + '.')
     if not owner:
         raise ValueError('owner required')
     if timeout_s is None:
@@ -870,6 +903,105 @@ def takeover_input(session_id, owner, seq, action):
             _TAKEOVER['focused_type'] = focused
     state = _takeover_check_once()
     return {'state': state}
+
+
+# ---- private credential window: owner types, model never sees values ----
+_CRED = {'id': '', 'service': '', 'label': '', 'url': '', 'owner': '',
+         'expires': 0.0, 'result': '', 'done': False}
+_CRED_LOCK = threading.RLock()
+
+def credential_status():
+    with _CRED_LOCK:
+        c = dict(_CRED)
+    active = bool(c['id'] and c['expires'] > time.time() and not c['done'])
+    return {'active': active, 'session': c['id'] if active else '',
+            'service': c['service'] if active else '',
+            'label': c['label'] if active else '',
+            'url': c['url'] if active else '',
+            'expires_in': max(0, int(c['expires'] - time.time())) if active else 0,
+            'result': c['result'], 'done': bool(c['done'])}
+
+def credential_request_start(service, owner, label='', url=''):
+    service = re.sub(r'[^a-z0-9_-]', '', str(service or '').strip().lower())[:40]
+    if not service or not owner:
+        raise ValueError('service and owner required')
+    if url:
+        _b_check_url(str(url))
+    with _CRED_LOCK:
+        _CRED.update(id=secrets.token_urlsafe(24), service=service,
+                     label=str(label or service)[:80], url=str(url or '')[:500],
+                     owner=owner, expires=time.time() + 600,
+                     result='', done=False)
+        session = _CRED['id']
+    _live_activity('credential_window', True)
+    return {'session': session, 'state': credential_status()}
+
+def _cred_fill(username, password):
+    """Fill current page login form in browser thread. Values stay in
+    this call frame only; returns True if a password field was filled."""
+    def f(page):
+        p = page()
+        pw = p.locator('input[type="password"]').first
+        if pw.count() == 0:
+            return False
+        if username:
+            user = p.locator('input[type="email"], input[name*="user" i], '
+                             'input[name*="email" i], input[type="text"]').first
+            if user.count():
+                user.fill(username)
+        pw.fill(password)
+        btn = p.locator('button[type="submit"], input[type="submit"], '
+                        'button:has-text("Log in"), button:has-text("Sign in")').first
+        if btn.count():
+            btn.click(timeout=5000)
+        else:
+            pw.press('Enter')
+        p.wait_for_timeout(1200)
+        return True
+    return bool(_b_call(f, timeout=30))
+
+def credential_submit(session_id, owner, username, password, save=True):
+    username = str(username or '')[:200]
+    password = str(password or '')[:500]
+    if not password:
+        raise ValueError('password required')
+    with _CRED_LOCK:
+        c = dict(_CRED)
+        if not c['id'] or c['id'] != session_id or c['owner'] != owner:
+            raise LeaseConflict('Credential window is not yours or has ended.')
+        if c['expires'] <= time.time() or c['done']:
+            raise LeaseConflict('Credential window expired.')
+        service = c['service']
+    filled = False
+    try:
+        if _b_thread is not None and _b_thread.is_alive():
+            filled = _cred_fill(username, password)
+    except Exception:
+        filled = False
+    saved = False
+    if save:
+        import memory as _mem
+        _mem.store_credential(service.upper() + '_LOGIN',
+                              json.dumps({'username': username,
+                                          'password': password}))
+        saved = True
+    result = ('Login submitted privately' if filled else
+              'Saved privately to vault' if saved else 'Received privately')
+    result += ' — EVO never saw the values.'
+    with _CRED_LOCK:
+        _CRED.update(id='', owner='', expires=0.0, result=result, done=True)
+    _live_activity('credential_window', False)
+    return {'ok': True, 'filled': filled, 'saved': saved,
+            'state': credential_status()}
+
+def credential_cancel(session_id, owner):
+    with _CRED_LOCK:
+        if _CRED['id'] != session_id or _CRED['owner'] != owner:
+            raise LeaseConflict('Credential window is not yours or has ended.')
+        _CRED.update(id='', owner='', expires=0.0,
+                     result='Credential entry cancelled.', done=True)
+    _live_activity('credential_window', False)
+    return {'ok': True, 'state': credential_status()}
 
 def browser_run(name, args, ws):
     if takeover_status()['active']:

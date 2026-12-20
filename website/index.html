@@ -976,7 +976,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
 
 
     <section class="view" id="view-connectors"><div class="panel-scroll"><div class="panel">
-      <div class="panel-head"><div><h2>Connectors</h2><p></p></div>
+      <div class="panel-head"><div><h2>Connectors</h2><p>Top ten first — sign in privately, EVO never sees your password.</p></div>
       <div class="spacer"></div><button class="btn" data-refresh type="button">Refresh</button></div>
       <div class="card" id="owner-connect-card" style="margin-bottom:14px"><h3>Facebook / Messenger</h3>
       
@@ -990,7 +990,8 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
       <button class="btn small" data-connector-filter="ready" type="button">Ready</button>
       <button class="btn small" data-connector-filter="setup" type="button">Setup</button>
       <button class="btn small" data-connector-filter="coming" type="button">Coming</button>
-      <button class="btn small" data-connector-filter="connected" type="button">Connected</button></div>
+      <button class="btn small" data-connector-filter="connected" type="button">Connected</button>
+      <button class="btn small" id="connector-show-all" type="button">Show all 57</button></div>
       <div class="grid" id="connectors-grid"></div>
       <div class="panel-head" style="margin-top:30px"><div><h2 style="font-size:22px">Browser</h2><p></p></div></div>
       <div class="grid">
@@ -2612,11 +2613,13 @@ $('camera-capture').onclick = () => {
 
 /* ---------- connectors / browser / tor ---------- */
 let connectorFilter = 'all';
+let connectorShowAll = false;
 function renderConnectors() {
   $('owner-connect-card').style.display = userRole === 'guest' ? 'none' : '';
   const grid = $('connectors-grid'); grid.innerHTML = '';
   const q = ($('connector-search')?.value || '').trim().toLowerCase();
   for (const c of dashboard?.connectors || []) {
+    if (!connectorShowAll && !q && connectorFilter === 'all' && !c.top10) continue;
     if (connectorFilter !== 'all' && c.support !== connectorFilter) continue;
     if (q && !`${c.label} ${c.category} ${c.blurb}`.toLowerCase().includes(q)) continue;
     const card = document.createElement('div'); card.className = 'card connector-card';
@@ -2626,10 +2629,10 @@ function renderConnectors() {
       <p class="blurb">${esc(c.category || '')} · ${esc(c.blurb || '')}</p>
       <p class="connector-next">${esc(c.next || '')}</p>
       ${c.support === 'setup' ? '<div class="connector-next row"><input class="field connector-token" type="password" placeholder="Paste token" autocomplete="off"><button class="btn small green connector-save" type="button">Save token</button></div>' : ''}
-      <div class="connector-foot"><button class="btn small ${c.support === 'ready' && !c.connected ? 'green' : ''}" type="button" ${c.connected || c.support === 'coming' ? 'disabled' : ''}>${esc(c.action || 'Setup')}</button></div>`;
+      <div class="connector-foot">${c.connected ? '<button class="btn small danger connector-disconnect" type="button">Disconnect</button>' : ''}<button class="btn small ${c.support === 'ready' && !c.connected ? 'green' : ''}" type="button" ${c.connected || c.support === 'coming' ? 'disabled' : ''}>${esc(c.action || 'Setup')}</button></div>`;
     const btn = card.querySelector('button');
     btn.onclick = () => {
-      if (c.name === 'facebook' || c.name === 'messenger') {
+      if (c.support === 'ready') {
         const pw = $('connect-password');
         if (!pw.value) { card.classList.add('open'); pw.focus(); $('connect-status').textContent = 'Enter your EVO password, then Connect.'; pw.scrollIntoView({behavior:'smooth', block:'center'}); return; }
         startConnect(c.name); return;
@@ -2645,10 +2648,20 @@ function renderConnectors() {
         input.value = ''; toast(c.label + ' connected'); refreshDashboard(false);
       } catch (e) { toast(e.message); save.disabled = false; }
     };
+    const disc = card.querySelector('.connector-disconnect');
+    if (disc) disc.onclick = async () => {
+      disc.disabled = true;
+      try { await api('/connector-disconnect', {method:'POST', body:JSON.stringify({name:c.name})});
+        toast(c.label + ' disconnected'); refreshDashboard(false);
+      } catch (e) { toast(e.message); disc.disabled = false; }
+    };
     grid.appendChild(card);
   }
 }
 $('connector-search').addEventListener('input', renderConnectors);
+$('connector-show-all').onclick = () => { connectorShowAll = !connectorShowAll;
+  $('connector-show-all').textContent = connectorShowAll ? 'Show top ten' : 'Show all 57';
+  renderConnectors(); };
 document.querySelectorAll('[data-connector-filter]').forEach(b => b.onclick = () => {
   connectorFilter = b.dataset.connectorFilter;
   document.querySelectorAll('[data-connector-filter]').forEach(x => x.classList.toggle('green', x === b));

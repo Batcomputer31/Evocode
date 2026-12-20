@@ -23,7 +23,9 @@ class _ConnectorRegistry:
     def register(self, name, description, properties, required, handler):
         self.tools[name] = (_tool_schema(name, description, properties, required), handler)
 
-_BROWSER_SESSION_SERVICES = ('facebook', 'messenger')
+_BROWSER_SESSION_SERVICES = ('gmail', 'google_calendar', 'google_drive',
+    'facebook', 'messenger', 'instagram', 'spotify', 'whatsapp', 'github', 'youtube')
+CONNECTOR_TOP10 = _BROWSER_SESSION_SERVICES
 
 def _catalog_state(name):
     token = _catalog_connected(name)
@@ -345,15 +347,15 @@ CONNECTOR_ORDER = list(CONNECTOR_DISPLAY)
 
 def connector_catalog_rows(guest=False, guest_connected=()):
     rows = []
-    for name in CONNECTOR_ORDER:
+    for name in CONNECTOR_TOP10 + tuple(n for n in CONNECTOR_ORDER if n not in CONNECTOR_TOP10):
         spec = CONNECTOR_CATALOG[name]
         label, icon, blurb, category = CONNECTOR_DISPLAY[name]
-        coming = spec.get('auth') == 'coming'
+        coming = spec.get('auth') == 'coming' and name not in _BROWSER_SESSION_SERVICES
         state = 'coming' if coming else ('CONNECTED (guest token)' if name in guest_connected else 'not connected' if guest else _catalog_state(name))
         connected = (not coming) and state != 'not connected'
         if connected:
             support, action, nxt = 'connected', 'Connected', 'Connected on EVO.'
-        elif name in _BROWSER_SESSION_SERVICES and guest:
+        elif name in _BROWSER_SESSION_SERVICES and guest and name != 'github':
             support, action, nxt = 'coming', 'Coming', 'Guest browser login not built yet. Owner accounts are never shared with guests.'
         elif name in _BROWSER_SESSION_SERVICES:
             support, action, nxt = 'ready', 'Connect', 'Enter your EVO password above, then Connect. Login opens in the floating panel; password and 2FA are never stored.'
@@ -372,7 +374,7 @@ def connector_catalog_rows(guest=False, guest_connected=()):
         rows.append({'name': name, 'label': label, 'icon': icon, 'blurb': blurb,
                      'state': state, 'connected': connected, 'support': support,
                      'action': action, 'next': nxt, 'category': category, 'auth': spec.get('auth', ''),
-                     'scopes': spec.get('scopes') or []})
+                     'scopes': spec.get('scopes') or [], 'top10': name in CONNECTOR_TOP10})
     return rows
 
 def connector_fact_lines(text):
@@ -453,7 +455,7 @@ def _connector_connect(args):
     if name not in CONNECTOR_CATALOG:
         return 'Unknown connector. Catalog: ' + ', '.join(sorted(CONNECTOR_CATALOG))
     spec = CONNECTOR_CATALOG[name]
-    if spec.get('auth') == 'coming':
+    if spec.get('auth') == 'coming' and name not in _BROWSER_SESSION_SERVICES:
         return f'{name} is coming — not built yet, no fake connect.'
     token_name = _catalog_token_name(name)
     import browser as _b
@@ -513,6 +515,39 @@ def _connector_disconnect(args):
     return f'{name} had no stored token or browser session.'
 
 
+
+
+_VERIFY_ENDPOINTS = {
+    'github': ('https://api.github.com/user', 'Bearer'),
+    'huggingface': ('https://huggingface.co/api/whoami-v2', 'Bearer'),
+    'cloudflare': ('https://api.cloudflare.com/client/v4/user/tokens/verify', 'Bearer'),
+    'gmail': ('https://gmail.googleapis.com/gmail/v1/users/me/profile', 'Bearer'),
+    'google_calendar': ('https://www.googleapis.com/calendar/v3/users/me/calendarList', 'Bearer'),
+    'google_drive': ('https://www.googleapis.com/drive/v3/about?fields=user', 'Bearer'),
+    'facebook': ('https://graph.facebook.com/v21.0/me', 'Bearer'),
+    'messenger': ('https://graph.facebook.com/v21.0/me', 'Bearer'),
+}
+
+def verify_connector_token(name, token):
+    """Health-check a token against the service. Returns (ok, detail).
+    Secret is used in the Authorization header only, never logged/returned."""
+    name = str(name or '').strip().lower()
+    if name not in _VERIFY_ENDPOINTS:
+        return None, 'no live verify endpoint; stored encrypted, health unchecked'
+    url, scheme = _VERIFY_ENDPOINTS[name]
+    req = urllib.request.Request(url, headers={
+        'Authorization': f'{scheme} {token}', 'Accept': 'application/json',
+        'User-Agent': 'evocode-connector-verify'})
+    try:
+        with _connector_opener.open(req, timeout=12) as r:
+            return (200 <= r.status < 300), f'verified live (HTTP {r.status})'
+    except urllib.error.HTTPError as e:
+        return False, f'service rejected token (HTTP {e.code})'
+    except Exception as e:
+        return None, f'verify unreachable ({type(e).__name__}); stored encrypted'
+
+def disconnect_connector(name):
+    return _connector_disconnect({'name': name})
 
 def init_tools(tools_list):
     """Register connector tools into the shared TOOLS schema list."""

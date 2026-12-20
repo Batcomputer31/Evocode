@@ -687,6 +687,10 @@ def save_guest_connector_token(invite, name, token):
     tokens = guest_connector_tokens(invite); tokens[name] = token
     store_path.write_bytes(f.encrypt(json.dumps(tokens).encode())); store_path.chmod(0o600)
 
+def save_guest_connector_tokens(invite, tokens):
+    f, store_path = _guest_token_store(invite)
+    store_path.write_bytes(f.encrypt(json.dumps(tokens).encode())); store_path.chmod(0o600)
+
 def _guest_connectors(invite):
     import connectors as _c
     return _c.connector_catalog_rows(guest=True, guest_connected=set(guest_connector_tokens(invite)))
@@ -1455,7 +1459,8 @@ def serve(agent_factory, port=8765, workspace=None):
                 return self._send(201, {'ok': True, 'invite': made,
                                         'invites': list_guest_invites()})
             if role == 'guest' and self.path not in (
-                    '/chat', '/approve', '/upload', '/action', '/connector-token'):
+                    '/chat', '/approve', '/upload', '/action', '/connector-token',
+                    '/connector-disconnect'):
                 return self._send(403, {'error': 'guest sandbox: owner only'})
             if self.path == '/connector-token':
                 import connectors as _conn
@@ -1464,13 +1469,29 @@ def serve(agent_factory, port=8765, workspace=None):
                 rows = {r['name']: r for r in _conn.connector_catalog_rows(guest=(role == 'guest'))}
                 if name not in rows or rows[name]['support'] != 'setup' or not token:
                     return self._send(400, {'error': 'setup connector + token required'})
+                verified, detail = _conn.verify_connector_token(name, token)
+                if verified is False:
+                    return self._send(400, {'error': detail + ' — token not stored'})
                 if role == 'guest':
                     save_guest_connector_token(invite, name, token)
                 else:
                     import memory as _mem
                     _mem.store_credential(name.upper() + '_TOKEN', token)
                     _conn._catalog_register(name)
-                return self._send(200, {'ok': True, 'name': name, 'connected': True})
+                return self._send(200, {'ok': True, 'name': name, 'connected': True,
+                                        'verified': verified, 'detail': detail})
+            if self.path == '/connector-disconnect':
+                import connectors as _conn
+                name = str(data.get('name') or '').strip().lower()
+                if name not in _conn.CONNECTOR_CATALOG:
+                    return self._send(400, {'error': 'unknown connector'})
+                if role == 'guest':
+                    tokens = guest_connector_tokens(invite)
+                    tokens.pop(name, None)
+                    save_guest_connector_tokens(invite, tokens)
+                    return self._send(200, {'ok': True, 'name': name, 'connected': False})
+                return self._send(200, {'ok': True, 'name': name, 'connected': False,
+                                        'detail': _conn.disconnect_connector(name)})
             if self.path == '/chat':
                 prompt = str(data.get('prompt') or '').strip()
                 if not prompt:
