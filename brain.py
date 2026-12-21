@@ -2956,22 +2956,90 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                  'version','shown','number','many','much','how','who'}
         _kw = [w for w in re.findall(r'[a-z]{3,}', text.lower())
                if w not in _stop and w not in url.lower()]
-        _asks_fact = bool(_kw) and bool(re.search(
+        _asks_fact = bool(re.search(
             r'\b(opened|opening|when|date|price|cost|hours|phone|'
             r'address|how many|how much|who|where|founded|built|'
-            r'located|visitors|people)\b', text, re.I))
+            r'located|visitors|people)\b', text, re.I)) and bool(
+                _kw or re.search(
+                    r'\b(opened|opening|founded|when did)\b',
+                    text, re.I))
+        if _asks_fact and not _kw:
+            _kw = ['opened']
         if _asks_fact:
             _best, _score = '', 0
+            # Stem match: 'opened' must find 'Since opening on
+            # 14 February 1998' (Te Papa guest ask went to the
+            # model for 35s, round 50).
+            _stems = {w[:-2] if w.endswith('ed') and len(w) > 5
+                      else w for w in _kw}
             for _line in body:
                 _low = _line.lower()
-                _sc = sum(1 for w in set(_kw) if w in _low)
+                # 'Open every day 10am-6pm' is not an opened
+                # date (round 50): date facts need the verb
+                # plus a year.
+                if 'opened' in _kw and not (
+                        re.search(r'\b(opened|opening|founded)\b',
+                                  _low)
+                        and re.search(r'\b(19|20)\d\d\b',
+                                      _line)):
+                    continue
+                _sc = sum(1 for w in _stems if w in _low)
                 if re.search(r'\d', _line):
                     _sc += 1
                 if _sc > _score and len(_line) >= 20:
                     _best, _score = _line, _sc
             if not _best or _score < 2:
-                return None
-            lines.append(f"{len(lines)+1}. Page says: {_best[:400]}")
+                # Fact not on this page (Te Papa opened date is
+                # not on its homepage, round 50): search the
+                # same domain and quote a matching line, else
+                # say plainly it is not shown. Never drop the
+                # asked part, never invent it.
+                _found = ''
+                try:
+                    from connectors import web_search as _ws50
+                    from urllib.parse import urlparse as _up50
+                    _dom = _up50(url).netloc
+                    _q = (_dom + ' ' + ' '.join(_kw[:6])
+                          + ' opened opening history')
+                    _res = str(_ws50(_q))
+                    _rows = re.findall(
+                        r'^\d+\. (.*)\n\s+(https?://\S+)\n'
+                        r'\s+(.*)$', _res, re.M)
+                    _rows.sort(key=lambda r: (
+                        0 if _dom in r[1] else 1))
+                    for _t50, _u50, _sn50 in _rows[:4]:
+                        if _dom not in _u50:
+                            continue
+                        try:
+                            _pg = str(read_webpage(_u50))
+                        except Exception:
+                            continue
+                        for _ln in _pg.splitlines():
+                            _ln = ' '.join(_ln.split())
+                            _ll = _ln.lower()
+                            if (len(_ln) >= 20
+                                    and re.search(
+                                        r'\b(opened|opening|'
+                                        r'founded)\b', _ll)
+                                    and re.search(
+                                        r'\b(19|20)\d\d\b',
+                                        _ln)):
+                                _found = (_ln[:400]
+                                          + ' (Source: '
+                                          + _u50 + ')')
+                                break
+                        if _found:
+                            break
+                except Exception:
+                    pass
+                lines.append(
+                    f"{len(lines)+1}. Page says: {_found}"
+                    if _found else
+                    f"{len(lines)+1}. That detail is not "
+                    'shown on this page.')
+            else:
+                lines.append(
+                    f"{len(lines)+1}. Page says: {_best[:400]}")
         lines.append(f"{len(lines)+1}. Source: {url}" +
                      (f' (read {retrieved})' if retrieved else ''))
         if not re.search(r'\b(title|heading|version|latest)\b', text, re.I) and body:
@@ -3161,6 +3229,222 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         except Exception:
             return None
 
+    def _rate_figure_answer(self, prompt):
+        """Current OCR / unemployment rate, deterministic: search,
+        read sources, quote the % line with its date and the full
+        source URL. The comma-figure route never matched a % rate,
+        so OCR went to model research: 38-55s+, domains not full
+        URLs, timeout (round 49/50). RBNZ reader 403s, so a
+        readable secondary carrying the same decision is quoted
+        and named as the source actually read."""
+        text = ' '.join(str(prompt or '').split())
+        low = text.lower()
+        _ocr = bool(re.search(r'\bocr\b|official cash rate', low))
+        _unemp = 'unemployment' in low
+        if not (_ocr or _unemp):
+            return None
+        if not re.search(r'\b(current|latest|right now|today|'
+                         r'what is|what.s)\b', low):
+            return None
+        if re.search(r'\b(why|explain|history|forecast|'
+                     r'predict|should)\b', low):
+            return None
+        _label = 'OCR (Official Cash Rate)' if _ocr else \
+            'unemployment rate'
+        _query = ('Reserve Bank New Zealand OCR official cash '
+                  'rate current decision' if _ocr else
+                  'Stats NZ unemployment rate latest quarter')
+        _keys = (('ocr', 'official cash rate') if _ocr
+                 else ('unemployment',))
+        try:
+            from connectors import web_search, read_webpage
+            self._record_guest_browse('web_search', text[:120],
+                                      active=True)
+            try:
+                res = str(web_search(_query))
+            finally:
+                self._record_guest_browse('web_search',
+                                          text[:120],
+                                          active=False)
+            rows = re.findall(
+                r'^\d+\. (.*)\n\s+(https?://\S+)\n\s+(.*)$',
+                res, re.M)
+            def _rank(r):
+                u = r[1].lower()
+                sc = 0
+                for k in ('rbnz.govt.nz', 'stats.govt.nz'):
+                    if k in u:
+                        sc += 5
+                for k in ('scoop.co.nz', 'rnz.co.nz',
+                          '1news.co.nz', 'calculate.co.nz',
+                          'interest.co.nz', 'nztimes.nz'):
+                    if k in u:
+                        sc += 3
+                if any(k in (r[0] + r[2]).lower()
+                       for k in _keys):
+                    sc += 2
+                if re.search(r'\d+(?:\.\d+)?\s*(?:%|percent)', r[0] + r[2]):
+                    sc += 2
+                return -sc
+            rows.sort(key=_rank)
+            _months = ('january|february|march|april|may|june|'
+                       'july|august|september|october|november|'
+                       'december')
+            _date_re = re.compile(
+                r'\b\d{1,2}\s+(?:' + _months + r')\b|'
+                r'\b(?:' + _months + r')\s+20\d\d\b|'
+                r'\b(?:' + _months + r')\s+quarter\b', re.I)
+            best = None
+            for _title, url, _snip in rows[:6]:
+                try:
+                    page = str(read_webpage(url))
+                except Exception:
+                    continue
+                if page.lstrip().upper().startswith('ERROR'):
+                    continue
+                for line in page.splitlines():
+                    line = ' '.join(line.split())
+                    ll = line.lower()
+                    if not (20 <= len(line) <= 500):
+                        continue
+                    if not re.search(
+                            r'\d+(?:\.\d+)?\s*(?:%|percent)',
+                            line):
+                        continue
+                    if not any(k in ll for k in _keys):
+                        continue
+                    # Forecast/track talk is not the current
+                    # rate (OrbitRemit forecast shipped, r50).
+                    if re.search(r'\b(forecast|likely|expected|'
+                                 r'track|predict|pause|hike to|'
+                                 r'average)\b', ll):
+                        continue
+                    sc = 0
+                    if re.search(r'\b\d{1,2}\s+(?:' + _months
+                                 + r')\b', line, re.I):
+                        sc += 4
+                    elif _date_re.search(line):
+                        sc += 3
+                    if re.search(r'\b202[0-5]\b', line):
+                        sc -= 3
+                    if any(k in url for k in (
+                            'calculate.co.nz', 'interest.co.nz',
+                            'scoop.co.nz', 'rnz.co.nz',
+                            '1news.co.nz')):
+                        sc += 1
+                    if re.search(r'\b(is|raised|lifted|cut|'
+                                 r'held|announced|set|rose|'
+                                 r'fell|unchanged)\b', ll):
+                        sc += 2
+                    if 'rbnz.govt.nz' in url or \
+                            'stats.govt.nz' in url:
+                        sc += 2
+                    if best is None or sc > best[0]:
+                        best = (sc, line, url)
+                if best and best[0] >= 7:
+                    break
+            # Snippet fallback: provider variance can leave only
+            # a dated snippet with the rate (1News Dec 9 raised
+            # to 3%, round 50). Dated + rate + no forecast only,
+            # quoted as a search result, full URL given.
+            if not best or best[0] < 5:
+                for _title, url, _snip in rows[:8]:
+                    _line = ' '.join((_title + ' — ' + _snip).split())
+                    _ll = _line.lower()
+                    if not any(k in _ll for k in _keys):
+                        continue
+                    if not re.search(
+                            r'\d+(?:\.\d+)?\s*(?:%|percent)',
+                            _line):
+                        continue
+                    if re.search(r'\b(forecast|likely|expected|'
+                                 r'track|predict)\b', _ll):
+                        continue
+                    _sc = 0
+                    if re.search(r'\b(?:jan|feb|mar|apr|may|jun|'
+                                 r'jul|aug|sep|oct|nov|dec)[a-z]*'
+                                 r'\s+\d{1,2},?\s+20\d\d\b',
+                                 _line, re.I) or _date_re.search(
+                                     _line):
+                        _sc += 4
+                    if re.search(r'/20\d\d/\d{2}/\d{2}/', url):
+                        _sc += 3
+                    if re.search(r'\b(raised|lifted|cut|held|'
+                                 r'increase|rose|unchanged|is)\b',
+                                 _ll):
+                        _sc += 2
+                    if _sc >= 6 and (not best or _sc > best[0]):
+                        best = (_sc, _line[:400], url)
+            if best and best[0] >= 5:
+                return (f'1. Current {_label}: {best[1]}\n'
+                        f'2. Source: {best[2]}')
+            return ('1. Could not verify the current '
+                    + _label + ' from live sources just now; '
+                    'no rate is stated because none was '
+                    'verified.\n2. Search provider may be '
+                    'degraded; ask again shortly.')
+        except Exception:
+            return None
+
+    def _stated_facts_recall(self, prompt):
+        """Product/budget stated in an earlier turn, recalled
+        exact from conversation history. Same-prompt extraction
+        existed (round 48) but a later-turn recall went to the
+        model: slow and invented figures. Latest statement wins,
+        so a budget correction replaces the old figure."""
+        text = ' '.join(str(prompt or '').lower().split())
+        if len(text) > 220:
+            return None
+        _asks = []
+        if re.search(r'what do i (sell|make)|what i (sell|make)',
+                     text):
+            _asks.append('prod')
+        if 'budget' in text and re.search(
+                r'what|how much|recall|confirm|remind', text):
+            _asks.append('budget')
+        if re.search(r'colou?r', text) and re.search(
+                r'what|which|recall|confirm', text):
+            _asks.append('colour')
+        if re.search(r'your name', text):
+            _asks.append('name')
+        if not _asks or not ({'prod', 'budget'} & set(_asks)):
+            return None
+        _prod = _bud = None
+        for _m in getattr(self, 'messages', []):
+            if _m.get('role') != 'user':
+                continue
+            _raw = ' '.join(str(_m.get('content') or '').split())
+            _pm = re.search(
+                r'\bI (?:sell|make|bake|grow|build|roast|brew|'
+                r'produce)\s+([A-Za-z][A-Za-z \-]{1,40}?)'
+                r'(?:,|\.| and my| budget| for \$)', _raw, re.I)
+            if _pm and not re.search(
+                    r'what do i|what i', _raw, re.I):
+                _prod = _pm.group(1).strip()
+            for _bm in re.finditer(
+                    r'budget[^$\d]{0,20}\$([\d,]+'
+                    r'(?:\.\d{2})?)', _raw, re.I):
+                _bud = '$' + _bm.group(1)
+            _cm = re.search(
+                r'budget[^.]{0,60}?\b(?:changed|now|actually|'
+                r'updated|increased|dropped)\b[^$]{0,20}'
+                r'\$([\d,]+(?:\.\d{2})?)', _raw, re.I)
+            if _cm:
+                _bud = '$' + _cm.group(1)
+        _vals = {'prod': _prod, 'budget': _bud,
+                 'colour': getattr(self, 'theme_colour', '')
+                 or None,
+                 'name': getattr(self, 'agent_name', '')
+                 if getattr(self, 'agent_name', '') not in
+                 ('', 'EVO') else 'Evo'}
+        if not all(_vals[k] for k in _asks):
+            return None
+        _label = {'prod': 'You make/sell', 'budget': 'Budget',
+                  'colour': 'Colour', 'name': 'My name'}
+        return '\n'.join(
+            f'{i}. {_label[k]}: {_vals[k]}'
+            for i, k in enumerate(_asks, 1))
+
     def _latest_figure_answer(self, prompt):
         """Exact latest figure, deterministic: search, read top
         sources, quote the figure+date sentence with the newest
@@ -3303,6 +3587,22 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         """Instant verified answers, no model round. Narrow patterns
         only, short prompt, no action words — anything else goes to
         the model. Facts come from live code, never memory."""
+        # Web quiet-mode prefix must not defeat deterministic
+        # routes (guest browse/orchestrate went to model, r50).
+        prompt = re.sub(
+            r'^\[Web quiet mode:[^\]]*\]\s*', '',
+            str(prompt or ''))
+        _orch = re.match(
+            r'\s*(?:use (?:the )?orchestrate tool\s*[:\-]?|'
+            r'orchestrate(?: this)?\s*[:\-])\s*(.+)',
+            prompt, re.I | re.S)
+        if _orch and len(_orch.group(1).strip()) > 8:
+            try:
+                return str(self.execute(
+                    'orchestrate',
+                    {'task': _orch.group(1).strip()}))
+            except Exception as _e:
+                return f'Orchestrate failed: {_e}'
         _named_tool = re.search(
             r'\buse (?:the )?([a-z][a-z0-9_]+) tool\b',
             str(prompt or '').lower())
@@ -3325,10 +3625,18 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                   if self is not None else None)
         if _place:
             return _place
+        _rate = (self._rate_figure_answer(prompt)
+                 if self is not None else None)
+        if _rate:
+            return _rate
         _fig = (self._latest_figure_answer(prompt)
                 if self is not None else None)
         if _fig:
             return _fig
+        _recall = (self._stated_facts_recall(prompt)
+                   if self is not None else None)
+        if _recall:
+            return _recall
         _ident = identity_answer(prompt, getattr(self, 'agent_name', 'Evo'),
                                 guest=bool(getattr(self, 'guest', False)),
                                 theme=getattr(self, 'theme_colour', ''),
@@ -4223,7 +4531,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             return (f'It is {now_nz()} in New Zealand.\n'
                     'Proof: live clock, Pacific/Auckland.')
         if re.search(r'how many\b[^?.]{0,30}\b(tools|modules)\b', text) or \
-                re.search(r'\b(tools?|modules?) count\b', text):
+                re.search(r'\b(tools?|modules?) count\b', text) or \
+                re.search(r'\bcount\b[^?.]{0,40}\b(tools|modules)\b', text):
             mods = len(list(Path(__file__).resolve().parent.glob('*.py')))
             return (f"EVO has {len(TOOLS)} tools and {mods} Python modules.\n"
                     "Proof: counted live from the tool registry and evocode files.")

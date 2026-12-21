@@ -153,7 +153,7 @@ class Orchestrator:
         if len(merged) <= 4000 and 'FAILED' not in merged \
                 and 'timed out' not in merged:
             return '\n'.join(
-                f'{i}. {results[i]}' for i in range(len(subtasks)))
+                f'{i + 1}. {results[i]}' for i in range(len(subtasks)))
         try:
             msg = self.agent.chat([
                 {'role': 'system', 'content': 'You are EVO. Overview/synthesis of Task Agent results for Bat: one short outcome, every concrete fact/proof, flag failures, no code dumps, no extra labels.'},

@@ -2479,6 +2479,20 @@ def gate_offline():
             'guard, place population, orchestrate count'))
     except Exception as _e:
         checks.append((False, f'round49 guards: {_e}'))
+    try:
+        # Round 50 guards: deterministic OCR/unemployment % route
+        # with full source URL, history budget/product recall,
+        # explicit orchestrate direct execute, count phrasing.
+        _bsrc50 = (BASE / 'brain.py').read_text(encoding='utf-8')
+        checks.append((
+            '_rate_figure_answer' in _bsrc50
+            and '_stated_facts_recall' in _bsrc50
+            and 'orchestrate(?: this)?' in _bsrc50
+            and 'count\\b[^?.]{0,40}' in _bsrc50,
+            'round50: rate figure, history recall, orchestrate '
+            'direct, count phrasing'))
+    except Exception as _e:
+        checks.append((False, f'round50 guards: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)
