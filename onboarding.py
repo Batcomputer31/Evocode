@@ -213,6 +213,11 @@ def handle_message(workspace, text):
         return INTRO_TEXT
 
     if step == 'name':
+        # A question/long sentence is not a name: reprompt
+        # warmly instead of storing it (round 49).
+        if '?' in str(text or '') or len(
+                str(text or '').split()) > 4:
+            return INTRO_TEXT
         name = _clean_name(text)
         profile['user_name'] = name
         profile['call_them'] = name.split()[0] if name else ''
@@ -239,6 +244,11 @@ def handle_message(workspace, text):
                 "whatever you like. What would you like to call me?")
 
     if step == 'agent_name':
+        if '?' in str(text or '') or len(
+                str(text or '').split()) > 4:
+            return ("My name's Evo, but you can call me "
+                    "whatever you like. What would you like "
+                    "to call me?")
         agent = _clean_name(text) or 'Evo'
         profile['agent_name'] = agent
         profile['step'] = 'colour'
@@ -255,6 +265,15 @@ def handle_message(workspace, text):
     if step == 'colour':
         pick = _clean_name(text).lower()
         colour, hexv = pick_colour(pick)
+        if colour is None and (
+                '?' in str(text or '')
+                or len(pick.split()) > 2):
+            # A question or long sentence is not a colour
+            # ("Who built you?" became colour "You?", a budget
+            # sentence became "Is", round 49). Reprompt.
+            return ("Any colour you like — purple, gold, "
+                    "teal, anything. What colour would you "
+                    "like?")
         if colour is None and pick and pick not in _SKIP_WORDS:
             # Any single colour word works: the UI generates the
             # theme dynamically from it.

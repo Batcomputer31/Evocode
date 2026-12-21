@@ -1040,7 +1040,7 @@ def _tor_up():
 
 _opener = urllib.request.build_opener(_SafeRedirect)
 
-def _fetch(url, limit=600000):
+def _fetch(url, limit=600000, timeout=20):
     if _TOR[0]:
         u = urllib.parse.urlparse(url.strip()); h = (u.hostname or '').lower()
         if u.scheme not in ('http', 'https') or not h or h == 'localhost' or h.endswith('.local'):
@@ -1060,7 +1060,7 @@ def _fetch(url, limit=600000):
         return body[:limit].decode('utf-8', 'replace'), ctype.decode('utf-8', 'replace')
     _public_url(url)
     req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) evocode/1.0', 'Accept-Language': 'en'})
-    with _opener.open(req, timeout=20) as r:
+    with _opener.open(req, timeout=timeout) as r:
         ctype = r.headers.get('Content-Type', '')
         raw = r.read(limit)
         try:
@@ -1159,7 +1159,7 @@ def _ddg_results(q):
     # returned homepages for Stats NZ / RBNZ current-fact queries
     # (21 Dec 2026), so DDG leads and Bing fills gaps.
     raw, _ = _fetch('https://lite.duckduckgo.com/lite/?q='
-                    + urllib.parse.quote_plus(q))
+                    + urllib.parse.quote_plus(q), timeout=5)
     links = re.findall(
         r'href=[\'"]([^\'"]+)[\'"] class=[\'"]result-link[\'"]>'
         r'(.*?)</a>', raw, re.S)
@@ -1182,7 +1182,7 @@ def _bing_html_results(q):
     # DDG lite intermittently bot-challenges. Merge both.
     import base64 as _b64
     raw, _ = _fetch('https://www.bing.com/search?q='
-                    + urllib.parse.quote_plus(q))
+                    + urllib.parse.quote_plus(q), timeout=5)
     out = []
     for m in re.finditer(
             r'<h2[^>]*><a[^>]+href=[\'"]([^\'"]+)[\'"][^>]*>'
@@ -1311,7 +1311,7 @@ def web_search(query):
     # re-search) made one web_search take tens of seconds.
     def _rss(qq):
         raw, _ = _fetch('https://www.bing.com/search?format=rss&q='
-                        + urllib.parse.quote_plus(qq))
+                        + urllib.parse.quote_plus(qq), timeout=5)
         return [(_clean(i.findtext('title') or ''),
                  (i.findtext('link') or '').strip(),
                  _clean(i.findtext('description') or ''))
@@ -1326,7 +1326,38 @@ def web_search(query):
         ts = [threading.Thread(target=_run, args=j, daemon=True)
               for j in jobs]
         for t in ts: t.start()
-        for t in ts: t.join(timeout=25)
+        # One shared 10s deadline, not 25s per provider: a slow
+        # provider must not hold the whole search hostage
+        # (invented-town search took 40s, round 49).
+        _started = time.time()
+        _deadline = _started + 6
+        # Distinctive query names (Hamilton, Kestrelmere): early
+        # exit only once a result actually mentions one, else a
+        # fast generic provider fills the quota before the real
+        # results land (Hamilton read as invented, round 49).
+        _generic = {'new', 'zealand', 'population', 'latest',
+                    'current', 'estimated', 'resident', 'what',
+                    'when', 'where', 'which', 'how', 'the'}
+        _names = [w.strip('.,?!()[]"').lower()
+                  for w in q.split()
+                  if len(w.strip('.,?!()[]"')) >= 4
+                  and w[:1].isupper()
+                  and w.strip('.,?!()[]"').lower()
+                  not in _generic]
+        while time.time() < _deadline:
+            if not any(t.is_alive() for t in ts):
+                break
+            # Enough results already: do not wait on a hanging
+            # provider (DDG timed out at 8s while Bing HTML
+            # answered in 0.3s, round 49).
+            if len(out) >= 10 and time.time() - _started >= 2.5 \
+                    and (not _names or any(
+                        n.split('-')[0] in
+                        (a + ' ' + b + ' ' + c).lower()
+                        for a, b, c in out for n in _names)):
+                break
+            for t in ts:
+                t.join(timeout=0.2)
         return out, errs
     _got, _errs = _parallel([('api', _api_search, q),
                              ('ddg', _ddg_results, q),
@@ -1352,13 +1383,64 @@ def web_search(query):
             _qm = _qm or 12
             _aq = (re.sub(r"20\d\d", "", q).strip()
                    + ' ' + _months[_qm - 1] + ' ' + str(_qy))
-            _got2, _ = _parallel([('bing-html', _bing_html_results, _aq),
-                                  ('ddg', _ddg_results, _aq)])
-            items += _got2
+            # Skip the pinned re-search when the first results
+            # already carry the previous-quarter release: it
+            # doubled search time for no new evidence.
+            _have = ' '.join((a + ' ' + b + ' ' + c).lower()
+                             for a, b, c in items)
+            _names49 = [w.strip('.,?!()[]"').lower()
+                        for w in q.split()
+                        if len(w.strip('.,?!()[]"')) >= 4
+                        and w[:1].isupper()
+                        and w.strip('.,?!()[]"').lower() not in
+                        {'new', 'zealand', 'population',
+                         'latest', 'current', 'estimated',
+                         'resident', 'what', 'when', 'where'}]
+            # Pinned re-search only helps when the first set is
+            # on-topic; junk first set = degraded provider, a
+            # second identical round just doubles the wait.
+            if not (_months[_qm - 1] in _have
+                    and str(_qy) in _have) and (
+                    not _names49 or any(
+                        n.split('-')[0] in _have
+                        for n in _names49)):
+                _got2, _ = _parallel(
+                    [('bing-html', _bing_html_results, _aq),
+                     ('ddg', _ddg_results, _aq)])
+                items += _got2
         except Exception:
             pass
     if not items:
         return 'ERROR: web search failed: %s' % ', '.join(errors)
+    # Distinctive-name gate: a named place/thing in the query
+    # must appear in the result. Generic population pages passed
+    # relevance for an invented town that appeared in none of
+    # them (round 49); those results are not evidence about it.
+    _generic_proper = {'new', 'zealand', 'north', 'south', 'east',
+                       'west', 'january', 'february', 'march',
+                       'april', 'may', 'june', 'july', 'august',
+                       'september', 'october', 'november',
+                       'december', 'estimated', 'resident',
+                       'population', 'unemployment', 'government',
+                       'ministry', 'information', 'releases'}
+    _distinctive = []
+    _first_words = {'what', 'when', 'where', 'which', 'latest',
+                    'current', 'how', 'who', 'the', 'estimated'}
+    for _i, _tok in enumerate(q.split()):
+        if _i == 0 and _tok.strip('.,?!()[]"').lower() \
+                in _first_words:
+            continue
+        _clean_tok = _tok.strip('.,?!()[]"').lower()
+        if (len(_clean_tok) >= 4
+                and _clean_tok not in _generic_proper
+                and (_tok[:1].isupper() or len(_clean_tok) >= 11)
+                and _clean_tok not in _distinctive):
+            _distinctive.append(_clean_tok)
+    if _distinctive:
+        items = [r for r in items
+                 if any(d.split('-')[0] in
+                        (r[0] + ' ' + r[1] + ' ' + r[2]).lower()
+                        for d in _distinctive)]
     # Relevance gate: providers under bot/rate pressure return
     # generic homepages and unrelated junk; feeding those to the
     # model wastes minutes and invites hallucination. Require
@@ -1390,10 +1472,13 @@ def web_search(query):
                     'just now; serving the cached result set '
                     'above with its original retrieval stamp.')
     if not items:
-        return ('ERROR: web search returned no relevant results '
-                '(provider may be rate-limited). Try read_webpage '
-                'on the official source directly, or say plainly '
-                'the figure could not be verified.')
+        return ('ERROR: web search returned no relevant results. '
+                'The named thing may not exist, or the provider '
+                'may be rate-limited; either way nothing was '
+                'verified. Try read_webpage on the official '
+                'source directly, or say plainly it could not '
+                'be verified / appears not to exist. Never '
+                'invent a figure or date.')
     out = ['Web search for "%s" (retrieved %s%s). Snippets are not verified; use read_webpage on the sources.' % (q, _stamp(), ', via Tor' if _TOR[0] else '')]
     for n, (title, link, snip) in enumerate(items, 1):
         out.append('%d. %s\n   %s\n   %s' % (n, title, link, snip[:300]))

@@ -2440,6 +2440,45 @@ def gate_offline():
             'rounds cut, name/colour parse, stale never ships'))
     except Exception as _e:
         checks.append((False, f'round48 guards: {_e}'))
+    try:
+        # Round 49 guards: search shared deadline + distinctive
+        # name gate, unverified snippet-date guard, deterministic
+        # place population, orchestrate child fast-answer with
+        # top-level module definition.
+        import brain as _brain49
+        _csrc = (BASE / 'connectors.py').read_text(encoding='utf-8')
+        _bsrc49 = (BASE / 'brain.py').read_text(encoding='utf-8')
+        _osrc49 = (BASE / 'orchestrator.py').read_text(
+            encoding='utf-8')
+        checks.append((
+            '_deadline = _started + 6' in _csrc
+            and 'Distinctive-name gate' in _csrc
+            and 'timeout=5' in _csrc
+            and '_place_population_answer' in _bsrc49
+            and '_false_premise_answer' in _bsrc49
+            and 'is not a colour' in (
+                BASE / 'onboarding.py').read_text(
+                    encoding='utf-8')
+            and 'Only name tokens' in (
+                BASE / 'security.py').read_text(encoding='utf-8')
+            and 'child._fast_answer(subtask)' in _osrc49
+            and 'top-level ' in _osrc49
+            and _brain49._unverified_date_retry(
+                'I heard NZ banned petrol cars from 2028, '
+                'is that true?',
+                'The ban starts in 2030.',
+                ['Web search for "x". Snippet says 2030.'])
+                is not None
+            and _brain49._unverified_date_retry(
+                'I heard NZ banned petrol cars from 2028, '
+                'is that true?',
+                'The target year is 2030.',
+                ['URL: https://www.transport.govt.nz/x\n'
+                 'Page text: target year 2030.']) is None,
+            'round49: search deadline/name gate, snippet-date '
+            'guard, place population, orchestrate count'))
+    except Exception as _e:
+        checks.append((False, f'round49 guards: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

@@ -475,6 +475,45 @@ def _no_tool_retry(prompt, tools_used):
     return None
 
 
+def _unverified_date_retry(prompt, text, tool_texts):
+    """False-premise correction carrying a date/year that only a
+    search snippet (or memory) supplied. Snippets are not verified
+    content: the date must appear in a source page actually read
+    this turn (read_webpage/browser text), or be dropped/admitted
+    unverified (petrol-ban snippet date shipped, round 48/49)."""
+    p = str(prompt or '')
+    if not re.search(r'\b(i heard|is that true|is it true|banned|'
+                     r'ban on|will be banned|going to ban)\b',
+                     p, re.I):
+        return None
+    t = str(text or '')
+    _prompt_years = set(re.findall(r'20\d\d', p))
+    _reply_years = set(re.findall(r'20\d\d', t))
+    try:
+        from zoneinfo import ZoneInfo
+        _now_year = str(datetime.datetime.now(
+            ZoneInfo('Pacific/Auckland')).year)
+    except Exception:
+        _now_year = str(datetime.datetime.now().year)
+    _fetched = '\n'.join(
+        str(x or '') for x in (tool_texts or [])
+        if not str(x or '').startswith('Web search for'))
+    _unverified = sorted(
+        y for y in _reply_years
+        if y not in _prompt_years and y != _now_year
+        and y not in _fetched)
+    if not _unverified:
+        return None
+    return ('That correction states date(s) '
+            + ', '.join(_unverified)
+            + ' that no source page read this turn supports; a '
+            'search snippet does not verify a date. Read the '
+            'official/relevant source page with read_webpage and '
+            'quote the date from the page itself, or remove the '
+            'date and say plainly that detail is unverified. '
+            'Latest request: ' + p[:500])
+
+
 def _stale_topic_retry(prompt, text, history_texts):
     """Reply answering a previous turn instead of the latest
     prompt (Te Papa browse answer repeated for population and
@@ -2939,6 +2978,189 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             lines.append(f"{len(lines)+1}. Page starts: " + ' '.join(body[:3])[:500])
         return '\n'.join(lines)
 
+    def _false_premise_answer(self, prompt):
+        """Ban/premise claim with a year, deterministic evidence:
+        search, read top sources, quote a line that actually
+        supports ban+subject, else say the premise was not
+        confirmed. Model loops on degraded search burned >55s
+        and snippet dates shipped unverified (round 48/49)."""
+        text = ' '.join(str(prompt or '').split())
+        if not re.search(r'\b(heard|told me|is that true|'
+                         r'is it true)\b', text, re.I):
+            return None
+        if not re.search(r'\b(ban|banned|banning)\b', text, re.I):
+            return None
+        _ym = re.search(r'20\d\d', text)
+        if not _ym:
+            return None
+        year = _ym.group(0)
+        _stop = {'someone', 'told', 'heard', 'that', 'true',
+                 'give', 'exact', 'start', 'date', 'your',
+                 'source', 'will', 'with', 'from', 'what',
+                 'when', 'does', 'have', 'been'}
+        _kw = [w for w in re.findall(r'[A-Za-z]{3,}', text)
+               if w.lower() not in _stop]
+        query = ' '.join(_kw[:9])
+        try:
+            from connectors import web_search, read_webpage
+            self._record_guest_browse('web_search', text[:120],
+                                      active=True)
+            try:
+                res = str(web_search(query + ' official'))
+            finally:
+                self._record_guest_browse('web_search',
+                                          text[:120],
+                                          active=False)
+            rows = re.findall(
+                r'^\d+\. (.*)\n\s+(https?://\S+)\n\s+(.*)$',
+                res, re.M)
+            rows.sort(key=lambda r: (
+                0 if '.govt.nz' in r[1] else
+                1 if '.nz' in r[1] else 2))
+            checked = []
+            _subject = [w.lower() for w in _kw
+                        if w.lower() not in
+                        ('ban', 'banned', 'banning', 'new',
+                         'zealand', 'sales', 'sale')]
+            for _title, url, _snip in rows[:3]:
+                try:
+                    page = str(read_webpage(url))
+                except Exception:
+                    continue
+                checked.append(url)
+                for line in page.splitlines():
+                    line = ' '.join(line.split())
+                    low = line.lower()
+                    if ('ban' in low and year in line
+                            and any(w in low
+                                    for w in _subject)):
+                        return ('1. A source page read just '
+                                'now says: ' + line[:400]
+                                + '\n2. Source: ' + url)
+            if checked:
+                return ('1. Not confirmed: none of the source '
+                        'pages read just now states a ban '
+                        'starting in ' + year + ', so that '
+                        'date is unverified and the premise '
+                        'should not be treated as fact.\n'
+                        '2. Sources checked: '
+                        + ', '.join(checked[:3]))
+            return ('1. Could not verify that claim from live '
+                    'sources just now; the ' + year + ' date '
+                    'is unverified.\n2. Search provider may '
+                    'be degraded; no date is stated as fact.')
+        except Exception:
+            return None
+
+    def _place_population_answer(self, prompt):
+        """Population of a named place, deterministic: search,
+        require the place name in a source, quote the figure line
+        from a page read. An invented town burned >55s in model
+        search loops and generic NZ population pages passed as
+        evidence (round 49); no name in sources = plain admission,
+        fast, no invented figure."""
+        text = ' '.join(str(prompt or '').split())
+        m = re.search(
+            r'population of ([A-Z][A-Za-z\'\-]*(?:[ -][A-Z]'
+            r'[A-Za-z\'\-]*)*)', text)
+        if not m:
+            return None
+        place = m.group(1).strip()
+        if place.lower() in ('new zealand', 'nz', 'the country'):
+            return None  # national figure: latest-figure route
+        try:
+            from connectors import web_search, read_webpage
+            self._record_guest_browse('web_search', text[:120],
+                                      active=True)
+            try:
+                res = str(web_search(
+                    place + ' population New Zealand'))
+            finally:
+                self._record_guest_browse('web_search',
+                                          text[:120],
+                                          active=False)
+            _first = place.split()[0].split('-')[0].lower()
+            rows = re.findall(
+                r'^\d+\. (.*)\n\s+(https?://\S+)\n\s+(.*)$',
+                res, re.M)
+            rows = [r for r in rows
+                    if _first in (r[0] + ' ' + r[1] + ' '
+                                  + r[2]).lower()]
+            # Rank: population/NZ/official pages first; a
+            # same-name musical/film page is not evidence
+            # (Hamilton musical ranked first, round 49).
+            def _rank(r):
+                txt = (r[0] + ' ' + r[1] + ' ' + r[2]).lower()
+                sc = 0
+                if 'population' in txt:
+                    sc += 3
+                if '.nz' in r[1] or 'new zealand' in txt:
+                    sc += 2
+                if 'stats.govt.nz' in r[1]:
+                    sc += 3
+                if _first in r[1].lower():
+                    sc += 1
+                if any(k in txt for k in ('musical', 'film',
+                                          'movie', 'song')):
+                    sc -= 5
+                return -sc
+            rows.sort(key=_rank)
+            if not rows:
+                # Provider error/junk is not proof a real place
+                # does not exist (Dunedin, round 49): hedge
+                # honestly, state no figure.
+                return ('1. No relevant source found for '
+                        + place + ' just now: it may not '
+                        'exist, or the search provider is '
+                        'degraded and its population could '
+                        'not be verified from live sources.\n'
+                        '2. Searched just now; no figure is '
+                        'stated because none was verified.')
+            for _title, url, _snip in rows[:4]:
+                try:
+                    page = str(read_webpage(url))
+                except Exception:
+                    continue
+                _lines = [' '.join(x.split())
+                          for x in page.splitlines()]
+                # Exact line first: place + population + figure.
+                for line in _lines:
+                    _fm = None
+                    for _cand_m in re.finditer(
+                            r'\d{1,3}(?:,\d{3})+', line):
+                        _near = line[max(0, _cand_m.start()
+                                         - 140):
+                                     _cand_m.end() + 140].lower()
+                        if 'population' in _near:
+                            _fm = _cand_m
+                            break
+                    if (_first in line.lower() and _fm
+                            and 'population' in line.lower()):
+                        # Quote around the figure, not the
+                        # paragraph start (history text hid it).
+                        _a = max(0, _fm.start() - 200)
+                        return ('1. ' + line[_a:_fm.end() + 140]
+                                + '\n2. Source: ' + url)
+                # Infobox layout: population label and figure on
+                # nearby lines of a page that is about the place.
+                if _first in (url + ' ' + _title).lower():
+                    for _i, line in enumerate(_lines):
+                        if 'population' not in line.lower():
+                            continue
+                        for _cand in _lines[_i:_i + 4]:
+                            if re.search(
+                                    r'\d{1,3}(?:,\d{3})+', _cand):
+                                return ('1. ' + place
+                                        + ' population: '
+                                        + _cand[:300]
+                                        + '\n2. Source: ' + url)
+            return ('1. Sources mention ' + place + ' but no '
+                    'population figure could be verified from '
+                    'the pages read.\n2. Source checked: '
+                    + rows[0][1])
+        except Exception:
+            return None
+
     def _latest_figure_answer(self, prompt):
         """Exact latest figure, deterministic: search, read top
         sources, quote the figure+date sentence with the newest
@@ -3095,6 +3317,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                    if self is not None else None)
         if _browse:
             return _browse
+        _premise = (self._false_premise_answer(prompt)
+                    if self is not None else None)
+        if _premise:
+            return _premise
+        _place = (self._place_population_answer(prompt)
+                  if self is not None else None)
+        if _place:
+            return _place
         _fig = (self._latest_figure_answer(prompt)
                 if self is not None else None)
         if _fig:
@@ -4313,6 +4543,30 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             'as-at date and source link. Latest '
                             'request: ' + str(prompt)[:500]})
                         continue
+                    _retry = _unverified_date_retry(
+                        prompt, _text,
+                        [str(m.get('content') or '')
+                         for m in self.messages[start:]
+                         if m.get('role') == 'tool'])
+                    if _retry and _missing_retries < 3:
+                        _missing_retries += 1
+                        if self.messages and self.messages[-1] is message:
+                            self.messages.pop()
+                        self.messages.append({'role': 'user',
+                                              'content': _retry})
+                        continue
+                    if _retry:
+                        # Never ship an unverified date as fact.
+                        final = ('I could not verify that date '
+                                 'from a source page read this '
+                                 'turn, so I will not state it '
+                                 'as fact. The premise itself '
+                                 'was not confirmed by the '
+                                 'sources checked.')
+                        self.messages[-1] = {'role': 'assistant',
+                                             'content': final}
+                        self.emit('final', final)
+                        return
                     _retry = _missing_part_retry(
                         prompt, _text,
                         guest=getattr(self, 'guest', False))

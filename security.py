@@ -263,13 +263,25 @@ def _private_identity_values():
         if _PRIVATE_ID_CACHE.get('stamp') == stamp:
             return _PRIVATE_ID_CACHE['values']
         values = []
+        name_tokens = []
         for line in p.read_text(encoding='utf-8', errors='ignore').splitlines():
             line = line.strip().lstrip('-').strip()
             if ':' in line:
-                v = line.split(':', 1)[1].strip()
+                k, v = line.split(':', 1)
+                v = v.strip()
                 if len(v) >= 4:
                     values.append(v)
-        _PRIVATE_ID_CACHE.update(stamp=stamp, values=values)
+                    # Only name tokens get single-token
+                    # redaction. Address/bank tokens are public
+                    # words (a city, "Bank") and replacing them
+                    # mangled public facts into "Bat"
+                    # (round 49).
+                    if k.strip().lower() == 'name':
+                        name_tokens += [
+                            t for t in v.split()
+                            if len(t) >= 4 and t.isalpha()]
+        _PRIVATE_ID_CACHE.update(stamp=stamp, values=values,
+                                 name_tokens=name_tokens)
         return values
     except OSError:
         return []
@@ -287,9 +299,8 @@ def redact(text):
                  r'\1\2[redacted]', out)
     for v in sorted(_private_identity_values(), key=len, reverse=True):
         out = re.sub(re.escape(v), 'Bat Certified', out, flags=re.I)
-        for tok in v.split():
-            if len(tok) >= 4 and tok.isalpha():
-                out = re.sub(r'\b' + re.escape(tok) + r'\b', 'Bat', out)
+    for tok in _PRIVATE_ID_CACHE.get('name_tokens', []):
+        out = re.sub(r'\b' + re.escape(tok) + r'\b', 'Bat', out)
     out = _PRIVATE_IP.sub('[private address redacted]', out)
     for pat, repl in _PRIVATE_BITS:
         out = pat.sub(repl, out)
