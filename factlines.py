@@ -267,8 +267,11 @@ def routines_line(text):
     trusted" — that was the few routines shown in its prompt
     block, not the file. Count data/routines.json live."""
     if 'routines' not in text or not re.search(
-            r'how many|trusted|count|total', text):
+            r'how many|trusted|count|total|file size|size',
+            text):
         return ''
+    if re.search(r'\b(delete|clear|remove|wipe)\b', text):
+        return ''  # round 73: clear orders stay model work
     try:
         _items = json.loads((Path(__file__).resolve().parent
                              / 'data' / 'routines.json')
@@ -278,9 +281,15 @@ def routines_line(text):
         return ''
     _trusted = sum(1 for i in _items
                    if isinstance(i, dict) and i.get('trusted'))
+    try:
+        _kib = ((Path(__file__).resolve().parent / 'data'
+                 / 'routines.json').stat().st_size / 1024)
+    except Exception:
+        _kib = 0
     return (f'Learned routines: {len(_items)} total, '
             f'{_trusted} trusted, {len(_items) - _trusted} '
-            'candidate (counted live in data/routines.json; '
+            f'candidate, routines file {_kib:.1f} KiB '
+            '(counted live in data/routines.json; '
             'trusted after 3 proven successes).')
 
 def _data_items(env, name):
@@ -314,15 +323,33 @@ def tracker_line(text):
 def goals_schedules_line(text):
     """Goals + schedules counted live (round 26)."""
     if not re.search(r'how many[^?.]{0,40}\b(goals|schedules)\b'
-                     r'|goals and how many schedules', text):
+                     r'|goals and how many schedules'
+                     r'|goals file|goals\.json', text):
         return ''
+    if re.search(r'\b(delete|clear|remove|wipe)\b', text):
+        return ''  # round 73: clear orders stay model work
     if 'goals' not in text and re.search(
             r'enabled|next run', text):
         return ''  # schedules_detail_line (round 68)
     _goals = _data_items('EVO_GOALS_FILE', 'goals.json')
     _sched = _data_items('EVO_SCHEDULE_FILE', 'schedule.json')
+    try:
+        _gf = Path(os.environ.get('EVO_GOALS_FILE')
+                   or Path(__file__).resolve().parent
+                   / 'data' / 'goals.json')
+        from zoneinfo import ZoneInfo
+        _when = datetime.datetime.fromtimestamp(
+            _gf.stat().st_mtime, ZoneInfo(
+                os.environ.get('EVO_TIMEZONE',
+                               'Pacific/Auckland'))).strftime(
+                    '%Y-%m-%d %H:%M %Z')
+        _gsize = (f', goals file '
+                  f'{_gf.stat().st_size / 1024:.1f} KiB, '
+                  f'last modified {_when}')
+    except Exception:
+        _gsize = ''
     return (f'Goals: {len(_goals)} set up. '
-            f'Schedules: {len(_sched)} set up '
+            f'Schedules: {len(_sched)} set up{_gsize} '
             '(counted live in data/goals.json and '
             'data/schedule.json).')
 
@@ -2098,6 +2125,71 @@ def agent_live_line(text):
     except Exception:
         return ''
 
+def browser_live_line(text):
+    """Browser-live snapshot image size/modified live
+    (round 73: a 4-part spawn-per-part check stopped
+    approval-denied 0/4 - browser-live/index.html matched
+    no line, routines/goals had no file size). Metadata
+    only: image contents never shown. Delete/clear orders
+    stay model work."""
+    if not re.search(r'browser-live|browser live snapshot',
+                     text):
+        return ''
+    if re.search(r'\b(delete|clear|remove|wipe)\b', text):
+        return ''
+    try:
+        _f = (Path(__file__).resolve().parent / 'data'
+              / 'browser-live.jpg')
+        if not _f.is_file():
+            return ('Browser-live snapshot: '
+                    'data/browser-live.jpg does not exist '
+                    '(checked live).')
+        from zoneinfo import ZoneInfo
+        _when = datetime.datetime.fromtimestamp(
+            _f.stat().st_mtime, ZoneInfo(
+                os.environ.get('EVO_TIMEZONE',
+                               'Pacific/Auckland'))).strftime(
+                    '%Y-%m-%d %H:%M %Z')
+        return (f'Browser-live snapshot: browser-live.jpg '
+                f'{_f.stat().st_size / 1024:.1f} KiB, last '
+                f'modified {_when} (checked live in data/; '
+                'image contents not shown).')
+    except Exception:
+        return ''
+
+def website_index_line(text):
+    """website/index.html size/modified live (round 73).
+    Size/modified questions only, so composer/index.html
+    marker checks are untouched. Metadata only: contents
+    never quoted. Edit/delete orders stay model work."""
+    if not re.search(r'index\.html[^?.]{0,40}'
+                     r'(size|modified|how big|kib)'
+                     r'|(size|modified)[^?.]{0,40}'
+                     r'index\.html', text):
+        return ''
+    if re.search(r'\b(delete|edit|rewrite|change|remove)\b',
+                 text):
+        return ''
+    try:
+        _f = (Path(__file__).resolve().parent / 'website'
+              / 'index.html')
+        if not _f.is_file():
+            return ('Website index.html: '
+                    'website/index.html does not exist '
+                    '(checked live).')
+        from zoneinfo import ZoneInfo
+        _when = datetime.datetime.fromtimestamp(
+            _f.stat().st_mtime, ZoneInfo(
+                os.environ.get('EVO_TIMEZONE',
+                               'Pacific/Auckland'))).strftime(
+                    '%Y-%m-%d %H:%M %Z')
+        return (f'Website index.html: website/index.html '
+                f'{_f.stat().st_size / 1024:.1f} KiB, last '
+                f'modified {_when} (checked live; contents '
+                'not quoted).')
+    except Exception:
+        return ''
+
 def owner_fact_lines(text):
     """Owner-only counts. Callers gate guests out: _fast_answer
     returns None for guests, _volatile_context returns before
@@ -2167,7 +2259,9 @@ def owner_fact_lines(text):
                           caretaker_note_line(text),
                           browser_profile_line(text),
                           chat_sessions_line(text),
-                          agent_live_line(text)) if ln]
+                          agent_live_line(text),
+                          browser_live_line(text),
+                          website_index_line(text)) if ln]
 
 def connector_lines(text):
     try:

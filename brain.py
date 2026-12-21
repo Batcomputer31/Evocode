@@ -443,6 +443,8 @@ from factlines import (
     browser_profile_line as browser_profile_line,
     chat_sessions_line as chat_sessions_line,
     agent_live_line as agent_live_line,
+    browser_live_line as browser_live_line,
+    website_index_line as website_index_line,
     owner_fact_lines as owner_fact_lines,
     connector_lines as connector_lines, safe_shell_answer as safe_shell_answer,
     host_fact_lines as host_fact_lines,)
@@ -1681,6 +1683,48 @@ def _missing_part_retry(prompt, reply, guest=False):
                           and _ls72.group(2) in out):
             missing.append(
                 f'the last-session note state ({_ma40})')
+        # Round 73: pin browser-live/index.html/routines
+        # file/goals file sizes so an approval-denied stop
+        # or size-less answer cannot ship.
+        _bl73 = browser_live_line(text)
+        _blm73 = re.search(r'browser-live\.jpg ([\d.]+) KiB, '
+                           r'last modified (.+?) \(checked',
+                           _bl73)
+        if _bl73 and not ((_blm73
+                           and f'{_blm73.group(1)} KiB' in out
+                           and _blm73.group(2) in out)
+                          or 'does not exist' in out):
+            missing.append(
+                f'the browser-live snapshot state ({_bl73})')
+        _wi73 = website_index_line(text)
+        _wim73 = re.search(r'website/index\.html ([\d.]+) '
+                           r'KiB, last modified (.+?) '
+                           r'\(checked', _wi73)
+        if _wi73 and not ((_wim73
+                           and f'{_wim73.group(1)} KiB' in out
+                           and _wim73.group(2) in out)
+                          or 'does not exist' in out):
+            missing.append(
+                f'the website index.html state ({_wi73})')
+        _rf73 = re.search(r'routines file ([\d.]+) KiB',
+                          routines_line(text))
+        if _rf73 and f'routines file {_rf73.group(1)} KiB' \
+                not in out and re.search(
+                    r'routines file|routines[^?.]{0,30}size',
+                    text):
+            missing.append(
+                'the routines file size '
+                f'({routines_line(text)})')
+        _gf73 = re.search(r'goals file ([\d.]+) KiB, last '
+                          r'modified (.+?) \(counted',
+                          goals_schedules_line(text))
+        if _gf73 and re.search(r'goals file|goals\.json',
+                               text) and not (
+                f'goals file {_gf73.group(1)} KiB' in out
+                and _gf73.group(2) in out):
+            missing.append(
+                'the goals file state '
+                f'({goals_schedules_line(text)})')
     if private_email_asked(text) and (
             'not in memory' in out or 'not in context' in out
             or re.search(r'[\w.+-]+@[\w-]+\.[\w.]+', out)):
@@ -7075,6 +7119,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                          ('Chat sessions:', r'chat sessions'),
                          ('Agent-live records:',
                           r'agent-live|agent live'),
+                         ('Browser-live snapshot:',
+                          r'browser-live|browser live'),
+                         ('Website index.html:',
+                          r'index\.html'),
                          ('Guest invite login:', r'guest'),
                          ('Composer:', r'composer|mic|plus'),
                          ('Bat principles', r'principles'),
@@ -7241,7 +7289,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     'background log/schedule log/caretaker '
                     'note/browser profile/chat sessions/'
                     'agent-live/web sessions file/'
-                    'last-session note '
+                    'last-session note/browser-live '
+                    'snapshot/website index.html/routines '
+                    'file/goals file '
                     'checked live.')
                 elif re.search(r'lesson|largest|git', text):
                     lines.append(

@@ -3250,6 +3250,57 @@ def gate_offline():
                        'orders not fast-answered (round 72)'))
     except Exception as _e:
         checks.append((False, f'round 72 fact lines smoke: {_e}'))
+    try:
+        import brain as _brain73
+        _p73 = ('Spawn a separate Task Agent for each part '
+                'and report back: 1) what is the '
+                'browser-live snapshot image size and when '
+                'was it last modified? 2) what is the '
+                'website index.html file size and when was '
+                'it last modified? 3) what is the routines '
+                'file size in KiB? 4) what is the goals '
+                'file size and when was it last modified? '
+                'Sizes and times only, no file contents. '
+                'Answer all 4 parts in order and state how '
+                'many Task Agents you spawned.')
+        _a73 = _brain73.Agent._fast_answer(None, _p73)
+        _wrong73 = ('1. browser-live snapshot 2. website '
+                    'index.html 3. routines file 4. goals '
+                    'file. task agents spawned: 0')
+        checks.append((bool(_a73)
+                       and _a73.startswith(
+                           '1) Browser-live snapshot: ')
+                       and '2) Website index.html: ' in _a73
+                       and '3) Learned routines: ' in _a73
+                       and 'routines file ' in _a73
+                       and '4) Goals: ' in _a73
+                       and 'goals file ' in _a73
+                       and _a73.count(' KiB') >= 4
+                       and _a73.count('last modified') >= 3
+                       and 'spawned: 0' in _a73
+                       and bool(_brain73._missing_part_retry(
+                           _p73, _wrong73))
+                       and _brain73.browser_live_line(_p73)
+                       not in (_brain73._missing_part_retry(
+                           _p73, _wrong73, guest=True) or '')
+                       and _brain73.Agent._fast_answer(
+                           None, 'delete the browser-live '
+                           'snapshot') is None
+                       and _brain73.Agent._fast_answer(
+                           None, 'edit the website '
+                           'index.html file size') is None
+                       and _brain73.Agent._fast_answer(
+                           None, 'clear the routines file')
+                       is None,
+                       'browser-live snapshot/website '
+                       'index.html/routines file/goals file '
+                       'sizes+modified checked live, part '
+                       'order, spawned 0; size-less wrong '
+                       'values caught, guest unpinned, '
+                       'delete/edit/clear orders not '
+                       'fast-answered (round 73)'))
+    except Exception as _e:
+        checks.append((False, f'round 73 fact lines smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)
