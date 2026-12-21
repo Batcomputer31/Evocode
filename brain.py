@@ -460,13 +460,16 @@ def _no_tool_retry(prompt, tools_used):
                  r'unemployment|weather|which .*not mentioned|'
                  r'requirements\.txt|readme)\b',
                  str(prompt or ''), re.I):
-        return ('You answered without using any tool, so nothing was '
-                'checked this turn. Do the task now with tools '
+        return ('You answered the latest message without using any '
+                'tool, so nothing was checked this turn. Previous '
+                'turns are not the question: do not defend or repeat '
+                'an earlier answer. Do the latest task now with tools '
                 '(web_search + read_webpage for current facts, '
                 'list_files/search_in_files/sliced read_file for files), '
-                'answer every numbered part in order, cite exact files '
-                'read this turn, outcome + proof. Do not spawn unless '
-                'genuinely needed.')
+                'answer every part in order, cite exact sources read '
+                'this turn. If search finds nothing real, say plainly '
+                'you do not know / it appears not to exist; never '
+                'invent a figure. Do not spawn unless genuinely needed.')
     return None
 
 
@@ -1499,6 +1502,12 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
     text = ' '.join(str(prompt or '').lower().split())
     if len(text) > 220 or _INSTRUCTION_RE.search(text):
         return None
+    # Multi-part asks with a non-identity part (what do I sell,
+    # budget, remember...) must go to the model: the identity
+    # fragment alone dropped those parts (guest loop 21 Dec).
+    if re.search(r'\b(sell|budget|remember|confirm what|what do i|'
+                 r'how much|when|where|why)\b', text):
+        return None
     # Guest identity facts (chosen agent name, what to call them,
     # colour theme) are profile facts, never model guesses: a model
     # round invented a theme colour here. Narrow identity questions
@@ -2042,7 +2051,13 @@ class Agent(MemoryMixin, SpawnMixin):
             if not p.is_dir():
                 raise ValueError('Not a directory: ' + args['path'] + ' (resolved: ' + str(p) + ')')
             entries = []
-            for i, child in enumerate(sorted(p.iterdir())):
+            _priv = {".connector-key", ".connectors.enc",
+                     ".browser-state.json", ".browser-sessions.json",
+                     ".guest-browser-profile", "browser-profile"}
+            for i, child in enumerate(sorted(
+                    c for c in p.iterdir()
+                    if not (getattr(self, "guest", False)
+                            and c.name in _priv))):
                 if i >= 500:
                     entries.append('[directory listing truncated]')
                     break
@@ -2941,6 +2956,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         """Instant verified answers, no model round. Narrow patterns
         only, short prompt, no action words — anything else goes to
         the model. Facts come from live code, never memory."""
+        _named_tool = re.search(
+            r'\buse (?:the )?([a-z][a-z0-9_]+) tool\b',
+            str(prompt or '').lower())
+        if _named_tool and _named_tool.group(1) in {
+                t['function']['name'] for t in TOOLS}:
+            return None  # named tool must actually run
         _browse = (self._browse_url_answer(prompt)
                    if self is not None else None)
         if _browse:
@@ -2966,14 +2987,22 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # connector token (guest sandbox / owner store), never a
         # model guess or a credential-window offer to a guest.
         _ctext = ' '.join(str(prompt or '').lower().split())
-        if 'connector' in _ctext and re.search(
-                r'\b(top|list|which|what|show)\b', _ctext):
+        if re.search(r'\b(top|list|which|what|show)\b[^.]*'
+                     r'\bconnectors?\b|\bconnectors?\b[^.]*'
+                     r'\b(top|list|catalog)', _ctext):
             try:
                 import connectors as _conn_top
                 _rows = [r for r in _conn_top.connector_catalog_rows(
                     guest=bool(getattr(self, 'guest', False)))
                     if r.get("top10")]
                 if _rows:
+                    _n = re.search(r'\btop (\d+|five|ten|three)\b',
+                                   _ctext)
+                    _want = {'five': 5, 'ten': 10, 'three': 3}.get(
+                        _n.group(1), None) if _n else None
+                    if _n and _want is None:
+                        _want = int(_n.group(1))
+                    _rows = _rows[:_want] if _want else _rows
                     return ('Top connectors here:\n' + '\n'.join(
                         f"{i}. {r['label']}"
                         for i, r in enumerate(_rows, 1)))
@@ -3887,6 +3916,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         start = len(self.messages)
         _call_counts = {}
         _research_calls = 0
+        _search_calls = 0
+        _read_calls = 0
+        _budget_blocks = 0
+        _force_final = False
         _research_q_turn = bool(re.search(
             r'\b(research|compare|look up|find out|treaty|history of|'
             r'when was|who was|what happened)\b', str(prompt or ''), re.I))
@@ -3918,7 +3951,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 for attempt in range(12):
                     try:
                         message = self.chat(
-                            payload, use_tools=not _simple,
+                            payload,
+                            use_tools=not _simple and not _force_final,
                             max_tokens_cap=(256 if _simple else
                                             None if _ctx_tries == 0 else
                                             1024 if _ctx_tries == 1 else 512))
@@ -3976,6 +4010,36 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     # research reply: send the model back to read sources
                     # and finish. Bounded so it cannot loop forever.
                     _text = str(message.get('content') or '').strip()
+                    if _force_final and ('<tool_call>' in _text
+                                         or not _text):
+                        _src = [str(m.get('content') or '')
+                                for m in self.messages[start:]
+                                if m.get('role') == 'tool']
+                        _urls = []
+                        for _b in _src:
+                            for _u in re.findall(
+                                    r'https?://[^\s)\]]+', _b):
+                                if _u not in _urls:
+                                    _urls.append(_u)
+                        _lines = []
+                        for _b in _src:
+                            for _ln in _b.splitlines():
+                                _ln = ' '.join(_ln.split())
+                                if (re.search(r'\d+(\.\d+)?\s*%', _ln)
+                                        and len(_ln) > 25
+                                        and _ln not in _lines):
+                                    _lines.append(_ln[:300])
+                        _text = ('Research budget reached, so here is '
+                                 'what the sources read this turn '
+                                 'actually said:\n'
+                                 + '\n'.join(
+                                     f'{i}. {ln}' for i, ln in
+                                     enumerate(_lines[:4], 1))
+                                 + ('\nSources read: '
+                                    + ', '.join(_urls[:4])
+                                    if _urls else ''))
+                        message = {**message, 'content': _text}
+                        self.messages[-1] = message
                     _tools = [c.get('function', {}).get('name', '')
                               for m in self.messages[start:]
                               for c in (m.get('tool_calls') or [])]
@@ -4159,11 +4223,40 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                 'read_webpage', 'browser_text',
                                 'browser_open', 'browser_reader'):
                         _research_calls += 1
+                    if name in ('web_search', 'browser_search'):
+                        _search_calls += 1
+                    if name in ('read_webpage', 'browser_text',
+                                'browser_reader'):
+                        _read_calls += 1
                     try:
-                        if (_research_q_turn and _research_calls > 8
+                        if (_search_calls > 3
+                                and name in ('web_search',
+                                             'browser_search')):
+                            result = ('Search budget reached (3 searches '
+                                      'this turn). Answer now from '
+                                      'sources already read, citing '
+                                      'two distinct URLs; if fewer '
+                                      'were read, say so plainly.')
+                            _budget_blocks += 1
+                            if _budget_blocks >= 2:
+                                _force_final = True
+                        elif (_research_q_turn and _search_calls > 2
+                                and _read_calls == 0
+                                and name in ('web_search',
+                                             'browser_search')):
+                            result = ('Stop searching: 2 searches done, '
+                                      'no source read yet. Use '
+                                      'read_webpage on the best two '
+                                      'result URLs now, then answer '
+                                      'citing them. Snippets alone are '
+                                      'not verified.')
+                        elif (_research_calls > 8
                                 and name in ('web_search', 'browser_search',
                                              'read_webpage', 'browser_text',
                                              'browser_open', 'browser_reader')):
+                            _budget_blocks += 1
+                            if _budget_blocks >= 2:
+                                _force_final = True
                             result = ('Research budget reached (8 source calls '
                                       'this turn). Stop searching. Answer now '
                                       'from the sources already read, as tidy '

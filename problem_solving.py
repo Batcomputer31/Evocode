@@ -130,6 +130,9 @@ def _dedupe_repeated_block(lines):
 def clean_reply(text, verbose=False, prompt=''):
     """Enforce reply discipline. Redaction always; shape unless verbose."""
     text = redact(str(text or '')).strip()
+    text = re.sub(r'</?think>', '', text).strip()
+    text = re.sub(r'<tool_call>.*?</tool_call>', '', text,
+                  flags=re.S).strip()
     if not text:
         return text
     prompt = str(prompt or '')

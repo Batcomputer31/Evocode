@@ -1217,20 +1217,31 @@ def web_search(query):
     if not q or len(q) > 300:
         raise ValueError('Query must be 1 to 300 characters.')
     items, errors = [], []
-    try:
-        items += _ddg_results(q)
-    except Exception as e:
-        errors.append('ddg %s' % type(e).__name__)
-    try:
-        items += _bing_html_results(q)
-    except Exception as e:
-        errors.append('bing-html %s' % type(e).__name__)
-    try:
-        raw, _ = _fetch('https://www.bing.com/search?format=rss&q=' + urllib.parse.quote_plus(q))
-        items += [(_clean(i.findtext('title') or ''), (i.findtext('link') or '').strip(), _clean(i.findtext('description') or ''))
-                 for i in ET.fromstring(raw.encode('utf-8')).iter('item')]
-    except Exception as e:
-        errors.append('bing %s' % type(e).__name__)
+    # Providers in parallel: sequential DDG+Bing+RSS (+pinned
+    # re-search) made one web_search take tens of seconds.
+    def _rss(qq):
+        raw, _ = _fetch('https://www.bing.com/search?format=rss&q='
+                        + urllib.parse.quote_plus(qq))
+        return [(_clean(i.findtext('title') or ''),
+                 (i.findtext('link') or '').strip(),
+                 _clean(i.findtext('description') or ''))
+                for i in ET.fromstring(raw.encode('utf-8')).iter('item')]
+    def _parallel(jobs):
+        out, errs = [], []
+        def _run(label, fn, qq):
+            try:
+                out.extend(fn(qq))
+            except Exception as e:
+                errs.append('%s %s' % (label, type(e).__name__))
+        ts = [threading.Thread(target=_run, args=j, daemon=True)
+              for j in jobs]
+        for t in ts: t.start()
+        for t in ts: t.join(timeout=25)
+        return out, errs
+    _got, _errs = _parallel([('ddg', _ddg_results, q),
+                             ('bing-html', _bing_html_results, q),
+                             ('bing', _rss, q)])
+    items += _got; errors += _errs
     # Latest-figure recall: a plain query can miss the newest
     # quarterly release entirely (Stats NZ Sep 2026 population).
     # Re-search pinned to the previous quarter-end month; dedupe
@@ -1250,16 +1261,35 @@ def web_search(query):
             _qm = _qm or 12
             _aq = (re.sub(r"20\d\d", "", q).strip()
                    + ' ' + _months[_qm - 1] + ' ' + str(_qy))
-            items += _bing_html_results(_aq)
-            items += _ddg_results(_aq)
+            _got2, _ = _parallel([('bing-html', _bing_html_results, _aq),
+                                  ('ddg', _ddg_results, _aq)])
+            items += _got2
         except Exception:
             pass
     if not items:
         return 'ERROR: web search failed: %s' % ', '.join(errors)
+    # Relevance gate: providers under bot/rate pressure return
+    # generic homepages and unrelated junk; feeding those to the
+    # model wastes minutes and invites hallucination. Require
+    # query words in title/snippet/URL.
+    _stop = {'what','when','where','which','with','from','that',
+             'this','latest','current','right','today','zealand',
+             'new','rate','2026','2025'}
+    _kw = [w for w in re.findall(r'[a-z]{4,}', q.lower())
+           if w not in _stop]
+    if _kw:
+        def _rel(r):
+            txt = (r[0] + ' ' + r[1] + ' ' + r[2]).lower()
+            return sum(1 for w in set(_kw) if w in txt)
+        _need = 1 if len(set(_kw)) <= 2 else 2
+        items = [r for r in items if _rel(r) >= _need]
     items = _dedupe_results(
         [r for r in items if r[1].startswith('http')])[:8]
     if not items:
-        return 'ERROR: web search returned nothing.'
+        return ('ERROR: web search returned no relevant results '
+                '(provider may be rate-limited). Try read_webpage '
+                'on the official source directly, or say plainly '
+                'the figure could not be verified.')
     out = ['Web search for "%s" (retrieved %s%s). Snippets are not verified; use read_webpage on the sources.' % (q, _stamp(), ', via Tor' if _TOR[0] else '')]
     for n, (title, link, snip) in enumerate(items, 1):
         out.append('%d. %s\n   %s\n   %s' % (n, title, link, snip[:300]))

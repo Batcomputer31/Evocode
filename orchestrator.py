@@ -155,9 +155,11 @@ class Council:
         """Deterministic clerk: only facts/citations actually supplied."""
         blob = question + '\n' + context
         urls = sorted(set(re.findall(r'https?://[^\s)\]]+', blob)))[:8]
-        numbers = sorted(set(re.findall(
-            r'\$?\b\d[\d,]*(?:\.\d+)?\s*(?:%|GB|MB|hours?|days?|minutes?|seconds?|NZD|USD)?\b',
-            blob)))[:12]
+        numbers = sorted({n.strip().rstrip(',')
+                          for n in re.findall(
+            r'\$\d[\d,]*(?:\.\d+)?|\b\d[\d,]*(?:\.\d+)?\s*'
+            r'(?:%|GB|MB|hours?|days?|minutes?|seconds?|NZD|USD)\b',
+            blob)})[:12]
         lines = ['Evidence clerk (deterministic, no model):']
         lines.append('Citations supplied: ' + (', '.join(urls) if urls
                      else 'none — treat factual claims as unverified, '
@@ -197,7 +199,9 @@ class Council:
             return 'Denied: council depth limit (2) reached.'
         context = summarize_messages(self.agent.messages,
                                      limit_chars=1500)
-        evidence = self._evidence(question, context)
+        # Evidence clerk: question only. Chat history polluted it
+        # with stale numbers/URLs from earlier turns (21 Dec).
+        evidence = self._evidence(question, '')
         self.agent.emit('notice', '⚖ council: advocate, skeptic, '
                                   'pragmatist, evidence clerk…')
         results: dict[str, str] = {}
@@ -221,8 +225,8 @@ class Council:
             body = results.get(name) or (
                 f'(no reply — {errors.get(name, "deadline reached")})')
             sections.append(f'{name}:\n{body}')
-        sections.append(evidence)
-        merged = '\n\n'.join(sections)
+        merged = ('Member views:\n' + '\n\n'.join(sections)
+                  + '\n\n' + evidence)
         elapsed = round(time.monotonic() - started)
         verdict = ''
         if results:

@@ -2339,6 +2339,25 @@ def gate_offline():
             'allowed, disagreement + confidence in synthesis'))
     except Exception as _e:
         checks.append((False, f'council smoke: {_e}'))
+    try:
+        # Round 45 guards: identity multi-part, named-tool hijack,
+        # connector count, council evidence pollution, think tags.
+        import brain as _b45, orchestrator as _o45
+        import problem_solving as _ps45
+        _ev = _o45.Council._evidence('Spend $3,100 or wait?', '')
+        checks.append((
+            _b45.identity_answer(
+                'What did I name you, what colour, and what do I sell?',
+                'Kereru', True, 'sage green', 'Muse') is None
+            and _b45.identity_answer(
+                'What did I name you and what colour theme?',
+                'Kereru', True, 'sage green', 'Muse') is not None
+            and '$3,100' in _ev and '2024' not in _ev
+            and '</think>' not in _ps45.clean_reply('Hi.\n</think>'),
+            'round45: identity multi-part to model, council evidence '
+            'question-only, think tags stripped'))
+    except Exception as _e:
+        checks.append((False, f'round45 guards: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)
