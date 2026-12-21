@@ -856,7 +856,7 @@ def _workspace_summary(root_path=None):
     def count(folder):
         folder = root / folder
         return sum(1 for x in folder.rglob('*') if x.is_file()) if folder.is_dir() else 0
-    return {'name': root.name,
+    return {'name': 'guest workspace' if root_path else root.name,
             'label': 'guest workspace' if root_path else 'evocode/' + root.name,
             'dirs': dirs, 'files': files,
             'quarantine': count('quarantine'),
@@ -1026,6 +1026,8 @@ def _safe_path(root_name, rel, root_path=None):
 
 def _list_files(root_name, rel, root_path=None):
     root, target = _safe_path(root_name, rel, root_path)
+    if root_name == 'quarantine' and target == root and not target.exists():
+        target.mkdir(parents=True, exist_ok=True)
     if not target.is_dir():
         raise ValueError('not a folder')
     items = []

@@ -138,6 +138,8 @@ def clean_reply(text, verbose=False, prompt=''):
         return text
     keep_code = bool(_CODE_ASK.search(prompt))
     text = _strip_markdown(text, keep_code)
+    if not keep_code:
+        text = re.sub(r'[ \t]+([,.;:!?])', r'\1', text)
     lines = [ln.strip() for ln in text.splitlines()]
     lines = [ln for ln in lines if ln]
     lines = _dedupe_repeated_block(lines)

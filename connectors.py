@@ -1059,17 +1059,29 @@ _JUNK_HOSTS = ('bing.com', 'microsoft.com', 'msn.com', 'doubleclick.net',
 
 
 def _dedupe_results(items):
-    seen_hosts, seen_urls, out = set(), set(), []
+    # One result per host for source diversity, but keep the deepest
+    # page: a homepage must not shadow the actual article/data page.
+    seen_urls, out, slot = set(), [], {}
     for title, link, snip in items:
-        host = (urllib.parse.urlparse(link).hostname or '').lower()
-        host = host.removeprefix('www.')
-        if not host or host in seen_hosts or link in seen_urls:
+        parsed = urllib.parse.urlparse(link)
+        host = (parsed.hostname or '').lower().removeprefix('www.')
+        if not host or link in seen_urls:
             continue
         if any(host == j or host.endswith('.' + j) for j in _JUNK_HOSTS):
             continue
         if not title.strip() or len(snip.strip()) < 20:
             continue
-        seen_hosts.add(host); seen_urls.add(link)
+        seen_urls.add(link)
+        depth = len([x for x in parsed.path.split('/') if x])
+        if host in slot:
+            prev = out[slot[host]]
+            prev_depth = len([x for x in
+                              urllib.parse.urlparse(prev[1]).path.split('/')
+                              if x])
+            if depth > prev_depth:
+                out[slot[host]] = (title, link, snip)
+            continue
+        slot[host] = len(out)
         out.append((title, link, snip))
     return out
 

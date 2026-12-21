@@ -137,6 +137,18 @@ def gate_offline():
                        and _dup.count('3) newest') == 1
                        and 'Spawned: 0' in _dup,
                        'clean_reply drops repeated numbered block, keeps complete copy'))
+        import api as _api_q
+        with tempfile.TemporaryDirectory() as _qd:
+            _qroot = Path(_qd) / 'guestws'; _qroot.mkdir()
+            _qlist = _api_q._list_files('quarantine', '', root_path=_qroot)
+            _qname = _api_q._workspace_summary(_qroot)['name']
+        checks.append((_ps.clean_reply('1) tools , ready .') ==
+                       '1) tools, ready.'
+                       and _qlist['items'] == []
+                       and _qname == 'guest workspace',
+                       'clean_reply punctuation spacing; fresh guest '
+                       'quarantine lists empty; workspace name hides '
+                       'invite id'))
         _shell_src = (BASE / 'shell.py').read_text(
             encoding='utf-8', errors='replace')
         checks.append(('final_shown' in _shell_src
@@ -1802,7 +1814,7 @@ def gate_offline():
             _r = _wa.handle_message(
                 _ws, f'connect my website {_site} deploy to {_wd}/live')
             _wa.handle_message(_ws, 'make my website crimson')
-            _wa.handle_message(_ws, 'change the headline to Best brunch')
+            _wa.handle_message(_ws, 'change the headline to Violet Cafe')
             _wa.handle_message(_ws, 'add Kumara hash $18 to the menu')
             _wa.handle_message(_ws, 'change hours to Mon-Sun 8am-4pm')
             _ask = _wa.handle_message(_ws, 'publish my website')
@@ -1819,11 +1831,12 @@ def gate_offline():
             checks.append(('Website connected: cafe' in _r
                            and 'publish confirm' in _ask
                            and 'hashes verified' in _pub
-                           and 'Best brunch' in _live
+                           and 'Violet Cafe' in _live
+                           and '#7c4fc4' not in _css
                            and 'Kumara hash' in _live
                            and 'Mon-Sun 8am-4pm' in _live
                            and '#dc143c' in _css
-                           and b'Best brunch' in _body
+                           and b'Violet Cafe' in _body
                            and _guest_escape
                            and 'website' in [t['function']['name']
                                              for t in _bp2.TOOLS],
@@ -1983,10 +1996,11 @@ def gate_offline():
         import connectors as _conn2
         checks.append((
             'NZ' in _conn2._stamp()
-            and len(_conn2._dedupe_results([
-                ('A', 'https://www.example.com/1', 'x' * 30),
-                ('B', 'https://example.com/2', 'y' * 30),
-                ('C', 'https://www.bing.com/x', 'z' * 30)])) == 1
+            and _conn2._dedupe_results([
+                ('A', 'https://www.example.com/', 'x' * 30),
+                ('B', 'https://example.com/data/page', 'y' * 30),
+                ('C', 'https://www.bing.com/x', 'z' * 30)])[0][1]
+                == 'https://example.com/data/page'
             and not _conn2.connector_catalog_rows(
                 guest=True, guest_connected={'github'})[8]['connected']
             and _conn2.connector_catalog_rows(

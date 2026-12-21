@@ -689,6 +689,24 @@ def adapt(workspace, instruction):
                           text, re.I)
         email = re.search(r'email\s+to\s+([\w.+-]+@[\w-]+\.[\w.]+)',
                           text, re.I)
+        # Colour words inside headline/title/menu/replace payloads are
+        # text, not a theme request: scan only outside those payloads.
+        _scan = low
+        _payloads = []
+        if headline:
+            _payloads.append(re.split(
+                r'\s+and\s+(?:make|change|set|add)\b',
+                headline.group(1))[0])
+        for _m in (title, menu, hours, phone, email):
+            if _m:
+                _payloads.append(_m.group(1))
+        if replace:
+            _payloads += [replace.group(1), replace.group(2)]
+        for _p in _payloads:
+            _scan = _scan.replace(_p.strip().lower(), ' ')
+        colour = next((c for c in COLOURS
+                       if re.search(rf'\b{c}\b', _scan)), None)
+        hexm = re.search(r'#[0-9a-f]{6}\b', _scan)
         # Compound instructions apply every part, never drop one
         # silently (colour + headline in one sentence both land).
         if replace:
