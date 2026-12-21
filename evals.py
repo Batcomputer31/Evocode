@@ -1924,6 +1924,17 @@ def gate_offline():
                   'content': 'open facebook in the browser'}])
             _named_tools = _b._routed_tools(
                 [{'role': 'user', 'content': 'use sandbox_run'}])
+            _guest_tools = [t['function']['name'] for t in _b._routed_tools(
+                [{'role': 'user',
+                  'content': 'browse https://example.com'}], guest=True)]
+            checks.append((
+                'read_webpage' in _guest_tools
+                and 'web_search' in _guest_tools
+                and not any(n.startswith('browser_')
+                            or n == 'credential_window'
+                            for n in _guest_tools),
+                'guest routed tools: browse via read_webpage, '
+                'owner browser never offered'))
             checks.append((
                 len(_b._CORE_TOOLS) <= 22
                 and len(_chat_tools) <= 22

@@ -666,7 +666,13 @@ def _start_job(agent_factory, prompt, history=None, role='owner', invite='', own
             agent.run(prompt)
             final = [m.get('content', '') for m in agent.messages
                      if m.get('role') == 'assistant' and m.get('content')]
-            job['reply'] = final[-1] if final else ''
+            reply = final[-1] if final else ''
+            try:
+                import problem_solving as _ps
+                reply = _ps.clean_reply(reply, prompt=prompt)
+            except Exception:
+                pass
+            job['reply'] = reply
             job['status'] = 'done'
             _save_jobs()
         except Exception as e:
@@ -981,7 +987,8 @@ _DENY_PARTS = {'.git', '__pycache__', 'data', 'notes', 'model',
                'browser-profile', 'node_modules', '.venv', 'venv'}
 _DENY_NAMES = {'MEMORY.md', 'creator.md', 'credentials.enc', 'web-auth.json',
                'web-settings.json', 'authorized_keys', 'profile.json',
-               '.connector-key', '.connectors.enc'}
+               '.connector-key', '.connectors.enc',
+               '.browser-state.json'}
 _TEXT_EXTS = {'.txt', '.md', '.py', '.js', '.html', '.css', '.json',
               '.toml', '.yaml', '.yml', '.sh', '.csv', '.log', '.ini',
               '.cfg', '.conf', '.xml', '.svg'}
@@ -1595,14 +1602,38 @@ def serve(agent_factory, port=8765, workspace=None):
                 if role != 'owner':
                     return self._send(403, {'error': 'owner only'})
                 return self._send(200, {'invites': list_guest_invites()})
-            if role == 'guest' and path in ('/agents', '/browser-state',
-                                            '/browser-shot'):
+            if role == 'guest' and path in ('/agents', '/browser-shot'):
                 return self._send(403, {'error': 'guest sandbox: owner only'})
             try:
                 if path == '/agents':
                     from agent import live_agents
                     return self._send(200, {'agents': live_agents()})
                 if path == '/browser-state':
+                    if role == 'guest':
+                        # Guest panel state lives in the guest's own
+                        # sandbox; owner browser/shot/takeover and
+                        # credential state never cross to a guest.
+                        state = {'active': False, 'activity': 0,
+                                 'tool': '', 'url': '', 'title': '',
+                                 'tabs': [], 'shot_ts': 0,
+                                 'has_shot': False, 'state': 'closed',
+                                 'route': 'Guest sandbox', 'tor': False,
+                                 'takeover': None, 'credential': None}
+                        try:
+                            saved = json.loads((
+                                guest_workspace(invite)
+                                / '.browser-state.json').read_text(
+                                    encoding='utf-8'))
+                            if isinstance(saved, dict):
+                                state.update({k: saved[k] for k in state
+                                              if k in saved})
+                        except Exception:
+                            pass
+                        if state.get('active') and time.time() - float(
+                                state.get('activity') or 0) > 180:
+                            state['active'] = False
+                            state['state'] = 'idle'
+                        return self._send(200, state)
                     import browser
                     return self._send(200, browser.browser_live_state())
                 if path == '/browser-shot':

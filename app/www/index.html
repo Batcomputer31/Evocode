@@ -1486,7 +1486,9 @@ async function enterApp(role='owner') {
   document.querySelectorAll('#side-nav .nav-btn').forEach(b => {
     b.hidden = guest && !['chat','workspace','library','connectors'].includes(b.dataset.view);
   });
-  document.querySelectorAll('.side-tools').forEach(el => { el.hidden = guest; });
+  document.querySelectorAll('.side-tools .action-btn').forEach(b => {
+    b.hidden = guest && b.id !== 'browser-watch';
+  });
   document.querySelectorAll('.side-label').forEach(el => {
     if (el.textContent.trim() === 'Tools') el.hidden = guest;
   });
@@ -2905,6 +2907,17 @@ function bpApplyMeta(m) {
   $('browser-panel').classList.toggle('idle', bpIdle);
   $('bp-live-label').textContent = m.active ? 'LIVE' : 'IDLE';
   const wait = $('bp-wait');
+  if (userRole === 'guest') {
+    // Guest browsing is read_webpage/web_search in their sandbox:
+    // panel pops with the page being read, no owner browser frame.
+    $('bp-img').classList.remove('on');
+    wait.hidden = false;
+    wait.textContent = m.url
+      ? ((m.active ? 'Reading ' : 'Read ') + (m.title || m.url) +
+         '\n' + m.url)
+      : 'Ask me to browse a page and it will show here.';
+    return;
+  }
   if ($('bp-img').classList.contains('on')) { wait.hidden = true; return; }
   wait.hidden = false;
   wait.textContent = (m.state === 'closed' || !m.has_shot)
@@ -2912,7 +2925,8 @@ function bpApplyMeta(m) {
     : 'Loading the last browser frame…';
 }
 async function bpPollShot() {
-  if (!bpOpen || bpMin || bpShotBusy || bpPreview) return;
+  if (!bpOpen || bpMin || bpShotBusy || bpPreview ||
+      userRole === 'guest') return;
   bpShotBusy = true;
   try {
     const r = await fetch(base() + '/browser-shot?t=' + Date.now(),
@@ -2968,12 +2982,12 @@ function openBrowserPanel() {
   panel.style.width = panel.style.height = '';
   panel.classList.add('open'); panel.classList.remove('min'); document.body.classList.add('browser-open');
   panel.setAttribute('aria-hidden', 'false');
-  if (!$('bp-img').classList.contains('on')) {
+  if (userRole !== 'guest' && !$('bp-img').classList.contains('on')) {
     const wait = $('bp-wait');
     wait.hidden = false; wait.textContent = 'Checking';
   }
   bpPollState();
-  bpScheduleShot();
+  if (userRole !== 'guest') bpScheduleShot();
 }
 function closeBrowserPanel() {
   closeSitePreview();

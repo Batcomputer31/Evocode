@@ -1029,17 +1029,22 @@ class _Page(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.parts, self.title, self.skip, self.in_title = [], '', 0, False
+        self.heading, self.in_h1 = '', False
     def handle_starttag(self, tag, attrs):
         if tag in self.SKIP: self.skip += 1
         elif tag == 'title': self.in_title = True
+        elif tag == 'h1' and not self.heading: self.in_h1 = True
         elif tag in self.BREAK: self.parts.append('\n')
     def handle_endtag(self, tag):
         if tag in self.SKIP: self.skip = max(0, self.skip - 1)
         elif tag == 'title': self.in_title = False
+        elif tag == 'h1': self.in_h1 = False
         elif tag in self.BREAK: self.parts.append('\n')
     def handle_data(self, d):
         if self.in_title: self.title += d
-        elif not self.skip: self.parts.append(d)
+        elif not self.skip:
+            if self.in_h1: self.heading += d
+            self.parts.append(d)
     def text(self):
         t = re.sub(r'[ \t\r\f\v]+', ' ', ''.join(self.parts))
         return re.sub(r'\n{3,}', '\n\n', re.sub(r' ?\n ?', '\n', t)).strip()
@@ -1117,12 +1122,14 @@ def read_webpage(url):
     low = ctype.lower()
     if 'html' in low or raw.lstrip()[:15].lower().startswith(('<!doctype', '<html')):
         p = _Page(); p.feed(raw); text, title = p.text(), p.title.strip()
+        heading = ' '.join(p.heading.split())
     elif low.startswith('text/') or 'json' in low or 'xml' in low:
-        text, title = raw.strip(), ''
+        text, title, heading = raw.strip(), '', ''
     else:
         raise ValueError('Unsupported content type: ' + (ctype or 'unknown'))
     more = '\n[page text truncated]' if len(text) > 12000 else ''
-    return 'URL: %s\nTitle: %s\nRetrieved: %s\n\n%s%s' % (url.strip(), title, _stamp(), text[:12000], more)
+    return ('URL: %s\nTitle: %s\nHeading: %s\nRetrieved: %s\n\n%s%s'
+            % (url.strip(), title, heading, _stamp(), text[:12000], more))
 
 # ---------- browser: one worker thread owns Playwright ----------
 _b_jobs, _b_lock, _b_thread = queue.Queue(), threading.Lock(), None
