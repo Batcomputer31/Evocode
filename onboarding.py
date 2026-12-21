@@ -134,7 +134,7 @@ def pick_colour(text):
     return None, ''
 _SKIP_WORDS = {'skip', 'pass', 'no', 'nope', 'rather not', 'prefer not to say'}
 _NAME_PREFIX = re.compile(
-    r"^(?:i'?m|i am|my name is|call me|it'?s|this is|"
+    r"^(?:i'?m|i am|my name is|name'?s|the name'?s|call me|it'?s|this is|"
     r"call yourself|name yourself|your name is|you are|"
     r"you'?re|be called|go by)\s+", re.I)
 

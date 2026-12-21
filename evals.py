@@ -2891,6 +2891,41 @@ def gate_offline():
             'noscript H1'))
     except Exception as _e:
         checks.append((False, f'round61 guards: {_e}'))
+    try:
+        import onboarding as _onb62
+        _bsrc62 = (BASE / 'brain.py').read_text(encoding='utf-8')
+        _csrc62 = (BASE / 'connectors.py').read_text(
+            encoding='utf-8')
+        _a62 = object.__new__(_brain61.Agent)
+        _a62.messages = [{'role': 'user', 'content':
+                          'I sell beeswax candles, budget $940.'}]
+        _a62.theme_colour = 'mustard'
+        _a62.agent_name = 'Tieke'
+        _a62.call_them = 'Mateo'
+        _rec62 = _a62._stated_facts_recall(
+            "Actually budget is $1,125 now. What do I sell, "
+            "what's my budget, what's your name and my "
+            "colour? In that order.")
+        checks.append((
+            _onb62._clean_name("Name's Wiremu") == 'Wiremu'
+            and '_mwmbl_results' in _csrc62
+            and 'api.mwmbl.org' in _csrc62
+            and 'General novel figure beyond the known list'
+                in _bsrc62
+            and 'NZ ask, NZ evidence' in _bsrc62
+            and 'Stale page must not ship as latest'
+                in _bsrc62
+            and 'Trailing instruction is not content'
+                in _bsrc62
+            and _rec62 is not None
+            and _rec62.index('beeswax')
+                < _rec62.index('$1,125')
+                < _rec62.index('Tieke')
+                < _rec62.index('mustard'),
+            'round62: mwmbl general search, novel figure '
+            'NZ/freshness guards, name/exact/recall fixes'))
+    except Exception as _e:
+        checks.append((False, f'round62 guards: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

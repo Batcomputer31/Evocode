@@ -3405,7 +3405,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                  'give', 'exact', 'start', 'date', 'your',
                  'source', 'will', 'with', 'from', 'what',
                  'when', 'does', 'have', 'been', 'did',
-                 'please', 'thanks', 'tell', 'and'}  # 'please' as a
+                 'please', 'thanks', 'tell', 'and', 'the',
+                 'nz'}  # 'please' as a
         # subject word poisoned both queries (round 53)
         _kw = [w for w in re.findall(r'[A-Za-z]{3,}', text)
                if w.lower() not in _stop]
@@ -3441,7 +3442,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             for _q in _queries:
                 # Variant queries must not burn 23s on a
                 # degraded provider (round 58 vape ban).
-                if time.time() - _t58 > 12:
+                if time.time() - _t58 > 8:
                     break
                 self._record_guest_browse(
                     'web_search', text[:120], active=True)
@@ -3453,7 +3454,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 rows = [r for r in re.findall(
                     r'^\d+\. (.*)\n\s+(https?://\S+)\n'
                     r'\s+(.*)$', res, re.M)
-                    if any(w in (r[0] + ' ' + r[1] + ' '
+                    # Every subject word, not any: a Weber
+                    # steak page shipped as a checked source
+                    # for diesel utes (round 62).
+                    if all(w in (r[0] + ' ' + r[1] + ' '
                                  + r[2]).lower()
                            for w in _subject)]
                 if rows:
@@ -4103,8 +4107,15 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # Asks live in the confirm/question segment, not the
         # statement before it ('my budget is $940. Confirm my
         # name...' ordered budget first, round 51).
-        _ask_text = text[text.rfind('confirm'):] \
-            if 'confirm' in text else text
+        # Asks start at the first question word: a correction
+        # statement before it ('Actually budget is $2,275
+        # now. What do I sell, what's my budget...') ordered
+        # budget first and the correction was never scanned,
+        # so recall fell to the model at 13s (round 62).
+        _qm62 = re.search(
+            r'\b(what|which|how much|confirm|recall|'
+            r'remind)\b', text)
+        _ask_text = text[_qm62.start():] if _qm62 else text
         _found_asks = []
         for _key, _pat in (
                 ('prod', r'what do i (?:sell|make)|'
@@ -4127,7 +4138,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         if not _asks or not ({'prod', 'budget'} & set(_asks)):
             return None
         _prod = _bud = None
-        for _m in getattr(self, 'messages', []):
+        for _m in list(getattr(self, 'messages', [])) + [
+                {'role': 'user', 'content': prompt}]:
             if _m.get('role') != 'user':
                 continue
             _raw = ' '.join(str(_m.get('content') or '').split())
@@ -4536,7 +4548,23 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             r'exports?|imports?|rent|fee|cost|toll)\b'
             r'|\bhow (?:much|many)\b[^?]{0,60}'
             r'\b(?:today|now|right now|most recently|'
-            r'so far this year|year to date)\b',
+            r'so far this year|year to date)\b'
+            # General novel figure beyond the known list
+            # (round 62: KiwiSaver balance, student loan
+            # debt, housing waitlist, electricity kWh all
+            # fell to the model loop, 11-49s unverified):
+            # a current marker plus a figure noun anywhere
+            # in the ask takes the same deterministic route.
+            r'|\b(?:latest|most recent|most recently|'
+            r'current|today|now)\b[^?]{0,80}'
+            r'\b(?:balance|debt|waitlist|waiting list|'
+            r'price|cost|rate|average|total|number|'
+            r'forecast|payout|indicator|per kwh)\b'
+            r'|\b(?:balance|debt|waitlist|waiting list|'
+            r'price|cost|rate|average|total|forecast|'
+            r'payout|indicator|per kwh)\b[^?]{0,80}'
+            r'\b(?:latest|most recent|most recently|'
+            r'current|today|now)\b',
             text, re.I)
         if not _topic58 and not re.search(
                 r'exact (number|figure)|how many people'
@@ -4629,11 +4657,19 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         'exchange' in _low58:
                     _queries += ['NZD USD exchange rate today',
                                  'New Zealand dollar US dollar rate']
-                else:
+                elif 'visitor' in _low58 or \
+                        'arrivals' in _low58:
                     _queries += ['international visitor '
                                  'arrivals NZ',
                                  'Stats NZ international '
                                  'travel visitors']
+                else:
+                    # Novel topic: subject-first query plus
+                    # NZ/year variant, two searches max.
+                    _queries = [_query, _query + ' New '
+                                'Zealand ' + str(
+                                    datetime.datetime.now(
+                                        ).year)]
                 _queries = _queries[:3]
             if 'population' in text.lower() and re.search(
                     r'new zealand|\bnz\b|estimated resident',
@@ -4696,7 +4732,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     return _known61
             urls = []
             _snips = []
+            _t62 = time.time()
             for _q in _queries:
+                if urls and time.time() - _t62 > 8:
+                    break
                 _res = str(web_search(_q))
                 for _t, _u, _sn in re.findall(
                         r'^\d+\. (.*)\n\s+(https?://\S+)\n\s+(.*)$',
@@ -4720,12 +4759,35 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     'fee', 'cost', 'dollar', 'exchange',
                     'blacks', 'result', 'score', 'england',
                     'zealand')]
+                if len(set(_keys58)) < 2:
+                    _keys58 = [w.lower() for w in _kw
+                               if len(w) >= 3]
+                _distinct62 = [w.lower() for w in _kw
+                               if len(w) >= 6]
                 _cands58 = list(_snips)
-                for _u58 in urls[:4]:
+                _page_nz62 = {}
+                _page_yr62 = {}
+                for _u58 in urls[:3]:
+                    if time.time() - _t62 > 12:
+                        break
                     try:
                         _pg58 = str(read_webpage(_u58))
                     except Exception:
                         continue
+                    _pgl62 = _pg58.lower()
+                    _page_nz62[_u58] = (
+                        'new zealand' in _pgl62
+                        or '.nz' in _u58)
+                    _yrs62 = [int(y) for y in re.findall(
+                        r'\b(20\d\d)\b', _pg58)]
+                    # Page date: earliest plausible year in
+                    # header area, else URL year.
+                    _url_yr62 = re.search(
+                        r'/(20\d\d)[/-]', _u58)
+                    _page_yr62[_u58] = (
+                        int(_url_yr62.group(1))
+                        if _url_yr62 else
+                        (min(_yrs62) if _yrs62 else 0))
                     _cands58 += [(ln, _u58) for ln in
                                  _pg58.splitlines()]
                 _best58 = None
@@ -4748,6 +4810,36 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         r'|\b0\.\d{3,}\b|\b\d{1,3}\s*-\s*\d{1,3}\b'
                         r'|\b(?:19|2\d\d|3\d\d)\b', _line58)
                     if _hits58 < 2 or not _fig58:
+                        continue
+                    # Novel topic line must name the thing
+                    # itself, not just generic figure words.
+                    if _distinct62 and not any(
+                            w in _l58 for w in _distinct62):
+                        continue
+                    # NZ ask, NZ evidence: ABC Australia
+                    # housing 175,000 and Forbes US student
+                    # debt $1.5t shipped as NZ latest
+                    # (round 62). Proper-noun topics
+                    # (Fonterra, KiwiSaver) are NZ by name.
+                    if re.search(r'new zealand|\bnz\b',
+                                 text, re.I) and not (
+                            'new zealand' in _l58
+                            or '.nz' in _u58
+                            or _page_nz62.get(_u58)
+                            or any(w in _l58 for w in
+                                   _distinct62
+                                   if len(w) >= 8)):
+                        continue
+                    # Stale page must not ship as latest:
+                    # 2019/2023 sources above.
+                    _pyr62 = _page_yr62.get(_u58, 0)
+                    _uyr62 = re.search(r'/(20\d\d)[/-]',
+                                       _u58)
+                    if _uyr62:
+                        _pyr62 = int(_uyr62.group(1))
+                    if _pyr62 and _pyr62 < (
+                            datetime.datetime.now().year
+                            - 2):
                         continue
                     # Average is not median; never substitute.
                     if 'median' in text.lower() and \
@@ -4790,8 +4882,16 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         r'november|december)\s+20\d\d|'
                         r'(september|june|march|december)\s+'
                         r'20\d\d\s+quarter|20\d\d', _l58)
+                    _yr62 = [int(y) for y in re.findall(
+                        r'20\d\d', _line58)]
                     _score58 = (_hits58 * 10
                                 + (5 if _date58 else 0)
+                                # Old figure must not beat a
+                                # newer one as 'latest'.
+                                - (max(0, datetime.datetime
+                                       .now().year
+                                       - max(_yr62)) * 8
+                                   if _yr62 else 0)
                                 + (3 if '.govt.nz' in _u58
                                    or 'stats.govt' in _u58
                                    else 0))
@@ -5016,8 +5116,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             r'\s*(?:write|create)\s+(?:a\s+)?(?:file\s+)?'
             r'(?:called\s+|named\s+)?([A-Za-z0-9_./-]+)\s+'
             r'(?:containing|with)\s+exactly[^:\n]*:\s*'
-            r'(.+?)(?:\s+Then read it back exactly\.?|'
-            r'\s+Read it back exactly\.?|\s*\Z)',
+            # Trailing instruction is not content: 'Then read
+            # it back to me exactly' was written into the file
+            # (round 62).
+            r'(.+?)(?:\s+Then (?:read|show|tell|verify)\b.*|'
+            r'\s+Read it back\b.*|\s*\Z)',
             text, re.I | re.S)
         if _m:
             _path = _m.group(1)

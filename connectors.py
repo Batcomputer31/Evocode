@@ -1273,6 +1273,28 @@ def _ddg_results(q):
     return out
 
 
+def _mwmbl_results(q):
+    # Mwmbl free search API, no key (round 62): Bing HTML from
+    # this IP returns rotating junk (calculator.net, adult
+    # forums) and DDG times out, while Mwmbl returns real
+    # relevant pages in ~1s. Index is smaller/older, so it
+    # merges with the others and relevance/date scoring in
+    # web_search + figure extraction still decides.
+    raw, _ = _fetch('https://api.mwmbl.org/search/?s='
+                    + urllib.parse.quote_plus(q), timeout=6)
+    out = []
+    for r in json.loads(raw)[:10]:
+        def _join(parts):
+            return ''.join(str(x.get('value') or '')
+                           for x in parts or [])
+        title = _join(r.get('title')).strip()
+        snip = _join(r.get('extract')).strip()
+        link = str(r.get('url') or '').strip()
+        if title and link.startswith('http'):
+            out.append((title, link, snip or title))
+    return out
+
+
 def _bing_html_results(q):
     # Bing HTML ranks dated releases well where RSS returns hubs;
     # DDG lite intermittently bot-challenges. Merge both.
@@ -1461,6 +1483,7 @@ def web_search(query, _depth=0):
                 t.join(timeout=0.2)
         return out, errs
     _got, _errs = _parallel([('api', _api_search, q),
+                             ('mwmbl', _mwmbl_results, q),
                              ('ddg', _ddg_results, q),
                              ('bing-html', _bing_html_results, q),
                              ('bing', _rss, q)])
@@ -1506,7 +1529,8 @@ def web_search(query, _depth=0):
                         n.split('-')[0] in _have
                         for n in _names49)):
                 _got2, _ = _parallel(
-                    [('bing-html', _bing_html_results, _aq),
+                    [('mwmbl', _mwmbl_results, _aq),
+                     ('bing-html', _bing_html_results, _aq),
                      ('ddg', _ddg_results, _aq)])
                 items += _got2
         except Exception:
