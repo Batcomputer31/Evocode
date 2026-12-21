@@ -447,10 +447,10 @@ def connector_catalog_rows(guest=False, guest_connected=(), guest_verified=()):
                    f'Paste your own scoped {label} token below. '
                    'Verified live, stored encrypted in your guest '
                    'sandbox only, then ask Evo to use it. Guest '
-                   'browser login is not built yet; owner accounts '
-                   'are never shared with guests.')
+                   'Or create/connect in your isolated guest '
+                   'browser below; owner accounts are never shared.')
         elif name in _BROWSER_SESSION_SERVICES and guest:
-            support, action, nxt = 'coming', 'Coming', 'Guest browser login not built yet. Owner accounts are never shared with guests.'
+            support, action, nxt = 'setup', 'Create/connect', 'Create or connect your own account in your isolated guest browser below. Browser session only unless you also paste a scoped token where supported. Owner accounts are never shared.'
         elif name in _BROWSER_SESSION_SERVICES:
             _has_api = bool(spec.get('endpoints'))
             support, action = 'ready', 'Connect (browser only)'
@@ -496,7 +496,7 @@ def connector_catalog_rows(guest=False, guest_connected=(), guest_verified=()):
                      'browser_signup': name in _BROWSER_SESSION_SERVICES or name in ('cloudflare','huggingface'),
                      'extra_field': ('phone_number_id'
                                      if name == 'whatsapp' else ''),
-                     'scopes': spec.get('scopes') or [], 'top10': name in CONNECTOR_TOP10 or name == 'muse'})
+                     'scopes': spec.get('scopes') or [], 'top10': name == 'muse' or name in CONNECTOR_TOP10[:9]})
     return rows
 
 def connector_fact_lines(text):

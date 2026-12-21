@@ -61,7 +61,7 @@ _lock = threading.Lock()
 JOBS_FILE = BASE / 'data' / 'web-jobs.json'
 _login_fails = {}       # 'owner:<ip>' / 'guest:<ip>' -> [fail epochs]
 _guest_rate = {}        # (invite, kind) -> [epochs]
-GUEST_RATE_CAPS = {'upload': 20, 'action': 60, 'voice': 60}
+GUEST_RATE_CAPS = {'upload': 20, 'action': 60, 'voice': 60, 'browser_start': 30, 'browser_input': 600}
 GUEST_WORKSPACE_QUOTA = 200 * 1024 * 1024
 # Report-only first (audit fix): browsers report violations to
 # /csp-report but nothing is blocked until Bat approves enforcing.
@@ -1037,11 +1037,11 @@ def _dashboard(role='owner', invite=''):
 
 _FILE_ROOTS = ('workspace', 'quarantine', 'code')
 _DENY_PARTS = {'.git', '__pycache__', 'data', 'notes', 'model',
-               'browser-profile', 'node_modules', '.venv', 'venv'}
+               'browser-profile', '.guest-browser-profile', 'node_modules', '.venv', 'venv'}
 _DENY_NAMES = {'MEMORY.md', 'creator.md', 'credentials.enc', 'web-auth.json',
                'web-settings.json', 'authorized_keys', 'profile.json',
                '.connector-key', '.connectors.enc',
-               '.browser-state.json'}
+               '.browser-state.json', '.browser-sessions.json'}
 _TEXT_EXTS = {'.txt', '.md', '.py', '.js', '.html', '.css', '.json',
               '.toml', '.yaml', '.yml', '.sh', '.csv', '.log', '.ini',
               '.cfg', '.conf', '.xml', '.svg'}
@@ -1679,7 +1679,8 @@ def serve(agent_factory, port=8765, workspace=None):
                                     encoding='utf-8'))
                             if isinstance(saved, dict):
                                 state.update({k: saved[k] for k in state
-                                              if k in saved})
+                                              if k in saved and k not in
+                                              ('takeover', 'credential')})
                         except Exception:
                             pass
                         try:
@@ -1696,13 +1697,18 @@ def serve(agent_factory, port=8765, workspace=None):
                                     _gb.guest_browser_shot(invite)[1])
                                 state['activity'] = max(
                                     float(state.get('activity') or 0),
-                                    time.time() if state['active'] else 0)
+                                    float(takeover.get('activity') or 0))
+                                state['shot_ts'] = float(
+                                    takeover.get('shot_ts') or 0)
                         except Exception:
                             pass
                         if state.get('active') and time.time() - float(
                                 state.get('activity') or 0) > 180:
                             state['active'] = False
                             state['state'] = 'idle'
+                        state['credential'] = None
+                        if not isinstance(state.get('takeover'), dict):
+                            state['takeover'] = None
                         return self._send(200, state)
                     import browser
                     return self._send(200, browser.browser_live_state())
@@ -1713,9 +1719,7 @@ def serve(agent_factory, port=8765, workspace=None):
                         if meta:
                             meta = {**meta, 'route': 'Guest sandbox',
                                     'active': meta.get('active'),
-                                    'tool': 'guest_browser',
-                                    'activity': time.time(),
-                                    'shot_ts': time.time()}
+                                    'tool': 'guest_browser'}
                     else:
                         meta, shot = browser.browser_live_shot()
                     if not shot:
@@ -1981,6 +1985,11 @@ def serve(agent_factory, port=8765, workspace=None):
                 if role == 'guest':
                     remove_guest_connector_token(invite, name)
                     try:
+                        import browser as _gb2
+                        _gb2.guest_browser_disconnect(invite, name)
+                    except Exception:
+                        pass
+                    try:
                         _bf = guest_workspace(invite) / '.browser-sessions.json'
                         _bd = json.loads(_bf.read_text(encoding='utf-8')) if _bf.exists() else {}
                         if _bd.pop(name, None) is not None:
@@ -2124,6 +2133,8 @@ def serve(agent_factory, port=8765, workspace=None):
                         if origin and not _origin_allowed(
                                 origin, self.headers.get('Host', '')):
                             return self._send(403, {'error': 'origin not allowed'})
+                        if not _guest_rate_ok(invite, 'browser_start'):
+                            return self._send(429, {'error': 'guest browser start rate limit'})
                         try:
                             out = browser.guest_browser_start(
                                 invite, guest_workspace(invite),
@@ -2153,6 +2164,8 @@ def serve(agent_factory, port=8765, workspace=None):
                         return self._send(403, {'error': 'origin not allowed'})
                     try:
                         if role == 'guest':
+                            if not _guest_rate_ok(invite, 'browser_input'):
+                                return self._send(429, {'error': 'guest browser input rate limit'})
                             out = browser.guest_browser_input(
                                 invite, str(data.get('session') or ''),
                                 data.get('seq'), data.get('action') or {})

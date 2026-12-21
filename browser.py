@@ -987,6 +987,20 @@ class _GuestBrowser:
             target=self._worker, daemon=True,
             name='evo-guest-browser-' + self.invite[:8])
         self.thread.start()
+        threading.Thread(target=self._watcher, daemon=True).start()
+
+    def _watcher(self):
+        while self.expires > time.time() and self.thread.is_alive():
+            time.sleep(3)
+            if self.expires <= time.time():
+                break
+            if self.jobs.empty():
+                self.jobs.put((lambda page: True, {}, threading.Event()))
+        self.shot = None
+        with _GUEST_BROWSERS_LOCK:
+            if _GUEST_BROWSERS.get(self.invite) is self:
+                _GUEST_BROWSERS.pop(self.invite, None)
+        self.jobs.put(None)
 
     def status(self):
         active = self.expires > time.time() and self.thread.is_alive()
@@ -997,7 +1011,9 @@ class _GuestBrowser:
                 'viewport': dict(_PHONE_VIEWPORT),
                 'connected': bool(self.connected),
                 'result': self.result, 'url': self.url,
-                'title': self.title}
+                'title': self.title, 'seq': self.seq,
+                'activity': self.activity, 'shot_ts': self.shot_ts,
+                'has_shot': bool(self.shot)}
 
     def _write_state(self):
         try:
@@ -1099,8 +1115,18 @@ class _GuestBrowser:
                                     'Guest browser failed to launch.')
                         ctx.set_default_timeout(15000)
                         def _route(route):
-                            host = (urllib.parse.urlparse(
-                                route.request.url).hostname or '').lower()
+                            _u = urllib.parse.urlparse(route.request.url)
+                            host = (_u.hostname or '').lower()
+                            if _u.scheme not in ('https', 'about', 'data', 'blob') or host in ('localhost',) or host.endswith(('.local', '.ts.net', '.internal')):
+                                try: route.abort()
+                                except Exception: pass
+                                return
+                            if _u.scheme == 'https':
+                                try: _public_url(route.request.url)
+                                except Exception:
+                                    try: route.abort()
+                                    except Exception: pass
+                                    return
                             if _BLOCK_ADS[0] and any(
                                     host == d or host.endswith('.' + d)
                                     for d in _AD_DOMAINS):
@@ -1117,13 +1143,28 @@ class _GuestBrowser:
                             name = re.sub(
                                 r'[^A-Za-z0-9._-]', '_',
                                 download.suggested_filename or 'download')[:120]
-                            download.save_as(str(dest / name))
-                        ctx.on('page', lambda pg: pg.on(
-                            'download', _download))
+                            if sum(f.stat().st_size for f in self.workspace.rglob('*') if f.is_file()) > 200*1024*1024:
+                                download.cancel(); return
+                            target = dest / name
+                            if target.exists():
+                                target = dest / (target.stem + '-' + str(int(time.time())) + target.suffix)
+                            download.save_as(str(target))
+                            if target.stat().st_size > 8*1024*1024:
+                                target.unlink()
+                        def _new_page(pg):
+                            pg.on('download', _download)
+                            self._active_page = pg
+                        ctx.on('page', _new_page)
                         pages = [p for p in ctx.pages if not p.is_closed()]
                         page = pages[-1] if pages else ctx.new_page()
                         page.on('download', _download)
-                    box['ok'] = fn(page)
+                    _active = getattr(self, '_active_page', None)
+                    if _active is not None and not _active.is_closed():
+                        page = _active
+                    if box.get('cancelled'):
+                        box['ok'] = False
+                    else:
+                        box['ok'] = fn(page)
                     self._check_connected(page)
                     self._capture(page)
                 except BaseException as e:
@@ -1141,6 +1182,7 @@ class _GuestBrowser:
         box, done = {}, threading.Event()
         self.jobs.put((fn, box, done))
         if not done.wait(timeout):
+            box['cancelled'] = True
             raise TimeoutError('Guest browser timed out.')
         if 'err' in box:
             raise box['err']
@@ -1151,7 +1193,7 @@ class _GuestBrowser:
                else _CONNECT_URLS.get(self.service))
         if not url:
             raise ValueError('No guest browser page for ' + self.service)
-        _b_check_url(url)
+        _public_url(url)
         def f(page):
             page.set_viewport_size(dict(_PHONE_VIEWPORT))
             page.goto(url, wait_until='domcontentloaded', timeout=60000)
@@ -1233,13 +1275,18 @@ def guest_browser_start(invite, workspace, service, mode='signup'):
                          ', '.join(sorted(_SIGNUP_URLS)))
     with _GUEST_BROWSERS_LOCK:
         old = _GUEST_BROWSERS.get(str(invite))
-        if old and old.expires > time.time() and old.service == service:
-            return {'session': old.session, 'state': old.status()}
-        if old:
-            old.expires = 0
-            old.jobs.put(None)
-        gb = _GuestBrowser(invite, workspace, service, mode)
-        _GUEST_BROWSERS[str(invite)] = gb
+        if old and old.expires > time.time() and old.thread.is_alive():
+            old.service, old.mode, old.connected = service, mode, False
+            old.expires = time.time() + 1800
+            gb = old
+        else:
+            if old:
+                old.expires = 0; old.jobs.put(None); old.thread.join(5)
+            _active = [g for g in _GUEST_BROWSERS.values() if g.expires > time.time() and g.thread.is_alive()]
+            if len(_active) >= 3:
+                raise LeaseConflict('Guest browsers are busy (3 active). Try again shortly.')
+            gb = _GuestBrowser(invite, workspace, service, mode)
+            _GUEST_BROWSERS[str(invite)] = gb
     try:
         return gb.start()
     except Exception:
@@ -1255,8 +1302,8 @@ def guest_browser_status(invite):
 def guest_browser_shot(invite):
     with _GUEST_BROWSERS_LOCK:
         gb = _GUEST_BROWSERS.get(str(invite))
-    if not gb or not gb.shot:
-        return None, None
+    if not gb or not gb.shot or gb.expires <= time.time():
+        return (gb.status() if gb else None), None
     return gb.status(), gb.shot
 
 def guest_browser_input(invite, session, seq, action):
@@ -1271,8 +1318,17 @@ def guest_browser_connected(workspace):
         data = json.loads((Path(workspace) /
                            '.browser-sessions.json').read_text(
                                encoding='utf-8'))
-        return {k for k, v in data.items()
-                if isinstance(v, dict) and v.get('connected')}
+        out = set()
+        for k, v in data.items():
+            if not (isinstance(v, dict) and v.get('connected')):
+                continue
+            try:
+                checked = datetime.datetime.fromisoformat(str(v.get('checked_at') or '').replace('Z', '+00:00'))
+                if (datetime.datetime.now(datetime.timezone.utc) - checked).days <= 30:
+                    out.add(k)
+            except Exception:
+                pass
+        return out
     except Exception:
         return set()
 
@@ -1700,3 +1756,20 @@ def browser_run(name, args, ws):
         msg = ' '.join(str(e).split('\n')[:2])[:400]
         hint = ' Run browser_text again for fresh element numbers.' if 'imeout' in type(e).__name__ + msg else ''
         return 'ERROR: %s: %s%s' % (type(e).__name__, msg, hint)
+
+
+def guest_browser_disconnect(invite, service):
+    with _GUEST_BROWSERS_LOCK:
+        gb = _GUEST_BROWSERS.get(str(invite))
+    if not gb or gb.expires <= time.time() or not gb.thread.is_alive():
+        return False
+    def f(page):
+        try: page.context.clear_cookies()
+        except Exception: pass
+        try: page.evaluate('localStorage.clear(); sessionStorage.clear()')
+        except Exception: pass
+        return True
+    try:
+        gb.call(f, timeout=15); gb.connected = False; return True
+    except Exception:
+        return False

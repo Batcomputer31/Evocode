@@ -2036,7 +2036,12 @@ def gate_offline():
             and _br2._SIGNUP_URLS['huggingface'] == 'https://huggingface.co/join'
             and '.guest-browser-profile' in (BASE / 'browser.py').read_text(encoding='utf-8')
             and 'connector-guest-browser' in _index
-            and 'startMusePairing' in _index,
+            and 'startMusePairing' in _index
+            and sum(1 for r in _conn2.connector_catalog_rows(guest=True) if r['top10']) == 10
+            and not {r['name']: r for r in _conn2.connector_catalog_rows(guest=True)}['youtube']['top10']
+            and 'body.guest .owner-only' in _index
+            and _index.count('id="connectors-grid"') == 1
+            and __import__('brain').identity_answer('Who built you?', 'Weka', True, 'burgundy', 'Muse').startswith('Bat built me.'),
             'Muse connector pairing honest local, guest browser signup isolated profile + panel'))
         import website_adapter as _wa2
         with _tf2.TemporaryDirectory() as _td:

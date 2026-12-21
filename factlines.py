@@ -794,7 +794,9 @@ def spawn_caps_line(text):
     """Spawn caps probed live against agent.spawn_decision
     (round 37: discipline Bat asked for, EVO should state it
     from code, not recall)."""
-    if not re.search(r'spawn caps?|max[^?.]{0,25}per turn'
+    if not re.search(r'spawn caps?'
+                     r'|max(?![^?.]{0,25}tool steps)'
+                     r'[^?.]{0,25}per turn'
                      r'|depth limit|how many task agents can',
                      text):
         return ''
@@ -1254,6 +1256,173 @@ def backups_folder_line(text):
     except Exception:
         return ''
 
+
+def council_line(text):
+    """Council members/tools/guest-safety live (round 43: a
+    status question starting 'council:' was routed into RUNNING
+    a council; members denied the system exists, no parts
+    answered). Status words only; run/use/ask council orders
+    stay council/model work."""
+    if not re.search(r'council[^?.]{0,60}(members?|get tools'
+                     r'|tools|guest.?safe|evidence clerk|no-tool)'
+                     r'|(members?|guest.?safe)[^?.]{0,40}council',
+                     text):
+        return ''
+    if re.search(r'\b(run|use|ask) (a |the )?council\b'
+                 r'|council,? (decide|debate)\b', text):
+        return ''
+    try:
+        _src = (Path(__file__).resolve().parent
+                / 'orchestrator.py').read_text(
+                    encoding='utf-8', errors='replace')
+        _brain = (Path(__file__).resolve().parent
+                  / 'brain.py').read_text(
+                      encoding='utf-8', errors='replace')
+        _names = re.findall(
+            r"\('(Advocate|Skeptic|Pragmatist)',", _src)
+        if not (len(_names) == 3 and all(m in _src for m in (
+                'use_tools=False', 'evidence clerk',
+                'never claim owner access', 'DEADLINE_S = 240'))
+                and "'council'" in _brain):
+            return ''
+        return ('Council: 3 members (advocate, skeptic, '
+                'pragmatist), lean no-tool members - no tools, '
+                'no file access; one deterministic evidence '
+                'clerk (no model) extracts facts/citations '
+                'actually supplied; guest-safe - council is in '
+                'the guest allowlist and members are scoped to '
+                'the guest sandbox, never owner data; synthesis '
+                'keeps disagreement visible, 240s deadline '
+                '(checked live: orchestrator.py Council '
+                'markers).')
+    except Exception:
+        return ''
+
+def guest_browse_line(text):
+    """Guest allowlist + browse panel + page facts live
+    (round 43). Count and names from the allowlist itself;
+    browsing a URL stays model/tool work."""
+    if not re.search(r'guest[^?.]{0,40}(allowlist|panel'
+                     r'|page facts|which tools)'
+                     r'|allowlisted for guests'
+                     r'|guest browse', text):
+        return ''
+    if re.search(r'browse https?://', text):
+        return ''
+    try:
+        _brain = (Path(__file__).resolve().parent
+                  / 'brain.py').read_text(
+                      encoding='utf-8', errors='replace')
+        _api = (Path(__file__).resolve().parent
+                / 'api.py').read_text(
+                    encoding='utf-8', errors='replace')
+        _m = re.search(r'_GUEST_ALLOWED_TOOLS = \{([^}]*)\}',
+                       _brain)
+        if not _m:
+            return ''
+        _tools = re.findall(r"'([a-z_]+)'", _m.group(1))
+        if not (all(m in _brain for m in (
+                '_record_guest_browse', '.browser-state.json',
+                'Page title:', 'Main heading:'))
+                and 'Guest panel state' in _api
+                and 'guest_browser_status' in _api
+                and 'guest_browser_shot' in _api
+                and 'web_search' in _tools
+                and 'read_webpage' in _tools
+                and not any(t.startswith('browser_')
+                            for t in _tools)):
+            return ''
+        return (f'Guest browse: {len(_tools)} tools '
+                'allowlisted for guests ('
+                + ', '.join(_tools)
+                + '); browse tools are web_search and '
+                'read_webpage only, no owner browser tools; '
+                'the browser panel shows for a guest - an '
+                'isolated guest browser in their own sandbox '
+                'with its own state/screenshot/takeover, '
+                'owner browser, profile and credentials '
+                'never cross; '
+                'page facts are exact - title, main heading '
+                'and source/retrieved time read from the page, '
+                'never invented (checked live: brain.py '
+                'allowlist and guest browse markers, api.py '
+                'guest panel state).')
+    except Exception:
+        return ''
+
+def onboarding_line(text):
+    """Onboarding steps/questions live (round 43). Describing
+    the flow only; onboard-me orders stay model work."""
+    if not re.search(r'onboarding[^?.]{0,50}(steps?|questions?'
+                     r'|ask|new user|flow)'
+                     r'|(steps?|questions?)[^?.]{0,40}onboarding',
+                     text):
+        return ''
+    if re.search(r'\bonboard me\b|start onboarding', text):
+        return ''
+    try:
+        _src = (Path(__file__).resolve().parent
+                / 'onboarding.py').read_text(
+                    encoding='utf-8', errors='replace')
+        if not all(m in _src for m in (
+                "What's your name?", "'agent_name'",
+                "'colour'", 'capabilities_text',
+                'never runs this')):
+            return ''
+        return ('Onboarding: guest-only intro (owner entry '
+                'never runs it), 3 questions in order - '
+                '1) your name (a name given in the first '
+                'message is not re-asked), 2) what to call '
+                'the agent, 3) theme colour; skip/pass is '
+                'accepted at each step and keeps the defaults '
+                '(no name, Evo, green); then the '
+                'capabilities text. State lives in the guest '
+                'profile, so a restart mid-intro resumes '
+                '(checked live: onboarding.py steps).')
+    except Exception:
+        return ''
+
+def context_limits_line(text):
+    """Context window/handoff/step cap live (round 43).
+    Budget computed by context_budget itself, never a
+    remembered server flag; summarize-now stays model work."""
+    if not re.search(r'context (window|limits?|size|tokens)'
+                     r'|handoff[^?.]{0,40}(percent|%|kick|when)'
+                     r'|max[^?.]{0,25}tool steps'
+                     r'|tool steps per turn', text):
+        return ''
+    if re.search(r'summarize (this|now)|hand off now', text):
+        return ''
+    try:
+        _brain_src = (Path(__file__).resolve().parent
+                      / 'brain.py').read_text(
+                          encoding='utf-8', errors='replace')
+        _agent_src = (Path(__file__).resolve().parent
+                      / 'agent.py').read_text(
+                          encoding='utf-8', errors='replace')
+        if not (all(m in _brain_src for m in (
+                'for _step in range(240)',
+                "EVO_CONTEXT_SPAWN_AT', '0.80'"))
+                and 'def context_budget' in _agent_src):
+            return ''
+        import brain as _b43
+        _base, _model, _key = _b43.model_config()
+        from agent import context_budget as _cb43
+        _budget = _cb43(_base, _key)
+        return (f'Context limits: context window budget '
+                f'{_budget} tokens checked live via '
+                'context_budget (EVO_CONTEXT_TOKENS override, '
+                'else llama.cpp /props n_ctx probe, else '
+                'conservative floor); handoff/summarize kicks '
+                'in at 80% of usable capacity '
+                '(EVO_CONTEXT_SPAWN_AT default 0.80, at least '
+                '12 messages, max 1 handoff per turn); max '
+                '240 tool steps per turn (checked live: '
+                'agent.py context_budget, brain.py step loop '
+                'and handoff threshold).')
+    except Exception:
+        return ''
+
 def owner_fact_lines(text):
     """Owner-only counts. Callers gate guests out: _fast_answer
     returns None for guests, _volatile_context returns before
@@ -1297,7 +1466,11 @@ def owner_fact_lines(text):
                           sandbox_line(text),
                           semantic_memory_line(text),
                           hard_stops_line(text),
-                          backups_folder_line(text)) if ln]
+                          backups_folder_line(text),
+                          council_line(text),
+                          guest_browse_line(text),
+                          onboarding_line(text),
+                          context_limits_line(text)) if ln]
 
 def connector_lines(text):
     try:

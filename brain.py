@@ -1473,15 +1473,16 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
             r'|who (built|created|made) evo|what stack|your stack|creator.*stack', text):
         return None
     try:
-        from onboarding import portfolio_text
         name = agent_name if agent_name and agent_name != 'EVO' else 'Evo'
-        text_out = portfolio_text(name)
+        text_out = f"Bat built me. I'm {name}, running on Linux and Python on his own machine."
         # Guests never see internal proof/source lines; owners keep
         # the citation. Tailor to the actual question, no repeat pitch.
         if 'how long' in text and 'who' not in text and 'built on' not in text:
             text_out = (f"Bat has been building AI and multi-agent "
                         f"systems for about two years. I'm {name}, "
                         "running on Linux and Python on his own machine.")
+        elif 'how long' in text:
+            text_out += ' He has been building AI and multi-agent systems for about two years.'
         elif ('built on' in text or 'stack' in text) and 'who' not in text and 'how long' not in text:
             text_out = (f"I'm {name}, built on Linux and Python, "
                         "running locally on Bat's own machine.")
@@ -1609,6 +1610,9 @@ class Agent(MemoryMixin, SpawnMixin):
             target = (self.workspace / raw0).resolve()
             if target != self.workspace and not target.is_relative_to(self.workspace):
                 raise ValueError('Guest sandbox only: path is outside your workspace.')
+            _parts = set(target.relative_to(self.workspace).parts) if target != self.workspace else set()
+            if _parts & {'.guest-browser-profile', 'browser-profile'} or target.name in {'.connector-key', '.connectors.enc', '.browser-state.json', '.browser-sessions.json'}:
+                raise ValueError('Guest sandbox only: private connector/browser state is not a file you can open.')
             return target
         raw = Path(str(value)).expanduser()
         if raw.is_absolute():
@@ -1722,6 +1726,11 @@ class Agent(MemoryMixin, SpawnMixin):
                 '--symlink','usr/lib64','/lib64','--symlink','usr/bin','/bin',
                 '--proc','/proc','--dev','/dev','--tmpfs','/tmp',
                 '--bind',str(self.workspace),'/workspace',
+                '--tmpfs','/workspace/.guest-browser-profile',
+                '--ro-bind','/dev/null','/workspace/.connector-key',
+                '--ro-bind','/dev/null','/workspace/.connectors.enc',
+                '--ro-bind','/dev/null','/workspace/.browser-state.json',
+                '--ro-bind','/dev/null','/workspace/.browser-sessions.json',
                 '--chdir','/workspace'] + inner
     def _guest_process(self, name, args):
         import collections as _col
@@ -2703,10 +2712,18 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         if result.lstrip().upper().startswith('ERROR'):
             return f'I could not load {url}. {result.strip()[:300]}'
         lines = [f'1. Page title: {title or "(none)"}',
-                 f'2. Main heading: {heading or "(none)"}',
-                 f'3. Source: {url}' + (f' (read {retrieved})' if retrieved else '')]
-        if not re.search(r'\b(title|heading)\b', text, re.I) and body:
-            lines.append('4. Page starts: ' + ' '.join(body[:3])[:500])
+                 f'2. Main heading: {heading or "(none)"}']
+        if re.search(r'\b(version|latest)\b', text, re.I):
+            _joined = ' '.join(body)
+            _vm = (re.search(r'Download Python (\d+\.\d+\.\d+)', _joined)
+                   or re.search(r'Python (\d+\.\d+\.\d+)', _joined)
+                   or re.search(r'\b(\d+\.\d+\.\d+)\b', _joined))
+            lines.append(f"{len(lines)+1}. Latest version shown: " +
+                         (_vm.group(1) if _vm else 'not shown on this page'))
+        lines.append(f"{len(lines)+1}. Source: {url}" +
+                     (f' (read {retrieved})' if retrieved else ''))
+        if not re.search(r'\b(title|heading|version|latest)\b', text, re.I) and body:
+            lines.append(f"{len(lines)+1}. Page starts: " + ' '.join(body[:3])[:500])
         return '\n'.join(lines)
 
     def _fast_answer(self, prompt):
