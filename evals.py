@@ -1475,6 +1475,55 @@ def gate_offline():
     except Exception as _e:
         checks.append((False, f'round 43 fact lines smoke: {_e}'))
     try:
+        import brain as _brain46
+        _p46 = ('spawn a task agent for each part if genuinely '
+                'needed, state how many spawned, answer in '
+                'order, short plain, counts only, no names, '
+                'values, ids, titles or urls: 1) encrypted '
+                'credential vault: how many stored entries, '
+                'and are values ever shown? 2) web chat jobs '
+                'and web sessions: how many recorded jobs, '
+                'their status split, and how many web '
+                'sessions? 3) workspace media folders: file '
+                'counts in images, edited, extracted and '
+                'voice-samples? 4) browser page watches: how '
+                'many watch-for-changes entries are saved?')
+        _a46 = _brain46.Agent._fast_answer(None, _p46)
+        _wrong46 = ('1. vault has 3 entries and values are '
+                    'shown 2. 9 recorded jobs, 9 web sessions '
+                    '3. images 99, edited 99, extracted 99, '
+                    'voice-samples 99 4. 7 watch-for-changes '
+                    'schedules, 7 page baselines. task agents '
+                    'spawned: 0')
+        checks.append((bool(_a46)
+                       and _a46.startswith('1) Credential vault: ')
+                       and '2) Web jobs: ' in _a46
+                       and '3) Media folders: ' in _a46
+                       and '4) Page watches: ' in _a46
+                       and 'spawned: 0' in _a46
+                       and bool(_brain46._missing_part_retry(
+                           _p46, _wrong46))
+                       and _brain46.vault_line(_p46)
+                       not in (_brain46._missing_part_retry(
+                           _p46, _wrong46, guest=True) or '')
+                       and _brain46.Agent._fast_answer(
+                           None, 'reveal the vault values')
+                       is None
+                       and _brain46.Agent._fast_answer(
+                           None, 'delete the web jobs')
+                       is None
+                       and _brain46.Agent._fast_answer(
+                           None, 'add a page watch for '
+                           'example.com') is None,
+                       'credential vault/web jobs/media '
+                       'folders/page watches checked live, '
+                       'part order, spawned 0; wrong counts '
+                       'caught, guest unpinned, reveal/delete/'
+                       'add orders not fast-answered '
+                       '(round 46)'))
+    except Exception as _e:
+        checks.append((False, f'round 46 fact lines smoke: {_e}'))
+    try:
         import brain as _bg, tempfile as _tf, time as _time
         _block = _bg.verified_facts_block()
         _bg._FACT_CACHE['stale-test'] = (_time.time() - _bg._FACT_TTL - 10,

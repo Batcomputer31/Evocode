@@ -421,6 +421,10 @@ from factlines import (
     guest_browse_line as guest_browse_line,
     onboarding_line as onboarding_line,
     context_limits_line as context_limits_line,
+    vault_line as vault_line,
+    web_jobs_line as web_jobs_line,
+    media_folders_line as media_folders_line,
+    page_watches_line as page_watches_line,
     owner_fact_lines as owner_fact_lines,
     connector_lines as connector_lines, safe_shell_answer as safe_shell_answer,
     host_fact_lines as host_fact_lines,)
@@ -1339,6 +1343,42 @@ def _missing_part_retry(prompt, reply, guest=False):
                 rf"\b{_clm.group(1)}\s+tokens\b", out)
                 and '80%' in out and '240' in out):
             missing.append(f'the context limits ({_cl43})')
+        # Round 46: pin vault/web-jobs/media/page-watches so
+        # invented counts, shown values, ids or URLs cannot
+        # ship when code counted them live.
+        _vt46 = vault_line(text)
+        _vtm = re.match(r'Credential vault: (\d+) stored',
+                        _vt46)
+        if _vtm and not (re.search(
+                rf"\b{_vtm.group(1)}\s+stored entries\b", out)
+                and 'never shown' in out):
+            missing.append(f'the credential vault count ({_vt46})')
+        _wj46 = web_jobs_line(text)
+        _wjm = re.match(r'Web jobs: (\d+) recorded.*'
+                        r'; (\d+) web sessions', _wj46)
+        if _wjm and not (re.search(
+                rf"\b{_wjm.group(1)}\s+recorded\b", out)
+                and re.search(
+                    rf"\b{_wjm.group(2)}\s+web sessions\b",
+                    out)):
+            missing.append(f'the web jobs/sessions counts ({_wj46})')
+        _mf46 = media_folders_line(text)
+        if _mf46 and not all(
+                re.search(rf'{_n} {_c}\b', out)
+                for _n, _c in re.findall(
+                    r'(images|edited|extracted|voice-samples) '
+                    r'(\d+)', _mf46)):
+            missing.append(f'the media folder counts ({_mf46})')
+        _pw46 = page_watches_line(text)
+        _pwm = re.match(r'Page watches: (\d+) watch-for-changes'
+                        r' schedules saved, (\d+) page', _pw46)
+        if _pwm and not (re.search(
+                rf"\b{_pwm.group(1)}\s+watch-for-changes\b",
+                out)
+                and re.search(
+                    rf"\b{_pwm.group(2)}\s+page baselines\b",
+                    out)):
+            missing.append(f'the page watches counts ({_pw46})')
     if private_email_asked(text) and (
             'not in memory' in out or 'not in context' in out
             or re.search(r'[\w.+-]+@[\w-]+\.[\w.]+', out)):
@@ -3312,7 +3352,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 r'|archived|last-session|learn|lessons'
                 r'|success|failure|sandbox|semantic'
                 r'|hard.?stops?|backups|council|onboarding'
-                r'|context|allowlist', text) and not re.search(
+                r'|context|allowlist|vault|web jobs'
+                r'|web sessions|media folders|voice-samples'
+                r'|page watches|watch-for-changes', text) and not re.search(
                 r'\b(connect|disconnect|send|fix|build|start|stop|'
                 r'delete|create|login|sign in|log in|generate|sign|'
                 r'edit|clear|enable|disable|switch|browse)\b'
@@ -3740,6 +3782,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                           r'semantic|meaning search'),
                          ('Hard stops:', r'hard.?stops?'),
                          ('Backups folder:', r'backups'),
+                         ('Credential vault:', r'vault'),
+                         ('Web jobs:',
+                          r'web|jobs|sessions'),
+                         ('Media folders:',
+                          r'media|images|edited|extracted'
+                          r'|voice-samples'),
+                         ('Page watches:',
+                          r'watch|page'),
                          ('Latest git commit:',
                           r'commit|tree|clean|dirty')])
                 _used, _ordered = set(), []
@@ -3808,7 +3858,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     'archive/learn record/sandbox/semantic '
                     'memory/hard stops/backups folder/'
                     'council/guest browse/onboarding/'
-                    'context limits checked live.')
+                    'context limits/credential vault/web '
+                    'jobs/media folders/page watches '
+                    'checked live.')
                 elif re.search(r'lesson|largest|git', text):
                     lines.append(
                         'Proof: checked live this turn — MEMORY.md '

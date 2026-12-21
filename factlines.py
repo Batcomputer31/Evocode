@@ -1423,6 +1423,135 @@ def context_limits_line(text):
     except Exception:
         return ''
 
+
+def vault_line(text):
+    """Credential vault entry count live (round 46). Count
+    only: no names, no values, ever. Reveal/store/delete
+    orders stay model/tool work."""
+    if not re.search(r'(credential )?vault[^?.]{0,50}'
+                     r'(entries|stored|values? (ever )?shown'
+                     r'|how many)'
+                     r'|how many[^?.]{0,30}(vault|stored entries)'
+                     r'|encrypted vault', text):
+        return ''
+    if re.search(r'\b(reveal|print|show me|give me|delete|add'
+                 r'|store|remove)\b[^?.]{0,40}'
+                 r'(vault|credential|secret|value)', text):
+        return ''
+    try:
+        _src = (Path(__file__).resolve().parent
+                / 'memory.py').read_text(
+                    encoding='utf-8', errors='replace')
+        if not all(m in _src for m in (
+                'Fernet', 'credentials.enc',
+                'secrets never printed',
+                'def list_credentials')):
+            return ''
+        from memory import list_credentials as _lc46
+        _n = len(_lc46())
+        return (f'Credential vault: {_n} stored entries, '
+                'encrypted at rest (Fernet, credentials.enc); '
+                'values are never shown - counts only, no '
+                'names or values leave the vault (checked '
+                'live: memory.py vault).')
+    except Exception:
+        return ''
+
+def web_jobs_line(text):
+    """Web chat jobs + web sessions counted live (round 46).
+    Counts only: no ids, titles, replies or roles per job.
+    Delete/clear orders stay model work."""
+    if not re.search(r'web (chat )?jobs|web sessions'
+                     r'|recorded jobs', text):
+        return ''
+    if re.search(r'\b(delete|clear|remove|wipe)\b[^?.]{0,40}'
+                 r'(web|jobs|sessions)', text):
+        return ''
+    try:
+        _base = Path(__file__).resolve().parent / 'data'
+        _jobs = json.loads(
+            (_base / 'web-jobs.json').read_text(
+                encoding='utf-8'))
+        _sess_path = Path(os.environ.get(
+            'EVO_WEB_SESSIONS_FILE')
+            or _base / 'web-sessions.json')
+        _sess = json.loads(_sess_path.read_text(
+            encoding='utf-8')) if _sess_path.is_file() else {}
+        _split = {}
+        for _v in _jobs.values():
+            if isinstance(_v, dict):
+                _k = str(_v.get('status') or 'unknown')
+                _split[_k] = _split.get(_k, 0) + 1
+        _split_txt = ', '.join(
+            f'{_c} {_k}' for _k, _c in sorted(_split.items()))
+        return (f'Web jobs: {len(_jobs)} recorded web chat '
+                f'jobs ({_split_txt or "no statuses"}); '
+                f'{len(_sess)} web sessions on disk (counts '
+                'only, no ids, titles or replies; checked '
+                'live: data/web-jobs.json, '
+                'data/web-sessions.json).')
+    except Exception:
+        return ''
+
+def media_folders_line(text):
+    """Workspace media folder file counts live (round 46).
+    Counts only, no file names. Delete/clear orders stay
+    model work."""
+    if not re.search(r'media folders|voice-samples'
+                     r'|(images|edited|extracted)[^?.]{0,60}'
+                     r'(edited|extracted|voice-samples|counts?)',
+                     text):
+        return ''
+    if re.search(r'\b(delete|clear|remove|wipe)\b', text):
+        return ''
+    try:
+        _ws = Path(__file__).resolve().parent / 'workspace'
+        _parts = []
+        for _name in ('images', 'edited', 'extracted',
+                      'voice-samples'):
+            _d = _ws / _name
+            _c = (sum(1 for q in _d.rglob('*') if q.is_file())
+                  if _d.is_dir() else 0)
+            _parts.append(f'{_name} {_c}')
+        return ('Media folders: ' + ', '.join(_parts)
+                + ' files (counts only, no file names; '
+                'checked live: workspace media folders).')
+    except Exception:
+        return ''
+
+def page_watches_line(text):
+    """Browser page watches counted live (round 46): watch
+    schedules plus recorded page baselines. Counts only, no
+    URLs. Add/watch orders stay model/tool work."""
+    if not re.search(r'page watches|watch-for-changes'
+                     r'|browser[^?.]{0,30}watches', text):
+        return ''
+    if re.search(r'\b(add|start|create|set up)\b[^?.]{0,40}'
+                 r'(watch|page)', text):
+        return ''
+    try:
+        _base = Path(__file__).resolve().parent / 'data'
+        _sched = []
+        _sp = _base / 'schedule.json'
+        if _sp.is_file():
+            _sched = json.loads(_sp.read_text(
+                encoding='utf-8')) or []
+        _watches = sum(
+            1 for _i in _sched if isinstance(_i, dict)
+            and ('browser_watch_check' in str(_i)
+                 or str(_i.get('name', '')).startswith(
+                     'watch ')))
+        _wp = _base / 'page-watches.json'
+        _baselines = (len(json.loads(_wp.read_text(
+            encoding='utf-8')) or {}) if _wp.is_file() else 0)
+        return (f'Page watches: {_watches} watch-for-changes '
+                f'schedules saved, {_baselines} page '
+                'baselines recorded (counts only, no URLs; '
+                'checked live: data/schedule.json, '
+                'data/page-watches.json).')
+    except Exception:
+        return ''
+
 def owner_fact_lines(text):
     """Owner-only counts. Callers gate guests out: _fast_answer
     returns None for guests, _volatile_context returns before
@@ -1470,7 +1599,11 @@ def owner_fact_lines(text):
                           council_line(text),
                           guest_browse_line(text),
                           onboarding_line(text),
-                          context_limits_line(text)) if ln]
+                          context_limits_line(text),
+                          vault_line(text),
+                          web_jobs_line(text),
+                          media_folders_line(text),
+                          page_watches_line(text)) if ln]
 
 def connector_lines(text):
     try:
