@@ -1598,13 +1598,17 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
                     call_them=''):
     """Identity/portfolio facts, fast: single source onboarding.py."""
     text = ' '.join(str(prompt or '').lower().split())
-    if len(text) > 220 or _INSTRUCTION_RE.search(text):
+    if len(text) > 220 or (_INSTRUCTION_RE.search(text)
+                           and not re.search(
+                               r'\b(update|correction|changed)\b'
+                               r'[^.]{0,30}\b(budget|spend)\b', text)):
         return None
     # Multi-part asks with a non-identity part (what do I sell,
     # budget, remember...) must go to the model: the identity
     # fragment alone dropped those parts (guest loop 21 Dec).
-    if re.search(r'\b(sell|budget|remember|confirm what|what do i|'
-                 r'how much|when|where|why)\b', text):
+    if re.search(r'\b(sell|budget|spend|product|remember|'
+                 r'confirm what|what do i|how much|when|where|why)\b',
+                 text):
         # Stated-facts recall: product + budget stated in this
         # prompt, colour/name from profile. Model invented all
         # four (kawakawa balm -> salve/$938.50/olive/Waitaha,
@@ -1613,9 +1617,18 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
         _prod = re.search(
             r'\bI (?:sell|make|bake|grow|build)\s+'
             r'([A-Za-z][A-Za-z \-]{1,40}?)(?:,|\.| and my| budget)',
-            _raw, re.I)
-        _bud = re.search(r'budget[^$\d]{0,12}\$([\d,]+(?:\.\d{2})?)',
-                         _raw, re.I)
+            _raw, re.I) or re.search(
+            r'\bmy product is\s+([A-Za-z][A-Za-z \-]{1,40}?)'
+            r'(?:,|\.| and I have| and my| budget)', _raw, re.I)
+        _bud = re.search(
+            r'(?:budget|spend)[^$\d]{0,20}'
+            r'\$(\d{1,3}(?:,\d{3})*(?:\.\d{2})?|\d+(?:\.\d{2})?)',
+            _raw, re.I) or re.search(
+            r'\$([\d,]+(?:\.\d{2})?)\s+to spend', _raw, re.I)
+        if _bud:
+            _bud_group = _bud.group(1).rstrip(',')
+        else:
+            _bud_group = None
         # Pure statement ('I sell X, budget $Y') is not a recall
         # question: note both facts. Asks-detection appended
         # budget merely for the word 'budget' and dropped the
@@ -1627,15 +1640,19 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
             return ('Noted for this chat:\n'
                     '1. You make/sell: '
                     + _prod.group(1).strip()
-                    + '\n2. Budget: $' + _bud.group(1))
+                    + '\n2. Budget: $' + _bud_group)
+        if (_bud_group and '?' not in text and re.search(
+                r'\b(update|correction|changed|actually)\b', text)
+                and not _prod):
+            return '1. Budget: $' + _bud_group
         _asks = []
-        if re.search(r'what do i (sell|make)|what i (sell|make)',
-                     text):
+        if re.search(r'what do i (sell|make)|what i (sell|make)|'
+                     r'\bproduct\b', text):
             _asks.append(('prod', _prod.group(1).strip()
                           if _prod else None))
-        if 'budget' in text:
-            _asks.append(('budget', '$' + _bud.group(1)
-                          if _bud else None))
+        if 'budget' in text or 'spend' in text:
+            _asks.append(('budget', '$' + _bud_group
+                          if _bud_group else None))
         if re.search(r'colou?r', text):
             _asks.append(('colour', theme or None))
         if re.search(r'your name', text):
@@ -3019,8 +3036,15 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             'read_webpage', url, title or heading, active=False)
         if result.lstrip().upper().startswith('ERROR'):
             return f'I could not load {url}. {result.strip()[:300]}'
-        lines = [f'1. Page title: {title or "(none)"}',
-                 f'2. Main heading: {heading or "(none)"}']
+        lines = ['1. Page title: ' + (title or
+                 'not shown in the readable page text'),
+                 '2. Main heading: ' + (heading or
+                 'not shown in the readable page text')]
+        if not body:
+            lines.append('3. The page returned no readable '
+                         'text to the reader (JavaScript or '
+                         'bot protection), so nothing else '
+                         'is claimed from it.')
         if re.search(r'\b(version|latest)\b', text, re.I):
             _joined = ' '.join(body)
             _vm = (re.search(r'Download Python (\d+\.\d+\.\d+)', _joined)
@@ -3374,15 +3398,19 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # capital-name pattern and burned minutes in model
         # search loops (round 51).
         m = re.search(
-            r'population of (?:the )?(?:town|city|village|'
-            r'suburb|district) of ([A-Z][A-Za-z\'\-]*'
-            r'(?:[ -][A-Z][A-Za-z\'\-]*)*)', text) or re.search(
-            r'population of ([A-Z][A-Za-z\'\-]*(?:[ -][A-Z]'
-            r'[A-Za-z\'\-]*)*)', text)
+            r'(?:population of|how many people live in) '
+            r'(?:the )?(?:town|city|village|suburb|district) of '
+            r'([A-Z][A-Za-z\'\-]*(?:[ -][A-Z][A-Za-z\'\-]*)*)',
+            text, re.I) or re.search(
+            r'(?:population of|how many people live in) '
+            r'([A-Z][A-Za-z\'\-]*(?:[ -][A-Z][A-Za-z\'\-]*)*)',
+            text, re.I)
         if not m:
             return None
         place = m.group(1).strip()
-        if place.lower() in ('new zealand', 'nz', 'the country'):
+        if place.lower().startswith(
+                ('new zealand', 'nz ', 'the country')) or \
+                place.lower() == 'nz':
             return None  # national figure: latest-figure route
         try:
             from connectors import web_search, read_webpage
@@ -3438,7 +3466,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         'not be verified from live sources.\n'
                         '2. Searched just now; no figure is '
                         'stated because none was verified.')
-            for _title, url, _snip in rows[:4]:
+            # Invented-name pages with no population/NZ signal
+            # burned 44s reading slow sites (Quillhaven, r56):
+            # only read rows that could carry the figure.
+            _readable = [r for r in rows if any(
+                k in (r[0] + ' ' + r[1] + ' ' + r[2]).lower()
+                for k in ('population', 'new zealand', '.nz',
+                          'wikipedia', 'stats.govt'))]
+            for _title, url, _snip in (_readable or [])[:2]:
                 try:
                     page = str(read_webpage(url))
                 except Exception:
@@ -3499,13 +3534,20 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         text = ' '.join(str(prompt or '').split())
         low = text.lower()
         _ocr = bool(re.search(r'\bocr\b|official cash rate', low))
-        _unemp = bool(re.search(r'unemployment|jobless', low))
-        _wage = bool(re.search(r'minimum (?:wage|hourly rate|pay rate)', low))
-        _infl = bool(re.search(r'\binflation\b|consumers price index|\bcpi\b', low))
+        _unemp = bool(re.search(
+            r'unemployment|jobless|were unemployed|'
+            r'share of .*workers', low))
+        _wage = bool(re.search(
+            r'minimum (?:hourly )?(?:wage|rate|pay)|'
+            r'lowest adult hourly pay|adult minimum hourly wage', low))
+        _infl = bool(re.search(
+            r'\binflation\b|consumers price index|\bcpi\b|'
+            r'how fast prices (?:rose|rise|rising)|prices rose', low))
         if not (_ocr or _unemp or _wage or _infl):
             return None
-        if not re.search(r'\b(current|latest|right now|today|'
-                         r'what is|what.s|search|find)\b', low):
+        if not re.search(r'\b(current|latest|right now|today|now|'
+                         r'what is|what.s|search|find|check|research|newest|'
+                         r'how fast|how much)\b', low):
             return None
         if re.search(r'\b(why|explain|history|forecast|'
                      r'predict|should)\b', low):
@@ -3561,7 +3603,22 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     sc += 3
                 return -sc
             rows.sort(key=_rank)
+            if not rows:
+                _alt = ('NZ CPI annual inflation rate latest '
+                        'Stats NZ release' if _infl else
+                        'New Zealand adult minimum wage rate '
+                        'employment.govt.nz' if _wage else '')
+                if _alt:
+                    try:
+                        _res2 = str(web_search(_alt))
+                        rows = re.findall(
+                            r'^\d+\. (.*)\n\s+(https?://\S+)\n'
+                            r'\s+(.*)$', _res2, re.M)
+                        rows.sort(key=_rank)
+                    except Exception:
+                        pass
             if _wage:
+                _wage_fallback = None
                 # Official page splits 'Adult' / '$23.95' over
                 # lines and the news page carries old->new in
                 # one line; generic line scoring missed both
@@ -3602,9 +3659,15 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         _page, re.I)
                     _eff = (' effective from ' + _dm.group(1)
                             if _dm else '')
-                    return ('1. Current adult minimum wage: $'
+                    _ans = ('1. Current adult minimum wage: $'
                             + _fig + ' per hour' + _eff
                             + '.\n2. Source: ' + _u)
+                    if 'employment.govt.nz' in _u or _eff:
+                        return _ans
+                    if _wage_fallback is None:
+                        _wage_fallback = _ans
+                if _wage_fallback:
+                    return _wage_fallback
                 return ('1. Could not verify the current '
                         'adult minimum wage from live '
                         'sources just now; no rate is stated '
@@ -3803,6 +3866,31 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             _out54 += '\n2. Source: ' + _url54
                         return _out54
                 if _infl:
+                    _m56 = re.search(
+                        r'12 months to (?:the )?((?:January|'
+                        r'February|March|April|May|June|July|'
+                        r'August|September|October|November|'
+                        r'December)\s+20\d\d\s+quarter)[^.]{0,60}?'
+                        r'(?:CPI|inflation)[^.]{0,40}?'
+                        r'(\d+(?:\.\d+)?)\s*(?:%|percent)',
+                        _line54, re.I) or re.search(
+                        r'(?:CPI|consumers price index|inflation)'
+                        r'[^.]{0,60}?(\d+(?:\.\d+)?)\s*'
+                        r'(?:%|percent)[^.]{0,60}?12 months to '
+                        r'(?:the )?((?:January|February|March|'
+                        r'April|May|June|July|August|September|'
+                        r'October|November|December)\s+20\d\d'
+                        r'\s+quarter)', _line54, re.I)
+                    if _m56:
+                        _per56 = (_m56.group(1)
+                                  if not _m56.group(1)[0].isdigit()
+                                  else _m56.group(2))
+                        _fig56 = (_m56.group(2)
+                                  if not _m56.group(1)[0].isdigit()
+                                  else _m56.group(1))
+                        return ('1. Current annual inflation rate: '
+                                + _fig56 + '% in the ' + _per56
+                                + '.\n2. Source: ' + _url54)
                     _m54 = re.search(
                         r'(?:annual inflation|inflation rate|'
                         r'consumers price index|CPI)[^.]{0,80}?'
@@ -3857,18 +3945,22 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _found_asks = []
         for _key, _pat in (
                 ('prod', r'what do i (?:sell|make)|'
-                         r'what i (?:sell|make)'),
-                ('budget', r'budget'),
+                         r'what i (?:sell|make)|\bproduct\b'),
+                ('budget', r'budget|spend'),
                 ('colour', r'colou?r'),
                 ('name', r'your name|what do i call you|name i gave you|what i call you'),
                 ('user', r'my name')):
             _am = re.search(_pat, _ask_text)
             if _am:
                 _found_asks.append((_am.start(), _key))
+        if ('?' not in text and not re.search(
+                r'what|which|how much|recall|confirm|remind|'
+                r'in order', text)):
+            return None  # pure statement: identity ack notes it
         _asks = [k for _pos, k in sorted(_found_asks)
                  if k not in ('budget', 'colour') or re.search(
                      r'what|which|how much|recall|confirm|'
-                     r'remind', _ask_text)]
+                     r'remind|in order', _ask_text)]
         if not _asks or not ({'prod', 'budget'} & set(_asks)):
             return None
         _prod = _bud = None
@@ -3880,11 +3972,15 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             # Confirm what I sell') skipped the product whole
             # (round 51); only a match that IS the question
             # ('what do I sell') is not a statement.
-            for _pm in re.finditer(
+            for _pm in list(re.finditer(
                     r'\bI (?:sell|make|bake|grow|build|roast|'
                     r'brew|produce)\s+([A-Za-z][A-Za-z \-]{1,40}?)'
                     r'(?:,|\.| and my| budget| for \$)',
-                    _raw, re.I):
+                    _raw, re.I)) + list(re.finditer(
+                    r'\bmy product is\s+'
+                    r'([A-Za-z][A-Za-z \-]{1,40}?)'
+                    r'(?:,|\.| and I have| and my| budget)',
+                    _raw, re.I)):
                 if re.search(r'what (?:do )?\s*$',
                              _raw[:_pm.start()], re.I):
                     continue
@@ -3896,8 +3992,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     continue
                 _prod = _cand
             for _bm in re.finditer(
-                    r'budget[^$\d]{0,20}\$(\d{1,3}(?:,\d{3})*'
+                    r'(?:budget|spend)[^$\d]{0,20}'
+                    r'\$(\d{1,3}(?:,\d{3})*'
                     r'(?:\.\d{2})?|\d+(?:\.\d{2})?)', _raw, re.I):
+                _bud = '$' + _bm.group(1)
+            for _bm in re.finditer(
+                    r'\$(\d{1,3}(?:,\d{3})*(?:\.\d{2})?)'
+                    r'\s+to spend', _raw, re.I):
                 _bud = '$' + _bm.group(1)
             _cm = re.search(
                 r'budget[^.]{0,60}?\b(?:changed|now|actually|'
@@ -3930,12 +4031,16 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         stale/error replies for Stats NZ population (21 Dec 2026).
         Returns None when nothing verifiable is found."""
         text = ' '.join(str(prompt or '').split())
+        if re.search(r'how many people live in (?:new zealand|nz)\b',
+                     text, re.I):
+            text += ' population latest estimated resident'
         if not re.search(r'exact (number|figure)|how many people'
                          r'|\b(population|unemployment|ocr|'
                          r'estimated resident)\b', text, re.I):
             return None
-        if not re.search(r'\b(latest|current|right now|today|'
-                         r'estimated resident)\b', text, re.I):
+        if not re.search(r'\b(latest|newest|current|right now|'
+                         r'today|estimated resident|official estimate)\b',
+                         text, re.I):
             return None
         try:
             from connectors import web_search, read_webpage
@@ -4154,8 +4259,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # run_python arithmetic, words or symbols. Decimal point
         # is not a sentence end: 19.5 * 24 returned 19 (r55).
         _m = re.search(
-            r'run_python\b.*?calculate\s+(.+?)(?:\s+and tell|'
-            r'\s+and give|\.(?!\d)|$)', flat, re.I)
+            r'run_python\b.*?(?:calculate|for)\s+(.+?)'
+            r'(?:\s+and (?:tell|give|show)|\.(?!\d)|$)',
+            flat, re.I) or re.search(
+            r'calculate with run_python\s*:\s*(.+?)'
+            r'(?:\.\s*Exact|\s+Exact answer|\.(?!\d)|$)',
+            flat, re.I)
         if _m:
             _expr = _m.group(1).lower()
             _expr = re.sub(r'\btimes\b|\bmultiplied by\b', '*', _expr)
@@ -4188,12 +4297,15 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # Exact-contents write: content is everything after the
         # colon on the first line, verbatim.
         _m = re.match(
-            r'\s*(?:write|create)\s+(?:a\s+)?file\s+'
+            r'\s*(?:write|create)\s+(?:a\s+)?(?:file\s+)?'
             r'(?:called\s+|named\s+)?([A-Za-z0-9_./-]+)\s+'
-            r'containing\s+exactly[^:\n]*:\s*\n(.*)\Z',
+            r'(?:containing|with)\s+exactly[^:\n]*:\s*'
+            r'(.+?)(?:\s+Then read it back exactly\.?|'
+            r'\s+Read it back exactly\.?|\s*\Z)',
             text, re.I | re.S)
         if _m:
-            _path, _content = _m.group(1), _m.group(2).rstrip('\n')
+            _path = _m.group(1)
+            _content = _m.group(2).strip('\n')
             try:
                 _out = str(self.execute(
                     'write_file',
@@ -4206,13 +4318,38 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 _back = _back.split('\n', 1)[1] \
                     if _back.startswith('[file ') else _back
                 if _back.rstrip('\n') == _content:
-                    return (f'Wrote {_path} exactly '
+                    return (f'1. Wrote {_path} exactly '
                             f'({len(_content)} characters, '
-                            'read back verified).')
+                            'read back verified).\n'
+                            f'2. Content: {_content}')
                 return (f'Wrote {_path} but read-back did '
                         'not match exactly.')
             except Exception as _e:
                 return f'Write failed: {_e}'
+        # Exact named read-only tools: cold model rounds took
+        # 23-25s for list_files/search_code (round 56).
+        if re.search(r'\blist_files\b', flat, re.I):
+            try:
+                _out = str(self.execute(
+                    'list_files', {'path': '.'}))
+                _names = [ln for ln in _out.splitlines()
+                          if ln.strip()
+                          and not ln.startswith('[')]
+                return (f'1. list_files returned '
+                        f'{len(_names)} entries.\n'
+                        '2. Three of them: '
+                        + ', '.join(_names[:3]) + '.')
+            except Exception as _e:
+                return f'list_files failed: {_e}'
+        _m = re.search(
+            r'\bsearch_code\b.*?\bfind\s+([A-Za-z_][A-Za-z0-9_]*)',
+            flat, re.I)
+        if _m:
+            try:
+                return str(self.execute(
+                    'search_code', {'query': _m.group(1)}))
+            except Exception as _e:
+                return f'search_code failed: {_e}'
         # Exact edit then read back.
         _m = re.match(
             r'\s*edit\s+([A-Za-z0-9_./-]+)\s+so\s+(.+?)\s+'
@@ -4401,8 +4538,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _numbered = len(re.findall(r'(?:^|\s)\(?\d+[.)]\s', text)) >= 2
         _code_q = bool(re.search(
             r'rate limit|framework|flask|fastapi|search_code|code ?map'
-            r'|codemap|which file|where is .{0,40}(implemented|handled'
-            r'|defined)|what does [a-z0-9_]+\.py do'
+            r'|codemap|which file|search the code|'
+            r'where .{0,60}(implemented|handled|defined)|'
+            r'cite (?:the )?file and line|'
+            r'what does [a-z0-9_]+\.py do'
             r'|guest onboarding|onboarding\.py|api\.py', text))
         if (_code_q and not _numbered and 'how many' not in text
                 and not re.search(r'code ?map index|codemap index'

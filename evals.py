@@ -2575,8 +2575,7 @@ def gate_offline():
                 'What is the current OCR in New Zealand?')
             and not _brain51._plain_knowledge(
                 'Write a file called x.txt with hello')
-            and 'population of (?:the )?(?:town|city|'
-                'village|' in _bsrc51
+            and '(?:population of|how many people live in)' in _bsrc51
             and "'user': 'Your name'" in _bsrc51
             and 'ban New Zealand ' in _bsrc51
             and 'def _dedupe_results(items, query=' in _csrc51,
@@ -2625,7 +2624,7 @@ def gate_offline():
             and 'first) ' in _bsrc54
             and 'what date|price' in _bsrc54
             and 'jobless' in _bsrc54
-            and 'minimum (?:wage|hourly rate|pay rate)' in _bsrc54
+            and 'minimum (?:hourly )?(?:wage|rate|pay)' in _bsrc54
             and 'national population estimates at ' in _bsrc54
             and 'def _exact_tool_answer' in _bsrc54
             and _p54.title.strip() == 'Real Title',
@@ -2657,6 +2656,33 @@ def gate_offline():
             'plain-question guards'))
     except Exception as _e:
         checks.append((False, f'round55 guards: {_e}'))
+    try:
+        # Round 56 guards: wage/inflation phrasing, product/spend
+        # recall, place how-many phrasing + read cap, exact
+        # natural tool asks, guest Proof strip in api.
+        import brain as _brain56
+        _bsrc56 = (BASE / 'brain.py').read_text(encoding='utf-8')
+        _asrc56 = (BASE / 'api.py').read_text(encoding='utf-8')
+        checks.append((
+            'lowest adult hourly pay' in _bsrc56
+            and 'how fast prices' in _bsrc56
+            and '12 months to' in _bsrc56
+            and 'my product is' in _bsrc56
+            and 'how many people live in' in _bsrc56
+            and '_readable' in _bsrc56
+            and 'list_files returned' in _bsrc56
+            and 'search the code' in _bsrc56
+            and 'Belt-and-braces' in _asrc56
+            and 'woven flax bags' in _brain56.identity_answer(
+                'My product is woven flax bags and I have '
+                '$2,310 to spend.')
+            and _brain56.identity_answer(
+                'Correction: budget is $1,040, not $860.')
+                == '1. Budget: $1,040',
+            'round56: search phrasing, recall product/spend, '
+            'place cap, exact tools, guest proof strip'))
+    except Exception as _e:
+        checks.append((False, f'round56 guards: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

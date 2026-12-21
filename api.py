@@ -668,6 +668,13 @@ def _start_job(agent_factory, prompt, history=None, role='owner', invite='', own
             final = [m.get('content', '') for m in agent.messages
                      if m.get('role') == 'assistant' and m.get('content')]
             reply = final[-1] if final else ''
+            if role == 'guest':
+                # Belt-and-braces: guests never see internal
+                # Proof/Handoff lines (leaked r56 min-wage).
+                reply = '\n'.join(
+                    ln for ln in reply.splitlines()
+                    if not ln.strip().startswith(
+                        ('Handoff:', 'Proof:')))
             try:
                 import problem_solving as _ps
                 reply = _ps.clean_reply(reply, prompt=prompt)
