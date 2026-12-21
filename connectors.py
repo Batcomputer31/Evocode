@@ -1076,7 +1076,62 @@ class _Page(HTMLParser):
         self.parts, self.title, self.skip, self.in_title = [], '', 0, False
         self.title_done = False
         self.heading, self.in_h1 = '', False
+        self.meta_description = ''
+        self.embedded = []
+        self.embedded_title = ''
+    def _embedded(self, value):
+        # JS-rendered pages (Stats NZ releases, round 59) carry
+        # the real content in a large data-* JSON attribute and
+        # an empty app div; the visible-text parser saw nothing
+        # and current figures were unverifiable. Extract readable
+        # content strings only, never nav/graph CSV/link data.
+        try:
+            data = json.loads(value)
+        except Exception:
+            return
+        if isinstance(data, dict) and isinstance(
+                data.get('Title'), str):
+            self.embedded_title = data['Title'].strip()
+        wanted = {'content', 'featuredtext', 'metadescription',
+                  'description', 'summary', 'body', 'text'}
+        skip_keys = {'graphcsvdata', 'seriesdata', 'link',
+                     'documentlink', 'url', 'href', 'linkdata'}
+        def clean(x):
+            x = re.sub(r'</?(?:p|li|h[1-6]|tr|div|br)[^>]*>',
+                       '\n', x, flags=re.I)
+            x = html.unescape(re.sub(r'<[^>]+>', ' ', x))
+            return re.sub(r'\n{3,}', '\n\n', re.sub(
+                r'[ \t]+', ' ', x)).strip()
+        def walk(x, key='', path='', depth=0):
+            if depth > 8 or sum(len(e) for e in self.embedded) > 40000:
+                return
+            if isinstance(x, dict):
+                for k, v in x.items():
+                    lk = str(k).lower()
+                    if lk in skip_keys or any(
+                            b in (path + '/' + lk) for b in
+                            ('banner', 'menu', 'nav', 'footer',
+                             'header', 'related')):
+                        continue
+                    walk(v, lk, path + '/' + lk, depth + 1)
+            elif isinstance(x, list):
+                for v in x[:60]:
+                    walk(v, key, path, depth + 1)
+            elif isinstance(x, str) and key in wanted:
+                t = clean(x)
+                if len(t) >= 40:
+                    self.embedded.append(t)
+        walk(data)
     def handle_starttag(self, tag, attrs):
+        ad = {str(k).lower(): (v or '') for k, v in attrs}
+        if tag == 'meta' and not self.meta_description:
+            if (ad.get('name') or ad.get('property') or '') in (
+                    'description', 'og:description',
+                    'twitter:description'):
+                self.meta_description = ad.get('content', '').strip()
+        for k, v in ad.items():
+            if k.startswith('data-') and len(v) >= 500:
+                self._embedded(v)
         if tag in self.SKIP: self.skip += 1
         elif tag == 'title' and not self.skip and not self.title_done: self.in_title = True
         elif tag == 'h1' and not self.heading: self.in_h1 = True
@@ -1094,7 +1149,21 @@ class _Page(HTMLParser):
             self.parts.append(d)
     def text(self):
         t = re.sub(r'[ \t\r\f\v]+', ' ', ''.join(self.parts))
-        return re.sub(r'\n{3,}', '\n\n', re.sub(r' ?\n ?', '\n', t)).strip()
+        t = re.sub(r'\n{3,}', '\n\n', re.sub(
+            r' ?\n ?', '\n', t)).strip()
+        if len(t) >= 1000:
+            return t
+        # JS-empty body: meta description + embedded content is
+        # the page the visitor sees rendered (round 59).
+        out = [t] if t else []
+        seen = set()
+        for extra in [self.meta_description] + self.embedded:
+            extra = extra.strip()
+            key = ' '.join(extra.lower().split())[:160]
+            if extra and key not in seen and extra not in t:
+                seen.add(key)
+                out.append(extra)
+        return '\n\n'.join(out)[:40000]
 
 def _stamp():
     try:
@@ -1547,7 +1616,7 @@ def read_webpage(url):
     low = ctype.lower()
     if 'html' in low or raw.lstrip()[:15].lower().startswith(('<!doctype', '<html')):
         p = _Page(); p.feed(raw); text, title = p.text(), p.title.strip()
-        heading = ' '.join(p.heading.split())
+        heading = ' '.join(p.heading.split()) or p.embedded_title
     elif low.startswith('text/') or 'json' in low or 'xml' in low:
         text, title, heading = raw.strip(), '', ''
     else:

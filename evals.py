@@ -2740,6 +2740,52 @@ def gate_offline():
             'round58: general figures, percent calc, ban variants'))
     except Exception as _e:
         checks.append((False, f'round58 guards: {_e}'))
+    try:
+        # Round 59 guards: embedded-content reader (Stats NZ
+        # JS-empty releases), official latest figures, identity
+        # multi-part, plain colour question, seafoam shade.
+        import brain as _brain59
+        import connectors as _conn59
+        import onboarding as _onb59
+        _bsrc59 = (BASE / 'brain.py').read_text(encoding='utf-8')
+        _p59 = _conn59._Page()
+        _p59.feed(
+            '<title>International migration: October 2026</title>'
+            '<meta name="description" content="Annual net '
+            'migration gain of 22,500 for the October 2026 year.">'
+            '<div data-value="{&quot;Title&quot;: &quot;International '
+            'migration: October 2026&quot;, &quot;PageBlocks&quot;: '
+            '[{&quot;Content&quot;: &quot;<p>Net migration gain '
+            'was 22,500 in the October 2026 year, Stats NZ '
+            'provisional estimates show.</p>&quot;}]}"></div>'
+            '<div id="app"></div>')
+        _who59 = _brain59.identity_answer(
+            'Who built you, and what colour theme am I using?',
+            'Korimako', True, 'dusty rose', 'Nia') or ''
+        checks.append((
+            '22,500' in _p59.text()
+            and 'net migration' in _p59.text().lower()
+            and '_official_figure_answer' in _bsrc59
+            and 'retail-trade-survey-{m}-{y}-quarter' in _bsrc59
+            and 'international-migration-{m}-{y}' in _bsrc59
+            and 'overseas-merchandise-trade-{m}-{y}' in _bsrc59
+            and 'Bat built me' in _who59
+            and 'dusty rose' in _who59
+            and _brain59.identity_answer(
+                'Why do leaves change colour in autumn? '
+                'Answer in exactly two sentences.',
+                'Huia', True, 'seafoam green', 'Tomas') is None
+            and _brain59._plain_knowledge(
+                'Why do leaves change colour in autumn? '
+                'Answer in exactly two sentences.')
+            and _onb59.pick_colour('seafoam green')[0]
+                == 'seafoam green'
+            and 'Quoted natural asks' in (BASE / 'files.py').read_text(
+                encoding='utf-8'),
+            'round59: embedded reader, official figures, '
+            'identity/plain/colour guards'))
+    except Exception as _e:
+        checks.append((False, f'round59 guards: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

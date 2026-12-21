@@ -137,7 +137,9 @@ def search_in_files(agent, args):
     if not root.is_dir():
         raise ValueError('Root directory does not exist: ' + args['root']
                          + ' (resolved: ' + str(root) + ')')
-    q = args['query'].lower().strip()
+    # Quoted natural asks ('wraps') kept their quotes and
+    # matched nothing (round 59).
+    q = args['query'].lower().strip().strip("'\"")
     if not q:
         raise ValueError('Query must not be empty.')
     # Match phrase variants so 'task agent' finds 'Agent Tasks': swapped

@@ -1613,8 +1613,10 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
     # budget, remember...) must go to the model: the identity
     # fragment alone dropped those parts (guest loop 21 Dec).
     if re.search(r'\b(sell|budget|spend|product|remember|'
-                 r'confirm what|what do i|how much|when|where|why)\b',
-                 text):
+                 r'confirm what|what do i|how much)\b',
+                 text) and not re.search(
+                     r'\b(why|when|where)\b[^?]*\b(colou?r|'
+                     r'leaves|sky|grass)\b', text):
         # Stated-facts recall: product + budget stated in this
         # prompt, colour/name from profile. Model invented all
         # four (kawakawa balm -> salve/$938.50/olive/Waitaha,
@@ -1651,6 +1653,10 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
                 r'\b(update|correction|changed|actually)\b', text)
                 and not _prod):
             return '1. Budget: $' + _bud_group
+        if re.search(r'\b(why|when|where)\b', text) and not re.search(
+                r'\b(sell|budget|spend|product|remember|'
+                r'confirm|recall)\b', text):
+            return None
         _asks = []
         if re.search(r'what do i (sell|make)|what i (sell|make)|'
                      r'\bproduct\b', text):
@@ -1683,6 +1689,11 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
             r'|what colou?r are you', text):
         _name = agent_name if agent_name and agent_name != 'EVO' else 'Evo'
         _facts = []
+        if re.search(r'who (built|created|made) you|your creator', text):
+            # Multi-part who-built + colour dropped the builder
+            # (round 59): answer every part, in asked order.
+            _facts.append(f'Bat built me. I am {_name}, running '
+                          'on Linux and Python on his own machine.')
         if re.search(r'who are you|your name|name you|named you|call you', text):
             _facts.append(f'I am {_name}.')
         if call_them and re.search(
@@ -1776,7 +1787,7 @@ def _plain_knowledge(prompt):
             r'browse|open|read|file|files|write|create|build|'
             r'fix|run|code|python|script|website|site|url|'
             r'http|connector|connect|email|calendar|remember|'
-            r'memory|budget|sell|colour|color|your name|'
+            r'memory|budget|sell|your name|'
             r'my name|who built|built you|evocode|\bevo\b|'
             r'module|tool|tools|status|doctor|check|list|'
             r'research|compare|source|sources|cite|who is|'
@@ -4060,6 +4071,164 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             f'{i}. {_label[k]}: {_vals[k]}'
             for i, k in enumerate(_asks, 1))
 
+    def _official_figure_answer(self, text):
+        """Latest NZ figure from the official Stats NZ release,
+        read live. Free search providers degraded to junk or
+        nothing for novel figures and the model loop burned
+        38-107s unverified/cut off (round 59). Release slugs
+        are tried newest period backwards; a page only counts
+        when its title matches that period and a figure line
+        for the topic is actually read. None = not verified."""
+        low = text.lower()
+        kind = None
+        for name, pat in (
+                ('retail', r'retail (?:sales|spending|activity)'),
+                ('migration', r'net migration|migration (?:gain|loss)'),
+                ('consents', r'(?:homes?|dwellings?) consented|building consents?|dwelling consents?|consents issued'),
+                ('trade', r'trade balance|goods trade|exports? and imports?'),
+                ('food', r'food prices?|food price (?:change|rise|inflation)'),
+                ('current', r'current account'),
+                ('gdp', r'\bgdp\b|gross domestic|economy (?:grow|grew|growth)'),
+                ('visitors', r'visitor arrivals?|overseas visitors?|international visitors?')):
+            if re.search(pat, low):
+                kind = name
+                break
+        if not kind:
+            return None
+        quarterly = kind in ('retail', 'current', 'gdp')
+        slug = {
+            'retail': 'retail-trade-survey-{m}-{y}-quarter',
+            'migration': 'international-migration-{m}-{y}',
+            'consents': 'building-consents-issued-{m}-{y}',
+            'trade': 'overseas-merchandise-trade-{m}-{y}',
+            'food': 'selected-price-indexes-{m}-{y}',
+            'current': ('balance-of-payments-and-international-'
+                        'investment-position-{m}-{y}-quarter'),
+            'gdp': 'gross-domestic-product-{m}-{y}-quarter',
+            'visitors': 'international-travel-{m}-{y}',
+        }[kind]
+        keys = {
+            'retail': ('retail', 'sales'),
+            'migration': ('net migration',),
+            'consents': ('consented', 'homes', 'dwellings'),
+            'trade': ('exports', 'imports', 'trade'),
+            'food': ('food',),
+            'current': ('current account',),
+            'gdp': ('gdp', 'gross domestic product'),
+            'visitors': ('visitor arrivals', 'overseas visitor'),
+        }[kind]
+        months = ('january', 'february', 'march', 'april', 'may',
+                  'june', 'july', 'august', 'september',
+                  'october', 'november', 'december')
+        now = datetime.datetime.now().astimezone()
+        periods = []
+        if quarterly:
+            y, m = now.year, ((now.month - 1) // 3) * 3
+            for _ in range(3):
+                if m == 0:
+                    y, m = y - 1, 12
+                periods.append((y, m))
+                m -= 3
+        else:
+            y, m = now.year, now.month
+            for _ in range(4):
+                m -= 1
+                if m == 0:
+                    y, m = y - 1, 12
+                periods.append((y, m))
+        try:
+            from connectors import read_webpage
+        except Exception:
+            return None
+        for y, m in periods:
+            url = ('https://www.stats.govt.nz/information-'
+                   'releases/' + slug.format(m=months[m - 1], y=y)
+                   + '/')
+            try:
+                page = str(read_webpage(url))
+            except Exception:
+                continue
+            title_m = re.search(r'^Title: (.+)$', page, re.M)
+            title = title_m.group(1).strip() if title_m else ''
+            if (months[m - 1] not in title.lower()
+                    or str(y) not in title):
+                continue
+            lines = []
+            for ln in page.splitlines():
+                ln = ' '.join(ln.split())
+                if (25 <= len(ln) <= 650 and not ln.startswith(
+                        ('URL:', 'Title:', 'Heading:',
+                         'Retrieved:'))):
+                    lines.append(ln)
+            def fig(ln):
+                return re.search(
+                    r'\$\s?\d[\d,]*|\d+(?:\.\d+)?\s*(?:%|percent)'
+                    r'|\d{1,3}(?:,\d{3})+', ln)
+            def score(ln):
+                ll = ln.lower()
+                if not any(k in ll for k in keys) or not fig(ln):
+                    return -1
+                sc = sum(4 for k in keys if k in ll)
+                if months[m - 1] in ll and str(y) in ll:
+                    sc += 6
+                if re.search(r'year ended|annual|quarter|month', ll):
+                    sc += 2
+                if 'long-term average' in ll or 'average' in ll:
+                    sc -= 4
+                if ('per 1,000' in ll or 'per capita' in ll) and not re.search(
+                        r'per (?:1,000|capita)', low):
+                    sc -= 8
+                if 'actual number' in ll:
+                    sc += 3
+                if 'compared with' in ll:
+                    sc += 1
+                return sc
+            picked = []
+            if kind == 'trade':
+                for want in ('exports', 'imports',
+                             'deficit', 'surplus', 'balance'):
+                    cands = [(score(ln), ln) for ln in lines
+                             if want in ln.lower()]
+                    cands = [c for c in cands if c[0] >= 0]
+                    if cands:
+                        best = max(cands)[1]
+                        if best not in picked:
+                            picked.append(best)
+                    if len(picked) >= 3:
+                        break
+            elif kind == 'food':
+                for ln in lines:
+                    fm = re.match(
+                        r'Food group\s+(-?\d+(?:\.\d+)?)\s+'
+                        r'(-?\d+(?:\.\d+)?)$', ln)
+                    if fm:
+                        picked.append(
+                            f'Food prices rose {fm.group(2)} '
+                            f'percent in the year to '
+                            f'{months[m - 1].title()} {y} '
+                            f'(monthly change {fm.group(1)} '
+                            'percent), Stats NZ selected price '
+                            'indexes table.')
+                        break
+                if not picked:
+                    cands = [(score(ln), ln) for ln in lines]
+                    cands = [c for c in cands if c[0] >= 0]
+                    if cands:
+                        picked.append(max(cands)[1])
+            else:
+                cands = [(score(ln), ln) for ln in lines]
+                cands = [c for c in cands if c[0] >= 0]
+                if cands:
+                    picked.append(max(cands)[1])
+            if not picked:
+                continue
+            out = [f'1. Latest release: {title}']
+            for i, ln in enumerate(picked, 2):
+                out.append(f'{i}. {ln}')
+            out.append(f'{len(out) + 1}. Source: {url}')
+            return '\n'.join(out)
+        return None
+
     def _latest_figure_answer(self, prompt):
         """Exact latest figure, deterministic: search, read top
         sources, quote the figure+date sentence with the newest
@@ -4075,9 +4244,18 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # guessed URLs, honest but unverified (round 58).
         # Same deterministic route, general extraction below.
         _topic58 = re.search(
-            r'\b(gdp|gross domestic product|'
+            r'\b(gdp|gross domestic product|economy (?:grow|grew|growth)|'
             r'median (?:house|sale) price|house prices?|'
-            r'visitor arrivals?|international visitors?)\b',
+            r'visitor arrivals?|international visitors?|'
+            r'overseas visitors?|retail (?:sales|spending|activity)|net migration|'
+            r'migration (?:gain|loss|figure)|(?:homes?|dwellings?) consented|'
+            r'building consents?|dwelling consents?|consents issued|trade balance|goods trade|'
+            r'exports? and imports?|food prices?|food price (?:change|rise|inflation)|'
+            r'current account)\b'
+            r'|\b(?:latest|most recent|current)\b[^?]{0,50}'
+            r'\b(?:figure|rate|sales|migration|consents?|'
+            r'balance|prices?|deficit|growth|arrivals?|'
+            r'exports?|imports?)\b',
             text, re.I)
         if not _topic58 and not re.search(
                 r'exact (number|figure)|how many people'
@@ -4112,6 +4290,36 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 elif 'house' in _low58:
                     _queries += ['house prices New Zealand',
                                  'median house price NZ']
+                elif 'retail' in _low58:
+                    _queries += ['Stats NZ retail trade survey '
+                                 'quarter',
+                                 'NZ retail sales quarter']
+                elif 'migration' in _low58:
+                    _queries += ['Stats NZ international '
+                                 'migration annual net gain',
+                                 'NZ net migration year']
+                elif 'consent' in _low58:
+                    _queries += ['Stats NZ building consents '
+                                 'issued new homes year',
+                                 'NZ new homes consented year']
+                elif 'trade' in _low58 or 'export' in _low58:
+                    _queries += ['Stats NZ overseas merchandise '
+                                 'trade month',
+                                 'NZ goods exports imports '
+                                 'trade balance']
+                elif 'food' in _low58:
+                    _queries += ['Stats NZ selected price '
+                                 'indexes food prices annual',
+                                 'NZ food prices annual percent']
+                elif 'current account' in _low58:
+                    _queries += ['Stats NZ balance of payments '
+                                 'current account deficit GDP',
+                                 'NZ current account deficit '
+                                 'percent GDP']
+                elif 'economy' in _low58:
+                    _queries += ['Stats NZ gross domestic '
+                                 'product quarter',
+                                 'NZ GDP growth quarter']
                 else:
                     _queries += ['international visitor '
                                  'arrivals NZ',
@@ -4165,6 +4373,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     else 1))
                 if _pinned54:
                     _queries = _pinned54[:2]
+            if _topic58:
+                _official59 = self._official_figure_answer(text)
+                if _official59:
+                    self._record_guest_browse(
+                        'web_search', text[:120], active=False)
+                    return _official59
             urls = []
             _snips = []
             for _q in _queries:
@@ -4179,8 +4393,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 _keys58 = [w for w in re.findall(
                     r'[a-z]{3,}', text.lower()) if w in (
                     'gdp', 'gross', 'domestic', 'median',
-                    'house', 'price', 'visitor', 'visitors',
-                    'arrivals', 'growth')]
+                    'house', 'price', 'prices', 'visitor',
+                    'visitors', 'arrivals', 'growth', 'retail',
+                    'sales', 'migration', 'consented',
+                    'consents', 'homes', 'trade', 'exports',
+                    'imports', 'balance', 'food', 'current',
+                    'account', 'deficit', 'economy')]
                 _cands58 = list(_snips)
                 for _u58 in urls[:4]:
                     try:

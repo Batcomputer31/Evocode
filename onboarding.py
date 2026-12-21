@@ -120,6 +120,14 @@ def pick_colour(text):
         # last word (same end, longer name).
         candidates.sort(key=lambda c: (c[0], c[1]))
         name = candidates[-1][2]
+        # Unknown shade kept whole: 'seafoam green' shortened to
+        # 'green' (round 59), same fault as burnt sienna before
+        # it was listed. Only when the whole answer is the shade.
+        words = pick.split()
+        if (2 <= len(words) <= 3 and words[-1] == name
+                and all(w.isalpha() for w in words)
+                and not negated):
+            return pick, MULTI_COLOURS.get(name) or THEME_COLOURS[name]
         return name, MULTI_COLOURS.get(name) or THEME_COLOURS[name]
     if hexm:
         return '#' + hexm.group(1), '#' + hexm.group(1)
