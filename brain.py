@@ -433,6 +433,10 @@ from factlines import (
     guest_workspaces_line as guest_workspaces_line,
     voice_settings_line as voice_settings_line,
     dream_file_line as dream_file_line,
+    audit_log_line as audit_log_line,
+    traces_line as traces_line,
+    quarantine_line as quarantine_line,
+    installed_packages_line as installed_packages_line,
     owner_fact_lines as owner_fact_lines,
     connector_lines as connector_lines, safe_shell_answer as safe_shell_answer,
     host_fact_lines as host_fact_lines,)
@@ -1539,6 +1543,38 @@ def _missing_part_retry(prompt, reply, guest=False):
                            and _dfm.group(2) in out)
                           or 'does not exist' in out):
             missing.append(f'the dream file state ({_df68})')
+        # Round 69: pin audit/traces/quarantine/installed-
+        # packages live values so invented counts or an
+        # approval-denied stop cannot ship.
+        _al69 = audit_log_line(text)
+        _alm = re.match(r'Audit log: (\d+) entries, '
+                        r'([\d.]+) KiB', _al69)
+        if _alm and not (re.search(
+                rf"\b{_alm.group(1)}\s+entries\b", out)
+                and f'{_alm.group(2)} KiB' in out):
+            missing.append(f'the audit log state ({_al69})')
+        _tr69 = traces_line(text)
+        _trm = re.match(r'Traces: (\d+) stored traces',
+                        _tr69)
+        if _trm and not re.search(
+                rf"\b{_trm.group(1)}\s+stored traces\b",
+                out):
+            missing.append(f'the traces count ({_tr69})')
+        _q69 = quarantine_line(text)
+        _qm = re.match(r'Quarantine: (\d+) files, '
+                       r'([\d.]+) KiB', _q69)
+        if _qm and not (re.search(
+                rf"\b{_qm.group(1)}\s+files\b", out)
+                and f'{_qm.group(2)} KiB' in out):
+            missing.append(f'the quarantine state ({_q69})')
+        _ip69 = installed_packages_line(text)
+        _ipm = re.match(r'Installed packages: (\d+) '
+                        r'packages installed', _ip69)
+        if _ipm and not re.search(
+                rf"\b{_ipm.group(1)}\s+packages installed\b",
+                out):
+            missing.append(
+                f'the installed packages count ({_ip69})')
     if private_email_asked(text) and (
             'not in memory' in out or 'not in context' in out
             or re.search(r'[\w.+-]+@[\w-]+\.[\w.]+', out)):
@@ -6917,6 +6953,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                          ('Voice settings:',
                           r'voice settings|pitch|speed'),
                          ('Dream file:', r'dream'),
+                         ('Audit log:', r'audit'),
+                         ('Quarantine:', r'quarantine'),
+                         ('Traces:', r'traces'),
+                         ('Installed packages:',
+                          r'installed|packages|evo_env'),
                          ('Guest invite login:', r'guest'),
                          ('Composer:', r'composer|mic|plus'),
                          ('Bat principles', r'principles'),
@@ -7078,7 +7119,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     'routes/terminal slash commands/guest '
                     'invites/search cache/settings/caretaker '
                     'seen/schedules detail/guest workspaces/'
-                    'voice settings/dream file '
+                    'voice settings/dream file/audit log/'
+                    'traces/quarantine/installed packages '
                     'checked live.')
                 elif re.search(r'lesson|largest|git', text):
                     lines.append(

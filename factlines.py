@@ -330,7 +330,8 @@ def memory_entries_line(text):
     """Core MEMORY.md entries counted live (round 26: EVO answered
     '3 sections, roughly 60-70 lines' for 66 entries / 89 lines —
     sections are not entries and roughly is not a count)."""
-    if 'archive' in text or not re.search(
+    if 'archive' in text or 'audit log' in text \
+            or not re.search(
             r'how many entries|entries[^?.]{0,40}memory'
             r'|memory\.md[^?.]{0,40}entries', text):
         return ''  # archive entries are memory_archive_line
@@ -641,6 +642,8 @@ def requirements_line(text):
     if not re.search(r'requirements\.txt|pip packages'
                      r'|python packages', text):
         return ''
+    if re.search(r'installed|evo_env', text):
+        return ''  # installed_packages_line (r69)
     try:
         _names = []
         for _ln in (Path(__file__).resolve().parent
@@ -660,6 +663,8 @@ def requirements_line(text):
 def workspace_folders_line(text):
     """workspace quarantine/signed/screenshots counts live
     (round 32 part 3 right by listing, but uncovered)."""
+    if not re.search(r'signed|screenshots', text):
+        return ''  # quarantine_line owns it (r69)
     if not re.search(r'quarantine[^?.]{0,60}(signed|screenshots|files)'
                      r'|(signed|screenshots)[^?.]{0,60}quarantine'
                      r'|files in[^?.]{0,30}quarantine', text):
@@ -1820,6 +1825,97 @@ def dream_file_line(text):
     except Exception:
         return ''
 
+def audit_log_line(text):
+    """Audit log entries + size live (round 69: uncovered as
+    entries/size, a 4-part spawn-per-part check stopped after
+    100s approval-denied with 0 parts answered). Count and
+    size only: contents never quoted. Clear/delete orders
+    stay model work."""
+    if not re.search(r'audit log', text):
+        return ''
+    if re.search(r'\b(delete|clear|truncate|empty)\b', text):
+        return ''
+    try:
+        _f = Path(__file__).resolve().parent / 'data' / 'audit.log'
+        _data = _f.read_bytes()
+        _n = _data.count(b'\n') + (
+            1 if _data and not _data.endswith(b'\n') else 0)
+        return (f'Audit log: {_n} entries, '
+                f'{len(_data) / 1024:.1f} KiB (counted live '
+                'in data/audit.log; contents not quoted).')
+    except Exception:
+        return ''
+
+def traces_line(text):
+    """Stored traces count + size live (round 69: 'how many
+    stored traces' matched no line). Count only."""
+    if not re.search(r'stored traces|traces (file|lines|stored)'
+                     r'|how many traces|trace count', text):
+        return ''
+    if re.search(r'\b(delete|clear|truncate|empty)\b', text):
+        return ''
+    try:
+        _f = (Path(__file__).resolve().parent / 'data'
+              / 'traces.jsonl')
+        _data = _f.read_bytes()
+        _n = _data.count(b'\n') + (
+            1 if _data and not _data.endswith(b'\n') else 0)
+        return (f'Traces: {_n} stored traces, '
+                f'{len(_data) / 1024:.1f} KiB (counted live '
+                'in data/traces.jsonl; contents not quoted).')
+    except Exception:
+        return ''
+
+def quarantine_line(text):
+    """workspace/quarantine files + size live (round 69).
+    The signed/screenshots compound stays workspace_folders.
+    Count and size only: file names never listed."""
+    if 'quarantine' not in text:
+        return ''
+    if re.search(r'signed|screenshots', text):
+        return ''
+    if re.search(r'\b(delete|clean|clear|empty|remove)\b',
+                 text):
+        return ''
+    try:
+        _d = (Path(__file__).resolve().parent / 'workspace'
+              / 'quarantine')
+        _files = [q for q in _d.iterdir() if q.is_file()] \
+            if _d.is_dir() else []
+        _bytes = sum(q.stat().st_size for q in _files)
+        return (f'Quarantine: {len(_files)} files, '
+                f'{_bytes / 1024:.1f} KiB total (counted live '
+                'in workspace/quarantine; file names not '
+                'listed).')
+    except Exception:
+        return ''
+
+def installed_packages_line(text):
+    """Packages actually installed in evo_env live (round 69:
+    'installed Python packages' matched requirements_line,
+    which counts requirements.txt, not the environment).
+    Count only. Install/uninstall orders stay model work."""
+    if not re.search(r'installed[^?.]{0,30}packages'
+                     r'|packages[^?.]{0,30}(installed|evo_env)'
+                     r'|pip list', text):
+        return ''
+    if re.search(r'\b(install|uninstall|upgrade|remove)\b',
+                 text):
+        return ''
+    try:
+        _n = 0
+        for _sp in (Path.home() / 'evo_env' / 'lib').glob(
+                'python*/site-packages'):
+            _n += len(list(_sp.glob('*.dist-info')))
+        if not _n:
+            import importlib.metadata as _md
+            _n = len(list(_md.distributions()))
+        return (f'Installed packages: {_n} packages installed '
+                'in evo_env (counted live from site-packages '
+                'dist-info; names not listed).')
+    except Exception:
+        return ''
+
 def owner_fact_lines(text):
     """Owner-only counts. Callers gate guests out: _fast_answer
     returns None for guests, _volatile_context returns before
@@ -1837,7 +1933,6 @@ def owner_fact_lines(text):
                           notes_folder_line(text),
                           python_modules_line(text),
                           website_folder_line(text),
-                          log_lines_line(text),
                           git_tracked_line(text),
                           uptime_line(text),
                           services_line(text),
@@ -1880,7 +1975,11 @@ def owner_fact_lines(text):
                           schedules_detail_line(text),
                           guest_workspaces_line(text),
                           voice_settings_line(text),
-                          dream_file_line(text)) if ln]
+                          dream_file_line(text),
+                          audit_log_line(text),
+                          traces_line(text),
+                          quarantine_line(text),
+                          installed_packages_line(text)) if ln]
 
 def connector_lines(text):
     try:

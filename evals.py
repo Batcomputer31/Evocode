@@ -1152,7 +1152,8 @@ def gate_offline():
                     '9.99 spawned 0')
         checks.append((bool(_a30)
                        and _a30.startswith('1) Website folder: ')
-                       and '2) Log lines: ' in _a30
+                       and '2) Audit log: ' in _a30
+                       and 'Traces: ' in _a30
                        and '3) Git tracked files: ' in _a30
                        and '4) Uptime: ' in _a30
                        and 'Data folder' not in _a30
@@ -3056,6 +3057,54 @@ def gate_offline():
                        'orders not fast-answered (round 68)'))
     except Exception as _e:
         checks.append((False, f'round 68 fact lines smoke: {_e}'))
+    try:
+        import brain as _brain69
+        _p69 = ('Spawn a Task Agent for each part and report '
+                'back: 1) audit log: how many entries and '
+                'what size, no contents. 2) quarantine '
+                'folder: how many files and total size, no '
+                'file names. 3) traces: how many stored '
+                'traces. 4) installed Python packages in '
+                'evo_env: how many. Answer all 4 parts in '
+                'order and state how many Task Agents you '
+                'spawned.')
+        _a69 = _brain69.Agent._fast_answer(None, _p69)
+        _wrong69 = ('1. audit log: 9 entries, 0.1 KiB '
+                    '2. quarantine: 9 files, 0.1 KiB total '
+                    '3. traces: 9 stored traces '
+                    '4. installed packages: 9 packages '
+                    'installed in evo_env. '
+                    'task agents spawned: 0')
+        checks.append((bool(_a69)
+                       and _a69.startswith('1) Audit log: ')
+                       and '2) Quarantine: ' in _a69
+                       and '3) Traces: ' in _a69
+                       and '4) Installed packages: ' in _a69
+                       and 'Requirements:' not in _a69
+                       and 'Workspace folders' not in _a69
+                       and 'Log lines' not in _a69
+                       and 'Core MEMORY' not in _a69
+                       and 'spawned: 0' in _a69
+                       and bool(_brain69._missing_part_retry(
+                           _p69, _wrong69))
+                       and _brain69.audit_log_line(_p69)
+                       not in (_brain69._missing_part_retry(
+                           _p69, _wrong69, guest=True) or '')
+                       and _brain69.Agent._fast_answer(
+                           None, 'clear the audit log') is None
+                       and _brain69.Agent._fast_answer(
+                           None, 'clean the quarantine folder')
+                       is None
+                       and _brain69.Agent._fast_answer(
+                           None, 'install the requests package')
+                       is None,
+                       'audit log/quarantine/traces/installed '
+                       'packages checked live, part order, '
+                       'spawned 0; wrong values caught, guest '
+                       'unpinned, clear/clean/install orders '
+                       'not fast-answered (round 69)'))
+    except Exception as _e:
+        checks.append((False, f'round 69 fact lines smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)
