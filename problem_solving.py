@@ -15,7 +15,10 @@ _DETAIL_ASK = re.compile(
     r'\b(verbose|detail|detailed|full|list|all of|everything|audit|explain|'
     r'show me|table|compare|step by step|walk me through)\b', re.I)
 _CODE_ASK = re.compile(
-    r'\b(code|command|paste|script|function|snippet|shell|bash)\b|/verbose', re.I)
+    r'\b(code|command|paste|script|function|snippet|shell|bash)\b'
+    r'|exact contents|read it back|contents of|file contents'
+    r'|/verbose', re.I)  # exact-contents asks keep the fence:
+    # hiding it dropped the very contents asked for (round 53)
 _DONE_CLAIM = re.compile(
     r'\b(done|fixed|complete|completed|finished|working|live|ready|'
     r'perfect|bulletproof|all green|passed)\b', re.I)

@@ -2585,6 +2585,31 @@ def gate_offline():
             'lean chat, premise query'))
     except Exception as _e:
         checks.append((False, f'round51 guards: {_e}'))
+    try:
+        # Round 53 guards: statement ack notes product+budget,
+        # ban premise when-did/no-year route, minimum-wage
+        # deterministic figure, exact-contents fence kept.
+        import brain as _brain53
+        import problem_solving as _ps53
+        _bsrc53 = (BASE / 'brain.py').read_text(encoding='utf-8')
+        checks.append((
+            'Noted for this chat' in _brain53.identity_answer(
+                'I make beeswax candles and my budget is $940.')
+            and 'beeswax candles' in _brain53.identity_answer(
+                'I make beeswax candles and my budget is $940.')
+            and 'when did|when was' in _bsrc53
+            and 'minimum wage New Zealand adult rate' in _bsrc53
+            and 'adult minimum wage' in _bsrc53
+            and 'candles 31' in _ps53.clean_reply(
+                'Exact contents:\n```\ncandles 31\n```',
+                prompt='read it back and tell me the exact '
+                       'contents')
+            and 'please' in _bsrc53.split(
+                '_false_premise_answer')[1][:2000],
+            'round53: statement ack, ban when-did route, '
+            'minimum wage figure, exact contents kept'))
+    except Exception as _e:
+        checks.append((False, f'round53 guards: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

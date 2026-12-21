@@ -1616,6 +1616,18 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
             _raw, re.I)
         _bud = re.search(r'budget[^$\d]{0,12}\$([\d,]+(?:\.\d{2})?)',
                          _raw, re.I)
+        # Pure statement ('I sell X, budget $Y') is not a recall
+        # question: note both facts. Asks-detection appended
+        # budget merely for the word 'budget' and dropped the
+        # product (round 53, Pania/Rangi guests).
+        if (_prod and _bud and '?' not in text
+                and not re.search(
+                    r'\b(what|confirm|recall|remind|which|'
+                    r'how much)\b', text)):
+            return ('Noted for this chat:\n'
+                    '1. You make/sell: '
+                    + _prod.group(1).strip()
+                    + '\n2. Budget: $' + _bud.group(1))
         _asks = []
         if re.search(r'what do i (sell|make)|what i (sell|make)',
                      text):
@@ -3197,39 +3209,47 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         return '\n'.join(lines)
 
     def _false_premise_answer(self, prompt):
-        """Ban/premise claim with a year, deterministic evidence:
+        """Ban/premise claim, deterministic evidence:
         search, read top sources, quote a line that actually
         supports ban+subject, else say the premise was not
         confirmed. Model loops on degraded search burned >55s
         and snippet dates shipped unverified (round 48/49)."""
         text = ' '.join(str(prompt or '').split())
+        # 'When did NZ ban gas stoves? Exact date' missed this
+        # route (heard/year required) and burned 33s in the
+        # model loop for a correct answer (round 53).
         if not re.search(r'\b(heard|told me|is that true|'
-                         r'is it true)\b', text, re.I):
+                         r'is it true|when did|when was|'
+                         r'exact date|what date)\b', text, re.I):
             return None
         if not re.search(r'\b(ban|banned|banning)\b', text, re.I):
             return None
         _ym = re.search(r'20\d\d', text)
-        if not _ym:
-            return None
-        year = _ym.group(0)
+        year = _ym.group(0) if _ym else ''
         _stop = {'someone', 'told', 'heard', 'that', 'true',
                  'give', 'exact', 'start', 'date', 'your',
                  'source', 'will', 'with', 'from', 'what',
-                 'when', 'does', 'have', 'been'}
+                 'when', 'does', 'have', 'been', 'did',
+                 'please', 'thanks', 'tell', 'and'}  # 'please' as a
+        # subject word poisoned both queries (round 53)
         _kw = [w for w in re.findall(r'[A-Za-z]{3,}', text)
                if w.lower() not in _stop]
         _subject = [w.lower() for w in _kw
                     if w.lower() not in
                     ('ban', 'banned', 'banning', 'new',
-                     'zealand', 'sales', 'sale')]
+                     'zealand', 'sales', 'sale', 'home',
+                     'homes', 'house', 'houses')]
         # Subject-first query: 'New Zealand banned wood burners
         # 2025 official' returns junk homepages from Bing,
         # 'wood burners ban New Zealand 2025' returns the real
         # regulations pages (round 51).
         _queries = [
-            ' '.join(_subject[:5]) + ' ban New Zealand ' + year,
+            (' '.join(_subject[:5]) + ' ban New Zealand '
+             + year).strip(),
             ' '.join(_subject[:5]) + ' rules New Zealand',
-        ]
+            ' '.join(_subject[:5]) + ' New Zealand',
+        ]  # third plain query: provider variance killed the
+        # first two in one run, checked stayed empty (r53)
         try:
             from connectors import web_search, read_webpage
             rows = []
@@ -3268,8 +3288,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     # as the quote (round 51).
                     if line.startswith(('URL: ', 'Title: ',
                                         'Heading: ',
-                                        'Retrieved: ')):
-                        continue
+                                        'Retrieved: ',
+                                        'Link: ')) or \
+                            'http' in line:
+                        continue  # link junk shipped as ban
+                        # evidence, round 53 plastic bags
                     # Word boundaries + length cap: substring
                     # 'ban' matched 'bang' and a huge paragraph
                     # matched subject words far away, shipping
@@ -3277,7 +3300,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     if (len(line) <= 600
                             and re.search(
                                 r'\b(ban|banned|banning)\b', low)
-                            and year in line
+                            and (not year or year in line)
                             and any(re.search(
                                 r'\b' + re.escape(w) + r'\b',
                                 low) for w in _subject)):
@@ -3301,20 +3324,22 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         'start date in the line read: '
                         + _fallback51[0]
                         + '\n2. Source: ' + _fallback51[1]
-                        + '\n3. The exact ' + year + ' start '
-                        'date is not confirmed from that '
-                        'line; do not treat it as exact.')
+                        + '\n3. A mention alone does not '
+                        'confirm a ban took effect, and no '
+                        'exact start date is confirmed.')
             if checked:
                 return ('1. Not confirmed: none of the source '
-                        'pages read just now states a ban '
-                        'starting in ' + year + ', so that '
-                        'date is unverified and the premise '
-                        'should not be treated as fact.\n'
+                        'pages read just now states a ban'
+                        + (' starting in ' + year if year
+                           else ' on ' + ' '.join(_subject[:4]))
+                        + ', so that date is unverified and '
+                        'the premise should not be treated '
+                        'as fact.\n'
                         '2. Sources checked: '
                         + ', '.join(checked[:3]))
             return ('1. Could not verify that claim from live '
-                    'sources just now; the ' + year + ' date '
-                    'is unverified.\n2. Search provider may '
+                    'sources just now; no ban date is '
+                    'verified.\n2. Search provider may '
                     'be degraded; no date is stated as fact.')
         except Exception:
             return None
@@ -3457,7 +3482,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         low = text.lower()
         _ocr = bool(re.search(r'\bocr\b|official cash rate', low))
         _unemp = 'unemployment' in low
-        if not (_ocr or _unemp):
+        _wage = 'minimum wage' in low
+        if not (_ocr or _unemp or _wage):
             return None
         if not re.search(r'\b(current|latest|right now|today|'
                          r'what is|what.s)\b', low):
@@ -3465,13 +3491,17 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         if re.search(r'\b(why|explain|history|forecast|'
                      r'predict|should)\b', low):
             return None
-        _label = 'OCR (Official Cash Rate)' if _ocr else \
-            'unemployment rate'
+        _label = ('OCR (Official Cash Rate)' if _ocr else
+                  'adult minimum wage' if _wage else
+                  'unemployment rate')
         _query = ('Reserve Bank New Zealand OCR official cash '
                   'rate current decision' if _ocr else
+                  'minimum wage New Zealand adult rate'
+                  if _wage else
                   'Stats NZ unemployment rate latest quarter')
-        _keys = (('ocr', 'official cash rate') if _ocr
-                 else ('unemployment',))
+        _keys = (('ocr', 'official cash rate') if _ocr else
+                 ('minimum wage',) if _wage else
+                 ('unemployment',))
         try:
             from connectors import web_search, read_webpage
             self._record_guest_browse('web_search', text[:120],
@@ -3501,8 +3531,62 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     sc += 2
                 if re.search(r'\d+(?:\.\d+)?\s*(?:%|percent)', r[0] + r[2]):
                     sc += 2
+                if _wage and 'employment.govt.nz' in u:
+                    sc += 6
+                if _wage and re.search(r'\$\d+\.\d{2}', r[0] + r[2]):
+                    sc += 3
                 return -sc
             rows.sort(key=_rank)
+            if _wage:
+                # Official page splits 'Adult' / '$23.95' over
+                # lines and the news page carries old->new in
+                # one line; generic line scoring missed both
+                # and risked quoting the old rate (round 53).
+                for _t, _u, _sn in rows[:6]:
+                    try:
+                        _page = str(read_webpage(_u))
+                    except Exception:
+                        continue
+                    if _page.lstrip().upper().startswith(
+                            'ERROR'):
+                        continue
+                    _fig = None
+                    _m = re.search(
+                        r'adult minimum wage[^\n]{0,80}?'
+                        r'to\s+(?:NZD)?\$(\d+\.\d{2})',
+                        _page, re.I)
+                    if _m:
+                        _fig = _m.group(1)
+                    else:
+                        _m = re.search(
+                            r'(?m)^Adult\s*\n\s*\$'
+                            r'(\d+\.\d{2})\s*$', _page)
+                        if _m:
+                            _fig = _m.group(1)
+                    if not _fig:
+                        continue
+                    _dm = re.search(
+                        r'effective from\s+(\d{1,2}\s+'
+                        r'(?:January|February|March|April|May|'
+                        r'June|July|August|September|October|'
+                        r'November|December)\s+20\d\d)',
+                        _page, re.I) or re.search(
+                        r'From\s+(\d{1,2}\s+(?:January|'
+                        r'February|March|April|May|June|July|'
+                        r'August|September|October|November|'
+                        r'December)\s+20\d\d)\s*:',
+                        _page, re.I)
+                    _eff = (' effective from ' + _dm.group(1)
+                            if _dm else '')
+                    return ('1. Current adult minimum wage: $'
+                            + _fig + ' per hour' + _eff
+                            + '.\n2. Source: ' + _u)
+                return ('1. Could not verify the current '
+                        'adult minimum wage from live '
+                        'sources just now; no rate is stated '
+                        'because none was verified.\n'
+                        '2. Search provider may be degraded; '
+                        'ask again shortly.')
             _months = ('january|february|march|april|may|june|'
                        'july|august|september|october|november|'
                        'december')
@@ -3527,7 +3611,15 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         continue
                     if not (20 <= len(line) <= 500):
                         continue
-                    if not re.search(
+                    if _wage:
+                        # Adult rate line only: starting-out /
+                        # training rates are a different figure
+                        # (round 53 minimum-wage ask).
+                        if not re.search(
+                                r'adult minimum wage[^$]{0,60}'
+                                r'\$\d+\.\d{2}', ll):
+                            continue
+                    elif not re.search(
                             r'\d+(?:\.\d+)?\s*(?:%|percent)',
                             line):
                         continue
@@ -3556,6 +3648,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                  r'held|announced|set|rose|'
                                  r'fell|unchanged)\b', ll):
                         sc += 2
+                    if _wage and 'employment.govt.nz' in url:
+                        sc += 3
                     if 'rbnz.govt.nz' in url or \
                             'stats.govt.nz' in url:
                         sc += 2
