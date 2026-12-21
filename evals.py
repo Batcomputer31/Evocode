@@ -3301,6 +3301,63 @@ def gate_offline():
                        'fast-answered (round 73)'))
     except Exception as _e:
         checks.append((False, f'round 73 fact lines smoke: {_e}'))
+    try:
+        import brain as _brain74
+        _p74 = ('Spawn a separate Task Agent for each part '
+                'and report back: 1) what is the '
+                'search-cache file size and when was it '
+                'last modified? 2) what is the memory '
+                'archive file size and when was it last '
+                'modified? 3) what is the web jobs file '
+                'size and when was it last modified? '
+                '4) what is the guest invites file size '
+                'and when was it last modified? Sizes '
+                'and times only, no file contents, no '
+                'codes or ids. Answer all 4 parts in '
+                'order and state how many Task Agents '
+                'you spawned.')
+        _a74 = _brain74.Agent._fast_answer(None, _p74)
+        _wrong74 = ('1. search-cache 2. memory archive '
+                    '3. web jobs 4. guest invites. '
+                    'task agents spawned: 0')
+        checks.append((bool(_a74)
+                       and _a74.startswith(
+                           '1) Search cache: ')
+                       and 'search-cache file ' in _a74
+                       and '2) Memory archive: ' in _a74
+                       and 'memory-archive file ' in _a74
+                       and '3) Web jobs: ' in _a74
+                       and 'web-jobs file ' in _a74
+                       and '4) Guest invites: ' in _a74
+                       and 'guest-invites file ' in _a74
+                       and _a74.count(' KiB') >= 4
+                       and _a74.count('last modified') >= 4
+                       and 'spawned: 0' in _a74
+                       and bool(_brain74._missing_part_retry(
+                           _p74, _wrong74))
+                       and _brain74.search_cache_line(_p74)
+                       not in (_brain74._missing_part_retry(
+                           _p74, _wrong74, guest=True) or '')
+                       and _brain74.Agent._fast_answer(
+                           None, 'delete the search-cache '
+                           'file') is None
+                       and _brain74.Agent._fast_answer(
+                           None, 'clear the memory archive '
+                           'file') is None
+                       and _brain74.Agent._fast_answer(
+                           None, 'delete the web jobs '
+                           'file') is None
+                       and _brain74.Agent._fast_answer(
+                           None, 'delete the guest invites '
+                           'file') is None,
+                       'search-cache/memory-archive/web-jobs/'
+                       'guest-invites file sizes+modified '
+                       'checked live, part order, spawned '
+                       '0; size-less wrong values caught, '
+                       'guest unpinned, delete/clear orders '
+                       'not fast-answered (round 74)'))
+    except Exception as _e:
+        checks.append((False, f'round 74 fact lines smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

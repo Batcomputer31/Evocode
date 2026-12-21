@@ -1169,6 +1169,8 @@ def memory_archive_line(text):
                      r'|last session[^?.]{0,30}(fresh|age|updated|note|size|modified)',
                      text):
         return ''
+    if re.search(r'\b(delete|clear|remove|wipe)\b', text):
+        return ''  # round 74: clear orders stay model work
     try:
         import time as _time
         _notes = Path(__file__).resolve().parent / 'notes'
@@ -1189,7 +1191,16 @@ def memory_archive_line(text):
                 os.environ.get('EVO_TIMEZONE',
                                'Pacific/Auckland'))).strftime(
                     '%Y-%m-%d %H:%M %Z')
-        return (f'Memory archive: {_n} archived entries; '
+        _archf = _notes / 'memory-archive.md'
+        _awhen = datetime.datetime.fromtimestamp(
+            _archf.stat().st_mtime, ZoneInfo(
+                os.environ.get('EVO_TIMEZONE',
+                               'Pacific/Auckland'))).strftime(
+                    '%Y-%m-%d %H:%M %Z')
+        return (f'Memory archive: {_n} archived entries, '
+                f'memory-archive file '
+                f'{_archf.stat().st_size / 1024:.1f} KiB, '
+                f'last modified {_awhen}; '
                 f'last-session updated {_fresh}; '
                 f'last-session note '
                 f'{_ls.stat().st_size / 1024:.1f} KiB, '
@@ -1516,10 +1527,20 @@ def web_jobs_line(text):
             f'{_c} {_k}' for _k, _c in sorted(_split.items()))
         _wsz = (_sess_path.stat().st_size / 1024
                 if _sess_path.is_file() else 0)
+        _jf = _base / 'web-jobs.json'
+        from zoneinfo import ZoneInfo
+        _jwhen = datetime.datetime.fromtimestamp(
+            _jf.stat().st_mtime, ZoneInfo(
+                os.environ.get('EVO_TIMEZONE',
+                               'Pacific/Auckland'))).strftime(
+                    '%Y-%m-%d %H:%M %Z')
         return (f'Web jobs: {len(_jobs)} recorded web chat '
                 f'jobs ({_split_txt or "no statuses"}); '
                 f'{len(_sess)} web sessions on disk, '
-                f'web-sessions file {_wsz:.1f} KiB (counts '
+                f'web-sessions file {_wsz:.1f} KiB, '
+                f'web-jobs file '
+                f'{_jf.stat().st_size / 1024:.1f} KiB, '
+                f'last modified {_jwhen} (counts '
                 'only, no ids, titles or replies; checked '
                 'live: data/web-jobs.json, '
                 'data/web-sessions.json).')
@@ -1656,7 +1677,8 @@ def guest_invites_line(text):
     codes, labels and hashes never leave the file. Create/
     revoke/delete orders stay model work."""
     if not re.search(r'guest invites?[^?.]{0,40}'
-                     r'(total|active|expired|revoked|counts?|how many)'
+                     r'(total|active|expired|revoked|counts?|how many'
+                     r'|file size|size|modified)'
                      r'|(total|active|expired|revoked)[^?.]{0,30}'
                      r'guest invites?', text):
         return ''
@@ -1681,9 +1703,18 @@ def guest_invites_line(text):
                 _exhausted += 1
             else:
                 _active += 1
+        from zoneinfo import ZoneInfo
+        _gwhen = datetime.datetime.fromtimestamp(
+            _gf.stat().st_mtime, ZoneInfo(
+                os.environ.get('EVO_TIMEZONE',
+                               'Pacific/Auckland'))).strftime(
+                    '%Y-%m-%d %H:%M %Z')
         return (f'Guest invites: {len(_inv)} total, {_active} '
                 f'active, {_expired} expired, {_revoked} revoked, '
-                f'{_exhausted} message-limit exhausted (counted '
+                f'{_exhausted} message-limit exhausted, '
+                f'guest-invites file '
+                f'{_gf.stat().st_size / 1024:.1f} KiB, '
+                f'last modified {_gwhen} (counted '
                 'live in data/guest-invites.json; counts only, '
                 'no codes or labels).')
     except Exception:
@@ -1706,8 +1737,16 @@ def search_cache_line(text):
         _fresh = sum(1 for _v in _data.values()
                      if isinstance(_v, dict)
                      and _now - float(_v.get('ts') or 0) < 86400)
+        from zoneinfo import ZoneInfo
+        _when = datetime.datetime.fromtimestamp(
+            _f.stat().st_mtime, ZoneInfo(
+                os.environ.get('EVO_TIMEZONE',
+                               'Pacific/Auckland'))).strftime(
+                    '%Y-%m-%d %H:%M %Z')
         return (f'Search cache: {len(_data)} entries stored, '
-                f'{_fresh} fresh within 24 hours (counted live '
+                f'{_fresh} fresh within 24 hours, search-cache '
+                f'file {_f.stat().st_size / 1024:.1f} KiB, '
+                f'last modified {_when} (counted live '
                 'in data/search-cache.json; queries not listed).')
     except Exception:
         return ''

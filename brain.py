@@ -1725,6 +1725,32 @@ def _missing_part_retry(prompt, reply, guest=False):
             missing.append(
                 'the goals file state '
                 f'({goals_schedules_line(text)})')
+        # Round 74: pin search-cache/memory-archive/web-jobs/
+        # guest-invites file sizes+modified so a size-less
+        # fast answer cannot ship.
+        for _pat74, _line74, _ask74, _name74 in (
+                (r'search-cache file ([\d.]+) KiB, last '
+                 r'modified (.+?) \(counted', _sc60,
+                 r'search-cache[^?.]{0,30}(size|modified)',
+                 'search-cache file'),
+                (r'memory-archive file ([\d.]+) KiB, last '
+                 r'modified (.+?); last-session', _ma40,
+                 r'memory archive[^?.]{0,30}(size|modified)',
+                 'memory-archive file'),
+                (r'web-jobs file ([\d.]+) KiB, last '
+                 r'modified (.+?) \(counts', _wj46,
+                 r'web jobs[^?.]{0,30}(size|modified)',
+                 'web-jobs file'),
+                (r'guest-invites file ([\d.]+) KiB, last '
+                 r'modified (.+?) \(counted', _gi60,
+                 r'guest invites[^?.]{0,30}(size|modified)',
+                 'guest-invites file')):
+            _m74 = re.search(_pat74, _line74)
+            if _m74 and re.search(_ask74, text) and not (
+                    f'{_m74.group(1)} KiB' in out
+                    and _m74.group(2) in out):
+                missing.append(
+                    f'the {_name74} state ({_line74})')
     if private_email_asked(text) and (
             'not in memory' in out or 'not in context' in out
             or re.search(r'[\w.+-]+@[\w-]+\.[\w.]+', out)):
@@ -7291,7 +7317,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     'agent-live/web sessions file/'
                     'last-session note/browser-live '
                     'snapshot/website index.html/routines '
-                    'file/goals file '
+                    'file/goals file/search-cache file/'
+                    'memory-archive file/web-jobs file/'
+                    'guest-invites file '
                     'checked live.')
                 elif re.search(r'lesson|largest|git', text):
                     lines.append(
