@@ -441,6 +441,8 @@ from factlines import (
     schedule_log_line as schedule_log_line,
     caretaker_note_line as caretaker_note_line,
     browser_profile_line as browser_profile_line,
+    chat_sessions_line as chat_sessions_line,
+    agent_live_line as agent_live_line,
     owner_fact_lines as owner_fact_lines,
     connector_lines as connector_lines, safe_shell_answer as safe_shell_answer,
     host_fact_lines as host_fact_lines,)
@@ -1643,6 +1645,42 @@ def _missing_part_retry(prompt, reply, guest=False):
                 rf"\b{_lr71.group(1)}\s+learn records\b", out)
                 and f'{_lr71.group(2)} KiB' in out):
             missing.append(f'the learn file state ({_lr40})')
+        # Round 72: pin web-sessions file/chat sessions/
+        # agent-live/last-session note counts+sizes so an
+        # approval-denied stop or size-less answer cannot
+        # ship.
+        _ws72 = re.search(r'web-sessions file ([\d.]+) KiB',
+                          _wj46)
+        if _ws72 and f'web-sessions file {_ws72.group(1)} KiB' \
+                not in out:
+            missing.append(
+                f'the web sessions file size ({_wj46})')
+        _cs72 = chat_sessions_line(text)
+        _csm72 = re.match(r'Chat sessions: (\d+) chat '
+                          r'sessions stored, sessions file '
+                          r'([\d.]+) KiB', _cs72)
+        if _csm72 and not (re.search(
+                rf"\b{_csm72.group(1)}\s+chat sessions\b",
+                out)
+                and f'{_csm72.group(2)} KiB' in out):
+            missing.append(f'the chat sessions state ({_cs72})')
+        _al72 = agent_live_line(text)
+        _alm72 = re.match(r'Agent-live records: (\d+) '
+                          r'agent-live records stored, '
+                          r'agent-live file ([\d.]+) KiB',
+                          _al72)
+        if _alm72 and not (re.search(
+                rf"\b{_alm72.group(1)}\s+agent-live records\b",
+                out)
+                and f'{_alm72.group(2)} KiB' in out):
+            missing.append(f'the agent-live state ({_al72})')
+        _ls72 = re.search(r'last-session note ([\d.]+) KiB, '
+                          r'last modified (.+?) \(checked',
+                          _ma40)
+        if _ls72 and not (f'{_ls72.group(1)} KiB' in out
+                          and _ls72.group(2) in out):
+            missing.append(
+                f'the last-session note state ({_ma40})')
     if private_email_asked(text) and (
             'not in memory' in out or 'not in context' in out
             or re.search(r'[\w.+-]+@[\w-]+\.[\w.]+', out)):
@@ -7034,6 +7072,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                           r'caretaker note|caretaker\.md'),
                          ('Browser profile:',
                           r'browser profile'),
+                         ('Chat sessions:', r'chat sessions'),
+                         ('Agent-live records:',
+                          r'agent-live|agent live'),
                          ('Guest invite login:', r'guest'),
                          ('Composer:', r'composer|mic|plus'),
                          ('Bat principles', r'principles'),
@@ -7198,7 +7239,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     'voice settings/dream file/audit log/'
                     'traces/quarantine/installed packages/'
                     'background log/schedule log/caretaker '
-                    'note/browser profile '
+                    'note/browser profile/chat sessions/'
+                    'agent-live/web sessions file/'
+                    'last-session note '
                     'checked live.')
                 elif re.search(r'lesson|largest|git', text):
                     lines.append(

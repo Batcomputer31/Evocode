@@ -1139,7 +1139,7 @@ def memory_archive_line(text):
     count (round 40 live task conflated all three)."""
     if not re.search(r'memory archive|archived entries'
                      r'|memory-archive|last-session'
-                     r'|last session[^?.]{0,30}(fresh|age|updated)',
+                     r'|last session[^?.]{0,30}(fresh|age|updated|note|size|modified)',
                      text):
         return ''
     try:
@@ -1155,10 +1155,21 @@ def memory_archive_line(text):
                   '1 minute ago' if _mins == 1 else
                   f'{_mins} minutes ago' if _mins < 120 else
                   f'{_age / 3600:.1f} hours ago')
+        _ls = _notes / 'last-session.md'
+        from zoneinfo import ZoneInfo
+        _when = datetime.datetime.fromtimestamp(
+            _ls.stat().st_mtime, ZoneInfo(
+                os.environ.get('EVO_TIMEZONE',
+                               'Pacific/Auckland'))).strftime(
+                    '%Y-%m-%d %H:%M %Z')
         return (f'Memory archive: {_n} archived entries; '
-                f'last-session updated {_fresh} '
+                f'last-session updated {_fresh}; '
+                f'last-session note '
+                f'{_ls.stat().st_size / 1024:.1f} KiB, '
+                f'last modified {_when} '
                 '(checked live: notes/memory-archive.md '
-                'entries and notes/last-session.md age).')
+                'entries and notes/last-session.md age; '
+                'contents not quoted).')
     except Exception:
         return ''
 
@@ -1454,7 +1465,7 @@ def web_jobs_line(text):
     Counts only: no ids, titles, replies or roles per job.
     Delete/clear orders stay model work."""
     if not re.search(r'web (chat )?jobs|web sessions'
-                     r'|recorded jobs', text):
+                     r'|web-sessions|recorded jobs', text):
         return ''
     if re.search(r'\b(delete|clear|remove|wipe)\b[^?.]{0,40}'
                  r'(web|jobs|sessions)', text):
@@ -1476,9 +1487,12 @@ def web_jobs_line(text):
                 _split[_k] = _split.get(_k, 0) + 1
         _split_txt = ', '.join(
             f'{_c} {_k}' for _k, _c in sorted(_split.items()))
+        _wsz = (_sess_path.stat().st_size / 1024
+                if _sess_path.is_file() else 0)
         return (f'Web jobs: {len(_jobs)} recorded web chat '
                 f'jobs ({_split_txt or "no statuses"}); '
-                f'{len(_sess)} web sessions on disk (counts '
+                f'{len(_sess)} web sessions on disk, '
+                f'web-sessions file {_wsz:.1f} KiB (counts '
                 'only, no ids, titles or replies; checked '
                 'live: data/web-jobs.json, '
                 'data/web-sessions.json).')
@@ -2037,6 +2051,53 @@ def browser_profile_line(text):
     except Exception:
         return ''
 
+def chat_sessions_line(text):
+    """Chat sessions count + file size live (round 72: a
+    4-part spawn-per-part check stopped approval-denied
+    0/4 - chat sessions/agent-live matched no line, web
+    sessions/last-session had no file size). Count and
+    size only: ids/contents never shown. Clear/delete
+    orders stay model work."""
+    if not re.search(r'chat sessions|(?<!web-)sessions\.json',
+                     text):
+        return ''
+    if re.search(r'\b(delete|clear|remove|wipe)\b', text):
+        return ''
+    try:
+        _f = (Path(__file__).resolve().parent / 'data'
+              / 'sessions.json')
+        _data = json.loads(_f.read_text(encoding='utf-8')) \
+            if _f.is_file() else []
+        return (f'Chat sessions: {len(_data)} chat sessions '
+                f'stored, sessions file '
+                f'{_f.stat().st_size / 1024 if _f.is_file() else 0:.1f} '
+                'KiB (counted live in data/sessions.json; '
+                'ids and contents not shown).')
+    except Exception:
+        return ''
+
+def agent_live_line(text):
+    """Agent-live records count + file size live (round 72).
+    Count and size only: record contents never quoted.
+    Clear/delete orders stay model work."""
+    if not re.search(r'agent-live|agent live (records|file)',
+                     text):
+        return ''
+    if re.search(r'\b(delete|clear|remove|wipe)\b', text):
+        return ''
+    try:
+        _f = (Path(__file__).resolve().parent / 'data'
+              / 'agent-live.json')
+        _data = json.loads(_f.read_text(encoding='utf-8')) \
+            if _f.is_file() else []
+        return (f'Agent-live records: {len(_data)} '
+                f'agent-live records stored, agent-live file '
+                f'{_f.stat().st_size / 1024 if _f.is_file() else 0:.1f} '
+                'KiB (counted live in data/agent-live.json; '
+                'contents not quoted).')
+    except Exception:
+        return ''
+
 def owner_fact_lines(text):
     """Owner-only counts. Callers gate guests out: _fast_answer
     returns None for guests, _volatile_context returns before
@@ -2104,7 +2165,9 @@ def owner_fact_lines(text):
                           background_log_line(text),
                           schedule_log_line(text),
                           caretaker_note_line(text),
-                          browser_profile_line(text)) if ln]
+                          browser_profile_line(text),
+                          chat_sessions_line(text),
+                          agent_live_line(text)) if ln]
 
 def connector_lines(text):
     try:

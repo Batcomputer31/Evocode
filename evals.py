@@ -3203,6 +3203,53 @@ def gate_offline():
                        '(round 71)'))
     except Exception as _e:
         checks.append((False, f'round 71 fact lines smoke: {_e}'))
+    try:
+        import brain as _brain72
+        _p72 = ('Spawn a separate Task Agent for each part '
+                'and report back: 1) how many web sessions '
+                'are stored and the web-sessions file size? '
+                '2) how many chat sessions are stored and '
+                'the sessions file size? 3) how many '
+                'agent-live records are stored and the '
+                'agent-live file size? 4) what is the '
+                'last-session note size and when was it '
+                'last modified? Counts and sizes only, no '
+                'session ids or contents. Answer all 4 '
+                'parts in order and state how many Task '
+                'Agents you spawned.')
+        _a72 = _brain72.Agent._fast_answer(None, _p72)
+        _wrong72 = ('1. web sessions stored 2. chat '
+                    'sessions stored 3. agent-live records '
+                    'stored 4. last-session note. task '
+                    'agents spawned: 0')
+        checks.append((bool(_a72)
+                       and _a72.startswith('1) Web jobs: ')
+                       and 'web-sessions file ' in _a72
+                       and '2) Chat sessions: ' in _a72
+                       and '3) Agent-live records: ' in _a72
+                       and '4) Memory archive: ' in _a72
+                       and 'last-session note ' in _a72
+                       and _a72.count(' KiB') >= 4
+                       and 'spawned: 0' in _a72
+                       and bool(_brain72._missing_part_retry(
+                           _p72, _wrong72))
+                       and _brain72.chat_sessions_line(_p72)
+                       not in (_brain72._missing_part_retry(
+                           _p72, _wrong72, guest=True) or '')
+                       and _brain72.Agent._fast_answer(
+                           None, 'clear the chat sessions')
+                       is None
+                       and _brain72.Agent._fast_answer(
+                           None, 'delete the agent-live file')
+                       is None,
+                       'web sessions file/chat sessions/'
+                       'agent-live/last-session note counts+'
+                       'sizes checked live, part order, '
+                       'spawned 0; size-less wrong values '
+                       'caught, guest unpinned, clear/delete '
+                       'orders not fast-answered (round 72)'))
+    except Exception as _e:
+        checks.append((False, f'round 72 fact lines smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)
