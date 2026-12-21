@@ -3007,6 +3007,55 @@ def gate_offline():
             'connectors state, exact-write comma'))
     except Exception as _e:
         checks.append((False, f'round67 guards: {_e}'))
+    try:
+        import brain as _brain68
+        _p68 = ('Spawn a separate Task Agent for each part and '
+                'state how many Task Agents you spawned: '
+                '1) schedules: how many schedules are enabled '
+                'and when is the next run due, no names or '
+                'prompts 2) guest workspaces: how many guest '
+                'workspace folders and how much disk space '
+                '3) voice settings: what voice, pitch and '
+                'speed are set 4) dream file: does '
+                'notes/dream.md exist, how big, last modified')
+        _a68 = _brain68.Agent._fast_answer(None, _p68)
+        _wrong68 = ('1. schedules detail: 9 total, 9 enabled, '
+                    'next run due 2027-01-01 00:00 NZDT '
+                    '2. guest workspaces: 1 folders, 0.1 MiB '
+                    'total 3. voice settings: voice x, pitch '
+                    '9, speed 9 4. dream file: 0.1 KiB, last '
+                    'modified 2027-01-01 00:00 NZDT. '
+                    'task agents spawned: 0')
+        checks.append((bool(_a68)
+                       and _a68.startswith('1) Schedules detail: ')
+                       and '2) Guest workspaces: ' in _a68
+                       and '3) Voice settings: ' in _a68
+                       and '4) Dream file: ' in _a68
+                       and 'Guest invite login' not in _a68
+                       and 'Goals:' not in _a68
+                       and 'spawned: 0' in _a68
+                       and bool(_brain68._missing_part_retry(
+                           _p68, _wrong68))
+                       and _brain68.schedules_detail_line(_p68)
+                       not in (_brain68._missing_part_retry(
+                           _p68, _wrong68, guest=True) or '')
+                       and _brain68.Agent._fast_answer(
+                           None, 'disable the schedule') is None
+                       and _brain68.Agent._fast_answer(
+                           None, 'clean the guest workspaces')
+                       is None
+                       and _brain68.Agent._fast_answer(
+                           None, 'set the voice pitch to 2')
+                       is None
+                       and _brain68.Agent._fast_answer(
+                           None, 'delete the dream file') is None,
+                       'schedules detail/guest workspaces/voice '
+                       'settings/dream file checked live, part '
+                       'order, spawned 0; wrong values caught, '
+                       'guest unpinned, disable/clean/set/delete '
+                       'orders not fast-answered (round 68)'))
+    except Exception as _e:
+        checks.append((False, f'round 68 fact lines smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

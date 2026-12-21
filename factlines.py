@@ -248,6 +248,9 @@ def disk_line(text):
     if not re.search(r'disk (space|free)|free (disk|space)'
                      r'|how much (disk|space)', text):
         return ''
+    if 'guest workspace' in text and not re.search(
+            r'free (disk|space)|disk free', text):
+        return ''  # guest_workspaces_line owns that size (r68)
     try:
         import shutil
         _u = shutil.disk_usage(str(Path.home()))
@@ -313,6 +316,9 @@ def goals_schedules_line(text):
     if not re.search(r'how many[^?.]{0,40}\b(goals|schedules)\b'
                      r'|goals and how many schedules', text):
         return ''
+    if 'goals' not in text and re.search(
+            r'enabled|next run', text):
+        return ''  # schedules_detail_line (round 68)
     _goals = _data_items('EVO_GOALS_FILE', 'goals.json')
     _sched = _data_items('EVO_SCHEDULE_FILE', 'schedule.json')
     return (f'Goals: {len(_goals)} set up. '
@@ -1699,6 +1705,121 @@ def caretaker_seen_line(text):
     except Exception:
         return ''
 
+def schedules_detail_line(text):
+    """Enabled schedules + next run live (round 68: uncovered,
+    a 4-part spawn-per-part check stopped approval-denied on
+    run_command with no parts answered). Counts and due time
+    only: names and prompts never leave the file. Create/
+    enable/disable/delete orders stay model work."""
+    if not re.search(r'schedules?[^?.]{0,40}'
+                     r'(enabled|next run|due)'
+                     r'|(enabled|next run)[^?.]{0,30}schedules?',
+                     text):
+        return ''
+    if re.search(r'\b(create|add|delete|remove|enable|disable)\b',
+                 text):
+        return ''
+    try:
+        _items = _data_items('EVO_SCHEDULE_FILE', 'schedule.json')
+        _on = [i for i in _items if i.get('enabled')]
+        _due = min((str(i.get('next_run')) for i in _on
+                    if i.get('next_run')), default='')
+        _when = 'none'
+        if _due:
+            try:
+                from zoneinfo import ZoneInfo
+                _dt = datetime.datetime.fromisoformat(
+                    _due.replace('Z', '+00:00'))
+                _when = _dt.astimezone(ZoneInfo(
+                    os.environ.get('EVO_TIMEZONE',
+                                   'Pacific/Auckland'))).strftime(
+                    '%Y-%m-%d %H:%M %Z')
+            except Exception:
+                _when = _due
+        return (f'Schedules detail: {len(_items)} total, '
+                f'{len(_on)} enabled, next run due {_when} '
+                '(counted live in data/schedule.json; names '
+                'and prompts not listed).')
+    except Exception:
+        return ''
+
+def guest_workspaces_line(text):
+    """Guest workspace folders + total size live (round 68).
+    Count and size only: folder names and contents never
+    listed. Delete/clean orders stay model work."""
+    if not re.search(r'guest workspaces?', text):
+        return ''
+    if re.search(r'\b(delete|clean|clear|remove|empty)\b', text):
+        return ''
+    try:
+        _dir = (Path(__file__).resolve().parent / 'data'
+                / 'guest-workspaces')
+        _dirs = [q for q in _dir.iterdir() if q.is_dir()] \
+            if _dir.is_dir() else []
+        _bytes = 0
+        for _q in _dirs:
+            for _r, _ds, _fs in os.walk(_q):
+                for _f in _fs:
+                    try:
+                        _bytes += os.path.getsize(
+                            os.path.join(_r, _f))
+                    except OSError:
+                        pass
+        return (f'Guest workspaces: {len(_dirs)} folders, '
+                f'{_bytes / 2**20:.1f} MiB total (counted live '
+                'in data/guest-workspaces; contents not '
+                'listed).')
+    except Exception:
+        return ''
+
+def voice_settings_line(text):
+    """Voice/pitch/speed settings live (round 68): the saved
+    config, not the TTS stack voice_line reports. Set/change
+    orders stay model work."""
+    if not re.search(r'voice settings|pitch and speed'
+                     r'|voice,? pitch', text):
+        return ''
+    if re.search(r'\b(set|change|update|raise|lower)\b'
+                 r'[^?.]{0,25}\b(voice|pitch|speed)\b', text):
+        return ''  # "currently set" is status, not an order
+    try:
+        _cfg = json.loads((Path(__file__).resolve().parent
+                           / 'data' / 'voice.json').read_text(
+                               encoding='utf-8'))
+        return (f"Voice settings: voice {_cfg.get('voice')}, "
+                f"pitch {_cfg.get('pitch')}, "
+                f"speed {_cfg.get('speed')} (checked live in "
+                'data/voice.json).')
+    except Exception:
+        return ''
+
+def dream_file_line(text):
+    """notes/dream.md exists/size/modified live (round 68).
+    Metadata only: contents never quoted. Delete/edit orders
+    stay model work."""
+    if not re.search(r'dream\.md|dream file', text):
+        return ''
+    if re.search(r'\b(delete|edit|rewrite|clear|remove)\b', text):
+        return ''
+    try:
+        _f = (Path(__file__).resolve().parent / 'notes'
+              / 'dream.md')
+        if not _f.is_file():
+            return ('Dream file: notes/dream.md does not exist '
+                    '(checked live).')
+        from zoneinfo import ZoneInfo
+        _when = datetime.datetime.fromtimestamp(
+            _f.stat().st_mtime, ZoneInfo(
+                os.environ.get('EVO_TIMEZONE',
+                               'Pacific/Auckland'))).strftime(
+                    '%Y-%m-%d %H:%M %Z')
+        return (f'Dream file: notes/dream.md exists, '
+                f'{_f.stat().st_size / 1024:.1f} KiB, last '
+                f'modified {_when} (checked live; contents '
+                'not quoted).')
+    except Exception:
+        return ''
+
 def owner_fact_lines(text):
     """Owner-only counts. Callers gate guests out: _fast_answer
     returns None for guests, _volatile_context returns before
@@ -1755,7 +1876,11 @@ def owner_fact_lines(text):
                           guest_invites_line(text),
                           search_cache_line(text),
                           settings_line(text),
-                          caretaker_seen_line(text)) if ln]
+                          caretaker_seen_line(text),
+                          schedules_detail_line(text),
+                          guest_workspaces_line(text),
+                          voice_settings_line(text),
+                          dream_file_line(text)) if ln]
 
 def connector_lines(text):
     try:

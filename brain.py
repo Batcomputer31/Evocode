@@ -429,6 +429,10 @@ from factlines import (
     search_cache_line as search_cache_line,
     settings_line as settings_line,
     caretaker_seen_line as caretaker_seen_line,
+    schedules_detail_line as schedules_detail_line,
+    guest_workspaces_line as guest_workspaces_line,
+    voice_settings_line as voice_settings_line,
+    dream_file_line as dream_file_line,
     owner_fact_lines as owner_fact_lines,
     connector_lines as connector_lines, safe_shell_answer as safe_shell_answer,
     host_fact_lines as host_fact_lines,)
@@ -1504,6 +1508,37 @@ def _missing_part_retry(prompt, reply, guest=False):
                 rf"\b{_csm.group(1)}\s+seen entr", out):
             missing.append(
                 f'the caretaker seen count ({_cs60})')
+        # Round 68: pin schedules-detail/guest-workspaces/
+        # voice-settings/dream-file live values so invented
+        # counts or an approval-denied stop cannot ship.
+        _sd68 = schedules_detail_line(text)
+        _sdm = re.match(r'Schedules detail: (\d+) total, '
+                        r'(\d+) enabled, next run due '
+                        r'(.+?) \(counted', _sd68)
+        if _sdm and not (re.search(
+                rf"\b{_sdm.group(2)}\s+enabled\b", out)
+                and _sdm.group(3) in out):
+            missing.append(f'the schedules detail ({_sd68})')
+        _gw68 = guest_workspaces_line(text)
+        _gwm = re.match(r'Guest workspaces: (\d+) folders, '
+                        r'([\d.]+) MiB', _gw68)
+        if _gwm and not (re.search(
+                rf"\b{_gwm.group(1)}\s+folders\b", out)
+                and f'{_gwm.group(2)} MiB' in out):
+            missing.append(f'the guest workspaces ({_gw68})')
+        _vs68 = voice_settings_line(text)
+        _vsm = re.match(r'Voice settings: voice (.+?), '
+                        r'pitch (.+?), speed (.+?) \(', _vs68)
+        if _vsm and not all(x in out for x in _vsm.groups()):
+            missing.append(f'the voice settings ({_vs68})')
+        _df68 = dream_file_line(text)
+        _dfm = re.search(r'([\d.]+) KiB, last modified '
+                         r'(.+?) \(checked', _df68)
+        if _df68 and not ((_dfm and f'{_dfm.group(1)} KiB'
+                           in out
+                           and _dfm.group(2) in out)
+                          or 'does not exist' in out):
+            missing.append(f'the dream file state ({_df68})')
     if private_email_asked(text) and (
             'not in memory' in out or 'not in context' in out
             or re.search(r'[\w.+-]+@[\w-]+\.[\w.]+', out)):
@@ -6505,7 +6540,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 r'|hard.?stops?|backups|onboarding'
                 r'|context|allowlist|vault|web jobs'
                 r'|web sessions|media folders|voice-samples'
-                r'|page watches|watch-for-changes', text) and not re.search(
+                r'|page watches|watch-for-changes'
+                r'|guest workspaces|voice settings'
+                r'|pitch|dream|next run', text) and not re.search(
                 r'\b(connect|disconnect|send|fix|build|start|stop|'
                 r'delete|create|login|sign in|log in|generate|sign|'
                 r'edit|clear|enable|disable|switch|browse|revoke)\b'
@@ -6607,6 +6644,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     and not (guest_invites_line(text)
                              and not re.search(
                                  r'login|built|one-time|allowlist'
+                                 r'|panel|browse', text))                     and not ('guest workspace' in text
+                             and not re.search(
+                                 r'invite|login|one-time|allowlist'
                                  r'|panel|browse', text)):
                 try:
                     _api = (_root / 'api.py').read_text(
@@ -6870,6 +6910,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                           r'settings|quiet|theme|mood'),
                          ('Caretaker seen:',
                           r'caretaker seen|seen'),
+                         ('Schedules detail:',
+                          r'schedules|next run|enabled'),
+                         ('Guest workspaces:',
+                          r'guest workspaces|disk'),
+                         ('Voice settings:',
+                          r'voice settings|pitch|speed'),
+                         ('Dream file:', r'dream'),
                          ('Guest invite login:', r'guest'),
                          ('Composer:', r'composer|mic|plus'),
                          ('Bat principles', r'principles'),
@@ -7030,7 +7077,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     'jobs/media folders/page watches/web api '
                     'routes/terminal slash commands/guest '
                     'invites/search cache/settings/caretaker '
-                    'seen '
+                    'seen/schedules detail/guest workspaces/'
+                    'voice settings/dream file '
                     'checked live.')
                 elif re.search(r'lesson|largest|git', text):
                     lines.append(
