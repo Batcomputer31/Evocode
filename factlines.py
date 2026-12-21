@@ -331,6 +331,8 @@ def memory_entries_line(text):
     '3 sections, roughly 60-70 lines' for 66 entries / 89 lines —
     sections are not entries and roughly is not a count)."""
     if 'archive' in text or 'audit log' in text \
+            or 'background log' in text \
+            or 'schedule log' in text \
             or not re.search(
             r'how many entries|entries[^?.]{0,40}memory'
             r'|memory\.md[^?.]{0,40}entries', text):
@@ -1916,6 +1918,108 @@ def installed_packages_line(text):
     except Exception:
         return ''
 
+def background_log_line(text):
+    """Background log entries + size live (round 70: uncovered,
+    a 4-part spawn-per-part check fast-answered the wrong
+    parts in 0.3s - core memory entries for generic 'how
+    many entries', Agent Tasks Now for bare 'caretaker').
+    Count and size only: contents never quoted. Clear/delete
+    orders stay model work."""
+    if not re.search(r'background log', text):
+        return ''
+    if re.search(r'\b(delete|clear|truncate|empty)\b', text):
+        return ''
+    try:
+        _f = (Path(__file__).resolve().parent / 'data'
+              / 'background.log')
+        _data = _f.read_bytes() if _f.is_file() else b''
+        _n = _data.count(b'\n') + (
+            1 if _data and not _data.endswith(b'\n') else 0)
+        return (f'Background log: {_n} entries, '
+                f'{len(_data) / 1024:.1f} KiB (counted live '
+                'in data/background.log; contents not '
+                'quoted).')
+    except Exception:
+        return ''
+
+def schedule_log_line(text):
+    """Schedule log entries + size live (round 70). Count and
+    size only. Clear/delete orders stay model work."""
+    if not re.search(r'schedule log', text):
+        return ''
+    if re.search(r'\b(delete|clear|truncate|empty)\b', text):
+        return ''
+    try:
+        _f = (Path(__file__).resolve().parent / 'data'
+              / 'schedule.log')
+        _data = _f.read_bytes() if _f.is_file() else b''
+        _n = _data.count(b'\n') + (
+            1 if _data and not _data.endswith(b'\n') else 0)
+        return (f'Schedule log: {_n} entries, '
+                f'{len(_data) / 1024:.1f} KiB (counted live '
+                'in data/schedule.log; contents not quoted).')
+    except Exception:
+        return ''
+
+def caretaker_note_line(text):
+    """notes/caretaker.md size/modified live (round 70: bare
+    'caretaker' hijacked it into Agent Tasks Now/Next).
+    Metadata only: contents never quoted. Delete/edit orders
+    stay model work."""
+    if not re.search(r'caretaker note|caretaker\.md', text):
+        return ''
+    if re.search(r'\b(delete|edit|rewrite|clear|remove)\b',
+                 text):
+        return ''
+    try:
+        _f = (Path(__file__).resolve().parent / 'notes'
+              / 'caretaker.md')
+        if not _f.is_file():
+            return ('Caretaker note: notes/caretaker.md does '
+                    'not exist (checked live).')
+        from zoneinfo import ZoneInfo
+        _when = datetime.datetime.fromtimestamp(
+            _f.stat().st_mtime, ZoneInfo(
+                os.environ.get('EVO_TIMEZONE',
+                               'Pacific/Auckland'))).strftime(
+                    '%Y-%m-%d %H:%M %Z')
+        return (f'Caretaker note: notes/caretaker.md exists, '
+                f'{_f.stat().st_size / 1024:.1f} KiB, last '
+                f'modified {_when} (checked live; contents '
+                'not quoted).')
+    except Exception:
+        return ''
+
+def browser_profile_line(text):
+    """Browser profile folder files + size live (round 70).
+    Count and size only: file names never listed.
+    Clear/delete orders stay model work."""
+    if not re.search(r'browser profile', text):
+        return ''
+    if re.search(r'\b(delete|clean|clear|empty|remove)\b',
+                 text):
+        return ''
+    try:
+        _d = (Path(__file__).resolve().parent / 'data'
+              / 'browser-profile')
+        _files = []
+        _bytes = 0
+        if _d.is_dir():
+            for _r, _ds, _fs in os.walk(_d):
+                for _fn in _fs:
+                    _files.append(_fn)
+                    try:
+                        _bytes += os.path.getsize(
+                            os.path.join(_r, _fn))
+                    except OSError:
+                        pass
+        return (f'Browser profile: {len(_files)} files, '
+                f'{_bytes / 2**20:.1f} MiB total (counted '
+                'live in data/browser-profile; file names '
+                'not listed).')
+    except Exception:
+        return ''
+
 def owner_fact_lines(text):
     """Owner-only counts. Callers gate guests out: _fast_answer
     returns None for guests, _volatile_context returns before
@@ -1979,7 +2083,11 @@ def owner_fact_lines(text):
                           audit_log_line(text),
                           traces_line(text),
                           quarantine_line(text),
-                          installed_packages_line(text)) if ln]
+                          installed_packages_line(text),
+                          background_log_line(text),
+                          schedule_log_line(text),
+                          caretaker_note_line(text),
+                          browser_profile_line(text)) if ln]
 
 def connector_lines(text):
     try:

@@ -437,6 +437,10 @@ from factlines import (
     traces_line as traces_line,
     quarantine_line as quarantine_line,
     installed_packages_line as installed_packages_line,
+    background_log_line as background_log_line,
+    schedule_log_line as schedule_log_line,
+    caretaker_note_line as caretaker_note_line,
+    browser_profile_line as browser_profile_line,
     owner_fact_lines as owner_fact_lines,
     connector_lines as connector_lines, safe_shell_answer as safe_shell_answer,
     host_fact_lines as host_fact_lines,)
@@ -1575,6 +1579,42 @@ def _missing_part_retry(prompt, reply, guest=False):
                 out):
             missing.append(
                 f'the installed packages count ({_ip69})')
+        # Round 70: pin background/schedule log, caretaker
+        # note and browser profile live values so wrong-
+        # part fast answers cannot ship.
+        _bl70 = background_log_line(text)
+        _blm = re.match(r'Background log: (\d+) entries, '
+                        r'([\d.]+) KiB', _bl70)
+        if _blm and not (re.search(
+                rf"\b{_blm.group(1)}\s+entries\b", out)
+                and f'{_blm.group(2)} KiB' in out):
+            missing.append(
+                f'the background log state ({_bl70})')
+        _sl70 = schedule_log_line(text)
+        _slm = re.match(r'Schedule log: (\d+) entries, '
+                        r'([\d.]+) KiB', _sl70)
+        if _slm and not (re.search(
+                rf"\b{_slm.group(1)}\s+entries\b", out)
+                and f'{_slm.group(2)} KiB' in out):
+            missing.append(
+                f'the schedule log state ({_sl70})')
+        _cn70 = caretaker_note_line(text)
+        _cnm = re.search(r'([\d.]+) KiB, last modified '
+                         r'(.+?) \(checked', _cn70)
+        if _cn70 and not ((_cnm and f'{_cnm.group(1)} KiB'
+                           in out
+                           and _cnm.group(2) in out)
+                          or 'does not exist' in out):
+            missing.append(
+                f'the caretaker note state ({_cn70})')
+        _bp70 = browser_profile_line(text)
+        _bpm = re.match(r'Browser profile: (\d+) files, '
+                        r'([\d.]+) MiB', _bp70)
+        if _bpm and not (re.search(
+                rf"\b{_bpm.group(1)}\s+files\b", out)
+                and f'{_bpm.group(2)} MiB' in out):
+            missing.append(
+                f'the browser profile state ({_bp70})')
     if private_email_asked(text) and (
             'not in memory' in out or 'not in context' in out
             or re.search(r'[\w.+-]+@[\w-]+\.[\w.]+', out)):
@@ -6650,7 +6690,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     'built, unproven with a real voice '
                     '(no live proof recorded).' if _built
                     else 'not built.'))
-            if (re.search(r'caretaker(?! seen)', text)
+            if (re.search(r'caretaker(?! seen| note|\.md)',
+                          text)
                     or 'now and next' in text
                     or 'now/next' in text
                     or ('agent tasks' in text
@@ -6958,6 +6999,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                          ('Traces:', r'traces'),
                          ('Installed packages:',
                           r'installed|packages|evo_env'),
+                         ('Background log:',
+                          r'background log'),
+                         ('Schedule log:', r'schedule log'),
+                         ('Caretaker note:',
+                          r'caretaker note|caretaker\.md'),
+                         ('Browser profile:',
+                          r'browser profile'),
                          ('Guest invite login:', r'guest'),
                          ('Composer:', r'composer|mic|plus'),
                          ('Bat principles', r'principles'),
@@ -7120,7 +7168,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     'invites/search cache/settings/caretaker '
                     'seen/schedules detail/guest workspaces/'
                     'voice settings/dream file/audit log/'
-                    'traces/quarantine/installed packages '
+                    'traces/quarantine/installed packages/'
+                    'background log/schedule log/caretaker '
+                    'note/browser profile '
                     'checked live.')
                 elif re.search(r'lesson|largest|git', text):
                     lines.append(

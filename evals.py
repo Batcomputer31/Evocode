@@ -3105,6 +3105,54 @@ def gate_offline():
                        'not fast-answered (round 69)'))
     except Exception as _e:
         checks.append((False, f'round 69 fact lines smoke: {_e}'))
+    try:
+        import brain as _brain70
+        _p70 = ('Spawn a Task Agent for each part and report '
+                'back: 1) background log: how many entries '
+                'and what size, no contents. 2) schedule '
+                'log: how many entries and what size, no '
+                'contents. 3) caretaker note file: what '
+                'size and when last modified, no contents. '
+                '4) browser profile folder: how many files '
+                'and total size, no file names. Answer all '
+                '4 parts in order and state how many Task '
+                'Agents you spawned.')
+        _a70 = _brain70.Agent._fast_answer(None, _p70)
+        _wrong70 = ('1. background log: 9 entries, 0.1 KiB '
+                    '2. schedule log: 9 entries, 0.1 KiB '
+                    '3. caretaker note: 0.1 KiB, last '
+                    'modified 2020-01-01 00:00 NZDT '
+                    '4. browser profile: 9 files, 0.1 MiB '
+                    'total. task agents spawned: 0')
+        checks.append((bool(_a70)
+                       and _a70.startswith('1) Background log: ')
+                       and '2) Schedule log: ' in _a70
+                       and '3) Caretaker note: ' in _a70
+                       and '4) Browser profile: ' in _a70
+                       and 'Core MEMORY.md' not in _a70
+                       and 'Agent Tasks Now' not in _a70
+                       and 'spawned: 0' in _a70
+                       and bool(_brain70._missing_part_retry(
+                           _p70, _wrong70))
+                       and _brain70.background_log_line(_p70)
+                       not in (_brain70._missing_part_retry(
+                           _p70, _wrong70, guest=True) or '')
+                       and _brain70.Agent._fast_answer(
+                           None, 'clear the background log')
+                       is None
+                       and _brain70.Agent._fast_answer(
+                           None, 'delete the caretaker note')
+                       is None
+                       and _brain70.Agent._fast_answer(
+                           None, 'clear the browser profile')
+                       is None,
+                       'background log/schedule log/caretaker '
+                       'note/browser profile checked live, '
+                       'part order, spawned 0; wrong values '
+                       'caught, guest unpinned, clear/delete '
+                       'orders not fast-answered (round 70)'))
+    except Exception as _e:
+        checks.append((False, f'round 70 fact lines smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)
