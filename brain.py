@@ -1738,9 +1738,14 @@ def _plain_knowledge(prompt):
     low = text.lower()
     if not (8 <= len(text) <= 220):
         return False
-    if not (text.endswith('?') or re.match(
+    # 'Why is grass green? One sentence.' is plain too: the
+    # question mark is mid-prompt and the length instruction
+    # trails it; requiring endswith('?') sent it to the full
+    # toolbox for 18-35s (round 55).
+    if not ('?' in text or re.match(
             r'(explain|describe|tell me about|in (one|two|three|'
-            r'\d+) sentences?)\b', low)):
+            r'\d+) sentences?)\b', low) or re.search(
+            r'\bin (one|two|three|\d+) sentences?\b', low)):
         return False
     if re.search(
             r'\b(latest|current|today|now|news|weather|price|'
@@ -3046,12 +3051,17 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                  'this','source','date','according','quote','only',
                  'says','please','one','current','headline','latest',
                  'version','shown','number','many','much','how','who'}
-        _kw = [w for w in re.findall(r'[a-z]{3,}', text.lower())
-               if w not in _stop and w not in url.lower()]
+        # Strip the URL itself, not its slug words: Stats NZ
+        # slug carries inflation/percent and excluding slug
+        # words dropped the asked fact (round 55).
+        _kw = [w for w in re.findall(
+            r'[a-z]{3,}', text.lower().replace(url.lower(), ' '))
+            if w not in _stop]
         _asks_fact = bool(re.search(
             r'\b(opened|opening|when|what date|price|cost|hours|phone|'
             r'address|how many|how much|who|where|founded|built|'
-            r'located|visitors|people)\b', text, re.I)) and bool(
+            r'located|visitors|people|percent|percentage|rate|'
+            r'inflation|period|figure)\b', text, re.I)) and bool(
                 _kw or re.search(
                     r'\b(opened|opening|founded|when did)\b',
                     text, re.I))
@@ -3080,6 +3090,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     _sc += 1
                 if _sc > _score and len(_line) >= 20:
                     _best, _score = _line, _sc
+            if (not _best or _score < 2) and title and \
+                    sum(1 for w in _stems
+                        if w in title.lower()) >= 2 and \
+                    re.search(r'\d', title):
+                # JS-empty body (Stats NZ release): the title
+                # itself carries the asked figure/period; quote
+                # it exactly rather than dropping the part.
+                _best, _score = title, 2
             if not _best or _score < 2:
                 # Fact not on this page (Te Papa opened date is
                 # not on its homepage): follow the site's own
@@ -3483,7 +3501,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _ocr = bool(re.search(r'\bocr\b|official cash rate', low))
         _unemp = bool(re.search(r'unemployment|jobless', low))
         _wage = bool(re.search(r'minimum (?:wage|hourly rate|pay rate)', low))
-        if not (_ocr or _unemp or _wage):
+        _infl = bool(re.search(r'\binflation\b|consumers price index|\bcpi\b', low))
+        if not (_ocr or _unemp or _wage or _infl):
             return None
         if not re.search(r'\b(current|latest|right now|today|'
                          r'what is|what.s|search|find)\b', low):
@@ -3493,14 +3512,19 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             return None
         _label = ('OCR (Official Cash Rate)' if _ocr else
                   'adult minimum wage' if _wage else
+                  'annual inflation rate' if _infl else
                   'unemployment rate')
         _query = ('Reserve Bank New Zealand OCR official cash '
                   'rate current decision' if _ocr else
                   'minimum wage New Zealand adult rate'
                   if _wage else
+                  'Stats NZ consumers price index annual inflation latest quarter'
+                  if _infl else
                   'Stats NZ unemployment rate latest quarter')
         _keys = (('ocr', 'official cash rate') if _ocr else
                  ('minimum wage',) if _wage else
+                 ('inflation', 'consumers price index', 'cpi')
+                 if _infl else
                  ('unemployment', 'jobless'))
         try:
             from connectors import web_search, read_webpage
@@ -3778,6 +3802,31 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         else:
                             _out54 += '\n2. Source: ' + _url54
                         return _out54
+                if _infl:
+                    _m54 = re.search(
+                        r'(?:annual inflation|inflation rate|'
+                        r'consumers price index|CPI)[^.]{0,80}?'
+                        r'(\d+(?:\.\d+)?)\s*(?:%|percent)'
+                        r'[^.]{0,80}?((?:January|February|March|'
+                        r'April|May|June|July|August|September|'
+                        r'October|November|December)\s+20\d\d'
+                        r'(?:\s+quarter)?)', _line54, re.I) or re.search(
+                        r'((?:January|February|March|April|May|'
+                        r'June|July|August|September|October|'
+                        r'November|December)\s+20\d\d\s+quarter)'
+                        r'[^.]{0,80}?(?:inflation|CPI)[^.]{0,60}?'
+                        r'(\d+(?:\.\d+)?)\s*(?:%|percent)',
+                        _line54, re.I)
+                    if _m54:
+                        _fig54, _per54 = ((_m54.group(1), _m54.group(2))
+                                          if _m54.group(1)[0].isdigit()
+                                          and '%' not in _m54.group(1)
+                                          and len(_m54.group(1)) < 6
+                                          else (_m54.group(2),
+                                                _m54.group(1)))
+                        return ('1. Current annual inflation rate: '
+                                + _fig54 + '% in the ' + _per54
+                                + '.\n2. Source: ' + _url54)
                 return (f'1. Current {_label}: {_line54}\n'
                         f'2. Source: {_url54}')
             return ('1. Could not verify the current '
@@ -4102,10 +4151,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         (round 54). Approval still goes through execute()."""
         text = str(prompt or '')
         flat = ' '.join(text.split())
-        # run_python arithmetic, words or symbols.
+        # run_python arithmetic, words or symbols. Decimal point
+        # is not a sentence end: 19.5 * 24 returned 19 (r55).
         _m = re.search(
-            r'run_python\b[^.]*?calculate\s+(.+?)(?:\s+and tell|'
-            r'\s+and give|\.|$)', flat, re.I)
+            r'run_python\b.*?calculate\s+(.+?)(?:\s+and tell|'
+            r'\s+and give|\.(?!\d)|$)', flat, re.I)
         if _m:
             _expr = _m.group(1).lower()
             _expr = re.sub(r'\btimes\b|\bmultiplied by\b', '*', _expr)
@@ -5254,7 +5304,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         try:
             for _step in range(240):
                 self.check()
-                payload, est, capacity = self._payload(system)
+                payload, est, capacity = self._payload(system, plain=_plain)
                 payload = self._with_context(payload, _ctx)
                 if len(self.messages) < start:
                     start = 0  # history was compacted in place
@@ -5269,7 +5319,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 if est >= spawn_at * capacity and len(self.messages) >= 12 and self.handoff_count < max_handoffs:
                     if self._handoff(prompt):
                         return
-                    payload, est, capacity = self._payload(system, budget_scale=0.8)
+                    payload, est, capacity = self._payload(system, budget_scale=0.8, plain=_plain)
                     payload = self._with_context(payload, _ctx)
                 self.emit('status', 'Thinking locally…')
                 _ctx_tries = 0

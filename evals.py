@@ -2633,6 +2633,30 @@ def gate_offline():
             'exact-tool/title guards'))
     except Exception as _e:
         checks.append((False, f'round54 guards: {_e}'))
+    try:
+        # Round 55 guards: inflation rate route, browse
+        # percent/period fact + JS-empty title quote, decimal
+        # run_python, plain question with trailing sentence
+        # instruction, plain payload history-free.
+        import brain as _brain55
+        _bsrc55 = (BASE / 'brain.py').read_text(encoding='utf-8')
+        _asrc55 = (BASE / 'agent.py').read_text(encoding='utf-8')
+        checks.append((
+            'annual inflation rate' in _bsrc55
+            and 'consumers price index annual inflation' in _bsrc55
+            and 'percent|percentage|rate|' in _bsrc55
+            and 'JS-empty body (Stats NZ release)' in _bsrc55
+            and 'Decimal point' in _bsrc55
+            and _brain55._plain_knowledge(
+                'Why is grass green? One sentence.')
+            and not _brain55._plain_knowledge(
+                'What is current annual inflation in NZ?')
+            and 'plain=False' in _asrc55
+            and 'plain=_plain' in _bsrc55,
+            'round55: inflation/browse-fact/decimal-calc/'
+            'plain-question guards'))
+    except Exception as _e:
+        checks.append((False, f'round55 guards: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

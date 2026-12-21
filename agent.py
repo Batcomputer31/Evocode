@@ -466,9 +466,22 @@ class SpawnMixin:
         return (f'Task Agent [{agent_name}] result (saved to MEMORY.md; verify proof, then synthesize for Bat):\n'
                 + result.get('text', '(no result)'))
 
-    def _payload(self, system, budget_scale=1.0):
+    def _payload(self, system, budget_scale=1.0, plain=False):
         """Fit system+history+tool schemas inside the model budget.
-        Returns (payload, prompt_tokens_incl_tools, capacity_tokens)."""
+        Returns (payload, prompt_tokens_incl_tools, capacity_tokens).
+        Plain timeless turns send system + latest question only:
+        full guest history made 'why is the sky blue' take 34.7s
+        (round 55); history cannot change a timeless answer."""
+        if plain:
+            last = [m for m in self.messages
+                    if m.get('role') == 'user'][-1:]
+            payload = [system] + last
+            est = sum(_msg_tokens(m) for m in payload)
+            capacity = max(1024, int(context_budget(
+                self.base_url, self.api_key)))
+            self.last_context_tokens = est
+            self.last_context_capacity = capacity
+            return payload, est, capacity
         budget = int(context_budget(self.base_url, self.api_key) * budget_scale)
         reserve = min(4096, max(512, budget // 8))
         capacity = max(1024, budget - reserve)
