@@ -923,7 +923,8 @@ def voice_line(text):
 def browser_line(text):
     """Saved tabs + connected sessions counted live (round
     38). Counts only: no URLs or session names."""
-    if not re.search(r'saved tabs|browser sessions|tabs count'
+    if not re.search(r'saved (browser )?(tabs|sessions)'
+                     r'|browser sessions|tabs count'
                      r'|how many[^?.]{0,25}(tabs|browser '
                      r'sessions)', text):
         return ''
@@ -1511,6 +1512,70 @@ def page_watches_line(text):
     except Exception:
         return ''
 
+
+def api_routes_line(text):
+    """Web API routes counted live from api.py (round 52):
+    distinct literal route paths the handler matches. Count
+    only; add/change-route orders stay model work."""
+    if not re.search(r'(web )?api[^?.]{0,40}(routes|endpoints)'
+                     r'|(routes|endpoints)[^?.]{0,30}api'
+                     r'|api\.py[^?.]{0,40}(routes|handles)', text):
+        return ''
+    if re.search(r'\b(add|change|remove|delete|create)\b'
+                 r'[^?.]{0,40}(route|endpoint|api)', text):
+        return ''
+    try:
+        _src = (Path(__file__).resolve().parent
+                / 'api.py').read_text(
+                    encoding='utf-8', errors='replace')
+        _routes = set(re.findall(
+            r"(?:path|self\.path) == '(/[a-z0-9/_-]+)'", _src))
+        _routes |= set(re.findall(
+            r"(?:path|self\.path)\.startswith\('(/[a-z0-9/_-]+)'",
+            _src))
+        if not _routes:
+            return ''
+        return (f'Web API routes: {len(_routes)} distinct '
+                'routes handled in api.py (counted live from '
+                'the route matches in api.py).')
+    except Exception:
+        return ''
+
+def slash_commands_line(text):
+    """Terminal slash commands counted live from shell.py
+    (round 52): distinct /names the chat loop matches.
+    Names only. Add/remove orders stay model work."""
+    if not re.search(r'slash commands|terminal commands'
+                     r'|commands[^?.]{0,30}(terminal|chat) '
+                     r'(supports|has)', text):
+        return ''
+    if re.search(r'\b(add|change|remove|delete|create)\b'
+                 r'[^?.]{0,40}(slash|terminal|command)', text):
+        return ''
+    try:
+        _src = (Path(__file__).resolve().parent
+                / 'shell.py').read_text(
+                    encoding='utf-8', errors='replace')
+        _names = set()
+        for _m in re.finditer(
+                r"prompt(?: ==| in \(|\.startswith\()"
+                r"[^\n)]*?'/([a-z][a-z-]*)", _src):
+            _names.add(_m.group(1))
+        for _m in re.finditer(
+                r"prompt in \(([^)]*)\)", _src):
+            _names |= set(re.findall(r"'/([a-z][a-z-]*)'",
+                                     _m.group(1)))
+        _names.discard('verbose')
+        _names.add('verbose')
+        if not _names:
+            return ''
+        return (f'Terminal slash commands: {len(_names)} '
+                'slash commands in the terminal chat ('
+                + ', '.join('/' + n for n in sorted(_names))
+                + '; counted live from shell.py).')
+    except Exception:
+        return ''
+
 def owner_fact_lines(text):
     """Owner-only counts. Callers gate guests out: _fast_answer
     returns None for guests, _volatile_context returns before
@@ -1561,7 +1626,9 @@ def owner_fact_lines(text):
                           vault_line(text),
                           web_jobs_line(text),
                           media_folders_line(text),
-                          page_watches_line(text)) if ln]
+                          page_watches_line(text),
+                          api_routes_line(text),
+                          slash_commands_line(text)) if ln]
 
 def connector_lines(text):
     try:

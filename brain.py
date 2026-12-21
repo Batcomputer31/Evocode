@@ -423,6 +423,8 @@ from factlines import (
     web_jobs_line as web_jobs_line,
     media_folders_line as media_folders_line,
     page_watches_line as page_watches_line,
+    api_routes_line as api_routes_line,
+    slash_commands_line as slash_commands_line,
     owner_fact_lines as owner_fact_lines,
     connector_lines as connector_lines, safe_shell_answer as safe_shell_answer,
     host_fact_lines as host_fact_lines,)
@@ -1421,6 +1423,20 @@ def _missing_part_retry(prompt, reply, guest=False):
                     rf"\b{_pwm.group(2)}\s+page baselines\b",
                     out)):
             missing.append(f'the page watches counts ({_pw46})')
+        # Round 52: pin api-routes/slash-commands counts so
+        # invented numbers cannot ship; uncovered, the whole
+        # 4-part task shipped a stale unrelated reply.
+        _ar51 = api_routes_line(text)
+        _arm = re.match(r'Web API routes: (\d+) distinct', _ar51)
+        if _arm and not re.search(
+                rf"\b{_arm.group(1)}\s+distinct routes\b", out):
+            missing.append(f'the web API route count ({_ar51})')
+        _sc51 = slash_commands_line(text)
+        _scm = re.match(r'Terminal slash commands: (\d+)', _sc51)
+        if _scm and not re.search(
+                rf"\b{_scm.group(1)}\s+slash commands\b", out):
+            missing.append(
+                f'the terminal slash command count ({_sc51})')
     if private_email_asked(text) and (
             'not in memory' in out or 'not in context' in out
             or re.search(r'[\w.+-]+@[\w-]+\.[\w.]+', out)):
@@ -4233,12 +4249,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 _ig = _src('imagegen.py')
                 _ig_ok = all(m in _ig for m in (
                     'stabilityai/sd-turbo', '_free_vram_mib',
-                    '6144', "workspace' / 'images'"))
+                    '6144', "workspace' / 'images'",
+                    'steps=4', 'size=512'))
                 lines.append(
                     'Image generation: image_generate tool, local '
                     'Stable Diffusion Turbo '
                     '(stabilityai/sd-turbo), CPU by default and '
                     'CUDA only with 6 GiB VRAM genuinely free, '
+                    'default 4 steps at 512x512, '
                     'saves PNG to workspace/images; not cloud.'
                     if _ig_ok else
                     'Image generation: not verified live from '
@@ -4431,6 +4449,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                           r'|voice-samples'),
                          ('Page watches:',
                           r'watch|page'),
+                         ('Web API routes:',
+                          r'api|routes|endpoints'),
+                         ('Terminal slash commands:',
+                          r'slash|terminal commands'),
                          ('Latest git commit:',
                           r'commit|tree|clean|dirty')])
                 _used, _ordered = set(), []
@@ -4500,7 +4522,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     'memory/hard stops/backups folder/'
                     'guest browse/onboarding/'
                     'context limits/credential vault/web '
-                    'jobs/media folders/page watches '
+                    'jobs/media folders/page watches/web api '
+                    'routes/terminal slash commands '
                     'checked live.')
                 elif re.search(r'lesson|largest|git', text):
                     lines.append(

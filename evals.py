@@ -1513,6 +1513,52 @@ def gate_offline():
     except Exception as _e:
         checks.append((False, f'round 46 fact lines smoke: {_e}'))
     try:
+        import brain as _brain51
+        _p51 = ('check these four things yourself, one part '
+                'each, in order, and state how many task '
+                'agents you spawned: 1) image generation: '
+                'what model, cpu or gpu by default and what '
+                'free vram threshold switches it, and the '
+                'default steps and size; 2) browser state: '
+                'how many saved browser tabs and how many '
+                'saved browser sessions, counts only; '
+                '3) web api: how many distinct routes does '
+                'api.py handle; 4) terminal commands: how '
+                'many slash commands does the terminal chat '
+                'support?')
+        _a51 = _brain51.Agent._fast_answer(None, _p51)
+        _wrong51 = ('1. image generation cloud 2. browser: '
+                    '99 saved tabs, 99 connected browser '
+                    'sessions 3. web api routes: 3 distinct '
+                    'routes 4. terminal slash commands: 2 '
+                    'slash commands. task agents spawned: 0')
+        checks.append((bool(_a51)
+                       and _a51.startswith('1) Image generation: ')
+                       and 'default 4 steps at 512x512' in _a51
+                       and '2) Browser: ' in _a51
+                       and '3) Web API routes: ' in _a51
+                       and '4) Terminal slash commands: ' in _a51
+                       and 'spawned: 0' in _a51
+                       and bool(_brain51._missing_part_retry(
+                           _p51, _wrong51))
+                       and _brain51.api_routes_line(_p51)
+                       not in (_brain51._missing_part_retry(
+                           _p51, _wrong51, guest=True) or '')
+                       and _brain51.Agent._fast_answer(
+                           None, 'add a new api route')
+                       is None
+                       and _brain51.Agent._fast_answer(
+                           None, 'add a slash command')
+                       is None,
+                       'image generation/browser tabs+'
+                       'sessions/web api routes/terminal '
+                       'slash commands checked live, part '
+                       'order, spawned 0; wrong counts '
+                       'caught, guest unpinned, add orders '
+                       'not fast-answered (round 52)'))
+    except Exception as _e:
+        checks.append((False, f'round 52 fact lines smoke: {_e}'))
+    try:
         import brain as _bg, tempfile as _tf, time as _time
         _block = _bg.verified_facts_block()
         _bg._FACT_CACHE['stale-test'] = (_time.time() - _bg._FACT_TTL - 10,
