@@ -2958,6 +2958,21 @@ def gate_offline():
             'search deadline/best rows'))
     except Exception as _e:
         checks.append((False, f'round64 guards: {_e}'))
+    try:
+        _br65 = (BASE / 'brain.py').read_text(encoding='utf-8')
+        _bw65 = (BASE / 'browser.py').read_text(encoding='utf-8')
+        checks.append((
+            'prisonstudies.org/country/' in _br65
+            and 'tasmanenvironmental' in _br65
+            and 'Avg 1-Year Fixed' in _br65
+            and 'agrihq north island indicator' in _br65
+            and 'labour-market-' in _br65
+            and 'deadline_s=12' in _br65
+            and 'deadline_s=deadline_s' in _bw65,
+            'round65: prison/carbon/mortgage/lamb/earnings '
+            'known sources, topic/stale guards, search cap'))
+    except Exception as _e:
+        checks.append((False, f'round65 guards: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

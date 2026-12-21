@@ -1425,7 +1425,7 @@ def _api_search(q):
     return [r for r in out if r[1].startswith('http')]
 
 
-def web_search(query, _depth=0):
+def web_search(query, _depth=0, _fast=False):
     q = query.strip()
     if not q or len(q) > 300:
         raise ValueError('Query must be 1 to 300 characters.')
@@ -1495,8 +1495,9 @@ def web_search(query, _depth=0):
     _months = ('january','february','march','april','may','june',
                'july','august','september','october','november',
                'december')
-    if (re.search(r'\b(latest|current|now|today|estimate|rate|'
-                  r'population|unemployment)\b', q, re.I)
+    if (not _fast and re.search(
+            r'\b(latest|current|now|today|estimate|rate|'
+            r'population|unemployment)\b', q, re.I)
             and not any(m in q.lower() for m in _months)):
         try:
             from zoneinfo import ZoneInfo
@@ -1596,7 +1597,7 @@ def web_search(query, _depth=0):
             return (_cached + '\nNote: search provider degraded '
                     'just now; serving the cached result set '
                     'above with its original retrieval stamp.')
-    if not items and not _depth:
+    if not items and not _depth and not _fast:
         # Providers return junk homepages for long natural
         # queries but answer short distinctive ones (round 57:
         # 'New Zealand GDP growth latest quarter Stats NZ' junk,
@@ -1634,9 +1635,9 @@ def web_search(query, _depth=0):
         _search_cache_put(q, _text)
     return _text
 
-def read_webpage(url):
+def read_webpage(url, timeout=20):
     try:
-        raw, ctype = _fetch(url)
+        raw, ctype = _fetch(url, timeout=timeout)
     except ValueError:
         raise
     except Exception as e:

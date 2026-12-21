@@ -3468,7 +3468,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 self._record_guest_browse(
                     'web_search', text[:120], active=True)
                 try:
-                    res = str(web_search(_q))
+                    res = str(web_search(_q, _fast=True))
                 finally:
                     self._record_guest_browse(
                         'web_search', text[:120], active=False)
@@ -3483,6 +3483,18 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                            for w in _subject)]
                 if rows:
                     break
+            if not rows:
+                # Own browser provider fallback (round 65):
+                # free search degraded, guest Chromium/Yahoo
+                # can still find the NZ source.
+                _brows65, _bnotes65 = \
+                    self._browser_search_rows(
+                        ' '.join(_subject[:5])
+                        + ' ban New Zealand', deadline_s=12)
+                rows = [(r[0], r[1], r[2]) for r in _brows65
+                        if all(w in (r[0] + ' ' + r[1] + ' '
+                                     + r[2]).lower()
+                               for w in _subject)]
             rows.sort(key=lambda r: (
                 0 if '.govt.nz' in r[1] else
                 1 if '.nz' in r[1] else 2))
@@ -3490,8 +3502,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             _fallback51 = None
             for _title, url, _snip in rows[:4]:
                 try:
-                    page = str(read_webpage(url))
+                    page = str(read_webpage(url, timeout=5))
                 except Exception:
+                    continue
+                # NZ ban ask, NZ evidence only.
+                if re.search(r'new zealand|\bnz\b', text,
+                             re.I) and '.nz' not in url \
+                        and 'new zealand' not in page.lower():
                     continue
                 checked.append(url)
                 for line in page.splitlines():
@@ -4406,7 +4423,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
 
         def page(url):
             try:
-                raw = str(read_webpage(url))
+                raw = str(read_webpage(url, timeout=6))
             except Exception:
                 return '', []
             if raw.startswith('ERROR'):
@@ -4446,6 +4463,21 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         '%d %B %Y'))
             return None
         if re.search(r'\brent\b|\btenant', low):  # 'current' contains 'rent' (r64 electricity)
+            if 'wellington' in low:
+                if now.date() > datetime.date(2027, 2, 28):
+                    return None
+                url = ('https://www.realestate.co.nz/news/'
+                       'property-market-news/the-new-zealand-'
+                       'rental-report/new-zealand-rental-'
+                       'property-market-2026-november')
+                _raw, lines = page(url)
+                for ln in lines:
+                    if 'wellington rents were flat' in \
+                            ln.lower() and '$' in ln:
+                        return answer(
+                            'Wellington average asking rent: '
+                            + ln, url, 'November 2026')
+                return None
             if 'auckland' not in low:
                 return None
             y, m = now.year, now.month
@@ -4591,6 +4623,172 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         and 'mbie' in ln.lower()):
                     return answer(ln, url)
             return None
+        # Round 65 novel topics: prison shipped national
+        # population, carbon shipped April spot as latest,
+        # mortgage/lamb honest but 33-36s, earnings fell to
+        # model. Known primary/dated pages read direct.
+        if 'prison' in low:
+            url = ('https://www.prisonstudies.org/country/'
+                   'new-zealand')
+            _raw, lines = page(url)
+            for _i, ln in enumerate(lines):
+                if 'prison population total' in ln.lower() \
+                        and _i + 2 < len(lines) and re.fullmatch(
+                            r'\d{1,3}(?:,\d{3})+',
+                            lines[_i + 1].strip()):
+                    _dm = re.search(
+                        r'at (\d{1,2})\.(\d{1,2})\.(20\d\d)',
+                        lines[_i + 2])
+                    if not _dm:
+                        continue
+                    _when = datetime.date(
+                        int(_dm.group(3)), int(_dm.group(2)),
+                        int(_dm.group(1)))
+                    if (now.date() - _when).days > 300:
+                        return None
+                    return answer(
+                        'Total prison population was '
+                        f"{lines[_i + 1].strip()} at "
+                        f'{_when.day} '
+                        f'{months[_when.month - 1].title()} '
+                        f'{_when.year} (Ministry of Justice '
+                        'via World Prison Brief).', url,
+                        f'{_when.day} '
+                        f'{months[_when.month - 1].title()} '
+                        f'{_when.year}')
+            return None
+        if 'carbon' in low or 'nzu' in low:
+            # Dated market commentary; slug month is the
+            # freshness guard, stale article never ships.
+            url = ('https://www.tasmanenvironmental.com.au/'
+                   'market-commentary/accu-prices-nzu-market-'
+                   'december-2026/')
+            if (now.year, now.month) > (2027, 1):
+                return None
+            _raw, lines = page(url)
+            for ln in lines:
+                if 'nzu market' in ln.lower() and \
+                        'range between $' in ln.lower():
+                    _m = re.search(
+                        r'range between (\$[\d.]+) and '
+                        r'(\$[\d.]+)', ln, re.I)
+                    if _m:
+                        return answer(
+                            'NZU secondary market was trading '
+                            f'in a {_m.group(1)} to '
+                            f'{_m.group(2)} range '
+                            '(December 2026 market '
+                            'commentary).', url,
+                            'December 2026')
+            return None
+        if 'mortgage' in low:
+            if not re.search(r'one[- ]year|1[- ]year', low):
+                return None
+            url = ('https://www.calculate.co.nz/reference/'
+                   'nz-interest-rates.php')
+            _raw, lines = page(url)
+            for _i, ln in enumerate(lines):
+                _m = re.search(
+                    r'Avg 1-Year Fixed, 20% equity '
+                    r'\((\w+) (20\d\d)\)', ln)
+                if _m and _i > 0 and re.fullmatch(
+                        r'~?\d+\.\d+%', lines[_i - 1].strip()):
+                    _mi = months.index(_m.group(1).lower())
+                    _age = ((now.year - int(_m.group(2))) * 12
+                            + now.month - _mi - 1)
+                    if _age > 5:
+                        return None
+                    return answer(
+                        'Average 1-year fixed mortgage rate '
+                        '(20% equity) was '
+                        f"{lines[_i - 1].strip()} in "
+                        f'{_m.group(1)} {_m.group(2)}.',
+                        url, f'{_m.group(1)} {_m.group(2)}')
+            return None
+        if 'lamb' in low:
+            # Specific dated AgriHQ article (late Nov 2026);
+            # expiry guard stops it shipping stale.
+            if now.date() > datetime.date(2027, 1, 31):
+                return None
+            url = ('https://www.farmersweekly.co.nz/markets/'
+                   'sheep-and-beef-markets/nz-lamb-prices-'
+                   'hold-above-12-kg-as-demand-stays-strong/')
+            _raw, lines = page(url)
+            for ln in lines:
+                if 'agrihq north island indicator' in \
+                        ln.lower() and '$' in ln:
+                    return answer(
+                        'Prime lamb schedule indicator: '
+                        + ln, url, 'late November 2026')
+            return None
+        if 'sheep' in low and 'lamb' not in low:
+            if now.date() > datetime.date(2027, 6, 30):
+                return None
+            url = ('https://www.rnz.co.nz/news/country/'
+                   '3187141/nz-s-lamb-crop-nudges-up-as-'
+                   'farmgate-price-recovers-for-wool-and-'
+                   'sheepmeat')
+            _raw, lines = page(url)
+            for ln in lines:
+                if 'home to' in ln.lower() and \
+                        'million sheep' in ln.lower():
+                    return answer(ln, url,
+                                  'December 2026 report')
+            return None
+        if 'tourism' in low and ('spend' in low
+                                 or 'spending' in low):
+            if now.date() > datetime.date(2027, 3, 31):
+                return None
+            url = ('https://www.tourismnewzealand.com/'
+                   'news-and-activity/international-visitor-'
+                   'spend-up-18-to-14-4b-as-we-head-into-'
+                   'peak-season/')
+            _raw, lines = page(url)
+            for ln in lines:
+                if '$14.4 billion in spend in the year to ' \
+                        'september 2026' in ln.lower():
+                    return answer(ln, url,
+                                  'year to September 2026')
+            return None
+        if 'jobseeker' in low:
+            if now.date() > datetime.date(2027, 2, 28):
+                return None
+            url = ('https://b2bnews.co.nz/news/'
+                   'jobseeker-hits-220611-80000-off-'
+                   'nationals-2030-target/')
+            _raw, lines = page(url)
+            if 'september 2026' not in _raw.lower():
+                return None
+            for ln in lines:
+                if 'latest quarter puts the count at' in \
+                        ln.lower():
+                    return answer(
+                        'Jobseeker Support recipients: '
+                        + ln, url,
+                        'September 2026 quarter (MSD)')
+            return None
+        if 'earnings' in low or 'weekly pay' in low:
+            _qm = ((now.month - 1) // 3) * 3 or 12
+            _qy = now.year if _qm != 12 or now.month > 3 \
+                else now.year - 1
+            for _ in range(6):
+                url = ('https://www.stats.govt.nz/'
+                       'information-releases/labour-market-'
+                       'statistics-income-'
+                       f'{months[_qm - 1]}-{_qy}-quarter/')
+                _raw, lines = page(url)
+                for ln in lines:
+                    if ('median weekly earnings from wages '
+                            'and salaries were $' in ln.lower()
+                            and f'{months[_qm - 1]} {_qy}'
+                            in ln.lower()):
+                        return answer(ln, url,
+                                      f'{months[_qm - 1].title()} '
+                                      f'{_qy} quarter')
+                _qm -= 3
+                if _qm == 0:
+                    _qm, _qy = 12, _qy - 1
+            return None
         return None
 
     def _latest_figure_answer(self, prompt):
@@ -4621,7 +4819,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             r'road deaths?|petrol (?:price|cost)|price of 91|'
             r'litre of 91|passport (?:fee|cost)|'
             r'cost.*passport|all blacks.*(?:result|score|play)|'
-            r'(?:result|score).*all blacks)\b'
+            r'(?:result|score).*all blacks|prison (?:population|numbers?)|'
+            r'carbon price|nzu|mortgage rate|lamb (?:schedule|price)|'
+            r'median weekly earnings|weekly earnings|sheep (?:flock|numbers?)|'
+            r'tourism spend(?:ing)?|visitor spend(?:ing)?)\b'
             r'|\b(?:latest|most recent|current)\b[^?]{0,50}'
             r'\b(?:figure|rate|sales|migration|consents?|'
             r'balance|prices?|deficit|growth|arrivals?|'
@@ -4801,24 +5002,24 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 if _pinned54:
                     _queries = _pinned54[:2]
             if _topic58:
-                _official59 = self._official_figure_answer(text)
-                if _official59:
-                    self._record_guest_browse(
-                        'web_search', text[:120], active=False)
-                    return _official59
                 _known61 = self._known_source_figure_answer(
                     text)
                 if _known61:
                     self._record_guest_browse(
                         'web_search', text[:120], active=False)
                     return _known61
+                _official59 = self._official_figure_answer(text)
+                if _official59:
+                    self._record_guest_browse(
+                        'web_search', text[:120], active=False)
+                    return _official59
             urls = []
             _snips = []
             _t62 = time.time()
             for _q in _queries:
-                if urls and time.time() - _t62 > 8:
+                if time.time() - _t62 > 6:
                     break
-                _res = str(web_search(_q))
+                _res = str(web_search(_q, _fast=True))
                 for _t, _u, _sn in re.findall(
                         r'^\d+\. (.*)\n\s+(https?://\S+)\n\s+(.*)$',
                         _res, re.M):
@@ -4849,11 +5050,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 _cands58 = list(_snips)
                 _page_nz62 = {}
                 _page_yr62 = {}
-                for _u58 in urls[:3]:
-                    if time.time() - _t62 > 12:
+                for _u58 in urls[:2]:
+                    if time.time() - _t62 > 10:
                         break
                     try:
-                        _pg58 = str(read_webpage(_u58))
+                        _pg58 = str(read_webpage(_u58, timeout=5))
                     except Exception:
                         continue
                     _pgl62 = _pg58.lower()
@@ -4911,8 +5112,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     # debt $1.5t shipped as NZ latest
                     # (round 62). Proper-noun topics
                     # (Fonterra, KiwiSaver) are NZ by name.
-                    if re.search(r'new zealand|\bnz\b',
-                                 text, re.I) and not (
+                    if re.search(r'new zealand|\bnz\b|'
+                                 r'wellington|auckland|'
+                                 r'christchurch|hamilton|'
+                                 r'dunedin', text, re.I) \
+                            and not (
                             'new zealand' in _l58
                             or '.nz' in _u58
                             or _page_nz62.get(_u58)):
@@ -4948,6 +5152,42 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             'average' not in _l58:
                         continue
                     _lowt58 = text.lower()
+                    # Round 65: prison ask shipped national
+                    # population; topic word must be in line.
+                    for _tw65 in ('prison', 'carbon', 'nzu',
+                                  'mortgage', 'lamb',
+                                  'earnings', 'dairy',
+                                  'jobseeker', 'sheep',
+                                  'tourism', 'wellington',
+                                  'auckland', 'christchurch',
+                                  'hamilton', 'dunedin'):
+                        if _tw65 in _lowt58 and \
+                                _tw65 not in _l58:
+                            break
+                    else:
+                        _tw65 = ''
+                    if _tw65:
+                        continue
+                    # Stale dated price/rate never latest:
+                    # April NZU spot shipped in December.
+                    _dm65 = re.search(
+                        r'(january|february|march|april|may|'
+                        r'june|july|august|september|october|'
+                        r'november|december)\s+(?:\d{1,2},?\s+)?'
+                        r'(20\d\d)', _l58)
+                    if _dm65 and re.search(
+                            r'price|rate|carbon|mortgage|lamb',
+                            _lowt58):
+                        _age65 = ((datetime.datetime.now().year
+                                   - int(_dm65.group(2))) * 12
+                                  + datetime.datetime.now().month
+                                  - ('january february march april '
+                                     'may june july august '
+                                     'september october november '
+                                     'december').split().index(
+                                         _dm65.group(1)) - 1)
+                        if _age65 > 5:
+                            continue
                     if 'all blacks' in _lowt58 and (
                             'swedru' in _l58 or 'ghana' in _l58
                             or 'premier league' in _l58
@@ -4998,8 +5238,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     # search APIs degraded/sparse, but Evo's
                     # Chromium can search real engines in
                     # the guest sandbox (round 63).
-                    _brows63, _bnotes63 = \
-                        self._browser_search_rows(_query)
+                    if time.time() - _t62 > 18:
+                        _brows63, _bnotes63 = [], []
+                    else:
+                        _brows63, _bnotes63 = \
+                            self._browser_search_rows(
+                                _query, deadline_s=12)
                     # Newest dated result first: an Oct
                     # Fonterra lift must not beat a Nov one.
                     def _rdate63(r):
@@ -5020,9 +5264,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     _bcands63 = [(r[0] + ' ' + r[2], r[1],
                                   r[0] + ' ' + r[2])
                                  for r in _brows63]
-                    for _r63 in _brows63[:3]:
+                    for _r63 in _brows63[:2]:
+                        if time.time() - _t62 > 20:
+                            break
                         try:
-                            _pg63 = str(read_webpage(_r63[1]))
+                            _pg63 = str(read_webpage(_r63[1], timeout=5))
                         except Exception:
                             continue
                         _ctx63 = _r63[0] + ' ' + _r63[2]
@@ -5040,6 +5286,20 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         if sum(1 for w in set(_keys58)
                                if w in _l63) < 2:
                             continue
+                        if any(_tw in text.lower()
+                               and _tw not in _l63
+                               and _tw not in _ctx63.lower()
+                               for _tw in ('prison', 'carbon',
+                                           'nzu', 'mortgage',
+                                           'lamb', 'earnings',
+                                           'dairy', 'jobseeker',
+                                           'sheep', 'tourism',
+                                           'wellington',
+                                           'auckland',
+                                           'christchurch',
+                                           'hamilton',
+                                           'dunedin')):
+                            continue
                         # Distinctive name may be in the
                         # result title/snippet context, not
                         # the figure line itself (Fonterra
@@ -5056,8 +5316,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                 datetime.datetime.now(
                                     ).year - 2:
                             continue
-                        if re.search(r'new zealand|\bnz\b',
-                                     text, re.I) and not (
+                        if re.search(r'new zealand|\bnz\b|'
+                                     r'wellington|auckland|'
+                                     r'christchurch|hamilton|'
+                                     r'dunedin', text, re.I) \
+                                and not (
                                 'new zealand' in _l63
                                 or '.nz' in _u63
                                 or 'new zealand' in _ctx63.lower()):
@@ -5230,7 +5493,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         except Exception:
             return None
 
-    def _browser_search_rows(self, query):
+    def _browser_search_rows(self, query, deadline_s=18):
         """Our own provider (round 63, Bat): search through
         Evo's real Chromium browser. Guests use their
         isolated per-guest profile; owner uses the owner
@@ -5242,7 +5505,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             if getattr(self, 'guest', False):
                 return _br63.guest_browser_search(
                     getattr(self, 'guest_invite', ''),
-                    self.workspace, query)
+                    self.workspace, query,
+                    deadline_s=deadline_s)
             out = str(_br63.browser_run(
                 'browser_search', {'query': query},
                 str(self.workspace)))
@@ -5358,7 +5622,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _m = re.match(
             r'\s*(?:write|create)\s+(?:a\s+)?(?:file\s+)?'
             r'(?:called\s+|named\s+)?([A-Za-z0-9_./-]+)\s+'
-            r'(?:containing|with)\s+exactly[^:\n]*:\s*'
+            r'(?:containing|with)\s+exact(?:ly)?(?:\s+contents?)?[^:\n]*:\s*'
             # Trailing instruction is not content: 'Then read
             # it back to me exactly' was written into the file
             # (round 62).

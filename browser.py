@@ -989,6 +989,7 @@ class _GuestBrowser:
         self.shot = None
         self.shot_ts = 0.0
         self.jobs = queue.Queue()
+        self._watch_pending = False
         self.thread = threading.Thread(
             target=self._worker, daemon=True,
             name='evo-guest-browser-' + self.invite[:8])
@@ -1000,8 +1001,12 @@ class _GuestBrowser:
             time.sleep(3)
             if self.expires <= time.time():
                 break
-            if self.jobs.empty():
-                self.jobs.put((lambda page: True, {}, threading.Event()))
+            if self.jobs.empty() and not self._watch_pending:
+                self._watch_pending = True
+                def _watch_job(page):
+                    self._watch_pending = False
+                    return True
+                self.jobs.put((_watch_job, {}, threading.Event()))
         self.shot = None
         with _GUEST_BROWSERS_LOCK:
             if _GUEST_BROWSERS.get(self.invite) is self:
@@ -1171,8 +1176,9 @@ class _GuestBrowser:
                         box['ok'] = False
                     else:
                         box['ok'] = fn(page)
-                    self._check_connected(page)
-                    self._capture(page)
+                    if self.service != 'search':
+                        self._check_connected(page)
+                        self._capture(page)
                 except BaseException as e:
                     box['err'] = e
                 done.set()
@@ -1372,13 +1378,13 @@ def _browser_search_page(page, query, deadline_s=28):
             # whole search ran past a minute (round 64).
             page.goto(base + urllib.parse.quote_plus(query),
                       wait_until='domcontentloaded',
-                      timeout=int(min(9000, remaining * 1000)))
+                      timeout=int(min(4000, remaining * 1000)))
             try:
                 page.wait_for_load_state('networkidle',
-                                         timeout=2500)
+                                         timeout=800)
             except Exception:
                 pass
-            page.wait_for_timeout(600)
+            page.wait_for_timeout(300)
             rows = page.evaluate(_SEARCH_EXTRACT_JS) or []
             # Decode Bing redirect wrappers.
             import base64 as _b64
@@ -1414,7 +1420,7 @@ def _browser_search_page(page, query, deadline_s=28):
             notes.append(f'{engine}: {type(e).__name__}')
     return best, notes
 
-def guest_browser_search(invite, workspace, query):
+def guest_browser_search(invite, workspace, query, deadline_s=18):
     """Our own search provider: the guest's isolated browser
     (per-guest Chromium profile in their sandbox, owner
     profile never touched) searches real engines and
@@ -1460,8 +1466,9 @@ def guest_browser_search(invite, workspace, query):
             _GUEST_BROWSERS[str(invite)] = gb
     def f(page):
         page.set_viewport_size({'width': 1280, 'height': 800})
-        return _browser_search_page(page, q)
-    rows, notes = gb.call(f, timeout=90)
+        page.set_default_timeout(4000)
+        return _browser_search_page(page, q, deadline_s=deadline_s)
+    rows, notes = gb.call(f, timeout=deadline_s + 25)
     return rows, notes
 
 def guest_browser_status(invite):
