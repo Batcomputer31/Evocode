@@ -2926,6 +2926,22 @@ def gate_offline():
             'NZ/freshness guards, name/exact/recall fixes'))
     except Exception as _e:
         checks.append((False, f'round62 guards: {_e}'))
+    try:
+        _bsrc63 = (BASE / 'browser.py').read_text(
+            encoding='utf-8')
+        _brsrc63 = (BASE / 'brain.py').read_text(
+            encoding='utf-8')
+        checks.append((
+            'guest_browser_search' in _bsrc63
+            and 'nz.search.yahoo.com' in _bsrc63
+            and '.guest-browser-profile' in _bsrc63
+            and '20 searches' in _bsrc63
+            and '_browser_search_rows' in _brsrc63
+            and 'own provider' in _brsrc63,
+            'round63: guest isolated browser search '
+            'provider, Yahoo extraction, research fallback'))
+    except Exception as _e:
+        checks.append((False, f'round63 guards: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

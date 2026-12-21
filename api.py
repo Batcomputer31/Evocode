@@ -651,6 +651,7 @@ def _start_job(agent_factory, prompt, history=None, role='owner', invite='', own
                 agent = agent_factory()
                 agent.approve = approve
             agent.session_owner = owner_key
+            agent.guest_invite = invite
             if history:
                 agent.messages = list(history)
             if role == 'guest':

@@ -2253,6 +2253,21 @@ class Agent(MemoryMixin, SpawnMixin):
                 result = web_search(args['query']) if name == 'web_search' else read_webpage(args['url'])
                 if not str(result).lstrip().upper().startswith('ERROR'):
                     _cache.put(_key, str(result), ttl=300 if name == 'web_search' else 3600)
+            if name == 'web_search' and str(result).lstrip(
+                    ).upper().startswith('ERROR'):
+                _brows, _bnotes = self._browser_search_rows(
+                    args['query'])
+                if _brows:
+                    result = ('Web search via Evo browser '
+                              '(own provider; '
+                              + '; '.join(_bnotes) + '). '
+                              'Snippets are not verified; '
+                              'use read_webpage on sources.\n'
+                              + '\n'.join(
+                                  f'{i}. {r[0]}\n   {r[1]}'
+                                  f'\n   {r[2]}'
+                                  for i, r in enumerate(
+                                      _brows, 1)))
             _title = ''
             for _ln in str(result).splitlines()[:5]:
                 if _ln.startswith('Title: '):
@@ -4585,7 +4600,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                      'according','latest','exact','number','figure',
                      'date','source','link','what','when','where',
                      'give','tell','current','today','use','tool',
-                     'web','search','find','url','please','check'}
+                     'web','search','find','url','please','check',
+                     'current','season','midpoint','households',
+                     'are','most','recently','figure','source'}
             _kw = [w for w in re.findall(r'[A-Za-z]{3,}', text)
                    if w.lower() not in _stop]
             _query = ' '.join(_kw[:8]) or text[:120]
@@ -4759,7 +4776,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     'fee', 'cost', 'dollar', 'exchange',
                     'blacks', 'result', 'score', 'england',
                     'zealand')]
-                if len(set(_keys58)) < 2:
+                if len(set(_keys58)) < 3:
                     _keys58 = [w.lower() for w in _kw
                                if len(w) >= 3]
                 _distinct62 = [w.lower() for w in _kw
@@ -4811,6 +4828,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         r'|\b(?:19|2\d\d|3\d\d)\b', _line58)
                     if _hits58 < 2 or not _fig58:
                         continue
+                    # Money topic, money figure: a KiwiSaver
+                    # line with 28%/31% adviser stats shipped
+                    # as average balance (round 63).
+                    if re.search(r'balance|price|cost|fee|'
+                                 r'payout|debt', text, re.I) \
+                            and not re.search(
+                                r'\$\s?\d', _line58):
+                        continue
                     # Novel topic line must name the thing
                     # itself, not just generic figure words.
                     if _distinct62 and not any(
@@ -4829,6 +4854,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             or any(w in _l58 for w in
                                    _distinct62
                                    if len(w) >= 8)):
+                        continue
+                    # Undated snippet must not ship as
+                    # latest (Stuff housing record, no date
+                    # in line, round 63).
+                    if len(set(_keys58)) >= 2 and not \
+                            re.search(r'20\d\d', _line58) \
+                            and not _page_yr62.get(_u58):
                         continue
                     # Stale page must not ship as latest:
                     # 2019/2023 sources above.
@@ -4899,6 +4931,97 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             _score58 > _best58[0]:
                         _best58 = (_score58, _line58[:400],
                                    _u58)
+                if not _best58:
+                    # Own browser provider fallback: free
+                    # search APIs degraded/sparse, but Evo's
+                    # Chromium can search real engines in
+                    # the guest sandbox (round 63).
+                    _brows63, _bnotes63 = \
+                        self._browser_search_rows(_query)
+                    # Newest dated result first: an Oct
+                    # Fonterra lift must not beat a Nov one.
+                    def _rdate63(r):
+                        m = re.search(
+                            r'(Jan|Feb|Mar|Apr|May|Jun|Jul|'
+                            r'Aug|Sep|Oct|Nov|Dec)[a-z]* '
+                            r'(\d{1,2}), (20\d\d)',
+                            r[0] + ' ' + r[2])
+                        if not m:
+                            return (0, 0, 0)
+                        return (int(m.group(3)),
+                                'JanFebMarAprMayJunJulAug'
+                                'SepOctNovDec'.index(
+                                    m.group(1)) // 3 + 1,
+                                int(m.group(2)))
+                    _brows63 = sorted(
+                        _brows63, key=_rdate63, reverse=True)
+                    _bcands63 = [(r[0] + ' ' + r[2], r[1],
+                                  r[0] + ' ' + r[2])
+                                 for r in _brows63]
+                    for _r63 in _brows63[:3]:
+                        try:
+                            _pg63 = str(read_webpage(_r63[1]))
+                        except Exception:
+                            continue
+                        _ctx63 = _r63[0] + ' ' + _r63[2]
+                        _bcands63 += [(ln, _r63[1], _ctx63)
+                                      for ln in
+                                      _pg63.splitlines()]
+                    for _line63, _u63, _ctx63 in _bcands63:
+                        _line63 = ' '.join(
+                            str(_line63).split())
+                        _l63 = _line63.lower()
+                        if (len(_line63) < 25
+                                or len(_line63) > 500
+                                or 'http' in _l63):
+                            continue
+                        if sum(1 for w in set(_keys58)
+                               if w in _l63) < 2:
+                            continue
+                        # Distinctive name may be in the
+                        # result title/snippet context, not
+                        # the figure line itself (Fonterra
+                        # line says 'Co-operative', r63).
+                        if _distinct62 and not any(
+                                w in _l63 + ' '
+                                + _ctx63.lower()
+                                for w in _distinct62):
+                            continue
+                        _yrs63 = [int(y) for y in re.findall(
+                            r'20\d\d',
+                            _line63 + ' ' + _ctx63)]
+                        if not _yrs63 or max(_yrs63) < \
+                                datetime.datetime.now(
+                                    ).year - 2:
+                            continue
+                        if re.search(r'new zealand|\bnz\b',
+                                     text, re.I) and not (
+                                'new zealand' in _l63
+                                or '.nz' in _u63
+                                or any(w in _l63 for w in
+                                       _distinct62
+                                       if len(w) >= 8)):
+                            continue
+                        _uy63 = re.search(
+                            r'/(20\d\d)[/-]', _u63)
+                        if _uy63 and int(_uy63.group(1)) < \
+                                datetime.datetime.now(
+                                    ).year - 2:
+                            continue
+                        if re.search(r'balance|price|cost|'
+                                     r'fee|payout|debt', text,
+                                     re.I) and not re.search(
+                                r'\$\s?\d', _line63):
+                            continue
+                        if not re.search(
+                                r'\$\s?\d[\d,]*(?:\.\d+)?'
+                                r'|\d+(?:\.\d+)?\s*%'
+                                r'|\d{1,3}(?:,\d{3})+'
+                                r'|\d+(?:\.\d+)?\s*million',
+                                _line63):
+                            continue
+                        _best58 = (1, _line63[:400], _u63)
+                        break
                 self._record_guest_browse(
                     'web_search', text[:120], active=False)
                 if _best58:
@@ -5046,6 +5169,35 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     f'2. Source: {best[2]}')
         except Exception:
             return None
+
+    def _browser_search_rows(self, query):
+        """Our own provider (round 63, Bat): search through
+        Evo's real Chromium browser. Guests use their
+        isolated per-guest profile; owner uses the owner
+        browser. Returns (rows, notes); rows are
+        [title, url, snippet]. Honest notes name engines
+        that captcha/429/no-result."""
+        try:
+            import browser as _br63
+            if getattr(self, 'guest', False):
+                return _br63.guest_browser_search(
+                    getattr(self, 'guest_invite', ''),
+                    self.workspace, query)
+            out = str(_br63.browser_run(
+                'browser_search', {'query': query},
+                str(self.workspace)))
+            rows = []
+            for m in re.finditer(
+                    r'\[\d+\] (.*)\n\s+(https?://\S+)'
+                    r'(?:\n\s+(.*))?', out):
+                rows.append([m.group(1).strip(),
+                             m.group(2).strip(),
+                             (m.group(3) or '').strip()])
+            notes = [ln for ln in out.splitlines()
+                     if ln.startswith('Engines:')]
+            return rows, notes
+        except Exception as e:
+            return [], [f'browser search: {type(e).__name__}']
 
     def _exact_tool_answer(self, prompt):
         """Explicit exact tool asks run the tool directly, no
