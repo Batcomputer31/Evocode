@@ -31,7 +31,7 @@ def portfolio_text(agent='Evo'):
 
 PORTFOLIO_TEXT = portfolio_text()
 
-INTRO_TEXT = "Hi. What's your name? (Or just say skip.)"
+INTRO_TEXT = "Hi, I'm Evo. What's your name?"
 
 def capabilities_text(agent='Evo'):
     # Guest-accurate only: no email/accounts/IRD/reminders/owner
@@ -218,12 +218,10 @@ def handle_message(workspace, text):
             return (f"Nice to meet you, {first}. My name's Evo, "
                     "but you can call me whatever you like. "
                     "What would you like to call me? "
-                    "(Steve, Sally, anything — or say skip to "
-                    "keep Evo.)")
-        return ("No worries. My name's Evo, but you can call me "
+                    "Steve, Sally, anything you like.")
+        return ("Nice to meet you. My name's Evo, but you can call me "
                 "whatever you like. What would you like to call "
-                "me? (Steve, Sally, anything — or say skip to "
-                "keep Evo.)")
+                "me? Steve, Sally, anything you like.")
 
     if step == 'call_them':
         # Profiles mid-intro from the old flow resume cleanly here.
@@ -236,8 +234,7 @@ def handle_message(workspace, text):
         greeting = f"Nice to meet you, {call}. " if call else ""
         return (greeting + "My name's Evo, but you can call me "
                 "whatever you like. What would you like to call "
-                "me? (Steve, Sally, anything — or say skip to "
-                "keep Evo.)")
+                "me? Steve, Sally, anything you like.")
 
     if step == 'agent_name':
         agent = _clean_name(text) or 'Evo'
@@ -251,7 +248,7 @@ def handle_message(workspace, text):
         return (opener + " One more thing — I'm green by default. "
                 "Don't like green? Let's go purple. Or gold, blue, "
                 "any colour you like. What colour would you "
-                "like? (Or say skip to keep green.)")
+                "like?")
 
     if step == 'colour':
         pick = _clean_name(text).lower()

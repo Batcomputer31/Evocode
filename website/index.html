@@ -998,7 +998,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
       <button class="btn small" data-connector-filter="setup" type="button">Setup</button>
       <button class="btn small" data-connector-filter="coming" type="button">Coming</button>
       <button class="btn small" data-connector-filter="connected" type="button">Connected</button>
-      <button class="btn small" id="connector-show-all" type="button">Show all 57</button></div>
+      <button class="btn small" id="connector-show-all" type="button">Show all connectors</button></div>
       <div class="grid" id="connectors-grid"></div>
       <div class="panel-head" style="margin-top:30px"><div><h2 style="font-size:22px">Browser</h2><p></p></div></div>
       <div class="grid">
@@ -2666,9 +2666,10 @@ function renderConnectors() {
       <p class="blurb">${esc(c.category || '')} · ${esc(c.blurb || '')}</p>
       <p class="connector-next">${esc(c.next || '')}</p>
       ${(c.support === 'setup' || c.token_paste) ? `<div class="connector-next row"><input class="field connector-token" type="password" placeholder="${c.name === 'youtube' ? 'Paste OAuth token (not API key)' : c.name === 'spotify' ? 'Paste OAuth token (~1h)' : 'Paste token'}" autocomplete="off">${c.extra_field ? '<input class="field connector-extra" type="text" inputmode="numeric" placeholder="Phone Number ID" autocomplete="off">' : ''}<button class="btn small green connector-save" type="button">Save token</button></div>` : ''}
-      <div class="connector-foot">${(c.connected || c.has_token) ? '<button class="btn small danger connector-disconnect" type="button">Disconnect</button>' : ''}${c.support === 'ready' && userRole !== 'guest' ? '<button class="btn small connector-credential" type="button">Private login</button>' : ''}<button class="btn small connector-main ${c.support === 'ready' && !c.connected ? 'green' : ''}" type="button" ${c.connected || c.support === 'coming' ? 'disabled' : ''}>${esc(c.action || 'Setup')}</button></div>`;
+      <div class="connector-foot">${(c.connected || c.has_token) ? '<button class="btn small danger connector-disconnect" type="button">Disconnect</button>' : ''}${c.support === 'ready' && userRole !== 'guest' ? '<button class="btn small connector-credential" type="button">Private login</button>' : ''}${c.browser_signup && userRole === 'guest' && !c.connected ? '<button class="btn small green connector-guest-browser" type="button">Create/connect in browser</button>' : ''}<button class="btn small connector-main ${c.support === 'ready' && !c.connected ? 'green' : ''}" type="button" ${c.connected || c.support === 'coming' ? 'disabled' : ''}>${esc(c.action || 'Setup')}</button></div>`;
     const btn = card.querySelector('.connector-main');
-    btn.onclick = () => {
+    btn.onclick = async () => {
+      if (c.pairing) { await startMusePairing(); return; }
       if (c.support === 'ready') {
         const pw = $('connect-password');
         if (!pw.value) { card.classList.add('open'); pw.focus(); $('connect-status').textContent = 'Enter your EVO password, then Connect.'; pw.scrollIntoView({behavior:'smooth', block:'center'}); return; }
@@ -2682,6 +2683,12 @@ function renderConnectors() {
       if (!pw.value) { pw.focus(); $('connect-status').textContent = 'Enter your EVO password, then Private login.'; pw.scrollIntoView({behavior:'smooth', block:'center'}); return; }
       try { await startCredential(c.name, c.label, ''); }
       catch (e) { toast(e.message); }
+    };
+    const guestBrowser = card.querySelector('.connector-guest-browser');
+    if (guestBrowser) guestBrowser.onclick = async () => {
+      guestBrowser.disabled = true;
+      try { await startGuestBrowser(c.name, 'signup'); }
+      catch (e) { toast(e.message); guestBrowser.disabled = false; }
     };
     const save = card.querySelector('.connector-save');
     if (save) save.onclick = async () => {
@@ -2705,7 +2712,7 @@ function renderConnectors() {
 }
 $('connector-search').addEventListener('input', renderConnectors);
 $('connector-show-all').onclick = () => { connectorShowAll = !connectorShowAll;
-  $('connector-show-all').textContent = connectorShowAll ? 'Show top ten' : 'Show all 57';
+  $('connector-show-all').textContent = connectorShowAll ? 'Show top ten' : 'Show all connectors';
   renderConnectors(); };
 document.querySelectorAll('[data-connector-filter]').forEach(b => b.onclick = () => {
   connectorFilter = b.dataset.connectorFilter;
@@ -2907,9 +2914,9 @@ function bpApplyMeta(m) {
   $('browser-panel').classList.toggle('idle', bpIdle);
   $('bp-live-label').textContent = m.active ? 'LIVE' : 'IDLE';
   const wait = $('bp-wait');
-  if (userRole === 'guest') {
-    // Guest browsing is read_webpage/web_search in their sandbox:
-    // panel pops with the page being read, no owner browser frame.
+  if (userRole === 'guest' && !bpTakeover && !m.has_shot) {
+    // Guest page reading: panel pops with the page being read.
+    // Guest signup/connect has its own isolated browser frame below.
     $('bp-img').classList.remove('on');
     wait.hidden = false;
     wait.textContent = m.url
@@ -2926,7 +2933,7 @@ function bpApplyMeta(m) {
 }
 async function bpPollShot() {
   if (!bpOpen || bpMin || bpShotBusy || bpPreview ||
-      userRole === 'guest') return;
+      (userRole === 'guest' && !bpTakeover)) return;
   bpShotBusy = true;
   try {
     const r = await fetch(base() + '/browser-shot?t=' + Date.now(),
@@ -2987,7 +2994,7 @@ function openBrowserPanel() {
     wait.hidden = false; wait.textContent = 'Checking';
   }
   bpPollState();
-  if (userRole !== 'guest') bpScheduleShot();
+  if (userRole !== 'guest' || bpTakeover) bpScheduleShot();
 }
 function closeBrowserPanel() {
   closeSitePreview();
@@ -3089,11 +3096,12 @@ function bpApplyTakeover(st) {
     document.querySelector('.bp-frame').classList.remove('takeover');
     return;
   }
+  if (st.session) bpTakeover = st.session;
   panel.classList.add('takeover');
   document.querySelector('.bp-frame').classList.add('takeover');
   $('bp-live-label').textContent = 'LOGIN';
   $('bp-status').textContent =
-    'Logging into ' + st.service + ' from your phone — tap a field, type below. ' +
+    (userRole === 'guest' ? 'Guest browser: ' : 'Logging into ') + st.service + ' — tap a field, type below. Passwords go straight to the page. ' +
     Math.ceil(st.expires_in / 60) + ' min left.';
   $('bp-type').type = st.focused_type === 'password' ? 'password' : 'text';
 }
@@ -3112,6 +3120,33 @@ async function startConnect(service) {
     pw.value = '';
     $('connect-status').textContent = err.message;
   }
+}
+async function startGuestBrowser(service, mode) {
+  const out = await api('/browser-connect', {method:'POST',
+    headers:{'X-Evo-Connect':'1'},
+    body:JSON.stringify({service, mode: mode || 'signup'})});
+  bpTakeover = out.session; bpSeq = 0;
+  openBrowserPanel();
+  bpApplyTakeover(out.state);
+  bpScheduleShot();
+  toast(service + ' open in guest browser');
+  return out;
+}
+async function startMusePairing() {
+  try {
+    const started = await api('/connector-pair', {method:'POST',
+      headers:{'X-Evo-Connect':'1'},
+      body:JSON.stringify({action:'start'})});
+    const code = prompt('Muse pairing code: ' + started.code +
+      '\nConfirm it here within 10 minutes to pair Muse in this ' +
+      (userRole === 'guest' ? 'guest sandbox.' : 'Evo profile.'), started.code);
+    if (!code) return;
+    const out = await api('/connector-pair', {method:'POST',
+      headers:{'X-Evo-Connect':'1'},
+      body:JSON.stringify({action:'confirm', code, label:'Muse'})});
+    toast(out.detail || 'Muse paired');
+    refreshDashboard(false);
+  } catch (e) { toast(e.message); }
 }
 $('connect-facebook').onclick = () => startConnect('facebook');
 $('connect-messenger').onclick = () => startConnect('messenger');
@@ -3207,7 +3242,7 @@ async function bpPollState() {
     }
     if (act > (bpLastActivity || 0)) bpLastActivity = act;
     if (bpOpen && !bpPreview) bpApplyMeta(st);
-    if (st.takeover) bpApplyTakeover(st.takeover);
+    if (st.takeover) { const was = bpTakeover; bpApplyTakeover(st.takeover); if (st.takeover.active && !was && userRole === 'guest') bpScheduleShot(); }
     if (st.credential) bpApplyCredential(st.credential);
   } catch {}
   bpStateTimer = setTimeout(bpPollState, bpOpen ? 1200 : 1500);

@@ -244,6 +244,15 @@ TOOLS[:] = [t for t in TOOLS if t['function']['name'] not in _connector_reg.tool
 # (EVO_<NAME>_CLIENT_ID) for the browser flow; otherwise paste a token
 # once with: evo --store-credential <NAME>_TOKEN  (stored encrypted).
 CONNECTOR_CATALOG = {
+    'muse': {
+        'base_url': '', 'auth': 'pairing',
+        'scopes': ['identity/status (read-only local pairing)'],
+        'auth_url': '',
+        'note': ('Connect Muse itself with a one-time pairing code. '
+                 'This is a local Evo pairing, not an external Muse '
+                 'account or Muse Mail login; no password is asked.'),
+        'endpoints': {'identity': ('GET', '/identity'),
+                      'status': ('GET', '/status')}},
     'gmail': {
         'base_url': 'https://gmail.googleapis.com/gmail/v1', 'auth': 'oauth2',
         'scopes': ['https://www.googleapis.com/auth/gmail.readonly'],
@@ -342,6 +351,7 @@ for _coming_name in ('yahoo_mail','icloud_mail','linkedin','x','tiktok','reddit'
     CONNECTOR_CATALOG.setdefault(_coming_name, {'base_url': '', 'auth': 'coming', 'scopes': [], 'auth_url': '', 'endpoints': {}})
 
 CONNECTOR_DISPLAY = {
+    'muse': ('Muse', 'Mu', 'Pair Muse itself · read-only identity/status', 'Agent'),
     'gmail': ('Gmail', 'Mail', 'Read and search mail', 'Email'),
     'outlook': ('Outlook', 'O', 'Mail and calendar', 'Email'),
     'yahoo_mail': ('Yahoo Mail', 'Y!', 'Mail', 'Email'),
@@ -404,7 +414,7 @@ CONNECTOR_ORDER = list(CONNECTOR_DISPLAY)
 
 def connector_catalog_rows(guest=False, guest_connected=(), guest_verified=()):
     rows = []
-    for name in CONNECTOR_TOP10 + tuple(n for n in CONNECTOR_ORDER if n not in CONNECTOR_TOP10):
+    for name in ('muse',) + CONNECTOR_TOP10 + tuple(n for n in CONNECTOR_ORDER if n not in CONNECTOR_TOP10 and n != 'muse'):
         spec = CONNECTOR_CATALOG[name]
         label, icon, blurb, category = CONNECTOR_DISPLAY[name]
         coming = spec.get('auth') == 'coming' and name not in _BROWSER_SESSION_SERVICES
@@ -426,6 +436,11 @@ def connector_catalog_rows(guest=False, guest_connected=(), guest_verified=()):
         legacy_name = 'legacy credential name mismatch' in state
         if connected:
             support, action, nxt = 'connected', 'Connected', state + '.'
+        elif name == 'muse':
+            support, action = 'setup', 'Connect Muse'
+            nxt = (spec.get('note') + ' Stored encrypted ' +
+                   ('in your guest sandbox only.' if guest else 'on EVO.') +
+                   ' Disconnect removes the pairing.')
         elif name in _BROWSER_SESSION_SERVICES and guest and spec.get('endpoints'):
             support, action = 'setup', 'Setup'
             nxt = ((spec.get('note') + ' ') if spec.get('note') else '') + (
@@ -476,10 +491,12 @@ def connector_catalog_rows(guest=False, guest_connected=(), guest_verified=()):
                      'legacy_name': legacy_name,
                      'action': action, 'next': nxt, 'category': category, 'auth': spec.get('auth', ''),
                      'note': spec.get('note', ''),
-                     'token_paste': bool(spec.get('endpoints')),
+                     'token_paste': bool(spec.get('endpoints')) and name != 'muse',
+                     'pairing': name == 'muse',
+                     'browser_signup': name in _BROWSER_SESSION_SERVICES or name in ('cloudflare','huggingface'),
                      'extra_field': ('phone_number_id'
                                      if name == 'whatsapp' else ''),
-                     'scopes': spec.get('scopes') or [], 'top10': name in CONNECTOR_TOP10})
+                     'scopes': spec.get('scopes') or [], 'top10': name in CONNECTOR_TOP10 or name == 'muse'})
     return rows
 
 def connector_fact_lines(text):
@@ -690,6 +707,10 @@ def _connector_connect(args):
         return (f'Open this URL, approve once, then store the resulting token:\n'
                 f"{spec['auth_url']}?{params}\n"
                 f'Then run: evo --store-credential {token_name}')
+    if name == 'muse':
+        return ('Muse is not paired yet. Open Connectors, choose Muse, '
+                'Connect Muse, confirm the one-time pairing code. '
+                'No external Muse account/password is used.')
     steps = [f'{name} is not connected yet.']
     if _legacy_token_names(name):
         steps.append('A legacy credential name is stored for this '
@@ -847,6 +868,23 @@ def connector_api_call(service, action, args=None, workspace=None, guest=False):
         return (f'ERROR: {service} actions: '
                 + ', '.join(sorted(endpoints)) + '.')
     method, path = endpoints[action]
+    if service == 'muse':
+        token = (_guest_tokens_from_workspace(workspace).get('muse')
+                 if guest else _catalog_token_value('muse'))
+        if not token:
+            return ('Not connected: Muse is not paired here. Open '
+                    'Connectors, choose Muse, Connect Muse, then ask again.')
+        try:
+            rec = json.loads(token)
+        except Exception:
+            rec = {}
+        if rec.get('kind') != 'muse-pairing':
+            return 'Not connected: Muse pairing record is invalid; disconnect and pair again.'
+        return ('Muse connector: paired\n'
+                f"1. Identity: {rec.get('label') or 'Muse'}\n"
+                f"2. Scope: {rec.get('scope') or 'read-only identity/status'}\n"
+                f"3. Paired: {rec.get('paired_at') or 'unknown'}\n"
+                '4. External Muse account/mail: not claimed; this is a local Evo pairing.')
     if method.upper() != 'GET':
         return 'ERROR: connector_api is read-only (GET endpoints only).'
     if guest:
@@ -928,6 +966,13 @@ def verify_connector_token(name, token, extra=None):
     """Health-check a token against the service. Returns (ok, detail).
     Secret is used in the Authorization header only, never logged/returned."""
     name = str(name or '').strip().lower()
+    if name == 'muse':
+        try:
+            rec = json.loads(token)
+        except Exception:
+            return False, 'invalid Muse pairing record'
+        return (rec.get('kind') == 'muse-pairing',
+                'Muse pairing record verified locally')
     if name not in _VERIFY_ENDPOINTS:
         return None, 'no live verify endpoint; stored encrypted, health unchecked'
     url, scheme = _VERIFY_ENDPOINTS[name]
@@ -957,7 +1002,7 @@ def init_tools(tools_list):
     TOOLS = tools_list
     _connector_reg.register('connector_catalog', 'List the connectors catalog (every service, ready/setup/coming) and connection status.', {}, [], _connector_catalog)
     _connector_reg.register('connector_connect', 'Connect a catalog service by name: registers its tools if a token is stored, else prints the honest auth steps. Approval required.', {'name': 'Catalog name, e.g. github'}, ['name'], _connector_connect)
-    _connector_reg.register('connector_api', 'Read-only connected-service API: service + action (github user/repos/repo, gmail profile/messages/message, google_calendar calendars/events, google_drive files/file, facebook/messenger/instagram me, spotify me/playlists/tracks, youtube channels/subscriptions, whatsapp phone/templates, cloudflare accounts/zones, huggingface whoami/models). Guests use only their own sandbox token; owner uses owner token. args_json for path/query params.', {'service': 'Catalog name, e.g. github', 'action': 'Endpoint action, e.g. repos', 'args_json': 'Optional JSON object of path/query params'}, ['service', 'action'], _connector_api)
+    _connector_reg.register('connector_api', 'Read-only connected-service API: service + action (github user/repos/repo, gmail profile/messages/message, google_calendar calendars/events, google_drive files/file, facebook/messenger/instagram me, spotify me/playlists/tracks, youtube channels/subscriptions, whatsapp phone/templates, cloudflare accounts/zones, huggingface whoami/models, muse identity/status). Guests use only their own sandbox token; owner uses owner token. args_json for path/query params.', {'service': 'Catalog name, e.g. github', 'action': 'Endpoint action, e.g. repos', 'args_json': 'Optional JSON object of path/query params'}, ['service', 'action'], _connector_api)
     _connector_reg.register('connector_disconnect', 'Disconnect a catalog service: deletes its encrypted token and tools. Approval required.', {'name': 'Catalog name'}, ['name'], _connector_disconnect)
     for _cat_name in list(CONNECTOR_CATALOG):
         try:

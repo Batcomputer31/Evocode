@@ -2744,6 +2744,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 (r'google drive|my drive\b|list.*drive files?', 'google_drive', 'files'),
                 (r'hugging ?face.*\b(whoami|account|profile)\b', 'huggingface', 'whoami'),
                 (r'cloudflare.*\b(zones?|domains?)\b', 'cloudflare', 'zones'),
+                (r'muse.*\b(connector|identity|status|paired|connected)\b|\b(connector|identity|status)\b.*muse', 'muse', 'identity'),
             ]
             for _pat, _svc, _act in _cmap:
                 if re.search(_pat, _ctext):

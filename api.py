@@ -29,6 +29,7 @@ POST /agents/delete   -> remove a finished agent thread (auth)
 GET  /browser-shot    -> live browser frame jpeg + meta headers (auth)
 POST /browser-connect -> phone takeover login start (auth + step-up)
 POST /browser-input   -> forwarded tap/type, never logged (auth + lease)
+POST /connector-pair    -> Muse pairing start/confirm (guest or owner)
 POST /credential-request -> private credential window start (owner + step-up)
 POST /credential-submit  -> values to vault/browser only, never logged (owner)
 POST /csp-report      -> CSP report-only violations; directive counts
@@ -916,7 +917,59 @@ def remove_guest_connector_token(invite, name):
 
 def _guest_connectors(invite):
     import connectors as _c
-    return _c.connector_catalog_rows(guest=True, guest_connected=set(guest_connector_tokens(invite)), guest_verified=guest_connector_verified(invite))
+    import browser as _b
+    ws = guest_workspace(invite)
+    browser_connected = _b.guest_browser_connected(ws)
+    rows = _c.connector_catalog_rows(
+        guest=True, guest_connected=set(guest_connector_tokens(invite)),
+        guest_verified=guest_connector_verified(invite))
+    for row in rows:
+        if row['name'] in browser_connected and not row['connected']:
+            row.update(state='CONNECTED (browser session in guest sandbox)',
+                       connected=True, support='connected',
+                       action='Connected',
+                       next='Connected in your isolated guest browser. '
+                            'No password stored; owner profile untouched.')
+    return rows
+
+_PAIR_CODES = {}
+_PAIR_LOCK = threading.Lock()
+
+def _pair_start(role, invite):
+    code = secrets.token_urlsafe(9)
+    key = (role, invite or 'owner')
+    with _PAIR_LOCK:
+        _PAIR_CODES[key] = {
+            'hash': hashlib.sha256(code.encode()).hexdigest(),
+            'expires': time.time() + 600}
+    return {'ok': True, 'code': code, 'expires_in': 600,
+            'detail': 'Confirm this one-time code to pair Muse here.'}
+
+def _pair_confirm(role, invite, code, label='Muse'):
+    key = (role, invite or 'owner')
+    with _PAIR_LOCK:
+        rec = _PAIR_CODES.pop(key, None)
+    if (not rec or rec['expires'] <= time.time() or
+            not hmac.compare_digest(
+                rec['hash'],
+                hashlib.sha256(str(code or '').encode()).hexdigest())):
+        return None
+    label = ' '.join(str(label or 'Muse').split())[:40] or 'Muse'
+    record = json.dumps({
+        'kind': 'muse-pairing', 'label': label,
+        'scope': 'read-only identity/status',
+        'paired_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+        'external_account': False})
+    if role == 'guest':
+        save_guest_connector_token(invite, 'muse', record, verified=True)
+    else:
+        import memory as _mem
+        import connectors as _conn
+        _mem.store_credential('MUSE_TOKEN', record)
+        _conn.mark_connector_verified('muse', record)
+    return {'ok': True, 'name': 'muse', 'connected': True,
+            'detail': 'Muse paired here (local Evo pairing, read-only '
+                      'identity/status; no external Muse account claimed).'}
 
 def _dashboard(role='owner', invite=''):
     tasks, goals = [], []
@@ -1602,7 +1655,7 @@ def serve(agent_factory, port=8765, workspace=None):
                 if role != 'owner':
                     return self._send(403, {'error': 'owner only'})
                 return self._send(200, {'invites': list_guest_invites()})
-            if role == 'guest' and path in ('/agents', '/browser-shot'):
+            if role == 'guest' and path in ('/agents',):
                 return self._send(403, {'error': 'guest sandbox: owner only'})
             try:
                 if path == '/agents':
@@ -1629,6 +1682,23 @@ def serve(agent_factory, port=8765, workspace=None):
                                               if k in saved})
                         except Exception:
                             pass
+                        try:
+                            import browser as _gb
+                            takeover = _gb.guest_browser_status(invite)
+                            if takeover:
+                                state['takeover'] = takeover
+                                state['active'] = bool(takeover.get('active'))
+                                state['state'] = ('live' if state['active']
+                                                  else 'idle')
+                                state['url'] = takeover.get('url') or state['url']
+                                state['title'] = takeover.get('title') or state['title']
+                                state['has_shot'] = bool(
+                                    _gb.guest_browser_shot(invite)[1])
+                                state['activity'] = max(
+                                    float(state.get('activity') or 0),
+                                    time.time() if state['active'] else 0)
+                        except Exception:
+                            pass
                         if state.get('active') and time.time() - float(
                                 state.get('activity') or 0) > 180:
                             state['active'] = False
@@ -1638,7 +1708,16 @@ def serve(agent_factory, port=8765, workspace=None):
                     return self._send(200, browser.browser_live_state())
                 if path == '/browser-shot':
                     import browser
-                    meta, shot = browser.browser_live_shot()
+                    if role == 'guest':
+                        meta, shot = browser.guest_browser_shot(invite)
+                        if meta:
+                            meta = {**meta, 'route': 'Guest sandbox',
+                                    'active': meta.get('active'),
+                                    'tool': 'guest_browser',
+                                    'activity': time.time(),
+                                    'shot_ts': time.time()}
+                    else:
+                        meta, shot = browser.browser_live_shot()
                     if not shot:
                         return self._send(404, {'error': 'no browser frame yet',
                                                 'state': meta})
@@ -1827,8 +1906,25 @@ def serve(agent_factory, port=8765, workspace=None):
                                         'invites': list_guest_invites()})
             if role == 'guest' and self.path not in (
                     '/chat', '/approve', '/upload', '/action', '/theme',
-                    '/connector-token', '/connector-disconnect'):
+                    '/connector-token', '/connector-disconnect',
+                    '/connector-pair', '/browser-connect',
+                    '/browser-input'):
                 return self._send(403, {'error': 'guest sandbox: owner only'})
+            if self.path == '/connector-pair':
+                if self.headers.get('X-Evo-Connect') != '1':
+                    return self._send(403, {'error': 'missing connect header'})
+                origin = self.headers.get('Origin', '')
+                if origin and not _origin_allowed(
+                        origin, self.headers.get('Host', '')):
+                    return self._send(403, {'error': 'origin not allowed'})
+                if str(data.get('action') or 'start') == 'confirm':
+                    out = _pair_confirm(role, invite, data.get('code'),
+                                        data.get('label'))
+                    if not out:
+                        return self._send(400, {
+                            'error': 'pairing code invalid or expired'})
+                    return self._send(200, out)
+                return self._send(200, _pair_start(role, invite))
             if self.path == '/connector-token':
                 import connectors as _conn
                 name = str(data.get('name') or '').strip().lower()
@@ -1884,6 +1980,14 @@ def serve(agent_factory, port=8765, workspace=None):
                     return self._send(400, {'error': 'unknown connector'})
                 if role == 'guest':
                     remove_guest_connector_token(invite, name)
+                    try:
+                        _bf = guest_workspace(invite) / '.browser-sessions.json'
+                        _bd = json.loads(_bf.read_text(encoding='utf-8')) if _bf.exists() else {}
+                        if _bd.pop(name, None) is not None:
+                            _bf.write_text(json.dumps(_bd), encoding='utf-8')
+                            _bf.chmod(0o600)
+                    except Exception:
+                        pass
                     return self._send(200, {'ok': True, 'name': name, 'connected': False})
                 return self._send(200, {'ok': True, 'name': name, 'connected': False,
                                         'detail': _conn.disconnect_connector(name)})
@@ -1920,6 +2024,54 @@ def serve(agent_factory, port=8765, workspace=None):
                         _rows = list_guest_invites()
                         _out = '\n'.join(f"{i+1}. {r['label']} — {'revoked' if r['revoked'] else 'active' if r['active'] else 'ended'}, code {'unused' if r.get('code_active') else 'used/legacy'}, {r['used']}/{r['max_messages']} messages" for i, r in enumerate(_rows)) or 'No guest codes yet.'
                         return self._send(202, {'job': _start_static_job(_out, role=role, invite=invite, owner_key=self._owner())})
+                # Guest account creation/connect and Muse pairing are
+                # deterministic: open the isolated guest browser panel
+                # or issue a pairing code, never send passwords to model.
+                if role == 'guest':
+                    _low = ' '.join(prompt.lower().split())
+                    _svc_map = {
+                        'github': 'github', 'spotify': 'spotify',
+                        'gmail': 'gmail', 'google calendar': 'google_calendar',
+                        'google drive': 'google_drive',
+                        'facebook': 'facebook', 'messenger': 'messenger',
+                        'instagram': 'instagram', 'whatsapp': 'whatsapp',
+                        'youtube': 'youtube', 'cloudflare': 'cloudflare',
+                        'hugging face': 'huggingface',
+                        'huggingface': 'huggingface'}
+                    _svc = next((v for k, v in _svc_map.items()
+                                 if k in _low), '')
+                    if re.search(r'\b(connect|pair)\b.*\bmuse\b|\bmuse\b.*\b(connector|connect|pair)\b', _low) and not re.search(r'\b(identity|status|who|what)\b', _low):
+                        _pair = _pair_start(role, invite)
+                        return self._send(202, {'job': _start_static_job(
+                            'Muse pairing code: ' + _pair['code'] +
+                            '\nOpen Connectors → Muse → Connect Muse and '
+                            'confirm this code within 10 minutes. This pairs '
+                            'Muse locally in your guest sandbox; it does not '
+                            'claim an external Muse account or mailbox.',
+                            role=role, invite=invite,
+                            owner_key=self._owner())})
+                    if _svc and re.search(r'\b(create|sign up|signup|register|connect|log in|login)\b', _low):
+                        _mode = ('login' if re.search(
+                            r'\b(log in|login|connect)\b', _low) and
+                            not re.search(r'\b(create|sign up|signup|register)\b', _low)
+                            else 'signup')
+                        try:
+                            import browser as _gb
+                            _out = _gb.guest_browser_start(
+                                invite, guest_workspace(invite), _svc, _mode)
+                            _st = _out.get('state') or {}
+                            _reply = (
+                                f"{_svc.replace('_', ' ').title()} {_mode} is open in the floating guest browser window.\n"
+                                f"1. Page: {_st.get('title') or '(loading)'}\n"
+                                f"2. URL: {_st.get('url') or ''}\n"
+                                '3. Tap fields and type in the panel. Passwords and codes go straight to that page, never to the model or chat.\n'
+                                '4. If it asks for email/phone verification or a robot check, that step has to be completed with a real account you control; I will not fake it.')
+                        except Exception as _e:
+                            _reply = ('I could not open the isolated guest '
+                                      f'browser for {_svc}: {_e}')
+                        return self._send(202, {'job': _start_static_job(
+                            _reply, role=role, invite=invite,
+                            owner_key=self._owner())})
                 # Website adapter: connected-site talk is deterministic
                 # (connect/adapt/preview/publish-confirm/rollback), so a
                 # website owner never waits on the model to change a
@@ -1965,6 +2117,23 @@ def serve(agent_factory, port=8765, workspace=None):
             try:
                 if self.path == '/browser-connect':
                     import browser
+                    if role == 'guest':
+                        if self.headers.get('X-Evo-Connect') != '1':
+                            return self._send(403, {'error': 'missing connect header'})
+                        origin = self.headers.get('Origin', '')
+                        if origin and not _origin_allowed(
+                                origin, self.headers.get('Host', '')):
+                            return self._send(403, {'error': 'origin not allowed'})
+                        try:
+                            out = browser.guest_browser_start(
+                                invite, guest_workspace(invite),
+                                str(data.get('service') or ''),
+                                str(data.get('mode') or 'signup'))
+                        except browser.LeaseConflict as e:
+                            return self._send(409, {'error': str(e)})
+                        except ValueError as e:
+                            return self._send(400, {'error': str(e)})
+                        return self._send(200, out)
                     if not self._step_up_ok(data):
                         return self._send(403, {'error': 'step-up failed — '
                                                 're-enter your EVO password'})
@@ -1983,9 +2152,14 @@ def serve(agent_factory, port=8765, workspace=None):
                             origin, self.headers.get('Host', '')):
                         return self._send(403, {'error': 'origin not allowed'})
                     try:
-                        out = browser.takeover_input(
-                            str(data.get('session') or ''), self._owner(),
-                            data.get('seq'), data.get('action') or {})
+                        if role == 'guest':
+                            out = browser.guest_browser_input(
+                                invite, str(data.get('session') or ''),
+                                data.get('seq'), data.get('action') or {})
+                        else:
+                            out = browser.takeover_input(
+                                str(data.get('session') or ''), self._owner(),
+                                data.get('seq'), data.get('action') or {})
                     except browser.LeaseConflict as e:
                         return self._send(409, {'error': str(e)})
                     return self._send(200, out)

@@ -1004,7 +1004,7 @@ def gate_offline():
         checks.append((len(_rows) >= 50
                        and _by['facebook']['action'] == 'Connect (browser only)'
                        and _by['messenger']['support'] == 'ready'
-                       and _by['gmail']['support'] in ('ready', 'connected') and [r['name'] for r in _rows[:10]] == list(_conn.CONNECTOR_TOP10)
+                       and _by['gmail']['support'] in ('ready', 'connected') and [r['name'] for r in _rows[:11]] == ['muse'] + list(_conn.CONNECTOR_TOP10) and _by['muse']['action'] == 'Connect Muse' and _by['muse']['pairing']
                        and _by['spotify']['support'] == 'ready' and _by['cloudflare']['support'] in ('setup','connected') and _by['huggingface']['support'] in ('setup','connected') and _by['linkedin']['support'] == 'coming' and _by['canvas']['support'] == 'coming'
                        and not _by['spotify']['connected']
                        and 'floating panel' in _conn._connector_connect({'name': 'spotify'}) and 'connector-show-all' in _html3 and 'connector-disconnect' in _html3
@@ -1640,7 +1640,7 @@ def gate_offline():
             _r2 = _ob.handle_message(_d, 'Aroha')
             _r3 = _ob.handle_message(_d, 'Steve')
             _r4 = _ob.handle_message(_d, 'crimson')
-            checks.append((_r1.startswith('Hi.')
+            checks.append((_r1 == "Hi, I'm Evo. What's your name?"
                            and 'Nice to meet you, Aroha' in _r2
                            and "My name's Evo" in _r2
                            and 'Steve it is' in _r3
@@ -1902,7 +1902,7 @@ def gate_offline():
                                {'action': 'self_fix', 'code': 'x',
                                 'check': 'y'}),
                               ('http_request',
-                               {'url': 'https://example.com',
+                               {'url': 'https://www.python.org',
                                 'method': 'POST'}),
                               ('vision_describe',
                                {'path': '/etc/passwd'})])
@@ -1926,7 +1926,7 @@ def gate_offline():
                 [{'role': 'user', 'content': 'use sandbox_run'}])
             _guest_tools = [t['function']['name'] for t in _b._routed_tools(
                 [{'role': 'user',
-                  'content': 'browse https://example.com'}], guest=True)]
+                  'content': 'browse https://www.python.org'}], guest=True)]
             checks.append((
                 'read_webpage' in _guest_tools
                 and 'web_search' in _guest_tools
@@ -2001,27 +2001,43 @@ def gate_offline():
             and _onb2.pick_colour('dark blue')[0] == 'dark blue'
             and _onb2.pick_colour('facade')[0] is None
             and 'IRD' not in _onb2.capabilities_text()
-            and 'email' not in _onb2.capabilities_text().lower(),
+            and 'email' not in _onb2.capabilities_text().lower()
+            and _onb2.INTRO_TEXT == "Hi, I'm Evo. What's your name?"
+            and 'say skip' not in (BASE / 'onboarding.py').read_text(encoding='utf-8'),
             'onboarding colour negation/multiword, '
             'guest-accurate capabilities'))
         import connectors as _conn2
         checks.append((
             'NZ' in _conn2._stamp()
             and _conn2._dedupe_results([
-                ('A', 'https://www.example.com/', 'x' * 30),
-                ('B', 'https://example.com/data/page', 'y' * 30),
+                ('A', 'https://www.python.org/', 'x' * 30),
+                ('B', 'https://www.python.org/downloads/', 'y' * 30),
                 ('C', 'https://www.bing.com/x', 'z' * 30)])[0][1]
-                == 'https://example.com/data/page'
+                == 'https://www.python.org/downloads/'
             and not _conn2.connector_catalog_rows(
-                guest=True, guest_connected={'github'})[8]['connected']
+                guest=True, guest_connected={'github'})[9]['connected']
             and _conn2.connector_catalog_rows(
                 guest=True, guest_connected={'github'},
-                guest_verified={'github'})[8]['connected']
+                guest_verified={'github'})[9]['connected']
             and 'Not connected' in _conn2.connector_api_call(
                 'github', 'repos', {}, workspace='/tmp', guest=True),
             'research NZ stamp + domain dedupe/junk filter, '
             'guest connector verified-only connected, no-token '
             'guest API refused'))
+        import browser as _br2
+        _muse_rec = json.dumps({'kind': 'muse-pairing', 'label': 'Muse',
+                                'scope': 'read-only identity/status',
+                                'paired_at': '2026-12-21T00:00:00Z'})
+        checks.append((
+            _conn2.verify_connector_token('muse', _muse_rec)[0] is True
+            and _conn2.verify_connector_token('muse', 'fake')[0] is False
+            and 'local Evo pairing' in _by['muse']['next']
+            and _br2._SIGNUP_URLS['github'] == 'https://github.com/signup'
+            and _br2._SIGNUP_URLS['huggingface'] == 'https://huggingface.co/join'
+            and '.guest-browser-profile' in (BASE / 'browser.py').read_text(encoding='utf-8')
+            and 'connector-guest-browser' in _index
+            and 'startMusePairing' in _index,
+            'Muse connector pairing honest local, guest browser signup isolated profile + panel'))
         import website_adapter as _wa2
         with _tf2.TemporaryDirectory() as _td:
             _td = Path(_td); _ws = _td / 'ws'; _ws.mkdir()
@@ -2231,7 +2247,7 @@ def gate_offline():
         import orchestrator as _orch_c
         class _FakeCouncilAgent:
             guest = True; depth = 0; call_them = 'Rongo'
-            messages = [{'role': 'user', 'content': 'budget $500, see https://example.com/proof'}]
+            messages = [{'role': 'user', 'content': 'budget $500, see https://www.python.org/downloads/'}]
             def emit(self, *a): pass
             def chat(self, messages, use_tools=True, max_tokens_cap=None):
                 assert use_tools is False
@@ -2241,13 +2257,13 @@ def gate_offline():
                 role = sys.split('the ')[1].split(' on')[0]
                 return {'content': f'1. {role} position. 2. Reason. 3. Risk.'}
         _c_out = _orch_c.Council(_FakeCouncilAgent()).run(
-            'Should we spend $500? Source https://example.com/proof')
+            'Should we spend $500? Source https://www.python.org/downloads/')
         import brain as _b_c, security as _sec_c
         checks.append((
             'Council (3/3 members replied' in _c_out
             and 'Disagreement: Skeptic' in _c_out
             and 'Evidence clerk' in _c_out
-            and 'https://example.com/proof' in _c_out
+            and 'https://www.python.org/downloads/' in _c_out
             and 'Advocate:' in _c_out and 'Skeptic:' in _c_out
             and 'Pragmatist:' in _c_out
             and 'council' in _b_c.Agent._GUEST_ALLOWED

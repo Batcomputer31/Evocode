@@ -941,6 +941,341 @@ def takeover_input(session_id, owner, seq, action):
     return {'state': state}
 
 
+
+# ---- isolated guest browser: signup/connect in guest sandbox only ----
+_SIGNUP_URLS = {
+    'gmail': 'https://accounts.google.com/signup',
+    'google_calendar': 'https://accounts.google.com/signup',
+    'google_drive': 'https://accounts.google.com/signup',
+    'facebook': 'https://www.facebook.com/reg/',
+    'messenger': 'https://www.messenger.com/',
+    'instagram': 'https://www.instagram.com/accounts/emailsignup/',
+    'spotify': 'https://www.spotify.com/signup/',
+    'whatsapp': 'https://developers.facebook.com/apps/',
+    'github': 'https://github.com/signup',
+    'youtube': 'https://accounts.google.com/signup',
+    'cloudflare': 'https://dash.cloudflare.com/sign-up',
+    'huggingface': 'https://huggingface.co/join',
+}
+_GUEST_BROWSERS = {}
+_GUEST_BROWSERS_LOCK = threading.RLock()
+
+class _GuestBrowser:
+    """One Playwright context per guest invite. Profile, screenshot,
+    downloads and session cookies stay inside that guest workspace;
+    the owner browser profile is never touched. Input text (including
+    passwords typed in the floating panel) is forwarded as key events
+    only and never stored, logged, or returned to the model."""
+    def __init__(self, invite, workspace, service, mode):
+        self.invite = str(invite)
+        self.workspace = Path(workspace)
+        self.service = service
+        self.mode = mode
+        self.session = secrets.token_urlsafe(24)
+        self.seq = 0
+        self.expires = time.time() + 1800
+        self.result = ''
+        self.connected = False
+        self.focused_type = ''
+        self.url = ''
+        self.title = ''
+        self.activity = time.time()
+        self.shot = None
+        self.shot_ts = 0.0
+        self.jobs = queue.Queue()
+        self.thread = threading.Thread(
+            target=self._worker, daemon=True,
+            name='evo-guest-browser-' + self.invite[:8])
+        self.thread.start()
+
+    def status(self):
+        active = self.expires > time.time() and self.thread.is_alive()
+        return {'active': active, 'session': self.session if active else '', 'service': self.service,
+                'mode': self.mode,
+                'focused_type': self.focused_type if active else '',
+                'expires_in': max(0, int(self.expires - time.time())),
+                'viewport': dict(_PHONE_VIEWPORT),
+                'connected': bool(self.connected),
+                'result': self.result, 'url': self.url,
+                'title': self.title}
+
+    def _write_state(self):
+        try:
+            f = self.workspace / '.browser-state.json'
+            state = {'active': self.expires > time.time(),
+                     'activity': self.activity,
+                     'tool': 'guest_browser_' + self.service,
+                     'url': self.url, 'title': self.title,
+                     'tabs': [{'title': self.title, 'url': self.url,
+                               'active': True}] if self.url else [],
+                     'shot_ts': self.shot_ts,
+                     'has_shot': bool(self.shot),
+                     'state': 'live' if self.expires > time.time() else 'idle',
+                     'route': 'Guest sandbox', 'tor': False}
+            tmp = f.with_suffix('.tmp')
+            tmp.write_text(json.dumps(state), encoding='utf-8')
+            tmp.chmod(0o600); tmp.replace(f)
+        except OSError:
+            pass
+
+    def _capture(self, page):
+        try:
+            self.url = page.url or ''
+            self.title = (page.title() or '')[:160]
+            self.focused_type = _focused_type(page)
+            self.shot = page.screenshot(type='jpeg', quality=55)
+            self.shot_ts = time.time()
+            self.activity = time.time()
+        except Exception:
+            pass
+        self._write_state()
+
+    def _check_connected(self, page):
+        try:
+            names = [c.get('name', '') for c in page.context.cookies(
+                _service_cookie_urls(self.service, page.url))]
+            signals = page.evaluate(_CONNECT_SIGNALS_JS)
+        except Exception:
+            names, signals = [], []
+        if _service_logged_in(self.service, page.url, names, signals):
+            self.connected = True
+            self.result = (self.service.capitalize() +
+                           ' connected in your guest sandbox browser '
+                           '(session only; no password stored).')
+            try:
+                f = self.workspace / '.browser-sessions.json'
+                data = {}
+                if f.exists():
+                    data = json.loads(f.read_text(encoding='utf-8'))
+                data[self.service] = {
+                    'connected': True,
+                    'checked_at': datetime.datetime.now(
+                        datetime.timezone.utc).isoformat()}
+                tmp = f.with_suffix('.tmp')
+                tmp.write_text(json.dumps(data), encoding='utf-8')
+                tmp.chmod(0o600); tmp.replace(f)
+            except Exception:
+                pass
+
+    def _worker(self):
+        pw = ctx = page = None
+        try:
+            while True:
+                job = self.jobs.get()
+                if job is None:
+                    break
+                fn, box, done = job
+                try:
+                    if page is None or page.is_closed():
+                        from playwright.sync_api import sync_playwright
+                        if pw is None:
+                            pw = sync_playwright().start()
+                        profile = self.workspace / '.guest-browser-profile'
+                        profile.mkdir(parents=True, exist_ok=True)
+                        try: profile.chmod(0o700)
+                        except OSError: pass
+                        kwargs = dict(
+                            headless=True,
+                            viewport=dict(_PHONE_VIEWPORT),
+                            accept_downloads=True,
+                            user_agent=os.environ.get('EVO_BROWSER_UA') or
+                            'Mozilla/5.0 (X11; Linux x86_64; rv:128.0) '
+                            'Gecko/20100101 Firefox/128.0')
+                        try:
+                            ctx = pw.chromium.launch_persistent_context(
+                                str(profile), **kwargs)
+                        except Exception:
+                            ctx = None
+                            for exe in ('/snap/bin/chromium',
+                                        '/usr/bin/chromium',
+                                        '/usr/bin/chromium-browser'):
+                                if Path(exe).exists():
+                                    ctx = pw.chromium.launch_persistent_context(
+                                        str(profile), executable_path=exe,
+                                        args=['--no-sandbox'], **kwargs)
+                                    break
+                            if ctx is None:
+                                raise RuntimeError(
+                                    'Guest browser failed to launch.')
+                        ctx.set_default_timeout(15000)
+                        def _route(route):
+                            host = (urllib.parse.urlparse(
+                                route.request.url).hostname or '').lower()
+                            if _BLOCK_ADS[0] and any(
+                                    host == d or host.endswith('.' + d)
+                                    for d in _AD_DOMAINS):
+                                try: route.abort()
+                                except Exception: pass
+                            else:
+                                try: route.continue_()
+                                except Exception: pass
+                        try: ctx.route('**/*', _route)
+                        except Exception: pass
+                        def _download(download):
+                            dest = self.workspace / 'quarantine'
+                            dest.mkdir(parents=True, exist_ok=True)
+                            name = re.sub(
+                                r'[^A-Za-z0-9._-]', '_',
+                                download.suggested_filename or 'download')[:120]
+                            download.save_as(str(dest / name))
+                        ctx.on('page', lambda pg: pg.on(
+                            'download', _download))
+                        pages = [p for p in ctx.pages if not p.is_closed()]
+                        page = pages[-1] if pages else ctx.new_page()
+                        page.on('download', _download)
+                    box['ok'] = fn(page)
+                    self._check_connected(page)
+                    self._capture(page)
+                except BaseException as e:
+                    box['err'] = e
+                done.set()
+        finally:
+            try:
+                if ctx: ctx.close()
+            except Exception: pass
+            try:
+                if pw: pw.stop()
+            except Exception: pass
+
+    def call(self, fn, timeout=90):
+        box, done = {}, threading.Event()
+        self.jobs.put((fn, box, done))
+        if not done.wait(timeout):
+            raise TimeoutError('Guest browser timed out.')
+        if 'err' in box:
+            raise box['err']
+        return box.get('ok')
+
+    def start(self):
+        url = (_SIGNUP_URLS.get(self.service) if self.mode == 'signup'
+               else _CONNECT_URLS.get(self.service))
+        if not url:
+            raise ValueError('No guest browser page for ' + self.service)
+        _b_check_url(url)
+        def f(page):
+            page.set_viewport_size(dict(_PHONE_VIEWPORT))
+            page.goto(url, wait_until='domcontentloaded', timeout=60000)
+            try: page.wait_for_load_state('load', timeout=10000)
+            except Exception: pass
+            page.wait_for_timeout(2500)
+            return True
+        self.call(f, timeout=90)
+        return {'session': self.session, 'state': self.status()}
+
+    def input(self, seq, action):
+        action = action if isinstance(action, dict) else {}
+        kind = str(action.get('kind') or '')
+        try:
+            seq = int(seq)
+        except (TypeError, ValueError):
+            raise ValueError('seq required')
+        if seq <= self.seq:
+            return {'duplicate': True, 'state': self.status()}
+        self.seq = seq
+        self.expires = time.time() + 1800
+        if kind == 'cancel':
+            self.result = 'Guest browser closed.'
+            self.expires = 0
+            self.jobs.put(None)
+            self._write_state()
+            return {'state': self.status()}
+        def f(page):
+            cdp = page.context.new_cdp_session(page)
+            try:
+                if kind == 'tap':
+                    x = max(0.0, min(1.0, float(action.get('x') or 0)))
+                    y = max(0.0, min(1.0, float(action.get('y') or 0)))
+                    vp = page.viewport_size or _PHONE_VIEWPORT
+                    for typ in ('mousePressed', 'mouseReleased'):
+                        cdp.send('Input.dispatchMouseEvent', {
+                            'type': typ, 'x': x * vp['width'],
+                            'y': y * vp['height'], 'button': 'left',
+                            'clickCount': 1})
+                elif kind == 'type':
+                    text = str(action.get('text') or '')[:256]
+                    if text:
+                        cdp.send('Input.insertText', {'text': text})
+                elif kind == 'key':
+                    key = str(action.get('key') or '')
+                    if key not in ('Enter', 'Backspace', 'Tab', 'Escape',
+                                   'ArrowUp', 'ArrowDown', 'ArrowLeft',
+                                   'ArrowRight'):
+                        raise ValueError('key not allowed')
+                    for typ in ('keyDown', 'keyUp'):
+                        cdp.send('Input.dispatchKeyEvent',
+                                 {'type': typ, 'key': key, 'code': key})
+                elif kind == 'scroll':
+                    dy = max(-1200, min(1200, int(action.get('dy') or 0)))
+                    cdp.send('Input.dispatchMouseEvent', {
+                        'type': 'mouseWheel', 'x': 215, 'y': 466,
+                        'deltaX': 0, 'deltaY': dy})
+                elif kind == 'back':
+                    try:
+                        page.go_back(wait_until='domcontentloaded',
+                                     timeout=15000)
+                    except Exception:
+                        pass
+                else:
+                    raise ValueError('unknown input kind')
+            finally:
+                try: cdp.detach()
+                except Exception: pass
+            page.wait_for_timeout(350)
+            return True
+        self.call(f, timeout=30)
+        return {'state': self.status()}
+
+def guest_browser_start(invite, workspace, service, mode='signup'):
+    service = str(service or '').strip().lower()
+    mode = 'login' if str(mode or '').lower() == 'login' else 'signup'
+    if service not in _SIGNUP_URLS:
+        raise ValueError('Guest browser services: ' +
+                         ', '.join(sorted(_SIGNUP_URLS)))
+    with _GUEST_BROWSERS_LOCK:
+        old = _GUEST_BROWSERS.get(str(invite))
+        if old and old.expires > time.time() and old.service == service:
+            return {'session': old.session, 'state': old.status()}
+        if old:
+            old.expires = 0
+            old.jobs.put(None)
+        gb = _GuestBrowser(invite, workspace, service, mode)
+        _GUEST_BROWSERS[str(invite)] = gb
+    try:
+        return gb.start()
+    except Exception:
+        gb.result = 'Guest browser could not open the page.'
+        gb.expires = 0
+        raise
+
+def guest_browser_status(invite):
+    with _GUEST_BROWSERS_LOCK:
+        gb = _GUEST_BROWSERS.get(str(invite))
+    return gb.status() if gb else None
+
+def guest_browser_shot(invite):
+    with _GUEST_BROWSERS_LOCK:
+        gb = _GUEST_BROWSERS.get(str(invite))
+    if not gb or not gb.shot:
+        return None, None
+    return gb.status(), gb.shot
+
+def guest_browser_input(invite, session, seq, action):
+    with _GUEST_BROWSERS_LOCK:
+        gb = _GUEST_BROWSERS.get(str(invite))
+    if not gb or gb.session != session or gb.expires <= time.time():
+        raise LeaseConflict('Guest browser session is not yours or has ended.')
+    return gb.input(seq, action)
+
+def guest_browser_connected(workspace):
+    try:
+        data = json.loads((Path(workspace) /
+                           '.browser-sessions.json').read_text(
+                               encoding='utf-8'))
+        return {k for k, v in data.items()
+                if isinstance(v, dict) and v.get('connected')}
+    except Exception:
+        return set()
+
 # ---- private credential window: owner types, model never sees values ----
 _CRED = {'id': '', 'service': '', 'label': '', 'url': '', 'owner': '',
          'expires': 0.0, 'result': '', 'done': False}
