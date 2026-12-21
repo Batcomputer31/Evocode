@@ -1559,6 +1559,53 @@ def gate_offline():
     except Exception as _e:
         checks.append((False, f'round 52 fact lines smoke: {_e}'))
     try:
+        import brain as _brain60
+        _p60 = ('Spawn a separate Task Agent for each part and '
+                'state how many Task Agents you spawned: '
+                '1) guest invites total, active, expired and '
+                'revoked counts only, no codes or labels '
+                '2) how many search-cache entries are stored '
+                '3) current settings state: quiet mode, theme '
+                'and mood 4) how many caretaker seen entries '
+                'are recorded')
+        _a60 = _brain60.Agent._fast_answer(None, _p60)
+        _wrong60 = ('1. guest invites: 1 total, 1 active, 0 '
+                    'expired, 0 revoked 2. search cache: 999 '
+                    'entries stored, 999 fresh 3. settings: '
+                    'quiet mode off, theme paper, mood alert '
+                    '4. caretaker seen: 999 seen entries. '
+                    'task agents spawned: 0')
+        checks.append((bool(_a60)
+                       and _a60.startswith('1) Guest invites: ')
+                       and '2) Search cache: ' in _a60
+                       and '3) Settings: ' in _a60
+                       and '4) Caretaker seen: ' in _a60
+                       and 'Guest invite login' not in _a60
+                       and 'Agent Tasks Now' not in _a60
+                       and 'spawned: 0' in _a60
+                       and bool(_brain60._missing_part_retry(
+                           _p60, _wrong60))
+                       and _brain60.guest_invites_line(_p60)
+                       not in (_brain60._missing_part_retry(
+                           _p60, _wrong60, guest=True) or '')
+                       and _brain60.Agent._fast_answer(
+                           None, 'revoke a guest invite') is None
+                       and _brain60.Agent._fast_answer(
+                           None, 'clear the search cache') is None
+                       and _brain60.Agent._fast_answer(
+                           None, 'change the mood setting') is None
+                       and _brain60.Agent._fast_answer(
+                           None, 'clear caretaker seen entries')
+                       is None,
+                       'guest invite counts/search cache/'
+                       'settings state/caretaker seen checked '
+                       'live, part order, spawned 0; wrong '
+                       'counts caught, guest unpinned, revoke/'
+                       'clear/change orders not fast-answered '
+                       '(round 60)'))
+    except Exception as _e:
+        checks.append((False, f'round 60 fact lines smoke: {_e}'))
+    try:
         import brain as _bg, tempfile as _tf, time as _time
         _block = _bg.verified_facts_block()
         _bg._FACT_CACHE['stale-test'] = (_time.time() - _bg._FACT_TTL - 10,

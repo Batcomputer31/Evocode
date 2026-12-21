@@ -779,6 +779,8 @@ def plugins_line(text):
 def cache_line(text):
     """Cache live/total entries live (round 37). Bare 'cache'
     stays model work (prompt-cache questions are not this)."""
+    if re.search(r'search[- ]cache', text):
+        return ''  # round 60: search cache is its own line
     if not re.search(r'cache entries|how many[^?.]{0,25}cache'
                      r'|cache[^?.]{0,30}\b(live|total|entries)\b',
                      text):
@@ -1576,6 +1578,127 @@ def slash_commands_line(text):
     except Exception:
         return ''
 
+def guest_invites_line(text):
+    """Guest invite total/active/expired/revoked counts live
+    (round 60: uncovered, a 4-part spawn-per-part check ran
+    2m46s and shipped a stale unrelated reply). Counts only:
+    codes, labels and hashes never leave the file. Create/
+    revoke/delete orders stay model work."""
+    if not re.search(r'guest invites?[^?.]{0,40}'
+                     r'(total|active|expired|revoked|counts?|how many)'
+                     r'|(total|active|expired|revoked)[^?.]{0,30}'
+                     r'guest invites?', text):
+        return ''
+    if re.search(r'\b(create|revoke|delete|issue|remove)\b', text):
+        return ''
+    try:
+        _root = Path(__file__).resolve().parent
+        _gf = Path(os.environ.get('EVO_GUEST_FILE')
+                   or _root / 'data' / 'guest-invites.json')
+        _inv = json.loads(_gf.read_text(encoding='utf-8')) or {}
+        _now = time.time()
+        _active = _expired = _revoked = _exhausted = 0
+        for _v in _inv.values():
+            if not isinstance(_v, dict):
+                continue
+            if _v.get('revoked'):
+                _revoked += 1
+            elif float(_v.get('expires') or 0) <= _now:
+                _expired += 1
+            elif int(_v.get('used') or 0) >= int(
+                    _v.get('max_messages') or 0):
+                _exhausted += 1
+            else:
+                _active += 1
+        return (f'Guest invites: {len(_inv)} total, {_active} '
+                f'active, {_expired} expired, {_revoked} revoked, '
+                f'{_exhausted} message-limit exhausted (counted '
+                'live in data/guest-invites.json; counts only, '
+                'no codes or labels).')
+    except Exception:
+        return ''
+
+def search_cache_line(text):
+    """Search-cache entries live (round 60): total stored and
+    fresh inside the 24h reuse window connectors.py uses.
+    The general cache line must not answer for this cache;
+    clear/delete orders stay model work."""
+    if not re.search(r'search[- ]cache', text):
+        return ''
+    if re.search(r'\b(clear|delete|empty|remove)\b', text):
+        return ''
+    try:
+        _f = (Path(__file__).resolve().parent / 'data'
+              / 'search-cache.json')
+        _data = json.loads(_f.read_text(encoding='utf-8')) or {}
+        _now = time.time()
+        _fresh = sum(1 for _v in _data.values()
+                     if isinstance(_v, dict)
+                     and _now - float(_v.get('ts') or 0) < 86400)
+        return (f'Search cache: {len(_data)} entries stored, '
+                f'{_fresh} fresh within 24 hours (counted live '
+                'in data/search-cache.json; queries not listed).')
+    except Exception:
+        return ''
+
+def settings_line(text):
+    """Settings state live (round 60): quiet/theme/mood only,
+    mirroring api.py _settings defaults and validation, so a
+    missing settings file reads as the real defaults. Change
+    orders stay model work."""
+    if not re.search(r'settings (state|status)|quiet mode'
+                     r'|theme and mood|current (theme|mood)'
+                     r'|mood (state|setting|mode)', text):
+        return ''
+    if re.search(r'\b(set|change|switch|update|turn)\b'
+                 r'[^?.]{0,30}\b(quiet|theme|mood|settings)\b',
+                 text):
+        return ''
+    try:
+        _out = {'quiet': True, 'theme': 'evo', 'mood': 'auto'}
+        _f = (Path(__file__).resolve().parent / 'data'
+              / 'web-settings.json')
+        try:
+            _saved = json.loads(_f.read_text(encoding='utf-8'))
+            if isinstance(_saved, dict):
+                _out.update({k: _saved[k] for k in _out
+                             if k in _saved})
+        except (OSError, ValueError):
+            pass
+        if _out['theme'] not in ('evo', 'midnight', 'paper'):
+            _out['theme'] = 'evo'
+        if _out['mood'] not in ('auto', 'evo', 'calm', 'focus',
+                                'happy', 'alert', 'custom'):
+            _out['mood'] = 'auto'
+        return ('Settings: quiet mode '
+                + ('on' if _out['quiet'] else 'off')
+                + f", theme {_out['theme']}, mood {_out['mood']} "
+                '(checked live: data/web-settings.json over '
+                'api.py defaults).')
+    except Exception:
+        return ''
+
+def caretaker_seen_line(text):
+    """Caretaker seen entries counted live (round 60): the
+    dedupe record, not Now/Next or the queue. Contents never
+    listed; clear/delete orders stay model work."""
+    if not re.search(r'caretaker seen|seen entries', text):
+        return ''
+    if re.search(r'\b(clear|delete|reset|remove)\b', text):
+        return ''
+    try:
+        _f = (Path(__file__).resolve().parent / 'data'
+              / 'caretaker.seen')
+        _n = (sum(1 for _ln in _f.read_text(
+            encoding='utf-8', errors='replace').splitlines()
+            if _ln.strip()) if _f.is_file() else 0)
+        return (f'Caretaker seen: {_n} seen '
+                + ('entry' if _n == 1 else 'entries')
+                + ' recorded (counted live in '
+                'data/caretaker.seen; contents not listed).')
+    except Exception:
+        return ''
+
 def owner_fact_lines(text):
     """Owner-only counts. Callers gate guests out: _fast_answer
     returns None for guests, _volatile_context returns before
@@ -1628,7 +1751,11 @@ def owner_fact_lines(text):
                           media_folders_line(text),
                           page_watches_line(text),
                           api_routes_line(text),
-                          slash_commands_line(text)) if ln]
+                          slash_commands_line(text),
+                          guest_invites_line(text),
+                          search_cache_line(text),
+                          settings_line(text),
+                          caretaker_seen_line(text)) if ln]
 
 def connector_lines(text):
     try:
