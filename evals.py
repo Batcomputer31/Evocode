@@ -2539,6 +2539,52 @@ def gate_offline():
             'direct, count phrasing'))
     except Exception as _e:
         checks.append((False, f'round50 guards: {_e}'))
+    try:
+        # Round 51 guards: same-domain browse crawl + best
+        # opened line, dedupe query relevance, place/recall
+        # phrasing, lean plain chat, subject-first premise.
+        import brain as _brain51, connectors as _conn51
+        _bsrc51 = (BASE / 'brain.py').read_text(encoding='utf-8')
+        _csrc51 = (BASE / 'connectors.py').read_text(
+            encoding='utf-8')
+        _ded51 = _conn51._dedupe_results([
+            ('Blog post', 'https://www.tepapa.govt.nz/blog/'
+             '2023/02/14/growing-up',
+             'since it opened, history of the museum, '
+             'more text here for length'),
+            ('Our history | Te Papa',
+             'https://www.tepapa.govt.nz/about/what-we-do/'
+             'our-history',
+             'On 14 February 1998 Te Papa opened on '
+             'Cable Street Wellington'),
+        ], 'Te Papa opened history')
+        checks.append((
+            callable(_conn51.page_links)
+            and 'page_links as _pl51' in _bsrc51
+            and _brain51._opened_line_score(
+                'On 14 February 1998, Te Papa, housing the '
+                'collection, opened on Cable Street.',
+                ['Te', 'Papa']) > _brain51._opened_line_score(
+                'In 1936, a new building opened in '
+                'Buckle Street.', ['Te', 'Papa'])
+            and bool(_ded51) and _ded51[0][1].endswith(
+                'our-history')
+            and _brain51._plain_knowledge(
+                'In two sentences, why is the sky blue?')
+            and not _brain51._plain_knowledge(
+                'What is the current OCR in New Zealand?')
+            and not _brain51._plain_knowledge(
+                'Write a file called x.txt with hello')
+            and 'population of (?:the )?(?:town|city|'
+                'village|' in _bsrc51
+            and "'user': 'Your name'" in _bsrc51
+            and 'ban New Zealand ' in _bsrc51
+            and 'def _dedupe_results(items, query=' in _csrc51,
+            'round51: same-domain crawl, best opened line, '
+            'dedupe relevance, recall/place phrasing, plain '
+            'lean chat, premise query'))
+    except Exception as _e:
+        checks.append((False, f'round51 guards: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

@@ -1108,7 +1108,7 @@ _JUNK_HOSTS = ('bing.com', 'microsoft.com', 'msn.com', 'doubleclick.net',
                'googleadservices.com', 'taboola.com', 'outbrain.com')
 
 
-def _dedupe_results(items):
+def _dedupe_results(items, query=''):
     # One result per host for source diversity, but keep the deepest
     # page: a homepage must not shadow the actual article/data page.
     seen_urls, out, slot = set(), [], {}
@@ -1120,6 +1120,11 @@ def _dedupe_results(items):
         if any(host == j or host.endswith('.' + j) for j in _JUNK_HOSTS):
             continue
         if not title.strip() or len(snip.strip()) < 20:
+            continue
+        # Text-fragment variants are the same page; keep the
+        # clean URL (Bing #:~:text= dupes shadowed history).
+        link = link.split('#:~:')[0]
+        if link in seen_urls:
             continue
         seen_urls.add(link)
         # Same-host winner: deepest page, but a dated release/news
@@ -1141,6 +1146,22 @@ def _dedupe_results(items):
             _years = [int(y) for y in re.findall(r'20\d\d', txt)]
             if _years:
                 sc += (max(_years) - 2020) / 10.0
+            # Query relevance beats depth (round 51: a deep blog
+            # post and the exhibitions page beat 'Our history'
+            # for an opened/history query on the same host).
+            _qkw = {w for w in re.findall(r'[a-z]{4,}',
+                    str(query or '').lower())
+                    if w not in ('what', 'when', 'where', 'which',
+                                 'with', 'from', 'that', 'this',
+                                 'latest', 'current', 'zealand')}
+            _tl, _sl = t.lower(), sn.lower()
+            for w in _qkw:
+                if w in _tl:
+                    sc += 3
+                if w in txt:
+                    sc += 2
+                if w in _sl:
+                    sc += 1
             return sc
         if host in slot:
             prev = out[slot[host]]
@@ -1159,7 +1180,7 @@ def _ddg_results(q):
     # returned homepages for Stats NZ / RBNZ current-fact queries
     # (21 Dec 2026), so DDG leads and Bing fills gaps.
     raw, _ = _fetch('https://lite.duckduckgo.com/lite/?q='
-                    + urllib.parse.quote_plus(q), timeout=5)
+                    + urllib.parse.quote_plus(q), timeout=3)
     links = re.findall(
         r'href=[\'"]([^\'"]+)[\'"] class=[\'"]result-link[\'"]>'
         r'(.*?)</a>', raw, re.S)
@@ -1464,7 +1485,7 @@ def web_search(query):
                  if urllib.parse.urlparse(r[1]).path
                  not in ('', '/')]
     items = _dedupe_results(
-        [r for r in items if r[1].startswith('http')])[:8]
+        [r for r in items if r[1].startswith('http')], q)[:8]
     if len(items) < 3:
         _cached = _search_cache_get(q)
         if _cached:
@@ -1505,6 +1526,41 @@ def read_webpage(url):
     more = '\n[page text truncated]' if len(text) > 12000 else ''
     return ('URL: %s\nTitle: %s\nHeading: %s\nRetrieved: %s\n\n%s%s'
             % (url.strip(), title, heading, _stamp(), text[:12000], more))
+
+def page_links(url):
+    """Same-host links on a public page: [(text, url)].
+
+    Lets browse follow a site's own About/History links when a
+    fact is not on the page asked about, instead of depending
+    on a search provider that may be rate-limited (Te Papa
+    opened date, round 51). Same host only (www-insensitive),
+    public-URL guard via _fetch, capped."""
+    raw, ctype = _fetch(url, timeout=8)
+    if 'html' not in ctype.lower() and not raw.lstrip()[:15].lower().startswith(
+            ('<!doctype', '<html')):
+        return []
+    host = (urllib.parse.urlparse(url).hostname or '').lower()
+    host = host.removeprefix('www.')
+    out, seen = [], set()
+    for href, text in re.findall(
+            r'<a[^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>',
+            raw, re.S | re.I):
+        href = html.unescape(href).strip()
+        if not href or href.startswith(('#', 'mailto:', 'tel:',
+                                         'javascript:')):
+            continue
+        full = urllib.parse.urljoin(url, href).split('#')[0]
+        h = (urllib.parse.urlparse(full).hostname or '').lower()
+        if h.removeprefix('www.') != host:
+            continue
+        if full in seen or full.rstrip('/') == url.rstrip('/'):
+            continue
+        seen.add(full)
+        out.append((_clean(text)[:120], full))
+        if len(out) >= 250:
+            break
+    return out
+
 
 # ---------- browser: one worker thread owns Playwright ----------
 _b_jobs, _b_lock, _b_thread = queue.Queue(), threading.Lock(), None
