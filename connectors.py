@@ -1122,13 +1122,29 @@ def _dedupe_results(items):
         if not title.strip() or len(snip.strip()) < 20:
             continue
         seen_urls.add(link)
-        depth = len([x for x in parsed.path.split('/') if x])
+        # Same-host winner: deepest page, but a dated release/news
+        # page beats a topic hub (Stats NZ population topic shadowed
+        # the September 2026 release, stale March figure shipped).
+        _months = {m: i for i, m in enumerate(
+            ('january','february','march','april','may','june','july',
+             'august','september','october','november','december'), 1)}
+        def _score(t, l, sn):
+            txt = l.lower()
+            sc = len([x for x in urllib.parse.urlparse(l).path
+                      .split('/') if x])
+            if any(k in l for k in ('information-releases', '/news/',
+                                    '/stories/', 'release')):
+                sc += 3
+            _found = [i for m, i in _months.items() if m in txt]
+            if _found:
+                sc += max(_found) / 12.0
+            _years = [int(y) for y in re.findall(r'20\d\d', txt)]
+            if _years:
+                sc += (max(_years) - 2020) / 10.0
+            return sc
         if host in slot:
             prev = out[slot[host]]
-            prev_depth = len([x for x in
-                              urllib.parse.urlparse(prev[1]).path.split('/')
-                              if x])
-            if depth > prev_depth:
+            if _score(title, link, snip) >= _score(*prev):
                 out[slot[host]] = (title, link, snip)
             continue
         slot[host] = len(out)
@@ -1161,6 +1177,41 @@ def _ddg_results(q):
     return out
 
 
+def _bing_html_results(q):
+    # Bing HTML ranks dated releases well where RSS returns hubs;
+    # DDG lite intermittently bot-challenges. Merge both.
+    import base64 as _b64
+    raw, _ = _fetch('https://www.bing.com/search?q='
+                    + urllib.parse.quote_plus(q))
+    out = []
+    for m in re.finditer(
+            r'<h2[^>]*><a[^>]+href=[\'"]([^\'"]+)[\'"][^>]*>'
+            r'(.*?)</a>(.{0,1200}?)(?=<h2|</ol>)', raw, re.S):
+        href = html.unescape(m.group(1))
+        qs = urllib.parse.parse_qs(urllib.parse.urlparse(href).query)
+        v = (qs.get('u') or [''])[0]
+        link = href
+        if v.startswith('a1'):
+            try:
+                link = _b64.urlsafe_b64decode(
+                    v[2:] + '==').decode('utf-8', 'replace')
+            except Exception:
+                pass
+        snip_m = re.search(r'<p[^>]*>(.*?)</p>', m.group(3), re.S)
+        title = _clean(m.group(2))
+        snip = _clean(snip_m.group(1)) if snip_m else ''
+        if not snip and len(title) > 90:
+            # Bing packs caption+snippet into the anchor text.
+            cut = re.search(
+                r'(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)'
+                r' \d{1,2}, 20\d\d', title)
+            if cut and cut.start() > 20:
+                snip, title = title[cut.start():], title[:cut.start()]
+        snip = snip.split(chr(104)+chr(116)+chr(116)+chr(112))[0].strip()
+        out.append((title, link.strip(), snip))
+    return out
+
+
 def web_search(query):
     q = query.strip()
     if not q or len(q) > 300:
@@ -1171,11 +1222,38 @@ def web_search(query):
     except Exception as e:
         errors.append('ddg %s' % type(e).__name__)
     try:
+        items += _bing_html_results(q)
+    except Exception as e:
+        errors.append('bing-html %s' % type(e).__name__)
+    try:
         raw, _ = _fetch('https://www.bing.com/search?format=rss&q=' + urllib.parse.quote_plus(q))
         items += [(_clean(i.findtext('title') or ''), (i.findtext('link') or '').strip(), _clean(i.findtext('description') or ''))
                  for i in ET.fromstring(raw.encode('utf-8')).iter('item')]
     except Exception as e:
         errors.append('bing %s' % type(e).__name__)
+    # Latest-figure recall: a plain query can miss the newest
+    # quarterly release entirely (Stats NZ Sep 2026 population).
+    # Re-search pinned to the previous quarter-end month; dedupe
+    # scoring then prefers the dated release over older figures.
+    _months = ('january','february','march','april','may','june',
+               'july','august','september','october','november',
+               'december')
+    if (re.search(r'\b(latest|current|now|today|estimate|rate|'
+                  r'population|unemployment)\b', q, re.I)
+            and not any(m in q.lower() for m in _months)):
+        try:
+            from zoneinfo import ZoneInfo
+            _now = datetime.datetime.now(ZoneInfo(
+                os.environ.get('EVO_TIMEZONE', 'Pacific/Auckland')))
+            _qm = ((_now.month - 1) // 3) * 3  # prev quarter-end
+            _qy = _now.year if _qm else _now.year - 1
+            _qm = _qm or 12
+            _aq = (re.sub(r"20\d\d", "", q).strip()
+                   + ' ' + _months[_qm - 1] + ' ' + str(_qy))
+            items += _bing_html_results(_aq)
+            items += _ddg_results(_aq)
+        except Exception:
+            pass
     if not items:
         return 'ERROR: web search failed: %s' % ', '.join(errors)
     items = _dedupe_results(

@@ -537,10 +537,11 @@ class SpawnMixin:
         # fresh-agent record was created hid real agent use.
         _spawned = (len(getattr(self, '_spawned_this_turn', []) or [])
                     + len(getattr(child, '_spawned_this_turn', []) or []))
-        _reply = (final[-1].rstrip()
-                  + '\nHandoff: 1 fresh agent continued this task '
-                    '(context was filling). Task Agents spawned this '
-                    f'turn: {_spawned}.')
+        _reply = final[-1].rstrip()
+        if not _guest:
+            _reply += ('\nHandoff: 1 fresh agent continued this task '
+                       '(context was filling). Task Agents spawned '
+                       f'this turn: {_spawned}.')
         live_agent_update(live_id, status='done', activity='Done.', result=_reply)
         self.handoff_count += 1
         # compact parent history so next turn doesn't immediately re-trigger
