@@ -6128,7 +6128,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 r'\b(?:current time|what time|the time|'
                 r'what(?:.s| is) the date|today.s date|'
                 r'say hello|status)\b', _ctext):
-            _now66 = datetime.datetime.now().astimezone()
+            try:
+                from zoneinfo import ZoneInfo
+                _now66 = datetime.datetime.now(
+                    ZoneInfo('Pacific/Auckland'))
+            except Exception:
+                _now66 = datetime.datetime.now().astimezone()
             return ('1. Not spawning Task Agents for that; '
                     'I can answer it myself.\n'
                     '2. Current time: '

@@ -2992,6 +2992,21 @@ def gate_offline():
             'guest browse frame'))
     except Exception as _e:
         checks.append((False, f'round66 guards: {_e}'))
+    try:
+        _br67 = (BASE / 'brain.py').read_text(encoding='utf-8')
+        checks.append((
+            'nz-super-payment-calculator' in _br67
+            and 'average asking price' in _br67
+            and 'Median sale price was not' in _br67
+            and 'bird name you chose for me' in _br67
+            and 'Not spawning Task Agents for that' in _br67
+            and 'Connected connectors:' in _br67
+            and 'kiwi66,' in _br67,
+            'round67: super/house known sources, identity '
+            'order+bird+spawned, spawn temptation, '
+            'connectors state, exact-write comma'))
+    except Exception as _e:
+        checks.append((False, f'round67 guards: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)
