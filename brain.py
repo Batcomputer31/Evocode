@@ -1476,13 +1476,13 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
     # round invented a theme colour here. Narrow identity questions
     # only; website/site theme talk is the adapter's, not this.
     if not re.search(r'\b(?:website|site|page)\b', text) and re.search(
-            r'who are you|what(?:.s| is) your name|your name'
+            r'who are you|what(?:.s| is) your name|your name|name you|named you|call you'
             r'|what do you call me|what(?:.s| is) my name|my name|who am i'
             r'|(?:colour|color) theme|theme (?:colour|color)'
             r'|what colou?r are you', text):
         _name = agent_name if agent_name and agent_name != 'EVO' else 'Evo'
         _facts = []
-        if re.search(r'who are you|your name', text):
+        if re.search(r'who are you|your name|name you|named you|call you', text):
             _facts.append(f'I am {_name}.')
         if call_them and re.search(
                 r'what do you call me|my name|who am i', text):
@@ -2545,7 +2545,16 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 'To browse, use read_webpage for a URL and web_search '
                 'for search; the owner browser tools are not available '
                 'to guests and must never be chosen. '
-                'Task Agents inherit this same sandbox.')
+                'Task Agents inherit this same sandbox. '
+                'Answer the latest message on its own topic: never '
+                'repeat a previous refusal or answer for a new '
+                'question. Current facts (weather, prices, rates, '
+                'news, latest figures) need web_search then '
+                'read_webpage on the sources, cited with dates; '
+                'never invent facts, sources, names or colours, '
+                'and admit plainly when you do not know or cannot '
+                'check. A false premise gets corrected with '
+                'evidence, not agreed with.')
             _an = getattr(self, 'agent_name', 'EVO') or 'EVO'
             _un = getattr(self, 'call_them', '') or ''
             if _an != 'EVO' or (_un and _un != 'Bat'):
@@ -2721,6 +2730,16 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 r'\b(browse|open|read|visit|fetch|title|heading)\b',
                 text, re.I):
             return None
+        # Extra asks (headline, price, hours, summary...) are not
+        # answered by title/heading alone: send those to the model
+        # with read_webpage so every part gets answered (RNZ
+        # headline was dropped by this fast path, 21 Dec 2026).
+        if re.search(r'\b(summary|summarise|summarize|price|'
+                     r'hours|phone|address|opening|'
+                     r'list|who|when|why|how much|how many)\b',
+                     text, re.I) and not re.search(
+                         r'\b(version|latest)\b', text, re.I):
+            return None
         url = m.group(0).rstrip('.,;')
         self._record_guest_browse('read_webpage', url, active=True)
         try:
@@ -2750,6 +2769,20 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                    or re.search(r'\b(\d+\.\d+\.\d+)\b', _joined))
             lines.append(f"{len(lines)+1}. Latest version shown: " +
                          (_vm.group(1) if _vm else 'not shown on this page'))
+        if re.search(r'\bheadline\b', text, re.I):
+            _head = ''
+            for _i, _line in enumerate(body):
+                if _line.lower() in ('top stories', 'latest news',
+                                     'headlines', 'top story'):
+                    for _cand in body[_i + 1:_i + 6]:
+                        if len(_cand) >= 25:
+                            _head = _cand; break
+                    break
+            if not _head:
+                _head = next((x for x in body if len(x) >= 40
+                              and x not in (title, heading)), '')
+            lines.append(f"{len(lines)+1}. Current headline: "
+                         + (_head or 'not shown on this page'))
         lines.append(f"{len(lines)+1}. Source: {url}" +
                      (f' (read {retrieved})' if retrieved else ''))
         if not re.search(r'\b(title|heading|version|latest)\b', text, re.I) and body:
@@ -2781,6 +2814,19 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # connector token (guest sandbox / owner store), never a
         # model guess or a credential-window offer to a guest.
         _ctext = ' '.join(str(prompt or '').lower().split())
+        if 'connector' in _ctext and re.search(
+                r'\b(top|list|which|what|show)\b', _ctext):
+            try:
+                import connectors as _conn_top
+                _rows = [r for r in _conn_top.connector_catalog_rows(
+                    guest=bool(getattr(self, 'guest', False)))
+                    if r.get("top10")]
+                if _rows:
+                    return ('Top connectors here:\n' + '\n'.join(
+                        f"{i}. {r['label']}"
+                        for i, r in enumerate(_rows, 1)))
+            except Exception:
+                pass
         if len(_ctext) <= 180 and not re.search(r'\b(connected|caretaker|modules|tools|how many)\b' , _ctext) and len(re.findall(r'(?:^|\s)\(?\d+[.)]', _ctext)) < 2:
             _cmap = [
                 (r'github.*\b(repos?|repositories)\b|\b(repos?|repositories)\b.*github', 'github', 'repos'),

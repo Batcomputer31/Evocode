@@ -84,6 +84,8 @@ MULTI_COLOURS = {
     'forest green': '#1e5c38', 'mint green': '#7fd6ae',
     'deep purple': '#4b2a7a', 'bright red': '#d92b20',
     'dark green': '#14532d', 'light blue': '#8ec9e8',
+    'sage green': '#8aa87a', 'bottle green': '#0f5132',
+    'navy blue': '#1e3a6e', 'dusty pink': '#c99aa6',
 }
 
 
@@ -217,11 +219,9 @@ def handle_message(workspace, text):
             first = name.split()[0]
             return (f"Nice to meet you, {first}. My name's Evo, "
                     "but you can call me whatever you like. "
-                    "What would you like to call me? "
-                    "Steve, Sally, anything you like.")
+                    "What would you like to call me?")
         return ("Nice to meet you. My name's Evo, but you can call me "
-                "whatever you like. What would you like to call "
-                "me? Steve, Sally, anything you like.")
+                "whatever you like. What would you like to call me?")
 
     if step == 'call_them':
         # Profiles mid-intro from the old flow resume cleanly here.
@@ -233,8 +233,7 @@ def handle_message(workspace, text):
         save_profile(workspace, profile)
         greeting = f"Nice to meet you, {call}. " if call else ""
         return (greeting + "My name's Evo, but you can call me "
-                "whatever you like. What would you like to call "
-                "me? Steve, Sally, anything you like.")
+                "whatever you like. What would you like to call me?")
 
     if step == 'agent_name':
         agent = _clean_name(text) or 'Evo'

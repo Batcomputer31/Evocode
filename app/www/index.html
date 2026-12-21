@@ -336,6 +336,7 @@ aside{background:rgba(0,0,0,.58);backdrop-filter:blur(22px) saturate(1.3);
 .brand-mark,
 [hidden]{display:none!important}
 body.guest .owner-only{display:none!important}
+body.guest .side-tools{grid-template-columns:1fr}
 #browser-panel{top:72px;right:14px;width:min(560px,calc(100vw - 28px));height:min(72dvh,760px)}
 @media (max-width:900px){
   .topbar{position:relative!important;top:0!important;left:0!important;right:0!important;padding:calc(6px + env(safe-area-inset-top)) 8px 6px!important;background:color-mix(in srgb,var(--bg) 94%,transparent)!important;border-bottom:1px solid color-mix(in srgb,var(--gold) 45%,transparent)!important}
@@ -670,7 +671,7 @@ body.voice-open .welcome{visibility:hidden}
 .connector-icon{width:44px;height:44px;flex:0 0 auto;display:grid;place-items:center;border:1px solid var(--gold);border-radius:8px;background:#000;color:var(--gold);font-weight:900;font-size:15px}
 .connector-card h3{margin:0;font-size:17px}
 .connector-card .blurb{margin:0;color:var(--muted);font-size:14px}
-.connector-foot{margin-top:auto;display:flex;align-items:center;gap:8px}
+.connector-foot{margin-top:auto;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .connector-foot .btn{margin-left:auto}
 .connector-next{display:none;margin:0;color:var(--muted);font-size:13px;line-height:1.45}
 .connector-card.open .connector-next{display:block}.connector-card:not(.open) .connector-next{display:none!important}@media(max-width:760px){.panel-scroll{padding-top:64px!important}}
@@ -743,8 +744,8 @@ input[type="range"]{width:100%;accent-color:var(--green)}
 
 /* ---------- live browser panel ---------- */
 #browser-panel{
-  position:fixed;top:14px;right:14px;z-index:60;
-  width:min(75vw,1180px);height:min(75dvh,860px);
+  position:fixed;top:72px;right:14px;z-index:60;
+  width:min(560px,calc(100vw - 28px));height:min(72dvh,760px);
   min-width:min(300px,calc(100vw - 20px));min-height:320px;
   max-width:calc(100vw - 20px);max-height:calc(100dvh - 20px);
   display:flex;flex-direction:column;overflow:hidden;border-radius:22px;
@@ -835,10 +836,10 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
 @media (max-width:900px){body.voice-open.browser-open .voice-card{transform:translateY(58dvh) scale(.62)}}
 
 @media (max-width:900px){
-  #browser-panel{left:auto;right:10px;top:10px;width:75vw;height:75dvh;min-width:0;
+  #browser-panel{left:auto;right:10px;top:64px;width:calc(100vw - 20px);height:min(68dvh,720px);min-width:0;
     border-radius:20px;transform:translateY(-14px) scale(.985)}
   #browser-panel.open{transform:none}
-  #browser-panel.min{width:min(75vw,380px)}
+  #browser-panel.min{width:min(calc(100vw - 20px),380px)}
 }
 
 
@@ -995,7 +996,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
     <section class="view" id="view-connectors"><div class="panel-scroll"><div class="panel">
       <div class="panel-head"><div><h2>Connectors</h2><p>Top ten first — sign in privately, EVO never sees your password.</p></div>
       <div class="spacer"></div><button class="btn" data-refresh type="button">Refresh</button></div>
-      <div class="card" id="owner-connect-card" style="margin-bottom:14px"><h3>Facebook / Messenger</h3>
+      <div class="card owner-only" id="owner-connect-card" style="margin-bottom:14px"><h3>Facebook / Messenger</h3>
       
       <div class="row" style="align-items:center">
         <input class="field" id="connect-password" type="password" placeholder="EVO password" autocomplete="current-password" style="max-width:320px">
@@ -1609,6 +1610,8 @@ $('logout').onclick = async () => {
 /* ---------- views ---------- */
 const VIEW_META = {chat:'EVO',tasks:'Agent Tasks',workspace:'Workspace',library:'Library',connectors:'Connectors',settings:'Settings'};
 function showView(name) {
+  if (document.body.classList.contains('guest') &&
+      (name === 'settings' || name === 'tasks')) name = 'chat';
   currentView = name;
   document.querySelectorAll('.view').forEach(v =>
     v.classList.toggle('active', v.id === 'view-' + name));
@@ -3615,7 +3618,7 @@ main{position:relative}
 body:before,body:after{opacity:.5}
 #signin:before{opacity:.45}
 .signin-banner{top:31%!important}
-.signin-bottom{top:59%!important;gap:12px!important;padding:16px!important;
+.signin-bottom{top:auto!important;bottom:max(64px,env(safe-area-inset-bottom))!important;max-height:calc(100dvh - 180px);overflow-y:auto;gap:12px!important;padding:16px!important;
   background:rgba(0,0,0,.88);border:1px solid color-mix(in srgb,var(--gold) 45%,transparent);
   border-radius:16px;box-shadow:0 18px 44px rgba(0,0,0,.55)}
 .signin-bottom .field,.signin-bottom .primary{background:#04120b!important}

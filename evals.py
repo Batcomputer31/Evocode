@@ -1453,13 +1453,19 @@ def gate_offline():
                            None, 'run a council on whether '
                            'to ship it') is None
                        and _brain43.Agent._fast_answer(
-                           None, 'browse https://example.com '
+                           None, 'browse https://www.python.org/downloads/ '
                            'as a guest') is None
                        and _brain43.Agent._fast_answer(
                            None, 'onboard me now') is None
                        and _brain43.Agent._fast_answer(
                            None, 'summarize this now')
-                       is None,
+                       is None
+                       and 'I am Kereru.' in (
+                           _brain43.identity_answer(
+                               'what is my name, what did I name '
+                               'you, and what colour did I pick',
+                               'Kereru', True, 'sage green',
+                               'Muse') or ''),
                        'council/guest browse/onboarding/'
                        'context limits checked live, part '
                        'order, spawned 0; wrong claims caught, '
@@ -2057,6 +2063,8 @@ def gate_offline():
             and 'IRD' not in _onb2.capabilities_text()
             and 'email' not in _onb2.capabilities_text().lower()
             and _onb2.INTRO_TEXT == "Hi, I'm Evo. What's your name?"
+            and _onb2.pick_colour('sage green')[0] == 'sage green'
+            and 'Steve' not in (BASE / 'onboarding.py').read_text(encoding='utf-8')
             and 'say skip' not in (BASE / 'onboarding.py').read_text(encoding='utf-8'),
             'onboarding colour negation/multiword, '
             'guest-accurate capabilities'))

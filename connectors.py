@@ -1138,16 +1138,46 @@ def _dedupe_results(items):
 def _clean(s):
     return re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', '', s))).strip()
 
+def _ddg_results(q):
+    # DuckDuckGo lite: no key, real result pages. Bing RSS alone
+    # returned homepages for Stats NZ / RBNZ current-fact queries
+    # (21 Dec 2026), so DDG leads and Bing fills gaps.
+    raw, _ = _fetch('https://lite.duckduckgo.com/lite/?q='
+                    + urllib.parse.quote_plus(q))
+    links = re.findall(
+        r'href=[\'"]([^\'"]+)[\'"] class=[\'"]result-link[\'"]>'
+        r'(.*?)</a>', raw, re.S)
+    snips = re.findall(
+        r'class=[\'"]result-snippet[\'"]>(.*?)</td>', raw, re.S)
+    out = []
+    for n, (href, title) in enumerate(links):
+        m = re.search(r'uddg=([^&]+)', href)
+        link = (urllib.parse.unquote(m.group(1)) if m
+                else html.unescape(href))
+        if link.startswith('//'):
+            link = 'https:' + link
+        snip = _clean(snips[n]) if n < len(snips) else ''
+        out.append((_clean(title), link.strip(), snip))
+    return out
+
+
 def web_search(query):
     q = query.strip()
     if not q or len(q) > 300:
         raise ValueError('Query must be 1 to 300 characters.')
+    items, errors = [], []
+    try:
+        items += _ddg_results(q)
+    except Exception as e:
+        errors.append('ddg %s' % type(e).__name__)
     try:
         raw, _ = _fetch('https://www.bing.com/search?format=rss&q=' + urllib.parse.quote_plus(q))
-        items = [(_clean(i.findtext('title') or ''), (i.findtext('link') or '').strip(), _clean(i.findtext('description') or ''))
+        items += [(_clean(i.findtext('title') or ''), (i.findtext('link') or '').strip(), _clean(i.findtext('description') or ''))
                  for i in ET.fromstring(raw.encode('utf-8')).iter('item')]
     except Exception as e:
-        return 'ERROR: web search failed: %s: %s' % (type(e).__name__, str(e)[:200])
+        errors.append('bing %s' % type(e).__name__)
+    if not items:
+        return 'ERROR: web search failed: %s' % ', '.join(errors)
     items = _dedupe_results(
         [r for r in items if r[1].startswith('http')])[:8]
     if not items:
