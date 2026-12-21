@@ -473,8 +473,13 @@ class SpawnMixin:
         full guest history made 'why is the sky blue' take 34.7s
         (round 55); history cannot change a timeless answer."""
         if plain:
-            last = [m for m in self.messages
+            last = [dict(m) for m in self.messages
                     if m.get('role') == 'user'][-1:]
+            if last:
+                import re as _re61
+                last[0]['content'] = _re61.sub(
+                    r'^\[Web quiet mode:[^\]]*\]\s*', '',
+                    str(last[0].get('content') or ''))
             payload = [system] + last
             est = sum(_msg_tokens(m) for m in payload)
             capacity = max(1024, int(context_budget(

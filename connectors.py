@@ -1134,7 +1134,9 @@ class _Page(HTMLParser):
                 self._embedded(v)
         if tag in self.SKIP: self.skip += 1
         elif tag == 'title' and not self.skip and not self.title_done: self.in_title = True
-        elif tag == 'h1' and not self.heading: self.in_h1 = True
+        # H1 inside <noscript> is still the page's main heading
+        # (DOC homepage, round 60); collect heading only.
+        if tag == 'h1' and not self.heading: self.in_h1 = True
         elif tag in self.BREAK: self.parts.append('\n')
     def handle_endtag(self, tag):
         if tag in self.SKIP: self.skip = max(0, self.skip - 1)
@@ -1144,6 +1146,8 @@ class _Page(HTMLParser):
         elif tag in self.BREAK: self.parts.append('\n')
     def handle_data(self, d):
         if self.in_title: self.title += d
+        elif self.in_h1 and self.skip:
+            self.heading += d  # noscript H1: heading, not body
         elif not self.skip:
             if self.in_h1: self.heading += d
             self.parts.append(d)

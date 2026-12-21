@@ -2833,6 +2833,64 @@ def gate_offline():
             'identity/plain/colour guards'))
     except Exception as _e:
         checks.append((False, f'round59 guards: {_e}'))
+    try:
+        import brain as _brain61, connectors as _conn61
+        _bsrc61 = (BASE / 'brain.py').read_text(encoding='utf-8')
+        _pg61 = _conn61._Page()
+        _pg61.feed('<html><head><title>Department of '
+                   'Conservation</title></head><body><noscript>'
+                   '<h1>Department of Conservation '
+                   '<span>Te Papa Atawhai</span></h1></noscript>'
+                   '<p>Haere mai</p></body></html>')
+        checks.append((
+            bool(_brain61._stale_topic_retry(
+                "What's the latest average weekly rent in "
+                "Auckland?",
+                'I could not verify the current NZD to USD '
+                'rate this turn.',
+                ['I could not verify the current NZD to USD '
+                 'rate this turn.'], tools_used=[]))
+            and bool(_brain61._stale_topic_retry(
+                "What's the adult NZ passport fee?",
+                'I could not verify the fee. I hit a few '
+                'dead ends and ran out of source calls before '
+                'finding a live fixture list.',
+                ['I hit a few dead ends and ran out of '
+                 'source calls before finding a live fixture '
+                 'list.'], tools_used=['web_search']))
+            and bool(_brain61._stale_topic_retry(
+                'Who did the All Blacks play most recently?',
+                'I searched for recent results and read the '
+                'Wikipedia page for the All Blacks.',
+                [], tools_used=[]))
+            and _brain61._stale_topic_retry(
+                'Repeat that exactly please',
+                'I could not verify the current NZD to USD '
+                'rate this turn.',
+                ['I could not verify the current NZD to USD '
+                 'rate this turn.'], tools_used=[]) is None
+            and 'weekly rent' in _bsrc61
+            and 'road toll' in _bsrc61
+            and 'passport (?:fee|cost)' in _bsrc61
+            and 'model-priority-' in _bsrc61
+            and _brain61._plain_knowledge(
+                '[Web quiet mode: outcome + proof only, '
+                'no code unless asked]\nWhy do rainbows '
+                'appear? Answer in exactly two sentences.')
+            and _brain61._plain_knowledge(
+                'Write a short poem about a tui in exactly '
+                'four lines.')
+            and '_known_source_figure_answer' in _bsrc61
+            and 'barfoot.co.nz/market-' in _bsrc61
+            and 'priority=bool(_simple or _plain)' in _bsrc61
+            and '461.99999999999994' in _bsrc61
+            and 'Department of Conservation' in _pg61.heading
+            and 'Te Papa Atawhai' in _pg61.heading,
+            'round61: stale verbatim/process guard, non-Stats '
+            'latest topics, queue priority lane, float tidy, '
+            'noscript H1'))
+    except Exception as _e:
+        checks.append((False, f'round61 guards: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

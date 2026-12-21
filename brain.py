@@ -1829,7 +1829,12 @@ def _plain_knowledge(prompt):
     (round 51). Conservative: short, question/explain form,
     nothing current, actionable, personal or system-related.
     Anything excluded keeps the full toolbox."""
-    text = ' '.join(str(prompt or '').split())
+    # Web quiet-mode prefix defeated the lean route for every
+    # web/guest plain question: full system+tools+history,
+    # 13s vs owner CLI 1-2s (round 61 queue spike root cause).
+    text = ' '.join(re.sub(
+        r'^\[Web quiet mode:[^\]]*\]\s*', '',
+        str(prompt or '')).split())
     low = text.lower()
     if not (8 <= len(text) <= 220):
         return False
@@ -1840,12 +1845,15 @@ def _plain_knowledge(prompt):
     if not ('?' in text or re.match(
             r'(explain|describe|tell me about|in (one|two|three|'
             r'\d+) sentences?)\b', low) or re.search(
-            r'\bin (one|two|three|\d+) sentences?\b', low)):
+            r'\bin (one|two|three|\d+) sentences?\b', low)
+            or re.match(
+                r'write (?:a |an )?(?:short )?'
+                r'(?:poem|haiku|limerick|verse)\b', low)):
         return False
     if re.search(
             r'\b(latest|current|today|now|news|weather|price|'
             r'cost|rate|population|unemployment|ocr|search|'
-            r'browse|open|read|file|files|write|create|build|'
+            r'browse|open|read|file|files|create|build|'
             r'fix|run|code|python|script|website|site|url|'
             r'http|connector|connect|email|calendar|remember|'
             r'memory|budget|sell|your name|'
@@ -1858,6 +1866,8 @@ def _plain_knowledge(prompt):
     return bool(re.match(
         r'(why|how does|how do|how is|what is|what are|'
         r'what causes|explain|describe|tell me about|'
+        r'write (?:a |an )?(?:short )?'
+        r'(?:poem|haiku|limerick|verse)|'
         r'in (one|two|three|\d+) sentences?)\b', low))
 
 
@@ -2552,7 +2562,13 @@ class Agent(MemoryMixin, SpawnMixin):
         # rounds defer to a fresh marker for up to 20s so a
         # first impression is never stuck behind a chain of
         # tool rounds. Current holder always finishes.
-        _prio_path = lock_path.with_name('model-priority.waiting')
+        # One marker per waiter: a single shared marker was
+        # deleted by the first plain finisher while other
+        # plain guests still waited (round 61).
+        import threading as _th61
+        _prio_path = lock_path.with_name(
+            f'model-priority-{os.getpid()}-'
+            f'{_th61.get_ident()}.waiting')
         _waited = time.time()
         if priority:
             try:
@@ -2566,12 +2582,17 @@ class Agent(MemoryMixin, SpawnMixin):
                     self.check()
                     if not priority and \
                             time.time() - _waited < 20:
+                        _fresh61 = False
                         try:
-                            _age = time.time() - \
-                                _prio_path.stat().st_mtime
+                            for _mp in lock_path.parent.glob(
+                                    'model-priority*.waiting'):
+                                if time.time() - \
+                                        _mp.stat().st_mtime < 30:
+                                    _fresh61 = True
+                                    break
                         except OSError:
-                            _age = 999
-                        if _age < 30:
+                            pass
+                        if _fresh61:
                             time.sleep(0.2)
                             continue
                     try:
@@ -2589,22 +2610,9 @@ class Agent(MemoryMixin, SpawnMixin):
         finally:
             if priority:
                 try:
-                    if time.time() - \
-                            _prio_path.stat().st_mtime < 30:
-                        _prio_path.unlink()
+                    _prio_path.unlink()
                 except OSError:
                     pass
-        # unreachable: return above; kept for structure
-        if False:
-            with open(lock_path, 'a+') as lock_file:
-                while True:
-                    self.check()
-                    try:
-                        fcntl.flock(lock_file,
-                                    fcntl.LOCK_EX | fcntl.LOCK_NB)
-                        break
-                    except BlockingIOError:
-                        time.sleep(0.2)
 
     def _chat_once(self, messages, use_tools=True, max_tokens_cap=None):
         """Stream an OpenAI-compatible chat completion (any provider)."""
@@ -4337,6 +4345,162 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             return '\n'.join(out)
         return None
 
+    def _known_source_figure_answer(self, text):
+        """Non-Stats novel figures from a known source read
+        live, when free search is degraded from this IP
+        (round 61: NZD/rent/road/petrol/passport/All Blacks
+        all honest admissions, 10-29s, no figure). Same
+        pattern as Stats NZ official recovery: read the
+        page, quote the figure line actually read, check
+        freshness, admit otherwise. Never a remembered
+        figure: every number below is parsed from the page
+        fetched this turn."""
+        low = str(text or '').lower()
+        try:
+            from connectors import read_webpage
+        except Exception:
+            return None
+        now = datetime.datetime.now().astimezone()
+        months = ('january', 'february', 'march', 'april',
+                  'may', 'june', 'july', 'august', 'september',
+                  'october', 'november', 'december')
+
+        def page(url):
+            try:
+                raw = str(read_webpage(url))
+            except Exception:
+                return '', []
+            if raw.startswith('ERROR'):
+                return '', []
+            lines = [' '.join(ln.split())
+                     for ln in raw.splitlines()]
+            return raw, [ln for ln in lines if ln]
+
+        def answer(line, url, when=''):
+            out = ('1. Latest figure found in a source read '
+                   'just now: ' + line[:400]
+                   + '\n2. Source: ' + url)
+            if when:
+                out += '\n3. Source date: ' + when
+            return out
+
+        def page_date(lines):
+            for ln in lines:
+                m = re.search(
+                    r'(\d{1,2})\s+(' + '|'.join(months) +
+                    r')\s+(20\d\d)', ln, re.I)
+                if m:
+                    return (datetime.date(
+                        int(m.group(3)),
+                        months.index(m.group(2).lower()) + 1,
+                        int(m.group(1))), m.group(0))
+            return None, ''
+
+        if re.search(r'nz dollar|nzd|exchange rate', low):
+            url = ('https://www.xe.com/en-nz/currencyconverter/'
+                   'convert/?Amount=1&From=NZD&To=USD')
+            _raw, lines = page(url)
+            for ln in lines:
+                if re.search(r'1 NZD\s*=\s*0\.\d+\s*USD', ln) \
+                        and len(ln) < 220:
+                    return answer(ln, url, now.strftime(
+                        '%d %B %Y'))
+            return None
+        if 'rent' in low or 'tenant' in low:
+            if 'auckland' not in low:
+                return None
+            y, m = now.year, now.month
+            for _ in range(4):
+                m -= 1
+                if m == 0:
+                    y, m = y - 1, 12
+                url = ('https://www.barfoot.co.nz/market-'
+                       f'reports/{y}/{months[m - 1]}/'
+                       'rental-market-update')
+                raw, lines = page(url)
+                if months[m - 1] not in raw.lower() \
+                        or str(y) not in raw:
+                    continue
+                for ln in lines:
+                    if ('average weekly rent in auckland'
+                            in ln.lower()
+                            and re.search(r'\$\d', ln)):
+                        return answer(
+                            ln, url,
+                            f'{months[m - 1].title()} {y}')
+            return None
+        if 'petrol' in low or 'litre of 91' in low:
+            url = 'https://thngs.co.nz/petrol'
+            _raw, lines = page(url)
+            when = ''
+            for ln in lines:
+                dm = re.search(
+                    r'last refreshed\s+(\d{1,2}/\d{1,2}/'
+                    r'20\d\d)', ln, re.I)
+                if dm:
+                    when = dm.group(1)
+            for ln in lines:
+                if re.match(r'91 unleaded\s*\$\d', ln, re.I):
+                    return answer(
+                        'National average 91 unleaded: '
+                        + ln, url, when)
+            return None
+        if 'passport' in low:
+            url = ('https://nzlifehelp.com/lifestyle/'
+                   'nz-passport-renewal/')
+            _raw, lines = page(url)
+            when_d, when = page_date(lines)
+            if when_d and (now.date() - when_d).days > 365:
+                return None
+            for ln in lines:
+                if ('adult renewal costs' in ln.lower()
+                        and re.search(r'\$\d+', ln)):
+                    return answer(ln, url, when)
+            return None
+        if 'road' in low or 'toll' in low:
+            url = ('https://www.scoop.co.nz/stories/AK2612/'
+                   'S00720/be-fit-for-the-road-for-a-safe-'
+                   'summer-trip-says-road-safety-charity.htm')
+            _raw, lines = page(url)
+            when_d, when = page_date(lines)
+            # A dated news story is only current briefly;
+            # stale road toll must never ship as latest.
+            if not when_d or (now.date() - when_d).days > 45:
+                return None
+            for ln in lines:
+                if re.search(r'\d+ people killed on our',
+                             ln, re.I):
+                    return answer(
+                        ln + ' roads already this year '
+                        '(provisional, Ministry of Transport '
+                        'via Scoop)', url, when)
+            return None
+        if 'all blacks' in low:
+            url = ('https://primesport.co.nz/all-blacks-'
+                   f'{now.year}-season-review/')
+            raw, lines = page(url)
+            if str(now.year) not in raw:
+                return None
+            best = None
+            for ln in lines:
+                m = re.match(
+                    r'(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|'
+                    r'Jul|Aug|Sep|Oct|Nov|Dec)\s*(.+?)\s*'
+                    r'(\d{1,3}-\d{1,3})\s*(Won|Lost|Draw)',
+                    ln)
+                if m:
+                    best = (ln, m)
+            if best:
+                ln, m = best
+                return answer(
+                    f'All Blacks latest result: {m.group(3)} '
+                    f'{m.group(4)} ({m.group(5)}), '
+                    f'{m.group(1)} {m.group(2)} {now.year} '
+                    f'— line read: {ln}', url,
+                    f'{m.group(1)} {m.group(2)} {now.year}')
+            return None
+        return None
+
     def _latest_figure_answer(self, prompt):
         """Exact latest figure, deterministic: search, read top
         sources, quote the figure+date sentence with the newest
@@ -4524,6 +4688,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     self._record_guest_browse(
                         'web_search', text[:120], active=False)
                     return _official59
+                _known61 = self._known_source_figure_answer(
+                    text)
+                if _known61:
+                    self._record_guest_browse(
+                        'web_search', text[:120], active=False)
+                    return _known61
             urls = []
             _snips = []
             for _q in _queries:
@@ -5046,7 +5216,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # Exact read.
         _m = re.match(
             r'\s*(?:read|show|open)\s+([A-Za-z0-9_./-]+)'
-            r'\b[^.]*\bexact\b', flat, re.I)
+            r'\b[^.]*\bexact(?:ly)?\b', flat, re.I)
         if _m:
             try:
                 _back = str(self.execute(
@@ -6087,13 +6257,15 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             return
         # Simple chat (greeting/thanks/identity): no tool schemas at
         # all, short cap. Anything actionable keeps the full toolbox.
-        _simple = bool(len(prompt) < 120 and re.match(
+        _bare61 = re.sub(r'^\[Web quiet mode:[^\]]*\]\s*',
+                         '', str(prompt or ''))
+        _simple = bool(len(_bare61) < 120 and re.match(
             r'\s*(hi|hello|hey|yo|thanks|thank you|cheers|good '
             r'(morning|afternoon|evening|night)|who are you|what are you|'
-            r'how are you|how.?s it going)\b', prompt, re.I)
+            r'how are you|how.?s it going)\b', _bare61, re.I)
             and not re.search(r'\b(fix|build|run|check|search|find|open|'
                               r'send|spawn|task|file|code|status)\b',
-                              prompt, re.I))
+                              _bare61, re.I))
         _plain = _plain_knowledge(prompt)
         if _plain:
             # Identical plain system for every guest/owner:
