@@ -1006,7 +1006,8 @@ class _GuestBrowser:
                 def _watch_job(page):
                     self._watch_pending = False
                     return True
-                self.jobs.put((_watch_job, {}, threading.Event()))
+                self.jobs.put((_watch_job, {'watch': True},
+                               threading.Event()))
         self.shot = None
         with _GUEST_BROWSERS_LOCK:
             if _GUEST_BROWSERS.get(self.invite) is self:
@@ -1178,6 +1179,10 @@ class _GuestBrowser:
                         box['ok'] = fn(page)
                     if self.service != 'search':
                         self._check_connected(page)
+                    if not box.get('watch'):
+                        # Real page frame for the panel,
+                        # search results included (round 66:
+                        # empty dark frame in screenshots).
                         self._capture(page)
                 except BaseException as e:
                     box['err'] = e
@@ -1361,12 +1366,24 @@ def _search_rows_relevant(rows, query):
                    if w in (r[0] + ' ' + r[1] + ' '
                             + r[2]).lower()) >= need]
 
+def _show_best66(page, url):
+    # Panel frame must show the results page that produced
+    # the rows, not the last captcha engine tried (r66).
+    try:
+        if url and page.url != url:
+            page.goto(url, wait_until='domcontentloaded',
+                      timeout=6000)
+            page.wait_for_timeout(500)
+    except Exception:
+        pass
+
 def _browser_search_page(page, query, deadline_s=28):
     """Search engines in this browser page; returns
     (rows, engine_notes). Rows are [title, url, snippet]."""
     started = time.time()
     notes = []
     best = []
+    best_url = ''
     for engine, base in _SEARCH_ENGINES:
         remaining = deadline_s - (time.time() - started)
         if remaining <= 2:
@@ -1408,16 +1425,20 @@ def _browser_search_page(page, query, deadline_s=28):
                          f'{len(fixed)} rows')
             if len(rel) > len(best):
                 best = rel
+                best_url = page.url
             if len(rel) >= 3:
                 return rel, notes
             if len(best) >= 2:
+                _show_best66(page, best_url)
                 return best, notes
             # One relevant row from Yahoo is better than
             # burning the deadline on captcha engines.
             if best and time.time() - started > deadline_s / 2:
+                _show_best66(page, best_url)
                 return best, notes
         except Exception as e:
             notes.append(f'{engine}: {type(e).__name__}')
+    _show_best66(page, best_url)
     return best, notes
 
 def guest_browser_search(invite, workspace, query, deadline_s=18):
@@ -1452,7 +1473,12 @@ def guest_browser_search(invite, workspace, query, deadline_s=18):
         gb = _GUEST_BROWSERS.get(str(invite))
         if gb and gb.expires > time.time() \
                 and gb.thread.is_alive():
-            gb.expires = time.time() + 1800
+            # Search reuse window only: a 30-minute search
+            # browser blocked the 4th guest at the 3-cap
+            # (round 66). Signup/connect keep 1800s.
+            gb.expires = time.time() + (
+                240 if gb.service == 'search' else 1800)
+            gb.activity = time.time()
         else:
             if gb:
                 gb.expires = 0; gb.jobs.put(None)
@@ -1461,15 +1487,76 @@ def guest_browser_search(invite, workspace, query, deadline_s=18):
                       if g.expires > time.time()
                       and g.thread.is_alive()]
             if len(active) >= 3:
-                return [], ['guest browsers busy (3 active)']
+                # Evict the idlest search-only browser;
+                # never evict a signup/connect session.
+                _idle66 = [g for g in active
+                           if g.service == 'search'
+                           and time.time() - g.activity > 60]
+                if not _idle66:
+                    return [], ['guest browsers busy (3 active)']
+                _old66 = min(_idle66, key=lambda g: g.activity)
+                _old66.expires = 0; _old66.jobs.put(None)
+                _GUEST_BROWSERS.pop(_old66.invite, None)
+                _old66.thread.join(5)
             gb = _GuestBrowser(invite, ws, 'search', 'search')
             _GUEST_BROWSERS[str(invite)] = gb
     def f(page):
         page.set_viewport_size({'width': 1280, 'height': 800})
         page.set_default_timeout(4000)
         return _browser_search_page(page, q, deadline_s=deadline_s)
-    rows, notes = gb.call(f, timeout=deadline_s + 25)
+    gb.activity = time.time()
+    try:
+        rows, notes = gb.call(f, timeout=deadline_s + 25)
+    finally:
+        gb.activity = time.time()
+        if gb.service == 'search':
+            gb.expires = time.time() + 240
     return rows, notes
+
+def guest_browser_open(invite, workspace, url):
+    """Drive the guest's isolated Evo Browser to a real page
+    so the floating panel shows what Evo is reading (round
+    66: browse answer left the old search frame up). Reuses
+    the search session/profile; https public-only route
+    guard in the worker still applies."""
+    _public_url(url)
+    ws = Path(workspace)
+    with _GUEST_BROWSERS_LOCK:
+        gb = _GUEST_BROWSERS.get(str(invite))
+        if gb and gb.expires > time.time() \
+                and gb.thread.is_alive() \
+                and gb.service == 'search':
+            gb.expires = time.time() + 240
+            gb.activity = time.time()
+        else:
+            active = [g for g in _GUEST_BROWSERS.values()
+                      if g.expires > time.time()
+                      and g.thread.is_alive()]
+            if len(active) >= 3:
+                _idle = [g for g in active
+                         if g.service == 'search'
+                         and time.time() - g.activity > 60]
+                if not _idle:
+                    return False
+                _old = min(_idle, key=lambda g: g.activity)
+                _old.expires = 0; _old.jobs.put(None)
+                _GUEST_BROWSERS.pop(_old.invite, None)
+                _old.thread.join(5)
+            gb = _GuestBrowser(invite, ws, 'search', 'search')
+            _GUEST_BROWSERS[str(invite)] = gb
+    def f(page):
+        page.set_viewport_size({'width': 1280, 'height': 800})
+        page.goto(url, wait_until='domcontentloaded',
+                  timeout=20000)
+        page.wait_for_timeout(1200)
+        return page.title()
+    gb.activity = time.time()
+    try:
+        gb.call(f, timeout=30)
+    finally:
+        gb.activity = time.time()
+        gb.expires = time.time() + 240
+    return True
 
 def guest_browser_status(invite):
     with _GUEST_BROWSERS_LOCK:

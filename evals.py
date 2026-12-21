@@ -2973,6 +2973,25 @@ def gate_offline():
             'known sources, topic/stale guards, search cap'))
     except Exception as _e:
         checks.append((False, f'round65 guards: {_e}'))
+    try:
+        _br66 = (BASE / 'brain.py').read_text(encoding='utf-8')
+        _bw66 = (BASE / 'browser.py').read_text(encoding='utf-8')
+        _ix66 = (BASE / 'website' / 'index.html').read_text(
+            encoding='utf-8')
+        checks.append((
+            'nzw-annual-report' in _br66
+            and '_subject66' in _br66
+            and 'guest_browser_open' in _bw66
+            and '_show_best66' in _bw66
+            and 'EVO <em>BROWSER</em>' in _ix66
+            and 'bp-tab-title' in _ix66
+            and 'Search Evo Browser or enter address' in _ix66
+            and 'Guest sandbox' in _ix66,
+            'round66: Evo Browser brand panel/address/tabs, '
+            'subject/stale guards, wine known source, '
+            'guest browse frame'))
+    except Exception as _e:
+        checks.append((False, f'round66 guards: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

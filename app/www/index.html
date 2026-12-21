@@ -776,9 +776,32 @@ input[type="range"]{width:100%;accent-color:var(--green)}
   border-right:2px solid rgba(157,184,166,.75);border-bottom:2px solid rgba(157,184,166,.75);
   border-bottom-right-radius:5px}
 #browser-panel.min .bp-resize{display:none}
-.bp-bar{display:flex;align-items:center;gap:9px;padding:13px 14px 11px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
+.bp-bar{display:flex;flex-direction:column;gap:9px;padding:12px 14px 10px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
   border-bottom:1px solid rgba(154,122,36,.30);
-  background:linear-gradient(180deg,rgba(7,39,22,.55),rgba(0,0,0,.25))}
+  background:linear-gradient(180deg,rgba(7,39,22,.72),rgba(7,39,22,.28) 58%,rgba(0,0,0,.25))}
+.bp-head{display:flex;align-items:center;gap:10px;min-width:0}
+.bp-mark{flex:0 0 auto;width:34px;height:34px;display:grid;place-items:center;border-radius:50%;
+  border:1.5px solid #c9a227;color:#e8cf7a;background:radial-gradient(circle at 35% 30%,#125c34,#072716 72%);
+  font-size:15px;font-weight:900;letter-spacing:.04em;box-shadow:0 0 0 3px rgba(154,122,36,.14),0 6px 18px rgba(0,0,0,.5)}
+.bp-brand{flex:1;min-width:0;line-height:1.15}
+.bp-brand b{display:block;font-size:15px;font-weight:900;letter-spacing:.14em;color:#f0e2b6;white-space:nowrap}
+.bp-brand b em{font-style:normal;color:var(--accent,#7fb894)}
+.bp-brand span{display:block;font-size:11.5px;font-weight:700;letter-spacing:.06em;color:#9db8a6;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bp-tabs{display:flex;gap:6px;min-width:0}
+.bp-tab{flex:1;min-width:0;display:flex;align-items:center;gap:7px;padding:7px 11px;border-radius:10px 10px 0 0;
+  border:1px solid rgba(154,122,36,.38);border-bottom:2px solid var(--accent,#125c34);
+  background:linear-gradient(180deg,rgba(18,92,52,.34),rgba(0,0,0,.55));color:#e6efe8;
+  font-size:12.5px;font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bp-tab i{flex:0 0 auto;width:7px;height:7px;border-radius:50%;background:#c9a227}
+.bp-addr{display:flex;align-items:center;gap:8px}
+.bp-addr .bp-url{flex:1}
+.bp-url input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:#eef4ee;
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+.bp-url input::placeholder{color:#7d9687;font-family:inherit}
+.bp-go{flex:0 0 auto;padding:8px 14px;border-radius:11px;border:1px solid #c9a227;cursor:pointer;
+  background:linear-gradient(180deg,#14532d,#072716);color:#f0e2b6;font-weight:900;letter-spacing:.08em}
+.bp-go:hover{border-color:#e8cf7a}
 .bp-live{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto;
   padding:5px 11px;border-radius:99px;border:1px solid rgba(154,122,36,.7);
   background:rgba(0,0,0,.72);color:#9a7a24;font-size:11px;font-weight:900;letter-spacing:.18em}
@@ -1216,18 +1239,27 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
 </div>
 
 <!-- Live browser panel: watch EVO browse, chat stays usable beside it -->
-<section id="browser-panel" aria-label="EVO live browser" aria-hidden="true">
+<section id="browser-panel" aria-label="Evo Browser" aria-hidden="true">
   <div class="bp-bar">
-    <span class="bp-live"><i></i><span id="bp-live-label">Idle</span></span>
-    <div class="bp-url">
-      <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
-      <span id="bp-url">about:blank</span>
-    </div>
+    <div class="bp-head">
+      <span class="bp-mark" aria-hidden="true">E</span>
+      <div class="bp-brand"><b>EVO <em>BROWSER</em></b>
+        <span id="bp-route">Evo's own browser, lent to you here</span></div>
+      <span class="bp-live"><i></i><span id="bp-live-label">Idle</span></span>
     <button class="bp-btn" id="bp-min" type="button" aria-label="Minimise browser panel" title="Minimise"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
     <button class="bp-btn" id="bp-expand" type="button" aria-label="Expand browser panel" title="Expand"><svg viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg></button>
-    <button class="bp-btn" id="bp-close" type="button" aria-label="Close browser panel" title="Close">
+    <button class="bp-btn" id="bp-close" type="button" aria-label="Close Evo Browser" title="Close">
       <svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
     </button>
+    </div>
+    <div class="bp-tabs"><div class="bp-tab"><i></i><span id="bp-tab-title">New tab</span></div></div>
+    <form class="bp-addr" id="bp-addr" autocomplete="off">
+      <div class="bp-url">
+        <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+        <input id="bp-url" type="text" placeholder="Search Evo Browser or enter address" aria-label="Search Evo Browser or enter address" spellcheck="false">
+      </div>
+      <button class="bp-go" type="submit">GO</button>
+    </form>
   </div>
   <div class="bp-body">
     <div class="bp-frame">
@@ -2908,7 +2940,9 @@ function openSitePreview() {
   panel.classList.add('preview');
   panel.classList.remove('idle', 'takeover', 'credential');
   $('bp-live-label').textContent = 'PREVIEW';
-  $('bp-url').textContent = 'Your website — working copy';
+  $('bp-url').value = 'Your website — working copy';
+  $('bp-tab-title').textContent = 'Your website preview';
+  $('bp-route').textContent = 'Connected website, working copy';
   const frame = $('bp-site');
   frame.hidden = false;
   frame.src = base() + '/site-preview/?t=' + Date.now();
@@ -2923,7 +2957,13 @@ let bpLastActivity = null, bpClosedAt = 0, bpStateTimer = 0, bpShotTimer = 0;
 
 function bpApplyMeta(m) {
   if (!m) return;
-  if (m.url) $('bp-url').textContent = m.url;
+  if (m.url && document.activeElement !== $('bp-url'))
+    $('bp-url').value = m.url;
+  if (m.title) $('bp-tab-title').textContent = m.title;
+  else if (m.url) $('bp-tab-title').textContent = m.url;
+  $('bp-route').textContent = userRole === 'guest'
+    ? 'Guest sandbox · lent by Evo'
+    : "Owner browser · Bat's machine";
   bpIdle = !m.active;
   $('browser-panel').classList.toggle('idle', bpIdle);
   $('bp-live-label').textContent = m.active ? 'LIVE' : 'IDLE';
@@ -2946,8 +2986,7 @@ function bpApplyMeta(m) {
     : 'Loading the last browser frame…';
 }
 async function bpPollShot() {
-  if (!bpOpen || bpMin || bpShotBusy || bpPreview ||
-      (userRole === 'guest' && !bpTakeover)) return;
+  if (!bpOpen || bpMin || bpShotBusy || bpPreview) return;
   bpShotBusy = true;
   try {
     const r = await fetch(base() + '/browser-shot?t=' + Date.now(),
@@ -3008,7 +3047,7 @@ function openBrowserPanel() {
     wait.hidden = false; wait.textContent = 'Checking';
   }
   bpPollState();
-  if (userRole !== 'guest' || bpTakeover) bpScheduleShot();
+  bpScheduleShot();
 }
 function closeBrowserPanel() {
   closeSitePreview();
@@ -3021,6 +3060,21 @@ function closeBrowserPanel() {
   clearTimeout(bpShotTimer);
 }
 $('bp-close').onclick = closeBrowserPanel;
+$('bp-addr').addEventListener('submit', e => {
+  e.preventDefault();
+  const q = $('bp-url').value.trim();
+  if (!q || busy) return;
+  $('bp-tab-title').textContent = q;
+  if (/^(https?:\/\/|www\.)/i.test(q) ||
+      /^[a-z0-9-]+(\.[a-z0-9-]+)+\//i.test(q)) {
+    const url = /^https?:\/\//i.test(q) ? q : 'https://' + q;
+    ask('Open ' + url + ' and tell me the exact page title ' +
+        'and main heading, with source and date checked.');
+  } else {
+    ask('Use browser_search for: ' + q);
+  }
+});
+$('bp-url').addEventListener('pointerdown', e => e.stopPropagation());
 /* Floating window: drag by the top bar, resize from the bottom-right corner.
    Position/size reset to the top-right card on reload. */
 (function bpFloat() {
@@ -3034,7 +3088,7 @@ $('bp-close').onclick = closeBrowserPanel;
     panel.style.right = 'auto';
   }
   bar.addEventListener('pointerdown', e => {
-    if (e.button > 0 || e.target.closest('button')) return;
+    if (e.button > 0 || e.target.closest('button,input')) return;
     const r = panel.getBoundingClientRect();
     const dx = e.clientX - r.left, dy = e.clientY - r.top;
     panel.classList.add('dragging'); bar.setPointerCapture(e.pointerId);
@@ -3109,6 +3163,13 @@ function bpApplyTakeover(st) {
     bpTakeover = null;
     panel.classList.remove('takeover');
     document.querySelector('.bp-frame').classList.remove('takeover');
+    return;
+  }
+  if (st.service === 'search') {
+    bpTakeover = st.session || bpTakeover;
+    panel.classList.remove('takeover');
+    document.querySelector('.bp-frame').classList.remove('takeover');
+    $('bp-live-label').textContent = 'LIVE';
     return;
   }
   if (st.session) bpTakeover = st.session;
