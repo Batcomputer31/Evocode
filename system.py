@@ -118,6 +118,34 @@ def http_request(args):
     more = '\n[body truncated at 20000 bytes]' if len(raw) > 20000 else ''
     return 'HTTP %s\n%s\n\n%s%s' % (status, '\n'.join(keep), raw[:20000].decode('utf-8', 'replace'), more)
 
+def _desktop_env():
+    """Desktop session env for notify/clipboard/screenshot:
+    the api/CLI process often lacks DISPLAY/DBUS even when
+    Bat's desktop session is up (round 46)."""
+    env = dict(os.environ)
+    rt = env.get('XDG_RUNTIME_DIR') or f"/run/user/{os.getuid()}"
+    if 'DBUS_SESSION_BUS_ADDRESS' not in env and \
+            os.path.exists(os.path.join(rt, 'bus')):
+        env['DBUS_SESSION_BUS_ADDRESS'] = 'unix:path=' + \
+            os.path.join(rt, 'bus')
+    if 'WAYLAND_DISPLAY' not in env:
+        for cand in ('wayland-0', 'wayland-1'):
+            if os.path.exists(os.path.join(rt, cand)):
+                env['WAYLAND_DISPLAY'] = cand
+                break
+    if 'DISPLAY' not in env:
+        try:
+            socks = sorted(os.listdir('/tmp/.X11-unix'))
+        except OSError:
+            socks = []
+        real = [s for s in socks if s.startswith('X')
+                and s[1:].isdigit() and int(s[1:]) < 100]
+        if real:
+            env['DISPLAY'] = ':' + real[0][1:]
+    env.setdefault('XDG_RUNTIME_DIR', rt)
+    return env
+
+
 def notify(args):
     title = str(args.get('title') or 'EVO')[:120]
     body = str(args.get('body') or '')[:300]
@@ -125,7 +153,7 @@ def notify(args):
     if not exe:
         return 'Desktop notifications unavailable (notify-send not installed).'
     try:
-        r = subprocess.run([exe, title, body], capture_output=True, text=True, timeout=5)
+        r = subprocess.run([exe, title, body], capture_output=True, text=True, timeout=5, env=_desktop_env())
     except (OSError, subprocess.TimeoutExpired) as e:
         return f'Notification failed: {e}'
     return 'Notification sent.' if r.returncode == 0 else f'Notification failed (exit {r.returncode}): {(r.stderr or "").strip()[:160]}'
@@ -140,7 +168,7 @@ def clipboard_get():
         path = _shutil.which(exe)
         if path:
             try:
-                r = subprocess.run([path, *argv], capture_output=True, text=True, timeout=5)
+                r = subprocess.run([path, *argv], capture_output=True, text=True, timeout=5, env=_desktop_env())
                 return r.stdout[:20000] if r.returncode == 0 else f'Clipboard read failed (exit {r.returncode}).'
             except (OSError, subprocess.TimeoutExpired) as e:
                 return f'Clipboard read failed: {e}'
@@ -151,7 +179,7 @@ def clipboard_set(text):
         path = _shutil.which(exe)
         if path:
             try:
-                r = subprocess.run([path, *argv], input=text, capture_output=True, text=True, timeout=5)
+                r = subprocess.run([path, *argv], input=text, capture_output=True, text=True, timeout=5, env=_desktop_env())
                 return f'Copied {len(text)} chars to clipboard.' if r.returncode == 0 else f'Clipboard write failed (exit {r.returncode}).'
             except (OSError, subprocess.TimeoutExpired) as e:
                 return f'Clipboard write failed: {e}'
@@ -173,7 +201,7 @@ def desktop_screenshot(args, workspace):
             continue
         tried.append(exe)
         try:
-            r = subprocess.run([path, *argv], capture_output=True, text=True, timeout=15)
+            r = subprocess.run([path, *argv], capture_output=True, text=True, timeout=15, env=_desktop_env())
         except (OSError, subprocess.TimeoutExpired):
             continue
         if r.returncode == 0 and target.is_file() and target.stat().st_size > 0:

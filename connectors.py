@@ -1212,6 +1212,96 @@ def _bing_html_results(q):
     return out
 
 
+# Search result cache: free providers rate-limit under load and
+# start returning junk homepages (21 Dec 2026). Good result sets
+# (>=3 relevant) are cached; a degraded provider then serves the
+# cached set, labelled with its original retrieval stamp, instead
+# of feeding the model homepages. Never cached: errors/empty.
+_SEARCH_CACHE = (Path(__file__).resolve().parent / 'data'
+                 / 'search-cache.json')
+
+def _search_cache_get(q):
+    try:
+        data = json.loads(_SEARCH_CACHE.read_text())
+        ent = data.get(q.lower())
+        if ent and time.time() - float(ent['ts']) < 86400:
+            return ent['text']
+    except Exception:
+        pass
+    return ''
+
+def _search_cache_put(q, text):
+    try:
+        _SEARCH_CACHE.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            data = json.loads(_SEARCH_CACHE.read_text())
+        except Exception:
+            data = {}
+        data[q.lower()] = {'ts': time.time(), 'text': text}
+        if len(data) > 200:
+            for k in sorted(data, key=lambda k: data[k]['ts'])[:-200]:
+                del data[k]
+        tmp = str(_SEARCH_CACHE) + '.tmp'
+        Path(tmp).write_text(json.dumps(data))
+        os.replace(tmp, _SEARCH_CACHE)
+    except Exception:
+        pass
+
+def _api_search(q):
+    """Optional keyed search provider, only if Bat supplied a key
+    (env or vault credential). No key = no call, no fake account.
+    Tavily 1,000 credits/mo free, Exa $10/mo credit, Brave $5/mo
+    credit (checked Dec 2026). Key values are never logged."""
+    def _key(name):
+        v = os.environ.get(name, '')
+        if not v:
+            try:
+                v = get_credential(name) or ''
+            except Exception:
+                v = ''
+        return v.strip()
+    tav, exa, brave = (_key('EVO_TAVILY_API_KEY'),
+                       _key('EVO_EXA_API_KEY'),
+                       _key('EVO_BRAVE_API_KEY'))
+    out = []
+    if tav:
+        req = urllib.request.Request(
+            'https://api.tavily.com/search',
+            data=json.dumps({'api_key': tav, 'query': q,
+                             'max_results': 8}).encode(),
+            headers={'Content-Type': 'application/json'})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            data = json.loads(r.read())
+        out += [(str(x.get('title') or ''), str(x.get('url') or ''),
+                 str(x.get('content') or '')[:300])
+                for x in data.get('results') or []]
+    elif exa:
+        req = urllib.request.Request(
+            'https://api.exa.ai/search',
+            data=json.dumps({'query': q, 'numResults': 8,
+                             'type': 'lite'}).encode(),
+            headers={'Content-Type': 'application/json',
+                     'x-api-key': exa})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            data = json.loads(r.read())
+        out += [(str(x.get('title') or ''), str(x.get('url') or ''),
+                 str(x.get('text') or x.get('summary') or '')[:300])
+                for x in data.get('results') or []]
+    elif brave:
+        req = urllib.request.Request(
+            'https://api.search.brave.com/res/v1/web/search?q='
+            + urllib.parse.quote_plus(q) + '&count=8',
+            headers={'Accept': 'application/json',
+                     'X-Subscription-Token': brave})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            data = json.loads(r.read())
+        out += [(str(x.get('title') or ''), str(x.get('url') or ''),
+                 _clean(str(x.get('description') or ''))[:300])
+                for x in ((data.get('web') or {}).get('results')
+                          or [])]
+    return [r for r in out if r[1].startswith('http')]
+
+
 def web_search(query):
     q = query.strip()
     if not q or len(q) > 300:
@@ -1238,7 +1328,8 @@ def web_search(query):
         for t in ts: t.start()
         for t in ts: t.join(timeout=25)
         return out, errs
-    _got, _errs = _parallel([('ddg', _ddg_results, q),
+    _got, _errs = _parallel([('api', _api_search, q),
+                             ('ddg', _ddg_results, q),
                              ('bing-html', _bing_html_results, q),
                              ('bing', _rss, q)])
     items += _got; errors += _errs
@@ -1283,8 +1374,21 @@ def web_search(query):
             return sum(1 for w in set(_kw) if w in txt)
         _need = 1 if len(set(_kw)) <= 2 else 2
         items = [r for r in items if _rel(r) >= _need]
+    # Homepage junk: rate-limited providers return site homepages
+    # for specific queries; they carry no answer and invite
+    # hallucination. Drop them for specific queries.
+    if len(q.split()) > 3:
+        items = [r for r in items
+                 if urllib.parse.urlparse(r[1]).path
+                 not in ('', '/')]
     items = _dedupe_results(
         [r for r in items if r[1].startswith('http')])[:8]
+    if len(items) < 3:
+        _cached = _search_cache_get(q)
+        if _cached:
+            return (_cached + '\nNote: search provider degraded '
+                    'just now; serving the cached result set '
+                    'above with its original retrieval stamp.')
     if not items:
         return ('ERROR: web search returned no relevant results '
                 '(provider may be rate-limited). Try read_webpage '
@@ -1293,7 +1397,10 @@ def web_search(query):
     out = ['Web search for "%s" (retrieved %s%s). Snippets are not verified; use read_webpage on the sources.' % (q, _stamp(), ', via Tor' if _TOR[0] else '')]
     for n, (title, link, snip) in enumerate(items, 1):
         out.append('%d. %s\n   %s\n   %s' % (n, title, link, snip[:300]))
-    return '\n'.join(out)
+    _text = '\n'.join(out)
+    if len(items) >= 3:
+        _search_cache_put(q, _text)
+    return _text
 
 def read_webpage(url):
     try:

@@ -1417,41 +1417,30 @@ def gate_offline():
     try:
         import brain as _brain43
         _p43 = ('spawn a task agent for each part and answer '
-                'these 4 parts in order, checking live, no '
-                'private details: 1) council: how many '
-                'members does your council have, do the '
-                'members get tools, and is it guest-safe? '
-                '2) guest browse: which tools are allowlisted '
-                'for guests and how many, does the browser '
-                'panel show for a guest, and are page facts '
-                'exact? 3) onboarding: what steps and '
-                'questions does onboarding ask a new user? '
-                '4) context limits: what is your context '
+                'these 3 parts in order, checking live, no '
+                'private details: 1) guest browse: which tools '
+                'are allowlisted for guests and how many, does '
+                'the browser panel show for a guest, and are '
+                'page facts exact? 2) onboarding: what steps '
+                'and questions does onboarding ask a new user? '
+                '3) context limits: what is your context '
                 'window size in tokens, at what percent does '
                 'handoff/summarize kick in, and what is the '
                 'max tool steps per turn? state how many '
                 'task agents you spawned.')
         _a43 = _brain43.Agent._fast_answer(None, _p43)
-        _wrong43 = ('1. council has 5 members with full '
-                    'tools, not guest-safe 2. guests get the '
-                    'owner browser, no panel 3. onboarding '
-                    'asks for a password 4. context window is '
+        _wrong43 = ('1. guests get the owner browser, '
+                    'no panel 2. onboarding asks for a '
+                    'password 3. context window is '
                     '999999 tokens, handoff at 10%, max 9 '
                     'tool steps. task agents spawned: 0')
         checks.append((bool(_a43)
-                       and _a43.startswith('1) Council: ')
-                       and '2) Guest browse: ' in _a43
-                       and '3) Onboarding: ' in _a43
-                       and '4) Context limits: ' in _a43
+                       and _a43.startswith('1) Guest browse: ')
+                       and '2) Onboarding: ' in _a43
+                       and '3) Context limits: ' in _a43
                        and 'spawned: 0' in _a43
                        and bool(_brain43._missing_part_retry(
                            _p43, _wrong43))
-                       and _brain43.council_line(_p43)
-                       not in (_brain43._missing_part_retry(
-                           _p43, _wrong43, guest=True) or '')
-                       and _brain43.Agent._fast_answer(
-                           None, 'run a council on whether '
-                           'to ship it') is None
                        and _brain43.Agent._fast_answer(
                            None, 'browse https://www.python.org/downloads/ '
                            'as a guest') is None
@@ -1466,8 +1455,8 @@ def gate_offline():
                                'you, and what colour did I pick',
                                'Kereru', True, 'sage green',
                                'Muse') or ''),
-                       'council/guest browse/onboarding/'
-                       'context limits checked live, part '
+                       'guest browse/onboarding/context '
+                       'limits checked live, part '
                        'order, spawned 0; wrong claims caught, '
                        'guest unpinned, run/browse/onboard/'
                        'summarize orders not fast-answered '
@@ -2358,42 +2347,30 @@ def gate_offline():
         checks.append((False, f'connector label smoke: {_e}'))
 
     try:
-        # Council: lean no-tool members + deterministic evidence
-        # clerk, guest allowed, disagreement preserved, fake model.
-        import orchestrator as _orch_c
-        class _FakeCouncilAgent:
-            guest = True; depth = 0; call_them = 'Rongo'
-            messages = [{'role': 'user', 'content': 'budget $500, see https://www.python.org/downloads/'}]
-            def emit(self, *a): pass
-            def chat(self, messages, use_tools=True, max_tokens_cap=None):
-                assert use_tools is False
-                sys = messages[0]['content']
-                if 'synthesize' in sys:
-                    return {'content': '1. Verdict: proceed small. 2. Why: cheap. 3. Disagreement: Skeptic on cost. 4. Risks: time. 5. Next step: trial. 6. Confidence: medium.'}
-                role = sys.split('the ')[1].split(' on')[0]
-                return {'content': f'1. {role} position. 2. Reason. 3. Risk.'}
-        _c_out = _orch_c.Council(_FakeCouncilAgent()).run(
-            'Should we spend $500? Source https://www.python.org/downloads/')
-        import brain as _b_c, security as _sec_c
+        # Council removed 21 Dec 2026 at Bat's direction: it was
+        # on his do-not-want list, added ~20s thinking overhead,
+        # and Evo already had learning/training. Guard: no tool,
+        # no class, no guest/security entry, no prompt mention.
+        import brain as _b_nc, orchestrator as _o_nc
+        import security as _sec_nc
+        _names_nc = [t['function']['name'] for t in _b_nc.TOOLS]
         checks.append((
-            'Council (3/3 members replied' in _c_out
-            and 'Disagreement: Skeptic' in _c_out
-            and 'Evidence clerk' in _c_out
-            and 'https://www.python.org/downloads/' in _c_out
-            and 'Advocate:' in _c_out and 'Skeptic:' in _c_out
-            and 'Pragmatist:' in _c_out
-            and 'council' in _b_c.Agent._GUEST_ALLOWED
-            and not _sec_c.needs_approval('council', {'question': 'x'}),
-            'council: lean no-tool members, evidence clerk, guest '
-            'allowed, disagreement + confidence in synthesis'))
+            'council' not in _names_nc
+            and not hasattr(_o_nc, 'Council')
+            and 'council' not in _b_nc._GUEST_ALLOWED_TOOLS
+            and 'council' not in _sec_nc.READ_ONLY_TOOLS
+            and 'council' not in (BASE / 'brain.py').read_text(
+                encoding='utf-8').lower()
+            and 'council' not in (BASE / 'orchestrator.py').read_text(
+                encoding='utf-8').lower(),
+            'council removed: no tool/class/routing/guest entry'))
     except Exception as _e:
-        checks.append((False, f'council smoke: {_e}'))
+        checks.append((False, f'council removal guard: {_e}'))
     try:
         # Round 45 guards: identity multi-part, named-tool hijack,
-        # connector count, council evidence pollution, think tags.
-        import brain as _b45, orchestrator as _o45
+        # connector count, think tags.
+        import brain as _b45
         import problem_solving as _ps45
-        _ev = _o45.Council._evidence('Spend $3,100 or wait?', '')
         checks.append((
             _b45.identity_answer(
                 'What did I name you, what colour, and what do I sell?',
@@ -2401,12 +2378,46 @@ def gate_offline():
             and _b45.identity_answer(
                 'What did I name you and what colour theme?',
                 'Kereru', True, 'sage green', 'Muse') is not None
-            and '$3,100' in _ev and '2024' not in _ev
             and '</think>' not in _ps45.clean_reply('Hi.\n</think>'),
-            'round45: identity multi-part to model, council evidence '
-            'question-only, think tags stripped'))
+            'round45: identity multi-part to model, think tags '
+            'stripped'))
     except Exception as _e:
         checks.append((False, f'round45 guards: {_e}'))
+    try:
+        # Round 46 guards: search_code approval gate fact first,
+        # guest theme in system prompt, latest-figure trigger,
+        # named web_search deterministic, false-premise sourcing,
+        # desktop env discovery, image warning suppression.
+        import codemap as _cm46, system as _sys46
+        _sc46 = _cm46.search_code('central approval gate defined')
+        _brain_src = (BASE / 'brain.py').read_text(encoding='utf-8')
+        checks.append((
+            _sc46.splitlines()[1].startswith('FACT: central approval gate')
+            and 'execute()' in _sc46.splitlines()[1]
+            and 'PROFILE FACTS (never deny these)' in _brain_src
+            and 'your colour theme is' in _brain_src
+            and 'estimated resident' in _brain_src
+            and "'web_search', 'read_webpage')" in _brain_src
+            and 'never add dates, bans, targets or figures from memory'
+                in _brain_src
+            and callable(_sys46._desktop_env)
+            and 'TRANSFORMERS_VERBOSITY' in
+                (BASE / 'imagegen.py').read_text(encoding='utf-8')
+            and 'web_search IS available in this guest' in _brain_src
+            and '_search_cache_get' in
+                (BASE / 'connectors.py').read_text(encoding='utf-8')
+            and 'EVO_TAVILY_API_KEY' in
+                (BASE / 'connectors.py').read_text(encoding='utf-8')
+            and 'Inputs/buttons first' in
+                (BASE / 'browser.py').read_text(encoding='utf-8')
+            and 'No-space operators' in
+                (BASE / 'problem_solving.py').read_text(
+                    encoding='utf-8'),
+            'round46: approval gate fact first, guest theme profile, '
+            'latest figure + named search, sourced corrections, '
+            'desktop env, quiet imagegen'))
+    except Exception as _e:
+        checks.append((False, f'round46 guards: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

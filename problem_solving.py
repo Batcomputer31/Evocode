@@ -280,6 +280,13 @@ def _repair_candidates(code, err):
         for mm in re.finditer(re.escape(a), code):
             add(code[:mm.start()] + b + code[mm.end():],
                 f'operator {a.strip()} -> {b.strip()}')
+    # No-space operators (return a-b) missed the spaced patterns
+    # above and self_fix failed its proof loop (round 46).
+    for a, b in (('-', '+'), ('+', '-'), ('+', '*'), ('*', '+'), ('/', '*'), ('*', '/')):
+        for mm in re.finditer(r'(?<=[\w\)])' + re.escape(a) +
+                              r'(?=[\w\(])', code):
+            add(code[:mm.start()] + b + code[mm.end():],
+                f'operator {a} -> {b}')
     for mm in re.finditer(r'(?<![\w.])(\d+)(?![\w.])', code):
         n = int(mm.group(1))
         for d in (1, -1):

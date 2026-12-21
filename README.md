@@ -11,7 +11,7 @@ context), `factlines.py` (live host fact lines, fast answers), `memory.py` (memo
 (approvals, hard stops, guards), `browser.py` (EVO's own browser),
 `voice.py` (ears, voice, picker), `connectors.py` (catalog, web,
 email), `markets.py` (watchlist, price patterns, alerts), `agent.py` (spawned agents + handoff), `orchestrator.py`
-(parallel agents, council, caretaker), `frontend.py` (banner/startup),
+(parallel agents, caretaker), `frontend.py` (banner/startup),
 `learn.py` (lessons), `problem_solving.py` (plan-first, reply discipline),
 `evals.py` (benchmarks), `vision.py` (image
 describe), `api.py` (phone web chat), `plugins.py` (drop-in tools),
@@ -76,7 +76,6 @@ and tell EVO who created it and your rules.
 - **Voice**: `/voice` push-to-talk, `/voice on` spoken replies,
   `/voice wake` listen for "evo". `voice_speak` chat tool saves spoken WAVs to `workspace/voice/` (play=1 plays on host). Local faster-whisper ears; Qwen3-TTS cloned voice by default (llama.cpp GGUF, reference in `~/.config/evocode/voices/clones/evo/`), Kokoro/Piper fallback.
 - **Agents**: `spawn_agent`, `orchestrate` (parallel subtasks),
-  `council` (3 agents argue, synthesize), context handoff to a
   fresh agent before context chokes.
 - **Background**: scheduler, goals, skills, task tracker,
   `evo --daemon` + `evo --install-daemon` (systemd user service),

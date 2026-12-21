@@ -25,7 +25,7 @@ READ_ONLY_TOOLS = {
     'goal_list', 'skill_list', 'skill_run', 'doctor',
     'market_patterns', 'background_list', 'background_status',
     'learn_lessons', 'eval_history', 'eval_gate', 'trace_search',
-    'plugin_list', 'cache_stats', 'bluetooth_status', 'wifi_status', 'council',
+    'plugin_list', 'cache_stats', 'bluetooth_status', 'wifi_status',
     'caretaker_status',
 }
 

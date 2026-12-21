@@ -116,6 +116,33 @@ def _facts(root: Path, modules: dict) -> list[dict]:
                                   'never gets the guest intro',
                           'cite': f'api.py:{i}'})
             break
+    # Central approval gate: computed from the actual definitions,
+    # so "where is the approval gate" never lands on eval gate.
+    _exec = next((i for i, line in enumerate(brain, 1)
+                  if line.strip().startswith('def execute(')), None)
+    _sec = lines_of('security.py')
+    _na = next((i for i, line in enumerate(_sec, 1)
+                if line.startswith('def needs_approval(')), None)
+    if _exec and _na:
+        facts.append({'fact': 'central approval gate: brain.py '
+                              f'execute() at brain.py:{_exec} blocks '
+                              'gated tools until approval; '
+                              'classification in security.py '
+                              f'needs_approval() at security.py:{_na} '
+                              '(read-only/action-safe run, everything '
+                              'else gated by default)',
+                      'cite': f'brain.py:{_exec}, security.py:{_na}'})
+    _ga = next((i for i, line in enumerate(brain, 1)
+                if line.startswith('_GUEST_ALLOWED_TOOLS')), None)
+    if _ga:
+        _block = '\n'.join(brain[_ga - 1:_ga + 12])
+        _count = len(re.findall(r"'[a-z][a-z0-9_]+'",
+                                _block.split('}')[0]))
+        facts.append({'fact': 'guest tool allowlist: brain.py '
+                              f'_GUEST_ALLOWED_TOOLS at brain.py:{_ga}, '
+                              f'{_count} allowlisted tools, default-deny '
+                              'for everything else',
+                      'cite': f'brain.py:{_ga}'})
     tools = sum(len(m.get('tools', [])) for m in modules.values())
     facts.append({'fact': f'{len(modules)} root Python modules, '
                           f'{tools} tool() schemas declared in code',
@@ -170,7 +197,12 @@ def search_code(query: str, root: Path = BASE, limit: int = 6) -> str:
     for fact in index['facts']:
         score = sum(t in fact['fact'].lower() for t in terms)
         if score:
-            scored.append((score + 6, f"FACT: {fact['fact']} [{fact['cite']}]"))
+            _fb = 6 if ('approval' in terms
+                        and 'approval gate' in fact['fact']) else 0
+            if 'allowlist' in terms and 'allowlist' in fact['fact']:
+                _fb += 8
+            scored.append((score + 6 + _fb,
+                           f"FACT: {fact['fact']} [{fact['cite']}]"))
     for name, info in index['modules'].items():
         hay = f"{name} {info['doc']}".lower()
         score = sum(t in hay for t in terms)
@@ -183,6 +215,12 @@ def search_code(query: str, root: Path = BASE, limit: int = 6) -> str:
                               ('api.py', 'onboarding.py') and
                               sym['name'] in ('needs_onboarding',
                                               'handle_message')) else 0
+                if 'approval' in terms and sym['name'] in (
+                        'execute', 'needs_approval', '_approval_args'):
+                    boost += 8
+                if 'approval' in terms and sym['name'] in (
+                        'gate', 'gate_offline'):
+                    boost -= 6
                 scored.append((s + 1 + boost,
                                _chunk(root, name, sym['line'])))
         for t_ in info['tools']:
@@ -193,7 +231,8 @@ def search_code(query: str, root: Path = BASE, limit: int = 6) -> str:
     # Direct evidence lines for behaviour questions (rate limit, auth…)
     behaviour = [t for t in terms if t in (
         'rate', 'limit', '429', 'auth', 'login', 'framework', 'flask',
-        'fastapi', 'header', 'security', 'guest', 'onboarding', 'face')]
+        'fastapi', 'header', 'security', 'guest', 'onboarding', 'face',
+        'approval', 'gate')]
     if behaviour:
         for name in index['modules']:
             for i, line in enumerate(
@@ -208,6 +247,12 @@ def search_code(query: str, root: Path = BASE, limit: int = 6) -> str:
                             score += 6
                         elif name not in ('api.py', 'onboarding.py'):
                             score -= 2
+                    if 'approval' in behaviour and (
+                            'central gate' in low
+                            or 'needs_approval' in low):
+                        score += 6
+                    if 'approval' in behaviour and name == 'evals.py':
+                        score -= 4
                     scored.append((score, _chunk(root, name, i, span=1)))
     scored.sort(key=lambda x: -x[0])
     seen, out = set(), []

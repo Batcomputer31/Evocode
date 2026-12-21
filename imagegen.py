@@ -7,6 +7,11 @@ one job, output into the existing workspace/images folder.
 """
 import os
 import re
+import warnings
+warnings.filterwarnings('ignore')
+os.environ.setdefault('TRANSFORMERS_VERBOSITY', 'error')
+os.environ.setdefault('HF_HUB_DISABLE_PROGRESS_BARS', '1')
+os.environ.setdefault('DIFFUSERS_VERBOSITY', 'error')
 import threading
 import time
 from pathlib import Path

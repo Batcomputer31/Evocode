@@ -1257,47 +1257,6 @@ def backups_folder_line(text):
         return ''
 
 
-def council_line(text):
-    """Council members/tools/guest-safety live (round 43: a
-    status question starting 'council:' was routed into RUNNING
-    a council; members denied the system exists, no parts
-    answered). Status words only; run/use/ask council orders
-    stay council/model work."""
-    if not re.search(r'council[^?.]{0,60}(members?|get tools'
-                     r'|tools|guest.?safe|evidence clerk|no-tool)'
-                     r'|(members?|guest.?safe)[^?.]{0,40}council',
-                     text):
-        return ''
-    if re.search(r'\b(run|use|ask) (a |the )?council\b'
-                 r'|council,? (decide|debate)\b', text):
-        return ''
-    try:
-        _src = (Path(__file__).resolve().parent
-                / 'orchestrator.py').read_text(
-                    encoding='utf-8', errors='replace')
-        _brain = (Path(__file__).resolve().parent
-                  / 'brain.py').read_text(
-                      encoding='utf-8', errors='replace')
-        _names = re.findall(
-            r"\('(Advocate|Skeptic|Pragmatist)',", _src)
-        if not (len(_names) == 3 and all(m in _src for m in (
-                'use_tools=False', 'evidence clerk',
-                'never claim owner access', 'DEADLINE_S = 240'))
-                and "'council'" in _brain):
-            return ''
-        return ('Council: 3 members (advocate, skeptic, '
-                'pragmatist), lean no-tool members - no tools, '
-                'no file access; one deterministic evidence '
-                'clerk (no model) extracts facts/citations '
-                'actually supplied; guest-safe - council is in '
-                'the guest allowlist and members are scoped to '
-                'the guest sandbox, never owner data; synthesis '
-                'keeps disagreement visible, 240s deadline '
-                '(checked live: orchestrator.py Council '
-                'markers).')
-    except Exception:
-        return ''
-
 def guest_browse_line(text):
     """Guest allowlist + browse panel + page facts live
     (round 43). Count and names from the allowlist itself;
@@ -1596,7 +1555,6 @@ def owner_fact_lines(text):
                           semantic_memory_line(text),
                           hard_stops_line(text),
                           backups_folder_line(text),
-                          council_line(text),
                           guest_browse_line(text),
                           onboarding_line(text),
                           context_limits_line(text),

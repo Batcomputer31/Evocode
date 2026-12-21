@@ -7,6 +7,8 @@ Never invents what it cannot see.
 """
 import base64
 import json
+import warnings
+warnings.filterwarnings('ignore')
 import mimetypes
 import os
 import shutil
