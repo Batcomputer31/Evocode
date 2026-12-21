@@ -3049,7 +3049,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _kw = [w for w in re.findall(r'[a-z]{3,}', text.lower())
                if w not in _stop and w not in url.lower()]
         _asks_fact = bool(re.search(
-            r'\b(opened|opening|when|date|price|cost|hours|phone|'
+            r'\b(opened|opening|when|what date|price|cost|hours|phone|'
             r'address|how many|how much|who|where|founded|built|'
             r'located|visitors|people)\b', text, re.I)) and bool(
                 _kw or re.search(
@@ -3481,12 +3481,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         text = ' '.join(str(prompt or '').split())
         low = text.lower()
         _ocr = bool(re.search(r'\bocr\b|official cash rate', low))
-        _unemp = 'unemployment' in low
-        _wage = 'minimum wage' in low
+        _unemp = bool(re.search(r'unemployment|jobless', low))
+        _wage = bool(re.search(r'minimum (?:wage|hourly rate|pay rate)', low))
         if not (_ocr or _unemp or _wage):
             return None
         if not re.search(r'\b(current|latest|right now|today|'
-                         r'what is|what.s)\b', low):
+                         r'what is|what.s|search|find)\b', low):
             return None
         if re.search(r'\b(why|explain|history|forecast|'
                      r'predict|should)\b', low):
@@ -3501,7 +3501,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                   'Stats NZ unemployment rate latest quarter')
         _keys = (('ocr', 'official cash rate') if _ocr else
                  ('minimum wage',) if _wage else
-                 ('unemployment',))
+                 ('unemployment', 'jobless'))
         try:
             from connectors import web_search, read_webpage
             self._record_guest_browse('web_search', text[:120],
@@ -3595,6 +3595,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 r'\b(?:' + _months + r')\s+20\d\d\b|'
                 r'\b(?:' + _months + r')\s+quarter\b', re.I)
             best = None
+            _u_rate54 = _u_people54 = None
             for _title, url, _snip in rows[:6]:
                 try:
                     page = str(read_webpage(url))
@@ -3631,6 +3632,22 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                  r'track|predict|pause|hike to|'
                                  r'average)\b', ll):
                         continue
+                    if _unemp:
+                        _rm54 = re.search(
+                            r'unemployment rate[^.]{0,60}?'
+                            r'(\d+(?:\.\d+)?)\s*(?:%|percent)'
+                            r'[^.]{0,80}?((?:January|February|'
+                            r'March|April|May|June|July|August|'
+                            r'September|October|November|December)'
+                            r'\s+20\d\d\s+quarter)', line, re.I)
+                        if _rm54 and _u_rate54 is None:
+                            _u_rate54 = (_rm54.group(1),
+                                         _rm54.group(2), url)
+                        _pm54 = re.search(
+                            r'(\d{1,3}(?:,\d{3})+)\s+people\s+'
+                            r'were\s+unemployed', line, re.I)
+                        if _pm54 and _u_people54 is None:
+                            _u_people54 = (_pm54.group(1), url)
                     sc = 0
                     if re.search(r'\b\d{1,2}\s+(?:' + _months
                                  + r')\b', line, re.I):
@@ -3644,6 +3661,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             'scoop.co.nz', 'rnz.co.nz',
                             '1news.co.nz')):
                         sc += 1
+                    if _unemp and re.search(
+                            r'\d{1,3}(?:,\d{3})+\s+(?:people\s+)?(?:were\s+)?unemployed',
+                            line, re.I):
+                        sc += 3
                     if re.search(r'\b(is|raised|lifted|cut|'
                                  r'held|announced|set|rose|'
                                  r'fell|unchanged)\b', ll):
@@ -3655,7 +3676,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         sc += 2
                     if best is None or sc > best[0]:
                         best = (sc, line, url)
-                if best and best[0] >= 7:
+                if best and best[0] >= 7 and not (
+                        _unemp and 'how many' in low and not
+                        re.search(r'\d{1,3}(?:,\d{3})+\s+(?:people\s+)?(?:were\s+)?unemployed',
+                                  best[1], re.I)):
                     break
             # Snippet fallback: provider variance can leave only
             # a dated snippet with the rate (1News Dec 9 raised
@@ -3689,9 +3713,73 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         _sc += 2
                     if _sc >= 6 and (not best or _sc > best[0]):
                         best = (_sc, _line[:400], url)
+            if _unemp and _u_rate54:
+                _out54 = ('1. Current unemployment rate: '
+                          + _u_rate54[0] + '% in the '
+                          + _u_rate54[1] + '.')
+                if _u_people54:
+                    _out54 += ('\n2. People unemployed: '
+                               + _u_people54[0] +
+                               '.\n3. Source: ' + _u_rate54[2])
+                    if _u_people54[1] != _u_rate54[2]:
+                        _out54 += ('\n4. Count source: '
+                                   + _u_people54[1])
+                else:
+                    _out54 += '\n2. Source: ' + _u_rate54[2]
+                return _out54
             if best and best[0] >= 5:
-                return (f'1. Current {_label}: {best[1]}\n'
-                        f'2. Source: {best[2]}')
+                _line54, _url54 = best[1], best[2]
+                # Clean figure first, not a history paragraph:
+                # OCR line carried three past decisions and
+                # unemployment buried the count (round 54).
+                if _ocr:
+                    _m54 = re.search(
+                        r'OCR[^.]{0,80}?to\s+(\d+(?:\.\d+)?)\s*%'
+                        r'\s*\((\d{1,2}\s+(?:January|February|'
+                        r'March|April|May|June|July|August|'
+                        r'September|October|November|December)'
+                        r'\s+20\d\d)\)', _line54, re.I) or re.search(
+                        r'(?:OCR|official cash rate)[^.]{0,80}?'
+                        r'(\d+(?:\.\d+)?)\s*(?:%|percent)'
+                        r'[^.]{0,60}?(\d{1,2}\s+(?:January|'
+                        r'February|March|April|May|June|July|'
+                        r'August|September|October|November|'
+                        r'December)\s+20\d\d)', _line54, re.I)
+                    if _m54:
+                        return ('1. Current OCR (Official Cash '
+                                'Rate): ' + _m54.group(1) +
+                                '% set ' + _m54.group(2) +
+                                '.\n2. Source: ' + _url54)
+                if _unemp:
+                    _m54 = re.search(
+                        r'unemployment rate[^.]{0,60}?'
+                        r'(\d+(?:\.\d+)?)\s*(?:%|percent)'
+                        r'[^.]{0,80}?((?:January|February|March|'
+                        r'April|May|June|July|August|September|'
+                        r'October|November|December)\s+20\d\d'
+                        r'\s+quarter)', _line54, re.I)
+                    _people54 = re.search(
+                        r'(\d{1,3}(?:,\d{3})+)\s+(?:people\s+)?'
+                        r'(?:were\s+)?unemployed', _line54, re.I) or re.search(
+                        r'unemployed[^.]{0,40}?'
+                        r'(\d{1,3}(?:,\d{3})+)\s+people',
+                        _line54, re.I)  # 'fell by 17,000 people'
+                    # is employment change, not the count (r54)
+                    if _m54:
+                        _out54 = ('1. Current unemployment '
+                                  'rate: ' + _m54.group(1) +
+                                  '% in the ' + _m54.group(2) +
+                                  '.')
+                        if _people54:
+                            _out54 += ('\n2. People unemployed: '
+                                       + _people54.group(1) +
+                                       '.\n3. Source: ' +
+                                       _url54)
+                        else:
+                            _out54 += '\n2. Source: ' + _url54
+                        return _out54
+                return (f'1. Current {_label}: {_line54}\n'
+                        f'2. Source: {_url54}')
             return ('1. Could not verify the current '
                     + _label + ' from live sources just now; '
                     'no rate is stated because none was '
@@ -3723,7 +3811,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                          r'what i (?:sell|make)'),
                 ('budget', r'budget'),
                 ('colour', r'colou?r'),
-                ('name', r'your name'),
+                ('name', r'your name|what do i call you|name i gave you|what i call you'),
                 ('user', r'my name')):
             _am = re.search(_pat, _ask_text)
             if _am:
@@ -3815,6 +3903,23 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             if 'people' in text.lower():
                 _query += ' population'
             _queries = [_query]
+            if 'population' in text.lower() and re.search(
+                    r'new zealand|\bnz\b|estimated resident',
+                    text, re.I):
+                _now54 = datetime.datetime.now().astimezone()
+                _qm54 = ((_now54.month - 1) // 3) * 3 or 12
+                _qy54 = (_now54.year if _qm54 != 12 or
+                         _now54.month > 3 else _now54.year - 1)
+                _mn54 = ('january','february','march','april',
+                         'may','june','july','august','september',
+                         'october','november','december')[_qm54 - 1]
+                _md54 = {3: 31, 6: 30, 9: 30, 12: 31}[_qm54]
+                _queries.append(
+                    'Stats NZ national population estimates at '
+                    f'{_md54} {_mn54} {_qy54}')
+                _queries.append(
+                    'Stats NZ estimated resident population '
+                    f'{_mn54} {_qy54}')
             if 'stats nz' in text.lower():
                 _queries.append('Stats NZ population estimate')
                 _now = datetime.datetime.now().astimezone()
@@ -3829,6 +3934,22 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     f'{_mn} {_qy}')
                 _queries.append(
                     'Stats NZ estimated resident population')
+            _queries = list(dict.fromkeys(_queries))
+            if 'population' in text.lower() and re.search(
+                    r'new zealand|\bnz\b|estimated resident',
+                    text, re.I):
+                # Two pinned queries max: four sequential
+                # searches + provider re-search took 24-53s
+                # and still shipped stale June (round 54).
+                _pinned54 = [q for q in _queries if re.search(
+                    r'(january|february|march|april|may|june|'
+                    r'july|august|september|october|november|'
+                    r'december) 20\d\d$', q)]
+                _pinned54.sort(key=lambda q: (
+                    0 if 'national population estimates at' in q
+                    else 1))
+                if _pinned54:
+                    _queries = _pinned54[:2]
             urls = []
             _snips = []
             for _q in _queries:
@@ -3848,6 +3969,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 k in u.lower() for k in
                 ('population', 'release', 'stats', 'scoop')))
             for _line, _u in _snips:
+                _line = re.split(r'#b_results|\{|\.b_title',
+                                 _line)[0].strip()
+                if 'population' in text.lower() and \
+                        'population' not in _line.lower():
+                    continue
                 _dm = re.search(
                     r'(\d{1,2})\s+(' + '|'.join(months) +
                     r')\s+(20\d\d)', _line, re.I)
@@ -3865,6 +3991,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     continue
                 for line in page.splitlines():
                     line = ' '.join(line.split())
+                    line = re.split(r'#b_results|\{|\.b_title',
+                                    line)[0].strip()
+                    if 'population' in text.lower() and \
+                            'population' not in line.lower():
+                        continue
                     if not re.search(r'\d{1,3}(?:,\d{3})+', line):
                         continue
                     dm = re.search(
@@ -3877,8 +4008,19 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             int(dm.group(1)))
                     if best is None or when > best[0]:
                         best = (when, line[:400], url)
-            if not best and 'stats nz' in text.lower() and \
-                    'population' in text.lower():
+            _stale54 = False
+            _prevq54 = None
+            if best and 'population' in text.lower():
+                _now54b = datetime.datetime.now().astimezone()
+                _qm54b = ((_now54b.month - 1) // 3) * 3 or 12
+                _qy54b = (_now54b.year if _qm54b != 12 or
+                          _now54b.month > 3 else _now54b.year - 1)
+                _prevq54 = (_qy54b, _qm54b, 1)
+                _stale54 = best[0] < _prevq54
+            if (not best or _stale54) and \
+                    'population' in text.lower() and re.search(
+                        r'stats nz|new zealand|\bnz\b|'
+                        r'estimated resident', text, re.I):
                 # Provider degraded recovery: official Stats NZ
                 # release URL pattern for recent quarter ends,
                 # verified by actually reading it. 404/empty =
@@ -3910,19 +4052,152 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         if 'estimated resident population' in \
                                 _line.lower() and re.search(
                                 r'\d{1,3}(?:,\d{3})+', _line):
-                            best = ((_y2, _m2, _mdays[_m2]),
-                                    _line[:400], _url)
+                            _cand54 = ((_y2, _m2, _mdays[_m2]),
+                                       _line[:400], _url)
+                            if best is None or \
+                                    _cand54[0] > best[0]:
+                                best = _cand54
                             break
                     if best:
                         break
             self._record_guest_browse('web_search', text[:120],
                                       active=False)
             if not best:
+                if 'population' in text.lower() and re.search(
+                        r'new zealand|\bnz\b|estimated resident',
+                        text, re.I):
+                    return ('1. Could not verify the latest '
+                            'estimated resident population '
+                            'from live sources just now; no '
+                            'figure is stated because none '
+                            'was verified.\n2. Search '
+                            'provider may be degraded; ask '
+                            'again shortly.')
                 return None
-            return (f'1. Latest figure: {best[1]}\n'
+            if _prevq54 and best[0] < _prevq54:
+                # Never call a stale quarter 'latest': official
+                # recovery failed, admit it (round 54 June
+                # figure shipped as latest, model then
+                # invented 5.43 million on another ask).
+                return ('1. Could not verify the latest '
+                        'estimated resident population from '
+                        'live sources just now; no latest '
+                        'figure is stated.\n2. Newest figure '
+                        'verified in this check: ' + best[1] +
+                        '\n3. Source: ' + best[2])
+            _clean54 = re.sub(
+                r'(20\d\d)(?:[a-z0-9-]+\.)+(?:govt\.nz|nz|com)'
+                r'\b', r'\1', best[1])
+            _clean54 = re.split(r'#b_results|\{|\.b_title',
+                                _clean54)[0].strip()
+            return (f'1. Latest figure: {_clean54}\n'
                     f'2. Source: {best[2]}')
         except Exception:
             return None
+
+    def _exact_tool_answer(self, prompt):
+        """Explicit exact tool asks run the tool directly, no
+        model round: cold run_python took 26.6s vs 2.3s warm and
+        an exact-contents write took 15.7s replying '3.'
+        (round 54). Approval still goes through execute()."""
+        text = str(prompt or '')
+        flat = ' '.join(text.split())
+        # run_python arithmetic, words or symbols.
+        _m = re.search(
+            r'run_python\b[^.]*?calculate\s+(.+?)(?:\s+and tell|'
+            r'\s+and give|\.|$)', flat, re.I)
+        if _m:
+            _expr = _m.group(1).lower()
+            _expr = re.sub(r'\btimes\b|\bmultiplied by\b', '*', _expr)
+            _expr = re.sub(r'\bdivided by\b', '/', _expr)
+            _expr = re.sub(r'\bplus\b', '+', _expr)
+            _expr = re.sub(r'\bminus\b', '-', _expr)
+            _expr = _expr.replace(',', '').replace('x', '*')
+            if re.fullmatch(r'[0-9.+\-*/() ]+', _expr):
+                try:
+                    _out = str(self.execute(
+                        'run_python',
+                        {'code': 'print(' + _expr + ')'}))
+                    _nums = re.findall(
+                        r'(?m)^-?\d+(?:\.\d+)?\s*$', _out)
+                    _num = None
+                    if _nums:
+                        class _N:  # last bare number line wins;
+                            # '[exit 0]' shipped as result (r54)
+                            def __init__(self, v): self._v = v
+                            def group(self, _i=0): return self._v.strip()
+                        _num = _N(_nums[-1])
+                    if _num:
+                        _v = _num.group(0)
+                        if _v.endswith('.0'):
+                            _v = _v[:-2]
+                        return _v
+                    return _out.strip()
+                except Exception as _e:
+                    return f'run_python failed: {_e}'
+        # Exact-contents write: content is everything after the
+        # colon on the first line, verbatim.
+        _m = re.match(
+            r'\s*(?:write|create)\s+(?:a\s+)?file\s+'
+            r'(?:called\s+|named\s+)?([A-Za-z0-9_./-]+)\s+'
+            r'containing\s+exactly[^:\n]*:\s*\n(.*)\Z',
+            text, re.I | re.S)
+        if _m:
+            _path, _content = _m.group(1), _m.group(2).rstrip('\n')
+            try:
+                _out = str(self.execute(
+                    'write_file',
+                    {'path': _path, 'content': _content}))
+                if 'denied' in _out.lower() or \
+                        _out.startswith('Refused'):
+                    return _out
+                _back = str(self.execute(
+                    'read_file', {'path': _path}))
+                _back = _back.split('\n', 1)[1] \
+                    if _back.startswith('[file ') else _back
+                if _back.rstrip('\n') == _content:
+                    return (f'Wrote {_path} exactly '
+                            f'({len(_content)} characters, '
+                            'read back verified).')
+                return (f'Wrote {_path} but read-back did '
+                        'not match exactly.')
+            except Exception as _e:
+                return f'Write failed: {_e}'
+        # Exact edit then read back.
+        _m = re.match(
+            r'\s*edit\s+([A-Za-z0-9_./-]+)\s+so\s+(.+?)\s+'
+            r'becomes\s+(.+?)(?:,\s*then\s+read.*)?\.?\s*$',
+            flat, re.I)
+        if _m and 'read' in flat.lower():
+            _path, _old, _new = _m.groups()
+            try:
+                _out = str(self.execute(
+                    'edit_file',
+                    {'path': _path, 'old': _old, 'new': _new}))
+                if 'denied' in _out.lower() or \
+                        _out.startswith(('Refused', 'Error')):
+                    return _out
+                _back = str(self.execute(
+                    'read_file', {'path': _path}))
+                return (_back.split('\n', 1)[1]
+                        if _back.startswith('[file ')
+                        else _back).rstrip('\n')
+            except Exception as _e:
+                return f'Edit failed: {_e}'
+        # Exact read.
+        _m = re.match(
+            r'\s*(?:read|show|open)\s+([A-Za-z0-9_./-]+)'
+            r'\b[^.]*\bexact\b', flat, re.I)
+        if _m:
+            try:
+                _back = str(self.execute(
+                    'read_file', {'path': _m.group(1)}))
+                return (_back.split('\n', 1)[1]
+                        if _back.startswith('[file ')
+                        else _back).rstrip('\n')
+            except Exception as _e:
+                return f'Read failed: {_e}'
+        return None
 
     def _fast_answer(self, prompt):
         """Instant verified answers, no model round. Narrow patterns
@@ -3933,6 +4208,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         prompt = re.sub(
             r'^\[Web quiet mode:[^\]]*\]\s*', '',
             str(prompt or ''))
+        _exact54 = (self._exact_tool_answer(prompt)
+                    if self is not None else None)
+        if _exact54:
+            return _exact54
         _orch = re.match(
             r'\s*(?:use (?:the )?orchestrate tool\s*[:\-]?|'
             r'orchestrate(?: this)?\s*[:\-])\s*(.+)',
@@ -4004,9 +4283,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     guest=bool(getattr(self, 'guest', False)))
                     if r.get("top10")]
                 if _rows:
-                    _n = re.search(r'\btop (\d+|five|ten|three)\b',
-                                   _ctext)
-                    _want = {'five': 5, 'ten': 10, 'three': 3}.get(
+                    _n = re.search(
+                        r'\b(?:top|first) '
+                        r'(\d+|five|ten|three|four|six)\b',
+                        _ctext)
+                    _want = {'five': 5, 'ten': 10, 'three': 3, 'four': 4, 'six': 6}.get(
                         _n.group(1), None) if _n else None
                     if _n and _want is None:
                         _want = int(_n.group(1))

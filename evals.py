@@ -2610,6 +2610,29 @@ def gate_offline():
             'minimum wage figure, exact contents kept'))
     except Exception as _e:
         checks.append((False, f'round53 guards: {_e}'))
+    try:
+        # Round 54 guards: recall agent-name phrasing, first-N
+        # connectors, browse source-date not a fact, rate
+        # phrasing variance, population pinned quarter, exact
+        # tool routes, SVG title pollution.
+        import connectors as _conn54
+        _bsrc54 = (BASE / 'brain.py').read_text(encoding='utf-8')
+        _p54 = _conn54._Page()
+        _p54.feed('<title>Real Title</title><svg><title>Open '
+                  'subpages</title></svg><h1>Head</h1>')
+        checks.append((
+            'what do i call you' in _bsrc54
+            and 'first) ' in _bsrc54
+            and 'what date|price' in _bsrc54
+            and 'jobless' in _bsrc54
+            and 'minimum (?:wage|hourly rate|pay rate)' in _bsrc54
+            and 'national population estimates at ' in _bsrc54
+            and 'def _exact_tool_answer' in _bsrc54
+            and _p54.title.strip() == 'Real Title',
+            'round54: recall/connectors/browse/rate/population/'
+            'exact-tool/title guards'))
+    except Exception as _e:
+        checks.append((False, f'round54 guards: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

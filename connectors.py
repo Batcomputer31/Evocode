@@ -1074,15 +1074,17 @@ class _Page(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.parts, self.title, self.skip, self.in_title = [], '', 0, False
+        self.title_done = False
         self.heading, self.in_h1 = '', False
     def handle_starttag(self, tag, attrs):
         if tag in self.SKIP: self.skip += 1
-        elif tag == 'title': self.in_title = True
+        elif tag == 'title' and not self.skip and not self.title_done: self.in_title = True
         elif tag == 'h1' and not self.heading: self.in_h1 = True
         elif tag in self.BREAK: self.parts.append('\n')
     def handle_endtag(self, tag):
         if tag in self.SKIP: self.skip = max(0, self.skip - 1)
-        elif tag == 'title': self.in_title = False
+        elif tag == 'title' and self.in_title:
+            self.in_title = False; self.title_done = True
         elif tag == 'h1': self.in_h1 = False
         elif tag in self.BREAK: self.parts.append('\n')
     def handle_data(self, d):
