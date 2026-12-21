@@ -1550,6 +1550,37 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
     # fragment alone dropped those parts (guest loop 21 Dec).
     if re.search(r'\b(sell|budget|remember|confirm what|what do i|'
                  r'how much|when|where|why)\b', text):
+        # Stated-facts recall: product + budget stated in this
+        # prompt, colour/name from profile. Model invented all
+        # four (kawakawa balm -> salve/$938.50/olive/Waitaha,
+        # round 48), so extract exactly or fall through.
+        _raw = ' '.join(str(prompt or '').split())
+        _prod = re.search(
+            r'\bI (?:sell|make|bake|grow|build)\s+'
+            r'([A-Za-z][A-Za-z \-]{1,40}?)(?:,|\.| and my| budget)',
+            _raw, re.I)
+        _bud = re.search(r'budget[^$\d]{0,12}\$([\d,]+(?:\.\d{2})?)',
+                         _raw, re.I)
+        _asks = []
+        if re.search(r'what do i (sell|make)|what i (sell|make)',
+                     text):
+            _asks.append(('prod', _prod.group(1).strip()
+                          if _prod else None))
+        if 'budget' in text:
+            _asks.append(('budget', '$' + _bud.group(1)
+                          if _bud else None))
+        if re.search(r'colou?r', text):
+            _asks.append(('colour', theme or None))
+        if re.search(r'your name', text):
+            _asks.append(('name', agent_name
+                          if agent_name and agent_name != 'EVO'
+                          else 'Evo'))
+        if _asks and all(v for _k, v in _asks):
+            _label = {'prod': 'You make/sell', 'budget': 'Budget',
+                      'colour': 'Colour', 'name': 'My name'}
+            return '\n'.join(
+                f'{i}. {_label[k]}: {v}'
+                for i, (k, v) in enumerate(_asks, 1))
         return None
     # Guest identity facts (chosen agent name, what to call them,
     # colour theme) are profile facts, never model guesses: a model
@@ -3128,6 +3159,21 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             guest=bool(getattr(self, 'guest', False)))
                     except Exception:
                         return None
+        # Tor/VPN status is a 0.05s live check; routing it through
+        # model rounds made it 96s (round 47). Owner only: guests
+        # never see route controls. Status asks only, on/off
+        # orders still go through the approval-gated tools.
+        if not getattr(self, 'guest', False) and len(_ctext) <= 120 \
+                and not re.search(r'\b(turn|switch|enable|disable|'
+                                  r'start|stop|connect)\b', _ctext):
+            if re.search(r'\b(tor|vpn)\b.*\b(status|on|off|route|'
+                         r'running|whereami)\b|\b(status|route)\b.*'
+                         r'\b(tor|vpn)\b|whereami', _ctext):
+                try:
+                    import vpn as _vpn_fast
+                    return _vpn_fast.status()
+                except Exception:
+                    pass
         if getattr(self, 'guest', False):
             return None
         _shell = safe_shell_answer(prompt, getattr(self, 'workspace', None))
@@ -4013,6 +4059,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _search_calls = 0
         _read_calls = 0
         _budget_blocks = 0
+        _search_errors = 0
         _force_final = False
         _research_q_turn = bool(re.search(
             r'\b(research|compare|look up|find out|treaty|history of|'
@@ -4236,6 +4283,20 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         self.messages.append({'role': 'user',
                                               'content': _retry})
                         continue
+                    if _retry:
+                        # Retries exhausted and the reply still
+                        # answers a previous topic (Zqxville
+                        # population shipped the petrol answer,
+                        # round 48). Never ship stale: admit
+                        # plainly against the latest question.
+                        final = ('I could not verify that from '
+                                 'live sources this turn, so I '
+                                 'will not guess. Latest question: '
+                                 + str(prompt)[:200])
+                        self.messages[-1] = {'role': 'assistant',
+                                             'content': final}
+                        self.emit('final', final)
+                        return
                     if (_missing_retries < 3 and re.search(
                             r'exact (number|figure)|how many people',
                             prompt, re.I)
@@ -4368,6 +4429,20 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         raise
                     except Exception as e:
                         result = f'Error: {e}'
+                    if name in ('web_search', 'browser_search') \
+                            and isinstance(result, str) \
+                            and result.startswith('ERROR: web search'):
+                        # Provider degraded: two failed searches =
+                        # admit, don't burn minutes re-searching
+                        # (invented-town guest turn >150s, round 48).
+                        _search_errors += 1
+                        if _search_errors >= 2:
+                            _force_final = True
+                            result += ('\nSearch provider is '
+                                       'degraded. Answer now: say '
+                                       'plainly it could not be '
+                                       'verified / appears not to '
+                                       'exist. Never invent.')
                     self.messages.append({'role': 'tool', 'tool_call_id': call['id'], 'content': _cap(result, 6000) if isinstance(result, str) else result})
                     self.emit('result', result)
                     if isinstance(result, ApprovalDenied) and _research_q_turn \

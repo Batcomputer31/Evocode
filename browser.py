@@ -1462,9 +1462,19 @@ def browser_run(name, args, ws):
         elif name == 'browser_click':
             def f(page):
                 p = page(); loc = _b_loc(p, args['target'])
-                # Sticky headers/overlays intercept real clicks on
-                # news sites (RNZ round 46): scroll, short-timeout
-                # click, then DOM click, then link navigation.
+                # Headline click stayed on RNZ home (round 47):
+                # the click landed but did not navigate (overlay/
+                # JS handler swallowed it) and nothing forced the
+                # link. Capture href + URL first; if the URL did
+                # not move and a real href exists, navigate to it.
+                before = p.url
+                href = None
+                try:
+                    href = loc.evaluate(
+                        "e => { const a = e.closest('a[href]');"
+                        " return a ? a.href : null; }")
+                except Exception:
+                    pass
                 try:
                     loc.scroll_into_view_if_needed(timeout=5000)
                 except Exception:
@@ -1472,24 +1482,24 @@ def browser_run(name, args, ws):
                 try:
                     loc.click(timeout=6000)
                 except Exception:
-                    href = None
                     try:
-                        href = loc.evaluate(
-                            "e => { const a = e.closest('a[href]');"
-                            " const h = a ? a.href : null;"
-                            " e.click(); return h; }")
+                        loc.evaluate("e => e.click()")
                     except Exception:
                         pass
-                    _b_settle(p)
-                    if href and p.url == href:
-                        pass
-                    elif href:
-                        try:
-                            p.goto(href, wait_until='domcontentloaded')
-                        except Exception:
-                            pass
                 q = page(); _b_settle(q)
-                return 'Clicked %s. Now at %s' % (args['target'], q.url)
+                if q.url == before and href and href != before \
+                        and href.startswith('http'):
+                    try:
+                        q.goto(href, wait_until='domcontentloaded')
+                        _b_check_url(q.url); _b_settle(q)
+                    except Exception:
+                        pass
+                if q.url == before:
+                    return ('Clicked %s but the page did not '
+                            'navigate. Still at %s | %s'
+                            % (args['target'], q.url, q.title()))
+                return 'Clicked %s. Now at %s | %s' % (
+                    args['target'], q.url, q.title())
         elif name == 'browser_type':
             def f(page):
                 p = page(); loc = _b_loc(p, args['target'])

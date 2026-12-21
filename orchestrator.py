@@ -20,6 +20,16 @@ class Orchestrator:
         self.agent = agent
 
     def plan(self, task: str) -> list[str]:
+        # Obvious multi-part tasks split deterministically: the
+        # plan model round + synthesis round were most of the
+        # 184s orchestrate outlier (round 47).
+        _parts = [x.strip() for x in re.split(
+            r'(?:;|\band then\b|\n|(?<=\.)\s+(?=[A-Z]))', task)
+            if len(x.strip()) > 8]
+        _parts = list(dict.fromkeys(
+            ' '.join(x.lower().split()) for x in _parts))
+        if 2 <= len(_parts) <= 4:
+            return _parts
         try:
             msg = self.agent.chat([
                 {'role': 'system', 'content': 'You split a task into 2-4 independent subtasks that can run in parallel. Reply ONLY a JSON list of short subtask strings.'},
@@ -107,6 +117,12 @@ class Orchestrator:
         for t in threads: t.join(timeout=900)
         merged = '\n\n'.join(results.get(i, f'[subtask {i}] still running/timed out')
                               for i in range(len(subtasks)))
+        # Short clean results ship verbatim numbered: a synthesis
+        # model round adds ~20s and can only distort exact facts.
+        if len(merged) <= 4000 and 'FAILED' not in merged \
+                and 'timed out' not in merged:
+            return '\n'.join(
+                f'{i}. {results[i]}' for i in range(len(subtasks)))
         try:
             msg = self.agent.chat([
                 {'role': 'system', 'content': 'You are EVO. Overview/synthesis of Task Agent results for Bat: one short outcome, every concrete fact/proof, flag failures, no code dumps, no extra labels.'},

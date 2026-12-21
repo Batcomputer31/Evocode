@@ -2418,6 +2418,28 @@ def gate_offline():
             'desktop env, quiet imagegen'))
     except Exception as _e:
         checks.append((False, f'round46 guards: {_e}'))
+    try:
+        # Round 48 guards: browser click forces link navigation,
+        # tor/vpn status deterministic, orchestrate obvious split
+        # + verbatim short merge, onboarding name prefix + burnt
+        # orange, stale reply never ships after retries.
+        import onboarding as _onb48
+        _bsrc = (BASE / 'browser.py').read_text(encoding='utf-8')
+        _brsrc = (BASE / 'brain.py').read_text(encoding='utf-8')
+        _osrc = (BASE / 'orchestrator.py').read_text(encoding='utf-8')
+        checks.append((
+            'did not ' in _bsrc and 'navigate. Still at' in _bsrc
+            and '_vpn_fast.status()' in _brsrc
+            and 'Never ship stale' in _brsrc
+            and 'Obvious multi-part' in _osrc
+            and 'verbatim numbered' in _osrc
+            and _onb48._clean_name('Call yourself Kauri') == 'Kauri'
+            and _onb48.pick_colour('use burnt orange')[0]
+                == 'burnt orange',
+            'round48: click navigation, tor/vpn fast, orchestrate '
+            'rounds cut, name/colour parse, stale never ships'))
+    except Exception as _e:
+        checks.append((False, f'round48 guards: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

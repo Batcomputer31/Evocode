@@ -86,6 +86,7 @@ MULTI_COLOURS = {
     'dark green': '#14532d', 'light blue': '#8ec9e8',
     'sage green': '#8aa87a', 'bottle green': '#0f5132',
     'navy blue': '#1e3a6e', 'dusty pink': '#c99aa6',
+    'burnt orange': '#cc5500', 'electric blue': '#2979ff',
 }
 
 
@@ -123,7 +124,9 @@ def pick_colour(text):
     return None, ''
 _SKIP_WORDS = {'skip', 'pass', 'no', 'nope', 'rather not', 'prefer not to say'}
 _NAME_PREFIX = re.compile(
-    r"^(?:i'?m|i am|my name is|call me|it'?s|this is)\s+", re.I)
+    r"^(?:i'?m|i am|my name is|call me|it'?s|this is|"
+    r"call yourself|name yourself|your name is|you are|"
+    r"you'?re|be called|go by)\s+", re.I)
 
 
 def _clean_name(text, limit=40):
