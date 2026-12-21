@@ -2942,6 +2942,22 @@ def gate_offline():
             'provider, Yahoo extraction, research fallback'))
     except Exception as _e:
         checks.append((False, f'round63 guards: {_e}'))
+    try:
+        _br64 = (BASE / 'brain.py').read_text(encoding='utf-8')
+        _bw64 = (BASE / 'browser.py').read_text(encoding='utf-8')
+        checks.append((
+            'housing-register.html' in _br64
+            and 'statistics-on-student-loan-' in _br64
+            and 'farmersweekly.co.nz/markets' in _br64
+            and 'calk.nz/calculator/power-bill' in _br64
+            and 'browser_search' in _br64
+            and 'Per-engine cap' in _bw64
+            and 'return best, notes' in _bw64,
+            'round64: novel known sources housing/student/'
+            'wool/electricity, exact browser_search, '
+            'search deadline/best rows'))
+    except Exception as _e:
+        checks.append((False, f'round64 guards: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

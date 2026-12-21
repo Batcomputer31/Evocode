@@ -1360,14 +1360,19 @@ def _browser_search_page(page, query, deadline_s=28):
     (rows, engine_notes). Rows are [title, url, snippet]."""
     started = time.time()
     notes = []
+    best = []
     for engine, base in _SEARCH_ENGINES:
-        if time.time() - started > deadline_s:
+        remaining = deadline_s - (time.time() - started)
+        if remaining <= 2:
             notes.append(engine + ': skipped (deadline)')
             break
         try:
+            # Per-engine cap inside the overall deadline: one
+            # hanging engine (DDG abort) burned 20s+ and the
+            # whole search ran past a minute (round 64).
             page.goto(base + urllib.parse.quote_plus(query),
                       wait_until='domcontentloaded',
-                      timeout=20000)
+                      timeout=int(min(9000, remaining * 1000)))
             try:
                 page.wait_for_load_state('networkidle',
                                          timeout=2500)
@@ -1395,18 +1400,19 @@ def _browser_search_page(page, query, deadline_s=28):
             rel = _search_rows_relevant(fixed, query)
             notes.append(f'{engine}: {len(rel)} relevant/'
                          f'{len(fixed)} rows')
+            if len(rel) > len(best):
+                best = rel
             if len(rel) >= 3:
                 return rel, notes
-            if rel and engine == _SEARCH_ENGINES[-1][0]:
-                return rel, notes
-            if rel:
-                # Keep best-so-far, try next engine for more.
-                best = rel
-                if len(best) >= 2:
-                    return best, notes
+            if len(best) >= 2:
+                return best, notes
+            # One relevant row from Yahoo is better than
+            # burning the deadline on captcha engines.
+            if best and time.time() - started > deadline_s / 2:
+                return best, notes
         except Exception as e:
             notes.append(f'{engine}: {type(e).__name__}')
-    return [], notes
+    return best, notes
 
 def guest_browser_search(invite, workspace, query):
     """Our own search provider: the guest's isolated browser
