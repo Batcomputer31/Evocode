@@ -77,6 +77,7 @@ THEME_COLOURS = {
     'slate': '#5a6a7a', 'bronze': '#a8763a', 'copper': '#b56a3a',
     'lilac': '#b89ad6', 'mauve': '#a87a9a', 'ochre': '#c48a1c',
     'terracotta': '#c46a4f', 'mustard': '#c8a81c', 'denim': '#3a5a8a',
+    'sienna': '#a0522d',
 }
 MULTI_COLOURS = {
     'dark blue': '#1e3a6e', 'sky blue': '#5aa7d6',
@@ -87,6 +88,7 @@ MULTI_COLOURS = {
     'sage green': '#8aa87a', 'bottle green': '#0f5132',
     'navy blue': '#1e3a6e', 'dusty pink': '#c99aa6',
     'burnt orange': '#cc5500', 'electric blue': '#2979ff',
+    'burnt sienna': '#e97451', 'powder blue': '#b0e0e6',
 }
 
 
@@ -275,9 +277,11 @@ def handle_message(workspace, text):
                     "teal, anything. What colour would you "
                     "like?")
         if colour is None and pick and pick not in _SKIP_WORDS:
-            # Any single colour word works: the UI generates the
-            # theme dynamically from it.
-            colour = pick.split()[-1]
+            # Any colour name works, multiword included: the UI
+            # generates the theme dynamically from it. Keeping
+            # only the last word shortened 'burnt sienna' to
+            # 'sienna' and 'powder blue' to 'blue' (round 57).
+            colour = pick
         colour = colour or 'green'
         profile['theme_colour'] = colour
         if hexv:

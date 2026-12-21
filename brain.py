@@ -528,7 +528,9 @@ def _stale_topic_retry(prompt, text, history_texts):
     stop = {'what','when','where','which','with','from','that','this',
             'give','exact','source','date','current','latest','check',
             'information','research','numbered','parts','please',
-            'only','give','detail','prove','true','false','heard'}
+            'only','give','detail','prove','true','false','heard',
+            'figure','period','year','available','zealand','month',
+            'quarter','people','many','much','there','their'}
     kw = {w for w in re.findall(r'[a-z]{4,}', p) if w not in stop}
     twords = set(re.findall(r'[a-z]{4,}', t))
     overlap = len(kw & twords)
@@ -542,6 +544,10 @@ def _stale_topic_retry(prompt, text, history_texts):
                if w not in stop and w not in kw}
     topic_stale = (len(hist_kw & twords) >= 3 and overlap < 2
                    and len(t) > 120)
+    _norm = lambda x: ' '.join(str(x or '').lower().split())
+    if len(t) > 80 and _norm(text) in [_norm(h) for h in
+                                       (history_texts or [])]:
+        topic_stale = True  # verbatim repeat of a previous reply
     if not url_stale and not topic_stale:
         return None
     if url_stale and kw and overlap >= 2 and not topic_stale:
@@ -3533,21 +3539,33 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         and named as the source actually read."""
         text = ' '.join(str(prompt or '').split())
         low = text.lower()
-        _ocr = bool(re.search(r'\bocr\b|official cash rate', low))
+        _ocr = bool(re.search(
+            r'\bocr\b|official cash rate|'
+            r'(?:reserve bank|rbnz)[^.]{0,40}policy rate|'
+            r'policy rate[^.]{0,40}(?:reserve bank|rbnz|'
+            r'new zealand)', low))
         _unemp = bool(re.search(
             r'unemployment|jobless|were unemployed|'
             r'share of .*workers', low))
         _wage = bool(re.search(
             r'minimum (?:hourly )?(?:wage|rate|pay)|'
-            r'lowest adult hourly pay|adult minimum hourly wage', low))
+            r'lowest (?:legal )?(?:adult )?(?:hourly )?'
+            r'(?:pay|wage|rate)|legal minimum (?:hourly )?'
+            r'(?:pay|wage)|hourly pay floor|'
+            r'minimum pay per hour|adult minimum hourly wage', low))
         _infl = bool(re.search(
             r'\binflation\b|consumers price index|\bcpi\b|'
-            r'how fast prices (?:rose|rise|rising)|prices rose', low))
+            r'how (?:fast|quickly) (?:are )?prices|'
+            r'prices (?:are )?(?:climbing|rising|going up|'
+            r'increasing|rose)|everyday prices|'
+            r'cost of living (?:rising|increase|rate|climbing)',
+            low))
         if not (_ocr or _unemp or _wage or _infl):
             return None
         if not re.search(r'\b(current|latest|right now|today|now|'
                          r'what is|what.s|search|find|check|research|newest|'
-                         r'how fast|how much)\b', low):
+                         r'how fast|how quickly|how much|lowest|'
+                         r'policy|climbing)\b', low):
             return None
         if re.search(r'\b(why|explain|history|forecast|'
                      r'predict|should)\b', low):
@@ -3607,7 +3625,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 _alt = ('NZ CPI annual inflation rate latest '
                         'Stats NZ release' if _infl else
                         'New Zealand adult minimum wage rate '
-                        'employment.govt.nz' if _wage else '')
+                        'employment.govt.nz' if _wage else
+                        'RBNZ OCR decision rate percent'
+                        if _ocr else
+                        'NZ unemployment rate percent quarter '
+                        'Stats NZ')
                 if _alt:
                     try:
                         _res2 = str(web_search(_alt))
@@ -4326,6 +4348,132 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         'not match exactly.')
             except Exception as _e:
                 return f'Write failed: {_e}'
+        # Natural exact asks: 'List my files.' took 17s and
+        # 'Search my files for scarves' 16.2s through the model
+        # (round 57). Run the read-only tool direct.
+        if re.fullmatch(
+                r'\s*(?:list|show)(?: me)? (?:my |the )?files'
+                r'(?: in (?:my |the )?workspace)?\.?\s*',
+                flat, re.I):
+            try:
+                _out = str(self.execute(
+                    'list_files', {'path': '.'}))
+                _names = [ln.strip() for ln in _out.splitlines()
+                          if ln.strip()
+                          and not ln.startswith('[')]
+                if not _names:
+                    return 'No files in your workspace yet.'
+                return '\n'.join(
+                    f'{i}. {n}' for i, n in
+                    enumerate(_names, 1))
+            except Exception as _e:
+                return f'List files failed: {_e}'
+        _m = re.match(
+            r'\s*search (?:my |the )?files for (.+?)'
+            r'(?: and tell me.*)?\.?\s*$', flat, re.I)
+        if _m:
+            try:
+                _out = str(self.execute(
+                    'search_in_files',
+                    {'root': '.', 'query': _m.group(1).strip()}))
+                _hits = [ln for ln in _out.splitlines()
+                         if ln.strip()
+                         and not ln.startswith('[')]
+                if not _hits or _hits == ['(no matches)']:
+                    return ('No match for '
+                            + _m.group(1).strip()
+                            + ' in your files.')
+                _h = re.match(r'(.+?):(\d+):\s*(.*)', _hits[0])
+                if _h:
+                    return (f'1. Found in '
+                            f'{_h.group(1).rsplit("/", 1)[-1]} '
+                            f'line {_h.group(2)}: {_h.group(3)}')
+                return _hits[0]
+            except Exception as _e:
+                return f'Search files failed: {_e}'
+        # In-file replace then read back, natural phrasing.
+        _m = re.match(
+            r'\s*in ([A-Za-z0-9_./-]+) replace (.+?) with '
+            r'(.+?)(?:,? then read.*)?\.?\s*$', flat, re.I)
+        if _m and 'read' in flat.lower():
+            _path, _old, _new = _m.groups()
+            try:
+                _out = str(self.execute(
+                    'edit_file',
+                    {'path': _path, 'old': _old, 'new': _new}))
+                if 'denied' in _out.lower() or _out.startswith(
+                        ('Refused', 'Error')):
+                    return _out
+                _back = str(self.execute(
+                    'read_file', {'path': _path}))
+                _back = (_back.split('\n', 1)[1]
+                         if _back.startswith('[file ')
+                         else _back).rstrip('\n')
+                return (f'1. Replaced {_old} with {_new} in '
+                        f'{_path} (verified).\n'
+                        f'2. Read back exactly: {_back}')
+            except Exception as _e:
+                return f'Edit failed: {_e}'
+        # Guest code search: plain sandbox boundary, fast,
+        # never a model 'I don't know' (round 57).
+        if getattr(self, 'guest', False) and re.search(
+                r'\bsearch_code\b|search the code|'
+                r'guest allowlist is defined', flat, re.I):
+            return ('Code search is not available in the guest '
+                    'sandbox. Your files, web search, website '
+                    'and connectors work in your own workspace.')
+        # Memory search, natural phrasing: cold model round
+        # took 23.4s and dropped the bullet format (round 57).
+        _m = re.match(
+            r'\s*search (?:your |my )?memory for (.+?)'
+            r'(?: and (?:summarise|summarize|tell|give).*|'
+            r'\.\s*.*)?\.?\s*$', flat, re.I)
+        if _m:
+            try:
+                _out = str(self.execute(
+                    'search_memory',
+                    {'query': _m.group(1).strip()}))
+                _lines = [ln.strip(' -') for ln in
+                          _out.splitlines() if ln.strip()
+                          and ln.strip() != '(no memory matches)']
+                if not _lines:
+                    return ('No memory matches for '
+                            + _m.group(1).strip() + '.')
+                _bm = re.search(
+                    r'exactly (two|three|2|3) bullet', flat, re.I)
+                if _bm:
+                    _n = {'two': 2, '2': 2, 'three': 3,
+                          '3': 3}[_bm.group(1).lower()]
+                    _clean = [re.sub(
+                        r'^[^:]{0,60}:\d+:\s*', '', ln)
+                        for ln in _lines
+                        if not ln.startswith(('[', '#'))]
+                    _kw57 = {w for w in re.findall(
+                        r'[a-z]{4,}', _m.group(1).lower())
+                        if w not in ('search', 'memory',
+                                     'result', 'your')}
+                    _cand = []
+                    for ln in _clean:
+                        if " | Result: " in ln:
+                            ln = ln.split(" | Result: ", 1)[1]
+                        for s in re.split(r'(?<=\.)\s+', ln):
+                            s = s.strip(' -')
+                            if len(s) <= 25 or s.endswith("?")                                     or "Did:" in s[:40]:
+                                continue
+                            _score = len(_kw57 & set(re.findall(
+                                r'[a-z]{4,}', s.lower())))
+                            _cand.append((-_score, s))
+                    _cand.sort(key=lambda x: x[0])
+                    _parts = [s for sc, s in _cand
+                              if sc <= -2][:_n]
+                    if len(_parts) < _n:
+                        _parts = [s for sc, s in _cand][:_n]
+                    if len(_parts) >= _n:
+                        return '\n'.join(
+                            '- ' + s for s in _parts[:_n])
+                return '\n'.join(_lines[:8])
+            except Exception as _e:
+                return f'Search memory failed: {_e}'
         # Exact named read-only tools: cold model rounds took
         # 23-25s for list_files/search_code (round 56).
         if re.search(r'\blist_files\b', flat, re.I):
@@ -5545,15 +5693,25 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                         and len(_ln) > 25
                                         and _ln not in _lines):
                                     _lines.append(_ln[:300])
-                        _text = ('Research budget reached, so here is '
-                                 'what the sources read this turn '
-                                 'actually said:\n'
-                                 + '\n'.join(
-                                     f'{i}. {ln}' for i, ln in
-                                     enumerate(_lines[:4], 1))
-                                 + ('\nSources read: '
-                                    + ', '.join(_urls[:4])
-                                    if _urls else ''))
+                        if _lines:
+                            _text = (
+                                'Here is what the sources read '
+                                'this turn actually said:\n'
+                                + '\n'.join(
+                                    f'{i}. {ln}' for i, ln in
+                                    enumerate(_lines[:4], 1))
+                                + ('\nSources read: '
+                                   + ', '.join(_urls[:4])
+                                   if _urls else ''))
+                        else:
+                            _text = (
+                                'I could not verify that from '
+                                'live sources this turn, so I '
+                                'will not guess. Latest '
+                                'question: ' + re.sub(
+                                    r'^\[Web quiet mode:[^\]]*\]'
+                                    r'\s*', '',
+                                    str(prompt))[:200])
                         message = {**message, 'content': _text}
                         self.messages[-1] = message
                     _tools = [c.get('function', {}).get('name', '')
@@ -5667,7 +5825,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         final = ('I could not verify that from '
                                  'live sources this turn, so I '
                                  'will not guess. Latest question: '
-                                 + str(prompt)[:200])
+                                 + re.sub(
+                                     r'^\[Web quiet mode:[^\]]*\]'
+                                     r'\s*', '',
+                                     str(prompt))[:200])
                         self.messages[-1] = {'role': 'assistant',
                                              'content': final}
                         self.emit('final', final)

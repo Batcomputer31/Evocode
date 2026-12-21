@@ -1231,6 +1231,11 @@ def _bing_html_results(q):
             if cut and cut.start() > 20:
                 snip, title = title[cut.start():], title[:cut.start()]
         snip = snip.split(chr(104)+chr(116)+chr(116)+chr(112))[0].strip()
+        if not snip and len(title) > 60:
+            # Packed anchor text is title+snippet together;
+            # an empty snippet dropped the result in dedupe
+            # (Stats NZ GDP indicator page, round 57).
+            snip = title
         out.append((title, link.strip(), snip))
     return out
 
@@ -1325,7 +1330,7 @@ def _api_search(q):
     return [r for r in out if r[1].startswith('http')]
 
 
-def web_search(query):
+def web_search(query, _depth=0):
     q = query.strip()
     if not q or len(q) > 300:
         raise ValueError('Query must be 1 to 300 characters.')
@@ -1494,6 +1499,28 @@ def web_search(query):
             return (_cached + '\nNote: search provider degraded '
                     'just now; serving the cached result set '
                     'above with its original retrieval stamp.')
+    if not items and not _depth:
+        # Providers return junk homepages for long natural
+        # queries but answer short distinctive ones (round 57:
+        # 'New Zealand GDP growth latest quarter Stats NZ' junk,
+        # 'GDP September 2026 quarter Stats NZ' the release).
+        # One simplified retry, never a loop.
+        _drop = {'what','when','where','which','latest','current',
+                 'today','now','available','figure','source',
+                 'period','please','tell','give','new','zealand',
+                 'the','and','for','with','from','that','this',
+                 'how','many','much','was','were','are','is'}
+        _words = []
+        for _w in re.findall(r"[A-Za-z0-9][A-Za-z0-9'-]*", q):
+            if _w.lower() not in _drop and _w.lower() not in [
+                    x.lower() for x in _words]:
+                _words.append(_w)
+        _simple = ' '.join(_words[:7])
+        if _simple and _simple.lower() != q.lower() \
+                and len(_words) >= 2:
+            _retry = web_search(_simple, _depth=1)
+            if not _retry.startswith('ERROR'):
+                return _retry
     if not items:
         return ('ERROR: web search returned no relevant results. '
                 'The named thing may not exist, or the provider '

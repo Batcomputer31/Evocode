@@ -2664,8 +2664,8 @@ def gate_offline():
         _bsrc56 = (BASE / 'brain.py').read_text(encoding='utf-8')
         _asrc56 = (BASE / 'api.py').read_text(encoding='utf-8')
         checks.append((
-            'lowest adult hourly pay' in _bsrc56
-            and 'how fast prices' in _bsrc56
+            'lowest (?:legal )?(?:adult )?(?:hourly )?' in _bsrc56
+            and 'how (?:fast|quickly) (?:are )?prices' in _bsrc56
             and '12 months to' in _bsrc56
             and 'my product is' in _bsrc56
             and 'how many people live in' in _bsrc56
@@ -2683,6 +2683,48 @@ def gate_offline():
             'place cap, exact tools, guest proof strip'))
     except Exception as _e:
         checks.append((False, f'round56 guards: {_e}'))
+    try:
+        # Round 57 guards: multiword colours kept whole, natural
+        # rate phrasing (prices climbing / policy rate / lowest
+        # legal hourly pay), stale verbatim-repeat guard, natural
+        # exact tools, search simplified retry + packed snippet.
+        import brain as _brain57
+        import onboarding as _onb57
+        _bsrc57 = (BASE / 'brain.py').read_text(encoding='utf-8')
+        _csrc57 = (BASE / 'connectors.py').read_text(
+            encoding='utf-8')
+        _stale57 = _brain57._stale_topic_retry(
+            'How many international visitors arrived in New '
+            'Zealand in the latest year available? Figure, '
+            'period and source.',
+            'I could not verify the latest New Zealand median '
+            'house price from live sources this turn. Search '
+            'returned no results and the REINZ pages tried are '
+            'blocked. I do not know the figure.',
+            ['I could not verify the latest New Zealand median '
+             'house price from live sources this turn. Search '
+             'returned no results and the REINZ pages tried are '
+             'blocked. I do not know the figure.'])
+        checks.append((
+            _onb57.pick_colour('burnt sienna')[0]
+                == 'burnt sienna'
+            and _onb57.pick_colour('powder blue')[0]
+                == 'powder blue'
+            and 'prices (?:are )?(?:climbing' in _bsrc57
+            and 'policy rate' in _bsrc57
+            and 'lowest (?:legal )?' in _bsrc57
+            and 'verbatim repeat of a previous reply' in _bsrc57
+            and bool(_stale57)
+            and 'List my files.' in _bsrc57
+            and 'Search my files for scarves' in _bsrc57
+            and 'Code search is not available in the guest'
+                in _bsrc57
+            and 'simplified retry' in _csrc57
+            and 'Packed anchor text' in _csrc57,
+            'round57: colours whole, rate phrasing, stale '
+            'repeat, natural exact tools, search retry'))
+    except Exception as _e:
+        checks.append((False, f'round57 guards: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

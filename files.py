@@ -208,9 +208,14 @@ def search_memory(agent, args):
         raise ValueError('query must not be empty')
     import memory as _memory
     hits = _memory.search_sections(q, agent.memory_path)
-    if not hits:
-        hits = [f'{name}:{ln}: {text} (score {score})'
-                for score, name, ln, text in _memory.semantic_search(q, agent.memory_path)]
+    # Section search alone returned the Recent activity chunk
+    # for a LabX/Radeon query and buried the actual LabX line
+    # (round 57). Always merge semantic line hits too.
+    for score, name, ln, text in _memory.semantic_search(
+            q, agent.memory_path):
+        row = f'{name}:{ln}: {text} (score {score})'
+        if text not in '\n'.join(hits):
+            hits.append(row)
     try:
         pats = [x for x in _memory.patterns(agent.memory_path.parent) if q.lower() in x.lower()]
     except Exception:
