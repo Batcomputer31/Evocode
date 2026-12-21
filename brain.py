@@ -1324,7 +1324,8 @@ def _missing_part_retry(prompt, reply, guest=False):
         # markets so NOT VERIFIED or invented counts cannot
         # ship when code checked them live.
         _pr39 = pressure_line(text)
-        _prm = re.match(r'Pressure suite: latest (\d+)/(\d+) '
+        _prm = re.match(r'Pressure suite: \d+ result entries, '
+                        r'[\d.]+ KiB file, latest (\d+)/(\d+) '
                         r'passed', _pr39)
         if _prm and not re.search(
                 rf"\b{_prm.group(1)}/{_prm.group(2)}\b", out):
@@ -1342,8 +1343,9 @@ def _missing_part_retry(prompt, reply, guest=False):
             missing.append(
                 f'the self-maintenance state ({_sm39})')
         _cm39 = codemap_line(text)
-        _cmm = re.match(r'Code map index: (\d+) modules, '
-                        r'(\d+) symbols, (fresh|stale)', _cm39)
+        _cmm = re.match(r'Code map index: (\d+) modules '
+                        r'indexed, (\d+) symbols, [\d.]+ KiB '
+                        r'file, (fresh|stale)', _cm39)
         if _cmm and not (re.search(
                 rf"\b{_cmm.group(1)}\s+modules\b", out)
                 and _cmm.group(3) in out):
@@ -1615,6 +1617,32 @@ def _missing_part_retry(prompt, reply, guest=False):
                 and f'{_bpm.group(2)} MiB' in out):
             missing.append(
                 f'the browser profile state ({_bp70})')
+        # Round 71: pin tabs-file/code-map/pressure/learn
+        # file counts+sizes so size-less wrong-part fast
+        # answers cannot ship.
+        _bt71 = re.search(r'tabs file ([\d.]+) KiB', _br38)
+        if _bt71 and f'tabs file {_bt71.group(1)} KiB' not in out:
+            missing.append(f'the browser tabs file size ({_br38})')
+        _cm71 = re.search(r'Code map index: (\d+) modules '
+                          r'indexed, \d+ symbols, ([\d.]+) KiB',
+                          _cm39)
+        if _cm71 and not (re.search(
+                rf"\b{_cm71.group(1)}\s+modules indexed\b", out)
+                and f'{_cm71.group(2)} KiB' in out):
+            missing.append(f'the code map file state ({_cm39})')
+        _pr71 = re.match(r'Pressure suite: (\d+) result '
+                         r'entries, ([\d.]+) KiB', _pr39)
+        if _pr71 and not (re.search(
+                rf"\b{_pr71.group(1)}\s+result entries\b", out)
+                and f'{_pr71.group(2)} KiB' in out):
+            missing.append(
+                f'the pressure results file state ({_pr39})')
+        _lr71 = re.search(r'\((\d+) learn records, '
+                          r'([\d.]+) KiB file\)', _lr40)
+        if _lr71 and not (re.search(
+                rf"\b{_lr71.group(1)}\s+learn records\b", out)
+                and f'{_lr71.group(2)} KiB' in out):
+            missing.append(f'the learn file state ({_lr40})')
     if private_email_asked(text) and (
             'not in memory' in out or 'not in context' in out
             or re.search(r'[\w.+-]+@[\w-]+\.[\w.]+', out)):

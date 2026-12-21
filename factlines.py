@@ -939,7 +939,8 @@ def browser_line(text):
     """Saved tabs + connected sessions counted live (round
     38). Counts only: no URLs or session names."""
     if not re.search(r'saved (browser )?(tabs|sessions)'
-                     r'|browser sessions|tabs count'
+                     r'|browser sessions|tabs count|tabs file'
+                     r'|browser-tabs'
                      r'|how many[^?.]{0,25}(tabs|browser '
                      r'sessions)', text):
         return ''
@@ -948,11 +949,15 @@ def browser_line(text):
         _tabs = len(_b._saved_tabs())
         _sess = sum(1 for v in _b._browser_sessions().values()
                     if isinstance(v, dict) and v.get('connected'))
+        _tf = (Path(__file__).resolve().parent / 'data'
+               / 'browser-tabs.json')
+        _tsz = (_tf.stat().st_size / 1024
+                if _tf.is_file() else 0)
     except Exception:
         return ''
     return (f'Browser: {_tabs} saved tabs, {_sess} connected '
-            'browser sessions (counted live; no URLs or '
-            'session names).')
+            f'browser sessions, tabs file {_tsz:.1f} KiB '
+            '(counted live; no URLs or session names).')
 
 def pressure_line(text):
     """Pressure suite latest result + timer cadence live
@@ -960,12 +965,14 @@ def pressure_line(text):
     is an order and stays model work."""
     if not re.search(r'pressure (suite|test|results?)[^?.]{0,40}'
                      r'(latest|result|passed|pass|timer|how often'
-                     r'|status)|latest pressure', text):
+                     r'|status|entries|file|size)'
+                     r'|latest pressure', text):
         return ''
     try:
-        _hist = json.loads((Path(__file__).resolve().parent
-                            / 'data' / 'pressure-results.json')
-                           .read_text(encoding='utf-8'))
+        _pf = (Path(__file__).resolve().parent / 'data'
+               / 'pressure-results.json')
+        _hist = json.loads(_pf.read_text(encoding='utf-8'))
+        _psz = _pf.stat().st_size / 1024
         _last = _hist[-1]
         _timer = (Path.home() / '.config' / 'systemd' / 'user'
                   / 'evocode-pressure.timer').read_text(
@@ -976,7 +983,9 @@ def pressure_line(text):
         _cadence = (f'timer runs {len(_hours)} times daily '
                     f"({', '.join(_hours)} o'clock)"
                     if _hours else 'timer cadence not readable')
-        return (f"Pressure suite: latest {_last['passed']}/"
+        return (f'Pressure suite: {len(_hist)} result '
+                f'entries, {_psz:.1f} KiB file, latest '
+                f"{_last['passed']}/"
                 f"{_last['total']} passed at {_last['at']}, "
                 f'{_cadence} (checked live: '
                 'data/pressure-results.json and the '
@@ -1017,7 +1026,9 @@ def codemap_line(text):
     """Code map index freshness live (round 39): read-only
     SHA check against current files, never regenerates the
     index to answer a status question."""
-    if not re.search(r'code ?map index|codemap index'
+    if not re.search(r'code ?map (index|file)|codemap index'
+                     r'|modules indexed'
+                     r'|code ?map[^?.]{0,30}(size|indexed)'
                      r'|index[^?.]{0,30}(fresh|stale)', text):
         return ''
     try:
@@ -1038,8 +1049,11 @@ def codemap_line(text):
                   if not _stale and not _new else
                   f'stale: {len(_stale)} changed, '
                   f'{len(_new)} unindexed modules')
-        return (f'Code map index: {len(_mods)} modules, '
-                f'{_symbols} symbols, {_state} '
+        _csz = ((_root / 'data' / 'code-map.json')
+                .stat().st_size / 1024)
+        return (f'Code map index: {len(_mods)} modules '
+                f'indexed, {_symbols} symbols, '
+                f'{_csz:.1f} KiB file, {_state} '
                 f"(git stamp {_idx.get('git')}; SHA-checked "
                 'live against current files, read-only).')
     except Exception:
@@ -1152,21 +1166,24 @@ def learn_record_line(text):
     """Learn-record lesson count + outcome split live
     (round 40). Counts only, never lesson text."""
     if not re.search(r'learn record|lessons recorded'
-                     r'|learn\.json'
+                     r'|learn\.json|learn file|learn records'
                      r'|success (versus|vs\.?|and) failure'
                      r'|lessons[^?.]{0,30}recorded', text):
         return ''
     try:
-        _data = json.loads((Path(__file__).resolve().parent
-                            / 'data' / 'learn.json')
-                           .read_text(encoding='utf-8'))
+        _lf = (Path(__file__).resolve().parent / 'data'
+               / 'learn.json')
+        _data = json.loads(_lf.read_text(encoding='utf-8'))
+        _lsz = _lf.stat().st_size / 1024
         _ok = sum(1 for x in _data
                   if isinstance(x, dict)
                   and x.get('outcome') == 'success')
         _bad = sum(1 for x in _data
                    if isinstance(x, dict)
                    and x.get('outcome') == 'failure')
-        return (f'Learn record: {len(_data)} lessons recorded, '
+        return (f'Learn record: {len(_data)} lessons '
+                f'recorded ({len(_data)} learn records, '
+                f'{_lsz:.1f} KiB file), '
                 f'{_ok} success, {_bad} failure '
                 '(counted live in data/learn.json, '
                 'lesson text not listed).')

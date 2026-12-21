@@ -3153,6 +3153,56 @@ def gate_offline():
                        'orders not fast-answered (round 70)'))
     except Exception as _e:
         checks.append((False, f'round 70 fact lines smoke: {_e}'))
+    try:
+        import brain as _brain71
+        _p71 = ('Do these 4 checks yourself, do not spawn a '
+                'Task Agent for each part: 1) browser tabs '
+                'file: how many saved tabs and what file '
+                'size? 2) code map file: how many modules '
+                'indexed and what file size? 3) pressure '
+                'results file: how many result entries and '
+                'what file size? 4) learn file: how many '
+                'learn records and what file size? Answer '
+                'numbered in order with proof and state how '
+                'many Task Agents you spawned.')
+        _a71 = _brain71.Agent._fast_answer(None, _p71)
+        _wrong71 = ('1. browser 9 saved tabs, 9 connected '
+                    'browser sessions 2. modules: 9. tools: 9. '
+                    '3. pressure suite latest 9/9 passed '
+                    '4. learn record 9 lessons recorded, 9 '
+                    'success, 0 failure. task agents '
+                    'spawned: 0')
+        checks.append((bool(_a71)
+                       and _a71.startswith('1) Browser: ')
+                       and 'tabs file ' in _a71
+                       and '2) Code map index: ' in _a71
+                       and 'modules indexed' in _a71
+                       and '3) Pressure suite: ' in _a71
+                       and 'result entries' in _a71
+                       and '4) Learn record: ' in _a71
+                       and 'learn records' in _a71
+                       and _a71.count(' KiB') >= 4
+                       and 'Modules:' not in _a71
+                       and 'spawned: 0' in _a71
+                       and bool(_brain71._missing_part_retry(
+                           _p71, _wrong71))
+                       and _brain71.codemap_line(_p71)
+                       not in (_brain71._missing_part_retry(
+                           _p71, _wrong71, guest=True) or '')
+                       and _brain71.Agent._fast_answer(
+                           None, 'clear the browser tabs file')
+                       is None
+                       and _brain71.Agent._fast_answer(
+                           None, 'delete the learn file')
+                       is None,
+                       'browser tabs/code map/pressure/learn '
+                       'file counts+sizes checked live, part '
+                       'order, spawned 0; size-less wrong '
+                       'values caught, guest unpinned, '
+                       'clear/delete orders not fast-answered '
+                       '(round 71)'))
+    except Exception as _e:
+        checks.append((False, f'round 71 fact lines smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)
