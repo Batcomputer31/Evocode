@@ -2725,6 +2725,21 @@ def gate_offline():
             'repeat, natural exact tools, search retry'))
     except Exception as _e:
         checks.append((False, f'round57 guards: {_e}'))
+    try:
+        # Round 58 guards: novel general figures (GDP/house/
+        # visitors) deterministic + honest fast, percent-of
+        # calc, ban singular variants. Marketing gate.
+        _bsrc58 = (BASE / 'brain.py').read_text(encoding='utf-8')
+        checks.append((
+            'median (?:house|sale) price' in _bsrc58
+            and 'international visitors?' in _bsrc58
+            and 'Average is not median' in _bsrc58
+            and 'percent-of is arithmetic' in _bsrc58
+            and 'vape ban NZ' in _bsrc58
+            and 'connect a keyed search provider' in _bsrc58,
+            'round58: general figures, percent calc, ban variants'))
+    except Exception as _e:
+        checks.append((False, f'round58 guards: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

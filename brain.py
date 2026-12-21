@@ -3298,10 +3298,24 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             ' '.join(_subject[:5]) + ' New Zealand',
         ]  # third plain query: provider variance killed the
         # first two in one run, checked stayed empty (r53)
+        # Singular/short variants: 'disposable vapes ban' junk,
+        # 'vape ban NZ' is how sources phrase it (round 58).
+        _sing58 = [w[:-1] if w.endswith('s') and len(w) > 3
+                   else w for w in _subject]
+        for _v58 in (' '.join(_sing58[:5]) + ' ban NZ',
+                     (_sing58[-1] + ' ban New Zealand')
+                     if _sing58 else ''):
+            if _v58.strip() and _v58 not in _queries:
+                _queries.append(_v58.strip())
         try:
             from connectors import web_search, read_webpage
             rows = []
+            _t58 = time.time()
             for _q in _queries:
+                # Variant queries must not burn 23s on a
+                # degraded provider (round 58 vape ban).
+                if time.time() - _t58 > 12:
+                    break
                 self._record_guest_browse(
                     'web_search', text[:120], active=True)
                 try:
@@ -4056,11 +4070,21 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         if re.search(r'how many people live in (?:new zealand|nz)\b',
                      text, re.I):
             text += ' population latest estimated resident'
-        if not re.search(r'exact (number|figure)|how many people'
-                         r'|\b(population|unemployment|ocr|'
-                         r'estimated resident)\b', text, re.I):
+        # Novel general figures (GDP, median house price,
+        # visitor arrivals) fell to the model loop: 21-35s,
+        # guessed URLs, honest but unverified (round 58).
+        # Same deterministic route, general extraction below.
+        _topic58 = re.search(
+            r'\b(gdp|gross domestic product|'
+            r'median (?:house|sale) price|house prices?|'
+            r'visitor arrivals?|international visitors?)\b',
+            text, re.I)
+        if not _topic58 and not re.search(
+                r'exact (number|figure)|how many people'
+                r'|\b(population|unemployment|ocr|'
+                r'estimated resident)\b', text, re.I):
             return None
-        if not re.search(r'\b(latest|newest|current|right now|'
+        if not re.search(r'\b(latest|newest|most recent|current|right now|'
                          r'today|estimated resident|official estimate)\b',
                          text, re.I):
             return None
@@ -4079,6 +4103,21 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             if 'people' in text.lower():
                 _query += ' population'
             _queries = [_query]
+            if _topic58:
+                _low58 = text.lower()
+                if 'gdp' in _low58 or 'gross domestic' in _low58:
+                    _queries += ['Stats NZ gross domestic '
+                                 'product quarter',
+                                 'NZ GDP growth quarter']
+                elif 'house' in _low58:
+                    _queries += ['house prices New Zealand',
+                                 'median house price NZ']
+                else:
+                    _queries += ['international visitor '
+                                 'arrivals NZ',
+                                 'Stats NZ international '
+                                 'travel visitors']
+                _queries = _queries[:3]
             if 'population' in text.lower() and re.search(
                     r'new zealand|\bnz\b|estimated resident',
                     text, re.I):
@@ -4136,6 +4175,71 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     if _u not in urls:
                         urls.append(_u)
                     _snips.append((_t + ' ' + _sn, _u))
+            if _topic58:
+                _keys58 = [w for w in re.findall(
+                    r'[a-z]{3,}', text.lower()) if w in (
+                    'gdp', 'gross', 'domestic', 'median',
+                    'house', 'price', 'visitor', 'visitors',
+                    'arrivals', 'growth')]
+                _cands58 = list(_snips)
+                for _u58 in urls[:4]:
+                    try:
+                        _pg58 = str(read_webpage(_u58))
+                    except Exception:
+                        continue
+                    _cands58 += [(ln, _u58) for ln in
+                                 _pg58.splitlines()]
+                _best58 = None
+                for _line58, _u58 in _cands58:
+                    _line58 = ' '.join(str(_line58).split())
+                    _l58 = _line58.lower()
+                    if (len(_line58) < 25 or len(_line58) > 500
+                            or _line58.startswith(
+                                ('URL:', 'Title:', 'Heading:',
+                                 'Retrieved:', 'Link:'))
+                            or 'http' in _l58):
+                        continue
+                    _hits58 = sum(1 for w in set(_keys58)
+                                  if w in _l58)
+                    _fig58 = re.search(
+                        r'\$\s?\d[\d,]*|\d+(?:\.\d+)?\s*%'
+                        r'|\d{1,3}(?:,\d{3})+'
+                        r'|\d+(?:\.\d+)?\s*million', _line58)
+                    if _hits58 < 2 or not _fig58:
+                        continue
+                    # Average is not median; never substitute.
+                    if 'median' in text.lower() and \
+                            'average' in _l58 and \
+                            'median' not in _l58:
+                        continue
+                    _date58 = re.search(
+                        r'(january|february|march|april|may|'
+                        r'june|july|august|september|october|'
+                        r'november|december)\s+20\d\d|'
+                        r'(september|june|march|december)\s+'
+                        r'20\d\d\s+quarter|20\d\d', _l58)
+                    _score58 = (_hits58 * 10
+                                + (5 if _date58 else 0)
+                                + (3 if '.govt.nz' in _u58
+                                   or 'stats.govt' in _u58
+                                   else 0))
+                    if _best58 is None or \
+                            _score58 > _best58[0]:
+                        _best58 = (_score58, _line58[:400],
+                                   _u58)
+                self._record_guest_browse(
+                    'web_search', text[:120], active=False)
+                if _best58:
+                    return ('1. Latest figure found in a '
+                            'source read just now: '
+                            + _best58[1]
+                            + '\n2. Source: ' + _best58[2])
+                return ('1. Could not verify that latest '
+                        'figure from live sources just now; '
+                        'no figure is stated because none '
+                        'was verified.\n2. Search provider '
+                        'may be degraded; ask again shortly '
+                        'or connect a keyed search provider.')
             months = {m: i for i, m in enumerate(
                 ('january','february','march','april','may','june',
                  'july','august','september','october','november',
@@ -4293,6 +4397,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             _expr = re.sub(r'\bdivided by\b', '/', _expr)
             _expr = re.sub(r'\bplus\b', '+', _expr)
             _expr = re.sub(r'\bminus\b', '-', _expr)
+            # '17.5 percent of 2460 exactly' burned 18s in the
+            # model loop: percent-of is arithmetic (round 58).
+            _expr = re.sub(r'\bexactly\b', '', _expr)
+            _expr = re.sub(
+                r'(\d+(?:\.\d+)?)\s*(?:percent|%)\s+of\s+',
+                r'(\1/100)*', _expr)
+            _expr = re.sub(r'(\d+(?:\.\d+)?)\s*(?:percent|%)',
+                           r'(\1/100)', _expr)
             _expr = _expr.replace(',', '').replace('x', '*')
             if re.fullmatch(r'[0-9.+\-*/() ]+', _expr):
                 try:
