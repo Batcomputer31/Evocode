@@ -417,6 +417,10 @@ from factlines import (
     semantic_memory_line as semantic_memory_line,
     hard_stops_line as hard_stops_line,
     backups_folder_line as backups_folder_line,
+    council_line as council_line,
+    guest_browse_line as guest_browse_line,
+    onboarding_line as onboarding_line,
+    context_limits_line as context_limits_line,
     owner_fact_lines as owner_fact_lines,
     connector_lines as connector_lines, safe_shell_answer as safe_shell_answer,
     host_fact_lines as host_fact_lines,)
@@ -1278,6 +1282,32 @@ def _missing_part_retry(prompt, reply, guest=False):
         if _bkm and not re.search(
                 rf"\b{_bkm.group(1)}\s+files\b", out):
             missing.append(f'the backups folder count ({_bk41})')
+        # Round 43: pin council/guest-browse/onboarding/context
+        # so member-tool, owner-browser, extra-question or
+        # invented-window claims cannot ship.
+        if council_line(text) and not (
+                '3 members' in out and 'no-tool' in out
+                and 'guest-safe' in out):
+            missing.append('the council members/tools/'
+                           'guest-safety (' + council_line(text)
+                           + ')')
+        _gb43 = guest_browse_line(text)
+        _gbm = re.match(r'Guest browse: (\d+) tools', _gb43)
+        if _gbm and not (re.search(
+                rf"\b{_gbm.group(1)}\s+tools\b", out)
+                and 'read_webpage' in out
+                and 'panel' in out):
+            missing.append(f'the guest allowlist/panel ({_gb43})')
+        if onboarding_line(text) and not (
+                'colour' in out and 'skip' in out):
+            missing.append('the onboarding steps ('
+                           + onboarding_line(text) + ')')
+        _cl43 = context_limits_line(text)
+        _clm = re.search(r'budget (\d+) tokens', _cl43)
+        if _clm and not (re.search(
+                rf"\b{_clm.group(1)}\s+tokens\b", out)
+                and '80%' in out and '240' in out):
+            missing.append(f'the context limits ({_cl43})')
     if private_email_asked(text) and (
             'not in memory' in out or 'not in context' in out
             or re.search(r'[\w.+-]+@[\w-]+\.[\w.]+', out)):
@@ -2817,6 +2847,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # exact regex, so a compound answer silently dropped that
         # part. Allow words between "how many" and the noun.
         _count_text = text.replace('plugin tools', 'plugins')
+        _count_text = _count_text.replace(
+            'tools are allowlisted', 'allowlisted')
         _counts = bool(re.search(r'how many\b[^?.]{0,30}\b(tools|modules)\b', _count_text)
                        or re.search(r'\b(tools?|modules?) count\b', _count_text)
                        or ('modules' in _count_text and 'tools' in _count_text))
@@ -2838,7 +2870,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _marks0 = list(re.finditer(r'(?:^|\s)\(?\d+[.)]\s*', text))
         if _spawn_asked and not _spawn_conditional \
                 and len(_marks0) < 2 and not re.search(
-                    r'spawn caps?|max[^?.]{0,25}per turn'
+                    r'spawn caps?'
+                    r'|max(?![^?.]{0,25}tool steps)'
+                    r'[^?.]{0,25}per turn'
                     r'|how many task agents can', text):
             return None
         # Round 10: a compound task (counts + Facebook + README
@@ -3031,11 +3065,15 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _status_text = re.sub(
             r'hard.?stops?(?![a-z])', 'hardstop', _status_text)
         _status_text = re.sub(
+            r'guest browse', 'guest status', _status_text)
+        _status_text = re.sub(
             r'image_generate|sign_pdf|edit_document'
             r'|vision_describe|generates images'
             r'|describes images|can edit_document edit',
             'tool', _status_text)
-        if _wants and _parts_ok('status') and len(text) <= 520 and re.search(
+        if _wants and _parts_ok('status') and (
+                len(text) <= 520
+                or (_segs and len(text) <= 700)) and re.search(
                 r'\b(status|connected|proven|unproven|whether|created|creator|apk|version|guest|composer|mic|principles|doctor|healthy|faulty|lesson|largest|biggest|days|private|git|commit|date|time|module|python|evals|disk|routines|connectors|catalog|coming|setup|tracker|goals|schedules|watchlist|entries|symbols|tasks|ram|cpu|cores|threads|folder|website|audit|traces|tracked|uptime|load)\b'
                 r'|services|requirements|packages|quarantine|screenshots'
                 r'|checkpoint|now and next|image|signature'
@@ -3046,10 +3084,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 r'|failures|background|queue|skills|archive'
                 r'|archived|last-session|learn|lessons'
                 r'|success|failure|sandbox|semantic'
-                r'|hard.?stops?|backups', text) and not re.search(
+                r'|hard.?stops?|backups|council|onboarding'
+                r'|context|allowlist', text) and not re.search(
                 r'\b(connect|disconnect|send|fix|build|start|stop|'
                 r'delete|create|login|sign in|log in|generate|sign|'
-                r'edit|clear|enable|disable|switch)\b'
+                r'edit|clear|enable|disable|switch|browse)\b'
                 r'|\bturn\b[^?.]{0,20}\b(on|off)\b',
                 _status_text):
             lines = []
@@ -3140,7 +3179,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             # and described guest access and the plus menu wrong.
             # Derive each line from live code/memory, never pin it.
             _root = Path(__file__).resolve().parent
-            if 'guest' in text:
+            if 'guest' in text and not (
+                    guest_browse_line(text)
+                    and not re.search(
+                        r'invite|login|one-time code', text)):
                 try:
                     _api = (_root / 'api.py').read_text(
                         encoding='utf-8', errors='replace')
@@ -3388,7 +3430,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                          ('Creator:', r'creator|created'),
                          ('Doctor model endpoint:',
                           r'doctor|model endpoint|healthy|faulty'),
-                         ('Guest', r'guest'),
+                         ('Council:', r'council'),
+                         ('Guest browse:',
+                          r'guest browse|allowlist|panel'
+                          r'|page facts'),
+                         ('Onboarding:', r'onboarding'),
+                         ('Context limits:',
+                          r'context|handoff|tool steps'),
+                         ('Guest invite login:', r'guest'),
                          ('Composer:', r'composer|mic|plus'),
                          ('Bat principles', r'principles'),
                          ('Python modules over',
@@ -3530,8 +3579,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     'browser/pressure/self-maintenance/code map/'
                     'markets/background queue/skills/memory '
                     'archive/learn record/sandbox/semantic '
-                    'memory/hard stops/backups folder '
-                    'checked live.')
+                    'memory/hard stops/backups folder/'
+                    'council/guest browse/onboarding/'
+                    'context limits checked live.')
                 elif re.search(r'lesson|largest|git', text):
                     lines.append(
                         'Proof: checked live this turn — MEMORY.md '
@@ -3611,7 +3661,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             r'\b(?:use (?:the )?council(?: tool)?|council(?:,|\s+decide|\s+debate)?|'
             r'ask (?:the )?council|run (?:a |the )?council)\b[:\-]?\s*(.*)',
             prompt, re.I | re.S)
-        if _council_m:
+        if _council_m and not council_line(prompt.lower()):
             _q = ' '.join((_council_m.group(1) or prompt).split())
             _q = re.sub(r'^(?:on|about|whether)\s+', '', _q, flags=re.I)
             if len(_q) >= 8:

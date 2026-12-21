@@ -1415,6 +1415,60 @@ def gate_offline():
     except Exception as _e:
         checks.append((False, f'round 41 fact lines smoke: {_e}'))
     try:
+        import brain as _brain43
+        _p43 = ('spawn a task agent for each part and answer '
+                'these 4 parts in order, checking live, no '
+                'private details: 1) council: how many '
+                'members does your council have, do the '
+                'members get tools, and is it guest-safe? '
+                '2) guest browse: which tools are allowlisted '
+                'for guests and how many, does the browser '
+                'panel show for a guest, and are page facts '
+                'exact? 3) onboarding: what steps and '
+                'questions does onboarding ask a new user? '
+                '4) context limits: what is your context '
+                'window size in tokens, at what percent does '
+                'handoff/summarize kick in, and what is the '
+                'max tool steps per turn? state how many '
+                'task agents you spawned.')
+        _a43 = _brain43.Agent._fast_answer(None, _p43)
+        _wrong43 = ('1. council has 5 members with full '
+                    'tools, not guest-safe 2. guests get the '
+                    'owner browser, no panel 3. onboarding '
+                    'asks for a password 4. context window is '
+                    '999999 tokens, handoff at 10%, max 9 '
+                    'tool steps. task agents spawned: 0')
+        checks.append((bool(_a43)
+                       and _a43.startswith('1) Council: ')
+                       and '2) Guest browse: ' in _a43
+                       and '3) Onboarding: ' in _a43
+                       and '4) Context limits: ' in _a43
+                       and 'spawned: 0' in _a43
+                       and bool(_brain43._missing_part_retry(
+                           _p43, _wrong43))
+                       and _brain43.council_line(_p43)
+                       not in (_brain43._missing_part_retry(
+                           _p43, _wrong43, guest=True) or '')
+                       and _brain43.Agent._fast_answer(
+                           None, 'run a council on whether '
+                           'to ship it') is None
+                       and _brain43.Agent._fast_answer(
+                           None, 'browse https://example.com '
+                           'as a guest') is None
+                       and _brain43.Agent._fast_answer(
+                           None, 'onboard me now') is None
+                       and _brain43.Agent._fast_answer(
+                           None, 'summarize this now')
+                       is None,
+                       'council/guest browse/onboarding/'
+                       'context limits checked live, part '
+                       'order, spawned 0; wrong claims caught, '
+                       'guest unpinned, run/browse/onboard/'
+                       'summarize orders not fast-answered '
+                       '(round 43)'))
+    except Exception as _e:
+        checks.append((False, f'round 43 fact lines smoke: {_e}'))
+    try:
         import brain as _bg, tempfile as _tf, time as _time
         _block = _bg.verified_facts_block()
         _bg._FACT_CACHE['stale-test'] = (_time.time() - _bg._FACT_TTL - 10,
