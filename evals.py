@@ -3889,6 +3889,106 @@ def gate_offline():
                        'orders not fast-answered (round 95)'))
     except Exception as _e:
         checks.append((False, f'round 95 fact lines smoke: {_e}'))
+    try:
+        import brain as _brain96
+        _p96 = ('Spawn a separate Task Agent for each part '
+                'and report back: 1) what is the '
+                'app/package-lock.json file size and when '
+                'was it last modified? 2) what is the '
+                'website/evonation.nginx.conf file size '
+                'and when was it last modified? 3) what '
+                'is the app/android/gradle.properties '
+                'file size and when was it last modified? '
+                '4) what is the website/evo.apk.sha256 '
+                'file size and when was it last modified? '
+                'Sizes and times only, no file contents. '
+                'Answer all 4 parts in order and state '
+                'how many Task Agents you spawned.')
+        _a96 = _brain96.Agent._fast_answer(None, _p96)
+        # Held-out set: none of these took part in building
+        # the generic route, proving the class not the names.
+        _p96b = ('Spawn a separate Task Agent for each '
+                 'part and report back: 1) what is the '
+                 'app/android/settings.gradle file size '
+                 'and when was it last modified? 2) what '
+                 'is the .githooks/pre-commit file size '
+                 'and when was it last modified? 3) what '
+                 'is the app/www/favicon-32.png file size '
+                 'and when was it last modified? 4) what '
+                 'is the website/apple-touch-icon.png '
+                 'file size and when was it last '
+                 'modified? Sizes and times only, no '
+                 'file contents. Answer all 4 parts in '
+                 'order and state how many Task Agents '
+                 'you spawned.')
+        _a96b = _brain96.Agent._fast_answer(None, _p96b)
+        _wrong96 = ('1. app/package-lock.json file '
+                    '2. website/evonation.nginx.conf file '
+                    '3. app/android/gradle.properties '
+                    'file 4. website/evo.apk.sha256 file. '
+                    'task agents spawned: 0')
+        _face96 = _brain96.Agent._fast_answer(
+            None, 'what is the website/face.html file '
+                  'size and when was it last modified?')
+        checks.append((bool(_a96)
+                       and _a96.startswith(
+                           '1) app/package-lock.json file: ')
+                       and '2) website/evonation.nginx.conf '
+                           'file: ' in _a96
+                       and '3) app/android/'
+                           'gradle.properties file: ' in _a96
+                       and '4) website/evo.apk.sha256 '
+                           'file: ' in _a96
+                       and 'APK download file' not in _a96
+                       and _a96.count(' KiB') >= 4
+                       and _a96.count('last modified') >= 4
+                       and 'spawned: 0' in _a96
+                       and bool(_a96b)
+                       and _a96b.startswith(
+                           '1) app/android/settings.gradle '
+                           'file: ')
+                       and '2) .githooks/pre-commit '
+                           'file: ' in _a96b
+                       and '3) app/www/favicon-32.png '
+                           'file: ' in _a96b
+                       and '4) website/apple-touch-icon.png '
+                           'file: ' in _a96b
+                       and 'spawned: 0' in _a96b
+                       and bool(_brain96._missing_part_retry(
+                           _p96, _wrong96))
+                       and 'package-lock' not in (
+                           _brain96._missing_part_retry(
+                               _p96, _wrong96, guest=True)
+                           or '')
+                       and bool(_face96)
+                       and _face96.count(' KiB') == 1
+                       and _brain96.Agent._fast_answer(
+                           None, 'delete the '
+                           'app/package-lock.json file')
+                       is None
+                       and _brain96.Agent._fast_answer(
+                           None, 'read the '
+                           'app/package-lock.json file '
+                           'contents and size') is None
+                       and not _brain96.named_file_lines(
+                           'what is the notes/creator.md '
+                           'file size and when was it last '
+                           'modified?')
+                       and not _brain96.named_file_lines(
+                           'what is the ../.ssh/id_rsa file '
+                           'size and when was it last '
+                           'modified?'),
+                       'any named file size+modified '
+                       'checked live generic (incl. '
+                       'held-out set), part order, '
+                       'spawned 0; no duplicate for '
+                       'already-covered files, size-less '
+                       'wrong values caught, guest '
+                       'unpinned, delete/read orders and '
+                       'private/traversal paths refused '
+                       '(round 96)'))
+    except Exception as _e:
+        checks.append((False, f'round 96 fact lines smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

@@ -465,6 +465,7 @@ from factlines import (
     browser_live_line as browser_live_line,
     website_index_line as website_index_line,
     readme_file_line as readme_file_line,
+    named_file_lines as named_file_lines,
     owner_fact_lines as owner_fact_lines,
     connector_lines as connector_lines, safe_shell_answer as safe_shell_answer,
     host_fact_lines as host_fact_lines,)
@@ -1434,6 +1435,18 @@ def _missing_part_retry(prompt, reply, guest=False):
                     not in out:
                 missing.append(
                     f'the {_lab95} file size ({_ln95})')
+        for _ln96 in named_file_lines(text):
+            _rel96 = _ln96.split(' file:', 1)[0]
+            _m96 = re.search(
+                rf'{re.escape(_rel96)} file ([\d.]+) KiB',
+                _ln96)
+            if _m96 and not any(
+                    f'{_n96} file {_m96.group(1)} kib' in out
+                    for _n96 in (_rel96,
+                                 Path(_rel96).name,
+                                 Path(_rel96).stem)):
+                missing.append(
+                    f'the {_rel96} file size ({_ln96})')
         # Round 39: pin pressure/self-maintenance/code-map/
         # markets so NOT VERIFIED or invented counts cannot
         # ship when code checked them live.
@@ -8658,7 +8671,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 r'|web sessions|media folders|voice-samples'
                 r'|page watches|watch-for-changes'
                 r'|guest workspaces|voice settings'
-                r'|pitch|dream|next run', text) and not re.search(
+                r'|pitch|dream|next run|file size'
+                r'|last modified', text) and not re.search(
                 r'\b(connect|disconnect|send|fix|build|start|stop|'
                 r'delete|create|login|sign in|log in|generate|sign|'
                 r'edit|clear|enable|disable|switch|browse|revoke)\b'
@@ -8745,7 +8759,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                  f"Next: {_cs.get('next')}")
                 except Exception:
                     pass
-            if ('apk' in text or 'android' in text) \
+            if (re.search(r'\bapk(?![.\w])', text)
+                    or re.search(r'(?<!app/)android(?!/)',
+                                 text)) \
                     and not apk_file_line(text):
                 lines.append(f'Android APK: v{apk_version()} '
                              '(live from build/download page).')
@@ -9014,9 +9030,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                          ('Agent Tasks Now:',
                           r'caretaker|now/next|now and next|queued'),
                          ('Machine:', r'ram|cpu|cores|machine'),
-                         ('APK download file:', r'apk|download'),
+                         ('APK download file:',
+                          r'\bapk(?![.\w])|download'),
                          ('Data folder:', r'data'),
-                         ('Android APK:', r'apk|android'),
+                         ('Android APK:',
+                          r'\bapk(?![.\w])'
+                          r'|(?<!app/)android(?!/)'),
                          ('Creator:', r'creator|created'),
                          ('Doctor model endpoint:',
                           r'doctor|model endpoint|healthy|faulty'),
@@ -9195,9 +9214,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         _group = [j for j, ln in enumerate(lines)
                                   if j not in _used and ':' in ln
                                   and re.search(
-                                      r'\b' + re.escape(
+                                      r'(?<![\w./-])' + re.escape(
                                           ln.split(':', 1)[0]
-                                          .lower()) + r'\b',
+                                          .lower()) + r'(?![\w/-])',
                                       _seg)][:1]
                     _used.update(_group)
                     if _group:

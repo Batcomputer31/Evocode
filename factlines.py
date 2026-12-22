@@ -2585,11 +2585,76 @@ def website_index_line(text):
     except Exception:
         return ''
 
+_NAMED_FILE_DENY = re.compile(
+    r'creator\.md$|personal_info|(^|/)\.env|credential'
+    r'|secret|password|web-auth|guest-codes|connector-key'
+    r'|connectors\.enc|id_rsa|token|\.(pem|key|gpg)$')
+_NAMED_FILE_SKIP_DIRS = {'.git', 'node_modules', '__pycache__',
+                         'guest-workspaces', 'browser-profile',
+                         '.guest-browser-profile', 'quarantine'}
+
+
+def named_file_lines(text):
+    """Size+modified for ANY named file in evocode (round 96).
+
+    Rounds 92-95 enumerated four files per round; the next four
+    named files still stopped approval-denied with 0 parts.
+    Generic route instead: an explicit relative path, or a bare
+    filename that resolves uniquely in a known folder, asked
+    with size/modified words nearby. Metadata only, contents
+    never read; private/credential files and paths escaping
+    evocode are refused; read/edit/delete orders fall through
+    to the model. Owner-only via owner_fact_lines callers."""
+    _t = re.sub(r'no (file )?contents|contents not quoted',
+                '', text)
+    if re.search(r'\b(delete|clear|edit|remove|wipe|rewrite'
+                 r'|rename|read|open|contents?)\b', _t):
+        return []
+    _root = Path(__file__).resolve().parent
+    _out, _seen = [], set()
+    for _m in re.finditer(
+            r'(?<![\w./-])(\.?[a-z0-9][a-z0-9._-]*'
+            r'(?:/[a-z0-9._-]+)+'
+            r'|[a-z0-9][a-z0-9._-]*\.[a-z0-9]{1,10})'
+            r'(?![\w/-])', text):
+        _tok = _m.group(1).rstrip('.')
+        _win = text[max(0, _m.start() - 70):_m.end() + 90]
+        if not re.search(r'size|modified|how big|last changed',
+                         _win):
+            continue
+        if '/' in _tok:
+            _cands = [_root / _tok]
+        else:
+            _cands = [q for _d in ('', 'website', 'app',
+                                   'app/www', 'notes', 'data')
+                      for q in (_root / _d).glob('*')
+                      if q.is_file()
+                      and q.name.lower() == _tok]
+            if len(_cands) != 1:
+                continue  # missing or ambiguous bare name
+        _f = _cands[0]
+        try:
+            _rel = _f.resolve().relative_to(_root).as_posix()
+        except (OSError, ValueError):
+            continue  # escapes evocode (symlink/traversal)
+        if (_rel in _seen or not _f.is_file()
+                or _NAMED_FILE_DENY.search(_rel)
+                or _NAMED_FILE_SKIP_DIRS
+                & set(Path(_rel).parts)):
+            continue
+        _seen.add(_rel)
+        _sm = _size_modified(_f, _rel)
+        if _sm:
+            _out.append(f'{_rel} file: {_sm} '
+                        '(checked live; contents not quoted).')
+    return _out
+
+
 def owner_fact_lines(text):
     """Owner-only counts. Callers gate guests out: _fast_answer
     returns None for guests, _volatile_context returns before
     host facts, and the missing-part guard takes a guest flag."""
-    return [ln for ln in (tracker_line(text),
+    _specific = [ln for ln in (tracker_line(text),
                           goals_schedules_line(text),
                           memory_entries_line(text),
                           watchlist_line(text),
@@ -2677,6 +2742,16 @@ def owner_fact_lines(text):
                           browser_live_line(text),
                           website_index_line(text),
                           readme_file_line(text)) if ln]
+    for _ln in named_file_lines(text):
+        _rel = _ln.split(' file:', 1)[0]
+        _sz = re.search(r'([\d.]+ KiB, last modified [^()]+)',
+                        _ln)
+        if _sz and any(_sz.group(1).lower() in _s.lower()
+                       and Path(_rel).stem in _s.lower()
+                       for _s in _specific):
+            continue
+        _specific.append(_ln)
+    return _specific
 
 def connector_lines(text):
     try:
