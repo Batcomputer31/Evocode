@@ -435,8 +435,10 @@ def readme_file_line(text):
     """README.md file size+modified live (round 75: matched no
     fact line, so a size check went to approval-denied
     run_command). Metadata only, contents never quoted."""
+    _rt = re.sub(r'app readme(?:\.md)?[^?.]{0,40}'
+                 r'(size|modified)', '', text)
     if not re.search(r'readme(?:\.md)?[^?.]{0,40}'
-                     r'(size|modified)', text):
+                     r'(size|modified)', _rt):
         return ''
     if re.search(r'\b(delete|clear|remove|wipe|edit|rewrite)\b',
                  text):
@@ -2096,6 +2098,39 @@ def app_package_file_line(text):
         'app/package.json', 'app package.json',
         'App package.json file')
 
+def face_html_file_line(text):
+    """website/face.html size/modified live (round 95).
+    Metadata only; contents never quoted."""
+    return _meta_file_line(
+        text, r'face\.html[^?]{0,40}(size|modified)',
+        'website/face.html', 'face.html', 'Face.html file')
+
+def deploy_sh_file_line(text):
+    """website/deploy.sh size/modified live (round 95).
+    Size words only; deploy orders stay model work."""
+    return _meta_file_line(
+        text, r'deploy\.sh[^?]{0,40}(size|modified)',
+        'website/deploy.sh', 'deploy.sh', 'Deploy.sh file')
+
+def capacitor_config_file_line(text):
+    """app/capacitor.config.json size/modified live
+    (round 95). Metadata only; contents never quoted."""
+    return _meta_file_line(
+        text,
+        r'capacitor\.config\.json[^?]{0,40}'
+        r'(size|modified)',
+        'app/capacitor.config.json',
+        'capacitor.config.json',
+        'Capacitor.config.json file')
+
+def app_readme_file_line(text):
+    """app/README.md size/modified live (round 95).
+    Metadata only; root README keeps readme_file_line."""
+    return _meta_file_line(
+        text,
+        r'app readme(?:\.md)?[^?]{0,40}(size|modified)',
+        'app/README.md', 'app README', 'App README file')
+
 def caretaker_seen_line(text):
     """Caretaker seen entries counted live (round 60): the
     dedupe record, not Now/Next or the queue. Contents never
@@ -2632,6 +2667,10 @@ def owner_fact_lines(text):
                           download_html_file_line(text),
                           status_html_file_line(text),
                           app_package_file_line(text),
+                          face_html_file_line(text),
+                          deploy_sh_file_line(text),
+                          capacitor_config_file_line(text),
+                          app_readme_file_line(text),
                           browser_profile_line(text),
                           chat_sessions_line(text),
                           agent_live_line(text),

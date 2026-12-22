@@ -455,6 +455,10 @@ from factlines import (
     download_html_file_line as download_html_file_line,
     status_html_file_line as status_html_file_line,
     app_package_file_line as app_package_file_line,
+    face_html_file_line as face_html_file_line,
+    deploy_sh_file_line as deploy_sh_file_line,
+    capacitor_config_file_line as capacitor_config_file_line,
+    app_readme_file_line as app_readme_file_line,
     browser_profile_line as browser_profile_line,
     chat_sessions_line as chat_sessions_line,
     agent_live_line as agent_live_line,
@@ -1417,6 +1421,19 @@ def _missing_part_retry(prompt, reply, guest=False):
                     not in out:
                 missing.append(
                     f'the {_lab94} file size ({_ln94})')
+        for _ln95, _lab95 in (
+                (face_html_file_line(text), 'face.html'),
+                (deploy_sh_file_line(text), 'deploy.sh'),
+                (capacitor_config_file_line(text),
+                 'capacitor.config.json'),
+                (app_readme_file_line(text), 'app README')):
+            _m95 = re.search(
+                rf'{re.escape(_lab95)} file ([\d.]+) KiB',
+                _ln95, re.IGNORECASE)
+            if _m95 and f'{_lab95} file {_m95.group(1)} kib' \
+                    not in out:
+                missing.append(
+                    f'the {_lab95} file size ({_ln95})')
         # Round 39: pin pressure/self-maintenance/code-map/
         # markets so NOT VERIFIED or invented counts cannot
         # ship when code checked them live.
@@ -9059,6 +9076,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                           r'status\.html'),
                          ('App package.json file:',
                           r'package\.json'),
+                         ('Face.html file:', r'face\.html'),
+                         ('Deploy.sh file:', r'deploy\.sh'),
+                         ('Capacitor.config.json file:',
+                          r'capacitor\.config\.json'),
+                         ('App README file:', r'app readme'),
                          ('Browser profile:',
                           r'browser profile'),
                          ('Chat sessions:', r'chat sessions'),

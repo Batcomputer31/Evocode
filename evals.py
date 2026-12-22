@@ -3833,6 +3833,62 @@ def gate_offline():
                        'orders not fast-answered (round 94)'))
     except Exception as _e:
         checks.append((False, f'round 94 fact lines smoke: {_e}'))
+    try:
+        import brain as _brain95
+        _p95 = ('Spawn a separate Task Agent for each part '
+                'and report back: 1) what is the face.html '
+                'file size and when was it last modified? '
+                '2) what is the deploy.sh file size and '
+                'when was it last modified? 3) what is '
+                'the capacitor.config.json file size and '
+                'when was it last modified? 4) what is '
+                'the app README.md file size and when was '
+                'it last modified? Sizes and times only, '
+                'no file contents. Answer all 4 parts in '
+                'order and state how many Task Agents you '
+                'spawned.')
+        _a95 = _brain95.Agent._fast_answer(None, _p95)
+        _wrong95 = ('1. face.html file 2. deploy.sh file '
+                    '3. capacitor.config.json file 4. app '
+                    'README file. task agents spawned: 0')
+        checks.append((bool(_a95)
+                       and _a95.startswith('1) Face.html file: ')
+                       and '2) Deploy.sh file: ' in _a95
+                       and '3) Capacitor.config.json file: '
+                       in _a95
+                       and '4) App README file: ' in _a95
+                       and 'README file:' not in _a95.replace(
+                           'App README file:', '')
+                       and _a95.count(' KiB') >= 4
+                       and _a95.count('last modified') >= 4
+                       and 'spawned: 0' in _a95
+                       and bool(_brain95._missing_part_retry(
+                           _p95, _wrong95))
+                       and _brain95.face_html_file_line(_p95)
+                       not in (_brain95._missing_part_retry(
+                           _p95, _wrong95, guest=True) or '')
+                       and _brain95.Agent._fast_answer(
+                           None, 'delete the face.html file')
+                       is None
+                       and _brain95.Agent._fast_answer(
+                           None, 'edit the deploy.sh file')
+                       is None
+                       and _brain95.Agent._fast_answer(
+                           None, 'delete the '
+                           'capacitor.config.json file')
+                       is None
+                       and _brain95.Agent._fast_answer(
+                           None, 'clear the app README.md '
+                           'file') is None,
+                       'face.html/deploy.sh/capacitor/'
+                       'app-README file sizes+modified '
+                       'checked live, part order, spawned '
+                       '0; root README not cross-fired, '
+                       'size-less wrong values caught, '
+                       'guest unpinned, delete/clear/edit '
+                       'orders not fast-answered (round 95)'))
+    except Exception as _e:
+        checks.append((False, f'round 95 fact lines smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)
