@@ -2061,6 +2061,41 @@ def evocode_launcher_file_line(text):
         'evocode', 'evocode launcher',
         'Evocode launcher file')
 
+def manifest_file_line(text):
+    """website/manifest.webmanifest size/modified live
+    (round 94). Metadata only; contents never quoted."""
+    return _meta_file_line(
+        text,
+        r'manifest(?:\.webmanifest)?[^?]{0,40}'
+        r'(size|modified)',
+        'website/manifest.webmanifest', 'manifest',
+        'Manifest file')
+
+def download_html_file_line(text):
+    """website/download.html size/modified live (round 94).
+    Size words only; APK download keeps apk_file_line."""
+    return _meta_file_line(
+        text, r'download\.html[^?]{0,40}(size|modified)',
+        'website/download.html', 'download.html',
+        'Download.html file')
+
+def status_html_file_line(text):
+    """website/status.html size/modified live (round 94).
+    Metadata only; contents never quoted."""
+    return _meta_file_line(
+        text, r'status\.html[^?]{0,40}(size|modified)',
+        'website/status.html', 'status.html',
+        'Status.html file')
+
+def app_package_file_line(text):
+    """app/package.json size/modified live (round 94).
+    Size words only; package counts keep their own lines."""
+    return _meta_file_line(
+        text,
+        r'(?:app )?package\.json[^?]{0,40}(size|modified)',
+        'app/package.json', 'app package.json',
+        'App package.json file')
+
 def caretaker_seen_line(text):
     """Caretaker seen entries counted live (round 60): the
     dedupe record, not Now/Next or the queue. Contents never
@@ -2593,6 +2628,10 @@ def owner_fact_lines(text):
                           requirements_file_line(text),
                           creator_example_file_line(text),
                           evocode_launcher_file_line(text),
+                          manifest_file_line(text),
+                          download_html_file_line(text),
+                          status_html_file_line(text),
+                          app_package_file_line(text),
                           browser_profile_line(text),
                           chat_sessions_line(text),
                           agent_live_line(text),

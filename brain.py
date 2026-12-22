@@ -451,6 +451,10 @@ from factlines import (
     requirements_file_line as requirements_file_line,
     creator_example_file_line as creator_example_file_line,
     evocode_launcher_file_line as evocode_launcher_file_line,
+    manifest_file_line as manifest_file_line,
+    download_html_file_line as download_html_file_line,
+    status_html_file_line as status_html_file_line,
+    app_package_file_line as app_package_file_line,
     browser_profile_line as browser_profile_line,
     chat_sessions_line as chat_sessions_line,
     agent_live_line as agent_live_line,
@@ -1398,6 +1402,21 @@ def _missing_part_retry(prompt, reply, guest=False):
                     not in out:
                 missing.append(
                     f'the {_lab93} file size ({_ln93})')
+        for _ln94, _lab94 in (
+                (manifest_file_line(text), 'manifest'),
+                (download_html_file_line(text),
+                 'download.html'),
+                (status_html_file_line(text),
+                 'status.html'),
+                (app_package_file_line(text),
+                 'app package.json')):
+            _m94 = re.search(
+                rf'{re.escape(_lab94)} file ([\d.]+) KiB',
+                _ln94, re.IGNORECASE)
+            if _m94 and f'{_lab94} file {_m94.group(1)} kib' \
+                    not in out:
+                missing.append(
+                    f'the {_lab94} file size ({_ln94})')
         # Round 39: pin pressure/self-maintenance/code-map/
         # markets so NOT VERIFIED or invented counts cannot
         # ship when code checked them live.
@@ -9033,6 +9052,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                           r'creator[ .]example'),
                          ('Evocode launcher file:',
                           r'launcher'),
+                         ('Manifest file:', r'manifest'),
+                         ('Download.html file:',
+                          r'download\.html'),
+                         ('Status.html file:',
+                          r'status\.html'),
+                         ('App package.json file:',
+                          r'package\.json'),
                          ('Browser profile:',
                           r'browser profile'),
                          ('Chat sessions:', r'chat sessions'),

@@ -3780,6 +3780,59 @@ def gate_offline():
                        'orders not fast-answered (round 93)'))
     except Exception as _e:
         checks.append((False, f'round 93 fact lines smoke: {_e}'))
+    try:
+        import brain as _brain94
+        _p94 = ('Spawn a separate Task Agent for each part '
+                'and report back: 1) what is the '
+                'manifest.webmanifest file size and when '
+                'was it last modified? 2) what is the '
+                'download.html file size and when was it '
+                'last modified? 3) what is the status.html '
+                'file size and when was it last modified? '
+                '4) what is the app package.json file size '
+                'and when was it last modified? Sizes and '
+                'times only, no file contents. Answer all '
+                '4 parts in order and state how many Task '
+                'Agents you spawned.')
+        _a94 = _brain94.Agent._fast_answer(None, _p94)
+        _wrong94 = ('1. manifest file 2. download.html '
+                    'file 3. status.html file 4. app '
+                    'package.json file. task agents '
+                    'spawned: 0')
+        checks.append((bool(_a94)
+                       and _a94.startswith('1) Manifest file: ')
+                       and '2) Download.html file: ' in _a94
+                       and '3) Status.html file: ' in _a94
+                       and '4) App package.json file: ' in _a94
+                       and _a94.count(' KiB') >= 4
+                       and _a94.count('last modified') >= 4
+                       and 'spawned: 0' in _a94
+                       and bool(_brain94._missing_part_retry(
+                           _p94, _wrong94))
+                       and _brain94.manifest_file_line(_p94)
+                       not in (_brain94._missing_part_retry(
+                           _p94, _wrong94, guest=True) or '')
+                       and _brain94.Agent._fast_answer(
+                           None, 'delete the '
+                           'manifest.webmanifest file')
+                       is None
+                       and _brain94.Agent._fast_answer(
+                           None, 'edit the download.html '
+                           'file') is None
+                       and _brain94.Agent._fast_answer(
+                           None, 'delete the status.html '
+                           'file') is None
+                       and _brain94.Agent._fast_answer(
+                           None, 'clear the app package.json '
+                           'file') is None,
+                       'manifest/download.html/status.html/'
+                       'app-package file sizes+modified '
+                       'checked live, part order, spawned '
+                       '0; size-less wrong values caught, '
+                       'guest unpinned, delete/clear/edit '
+                       'orders not fast-answered (round 94)'))
+    except Exception as _e:
+        checks.append((False, f'round 94 fact lines smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)
