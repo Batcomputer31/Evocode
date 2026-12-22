@@ -5889,7 +5889,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     if any(_bad79 in _u58 for _bad79 in (
                             'worldmetrics.org', 'zipatlas.com',
                             'countryeconomy.com',
-                            'worldstopexports.com')):
+                            'worldstopexports.com',
+                            'kiwifruitatlas.com')):
                         continue  # stats aggregator, not a source (r79)
                     if (len(_line58) < 25 or len(_line58) > 500
                             or _line58.startswith(
@@ -5959,6 +5960,15 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                  text, re.I) and not re.search(
                             r'median|average|asking price|'
                             r'sale price', _l58):
+                        continue
+                    # Round 80: annual figure is not latest month;
+                    # median range/approx is not a median figure.
+                    if 'latest month' in text.lower() and re.search(
+                            r'12 months|year to|annual|year ended', _l58):
+                        continue
+                    if 'median' in text.lower() and re.search(
+                            r'\$[\d,]+\s*-\s*\$[\d,]+|approximately',
+                            _line58):
                         continue
                     # Average is not median; never substitute.
                     if 'median' in text.lower() and not re.search(
@@ -6167,7 +6177,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             continue
                         if any(_bad79 in _u63 for _bad79 in (
                                 'worldmetrics.org', 'zipatlas.com',
-                                'worldstopexports.com')):
+                                'worldstopexports.com',
+                                'kiwifruitatlas.com')):
                             continue
                         if re.search(r'house price|median.*price',
                                      text, re.I) and not re.search(
@@ -6179,6 +6190,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         if 'median' in text.lower() and not re.search(
                                 r'median\s+(?:house\s+|sale\s+|'
                                 r'asking\s+)?(?:price|value)', _l63):
+                            continue
+                        if 'latest month' in text.lower() and re.search(
+                                r'12 months|year to|annual|year ended', _l63):
+                            continue
+                        if 'median' in text.lower() and re.search(
+                                r'\$[\d,]+\s*-\s*\$[\d,]+|approximately',
+                                _line63):
                             continue
                         if 'average' in text.lower() and \
                                 'median' in _l63 and \
@@ -7019,7 +7037,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     'your own workspace, with your approval.')
         # Evo's own nav: real labels read live from index.html,
         # no invented positions (top-right/profile/three-line).
-        if re.search(r'\b(settings|menu|nav|navigation)\b', _low77) \
+        if (re.search(r'\b(settings|menu|nav|navigation)\b', _low77)
+                or re.search(r'where (?:are|do i find|is) my '
+                             r'(?:files?|notes?)\b', _low77)) \
                 and re.search(r'\b(where|how|open|find|show|'
                               r'get to)\b', _low77) \
                 and not re.search(r'add\s+.+\s+to\s+(the\s+)?'
@@ -7064,6 +7084,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         f'{len(_out77) + 1}. Doctor and owner '
                         'model settings are owner-only too; '
                         'nothing was changed.')
+                if re.search(r'\bfiles?\b|\bnotes?\b', _low77):
+                    _out77.append(
+                        f'{len(_out77) + 1}. Your files are in '
+                        'Workspace; your notes are in Library.')
                 _out77.append(
                     f'{len(_out77) + 1}. Main navigation: '
                     + ', '.join(_shown77) + '.')

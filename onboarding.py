@@ -224,8 +224,11 @@ def handle_message(workspace, text):
         if (_first and len(_first.split()) <= 3
                 and '?' not in _first
                 and _first.lower() not in _SKIP_WORDS
-                and _first.lower() not in (
-                    'hi', 'hello', 'hey', 'kia ora', 'yo')
+                and not re.fullmatch(
+                    r'(?:hi|hello|hey|kia ora|yo|morning|'
+                    r'afternoon|evening|greetings)'
+                    r'(?: there| everyone| all| team| evo)?',
+                    _first, re.I)  # greeting is not a name (r80)
                 and re.fullmatch(
                     r"[A-Za-zÀ-ÖØ-öø-ÿĀ-ſ'’-]+"
                     r"(?: [A-Za-zÀ-ÖØ-öø-ÿĀ-ſ'’-]+){0,2}",
