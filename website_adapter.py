@@ -27,12 +27,15 @@ from pathlib import Path
 STATE = '.website-adapter.json'
 BACKUPS = '.website-adapter-backups'
 SKIP_DIRS = {'.git', 'node_modules', '__pycache__', '.venv', 'venv',
-             BACKUPS, '.cache'}
+             BACKUPS, '.cache', 'notes', 'quarantine',
+             '.guest-browser-profile', 'browser-profile'}
 SECRET_NAMES = {'.env', 'credentials.json', '.connector-key',
+                'MEMORY.md',
                 '.connectors.enc', 'profile.json', STATE,
                 '.snapshot.json', 'credentials.enc', 'id_rsa',
                 'id_ed25519', 'authorized_keys', 'web-auth.json',
-                'guest-invites.json'}
+                'guest-invites.json', '.browser-state.json',
+                '.browser-sessions.json', '.browser-search.json'}
 MAX_FILE = 8 * 1024 * 1024
 MAX_SITE_FILES = 4000
 MAX_ARCHIVE_FILES = 2000
@@ -45,7 +48,8 @@ def _is_secret_rel(rel):
     if any(part in SKIP_DIRS for part in parts):
         return True
     name = parts[-1].lower() if parts else ''
-    return (name in SECRET_NAMES or name.startswith('.env')
+    return (name in {x.lower() for x in SECRET_NAMES}
+            or name.startswith('.env')
             or name.endswith(('.key', '.pem', '.p12', '.pfx'))
             or 'credential' in name or 'secret' in name
             or name.startswith('id_rsa') or name.startswith('id_ed25519'))
@@ -246,15 +250,30 @@ def connect(workspace, source, name='', deploy='', guest=False):
                              + (proc.stderr or proc.stdout).strip()[-300:])
         kind = 'git'
     else:
+        # Build-then-connect loop (round 77): a site built in
+        # the workspace root, or its index.html named directly,
+        # must connect. '.'/'workspace' means the root itself.
+        if source.strip().lower() in ('.', './', 'workspace',
+                                      'my workspace', 'root',
+                                      'index.html', './index.html'):
+            source = ('index.html' if 'index' in source.lower()
+                      else '.')
         path = _resolve(workspace, source, guest, 'website source')
-        if path.is_file():
+        if path.is_file() and path.suffix.lower() in (
+                '.html', '.htm'):
+            root = path.parent
+            site_name = _slug(name or (
+                'website' if root == workspace else root.name))
+            kind = 'local'
+        elif path.is_file():
             site_name = _slug(name or path.stem)
             root = _extract_archive(
                 workspace, path, workspace / 'websites' / site_name)
             kind = 'upload'
         elif path.is_dir():
             root = path
-            site_name = _slug(name or path.name)
+            site_name = _slug(name or (
+                'website' if root == workspace else path.name))
             kind = 'git' if (path / '.git').exists() else 'local'
         else:
             raise ValueError(f'No website found at {source}. Upload the '
@@ -305,6 +324,8 @@ def status(workspace):
         headline = _clean_text(m.group(1)) if m else ''
     shown_root = (str(root.relative_to(Path(workspace).resolve()))
                   if _inside(root, workspace) else str(root))
+    if shown_root == '.':
+        shown_root = 'workspace root'
     deploy_shown = site.get('deploy_dir') or ''
     if deploy_shown and _inside(deploy_shown, workspace):
         deploy_shown = str(Path(deploy_shown).relative_to(
@@ -921,6 +942,27 @@ def handle_message(workspace, text, guest=False):
         state.pop('pending_publish', None)
         save_state(workspace, state)
         return 'Publish cancelled. Working copy untouched.'
+    # Building a new site is model work (write index.html, then
+    # connect root/index.html): 'build ... then connect/preview
+    # it' was hijacked into 'No website connected yet' and the
+    # guest looped (round 77).
+    if re.search(r'\b(build|create|design|make me|make a|make an)\b[^.]{0,60}'
+                 r'\b(website|web site|site|page)\b', low) \
+            and not _CONNECT.match(prompt):
+        return None
+    # Questions about Evo's own menu/settings/nav are not site
+    # adapt talk (round 77: invented UI positions followed).
+    if re.search(r'\b(settings|menu|nav|navigation)\b', low) \
+            and re.search(r'\b(where|how|open|find|show)\b', low) \
+            and not re.search(r'add\s+.+\s+to\s+(the\s+)?'
+                              r'(menu|nav|list)', low):
+        return None
+    if re.fullmatch(r'(?:please\s+)?connect\s+(?:it|my website|'
+                    r'the website|the site|my site)[.!]?', low):
+        if (Path(workspace) / 'index.html').is_file():
+            return connect(workspace, 'index.html', guest=guest)
+        return ('No index.html in your workspace yet. Build or '
+                'upload the site first, then say connect it.')
     m = _CONNECT.match(prompt)
     if m:
         rest = m.group(1).strip(' .')
@@ -949,7 +991,13 @@ def handle_message(workspace, text, guest=False):
         return status(workspace)
     if re.search(r'\b(?:preview|show me|look at)\b', low) and \
             not re.search(r'\b(?:make|change|add|set|update)\b', low):
-        _require_site(workspace)
+        if not active_site(workspace)[1]:
+            # Built in the workspace but not connected yet:
+            # connect root/index.html instead of dead-ending.
+            if (Path(workspace) / 'index.html').is_file():
+                return connect(workspace, 'index.html',
+                               guest=guest)
+            return None
         return status(workspace)
     if re.search(r'\b(?:roll\s*back|undo)\b', low):
         return rollback(workspace)

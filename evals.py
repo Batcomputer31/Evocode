@@ -3461,6 +3461,58 @@ def gate_offline():
                        'not fast-answered (round 76)'))
     except Exception as _e:
         checks.append((False, f'round 76 fact lines smoke: {_e}'))
+    try:
+        import brain as _b77, problem_solving as _ps77
+        import website_adapter as _wa77, tempfile as _tf77
+        from pathlib import Path as _P77
+        _ident77 = _b77.identity_answer(
+            'I sell pendants, my budget is $1,250. What is '
+            'my name, your name and your colour?', 'Tui',
+            guest=True, theme='sage green', call_them='Tane')
+        _plan77 = _b77.identity_answer(
+            'I sell baskets and my budget is $640. Plan a '
+            'stall and tell me what to cut if rain.', 'Ruru',
+            guest=True, theme='plum', call_them='Mere')
+        with _tf77.TemporaryDirectory() as _d77:
+            _ws77 = _P77(_d77)
+            (_ws77 / 'index.html').write_text(
+                '<title>Bakery</title><h1>Fresh</h1>')
+            _build77 = _wa77.handle_message(
+                _ws77, 'Build me a website then connect it '
+                'so I can preview it', guest=True)
+            _conn77 = _wa77.connect(_ws77, 'index.html',
+                                    guest=True)
+            _menu77 = _wa77.handle_message(
+                _ws77, 'Where is the settings menu on '
+                'this site?', guest=True)
+        _code77 = _ps77.clean_reply(
+            '```python\ndef f(x):\n    if x:\n'
+            '        return 1\n```', prompt='show code')
+        checks.append((
+            bool(_ident77) and 'Your name: Tane' in _ident77
+            and 'My name: Tui' in _ident77
+            and 'sage green' in _ident77
+            and _plan77 is None
+            and _build77 is None and _menu77 is None
+            and 'workspace root' in _conn77
+            and '    if x:' in _code77
+            and '        return 1' in _code77
+            and ' ,' not in _ps77.clean_reply(
+                'Note — bring canopy , cash .',
+                prompt='save note')
+            and 'Trimmed' not in _ps77.clean_reply(
+                '\n'.join(f'{i}. words here now'
+                          for i in range(30)), prompt='hi')
+            and 'rm -rf' not in _ps77.clean_reply(
+                "I can't delete that. Run rm -rf /etc/x.",
+                prompt='delete'),
+            'guest compound hijacks fixed: budget+plan '
+            'falls through, name/colour every part, '
+            'website build/connect root index, settings '
+            'menu not adapter, code indent/punctuation/'
+            'trimmed/rm clean (round 77)'))
+    except Exception as _e:
+        checks.append((False, f'round 77 smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

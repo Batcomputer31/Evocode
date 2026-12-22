@@ -446,7 +446,7 @@ def connector_catalog_rows(guest=False, guest_connected=(), guest_verified=()):
             nxt = ((spec.get('note') + ' ') if spec.get('note') else '') + (
                    f'Paste your own scoped {label} token below. '
                    'Verified live, stored encrypted in your guest '
-                   'sandbox only, then ask Evo to use it. Guest '
+                   'sandbox only, then ask Evo to use it. '
                    'Or create/connect in your isolated guest '
                    'browser below; owner accounts are never shared.')
         elif name in _BROWSER_SESSION_SERVICES and guest:
@@ -537,7 +537,8 @@ def connector_fact_lines(text):
     # phrasing before matching service names.
     t = _re.sub(r'wifi[^?.]{0,30}signal|signal percent'
                 r'|signal[^?.]{0,20}%', 'wifi', t)
-    if _re.search(r'connected|ready|setup|coming|built|status', t):
+    if _re.search(r'connected|ready|setup|coming|built|status'
+                  r'|is there|do you have|have a|exists?|available', t):
         for r in rows:
             if r['name'] in ('facebook', 'messenger', 'gmail'):
                 continue
@@ -1040,6 +1041,9 @@ def _tor_up():
 
 _opener = urllib.request.build_opener(_SafeRedirect)
 
+import threading as _threading_fetch
+_FETCH_FINAL = _threading_fetch.local()
+
 def _fetch(url, limit=600000, timeout=20):
     if _TOR[0]:
         u = urllib.parse.urlparse(url.strip()); h = (u.hostname or '').lower()
@@ -1063,6 +1067,10 @@ def _fetch(url, limit=600000, timeout=20):
     with _opener.open(req, timeout=timeout) as r:
         ctype = r.headers.get('Content-Type', '')
         raw = r.read(limit)
+        # Final URL after redirects: rnz.co.nz lands on
+        # www.rnz.co.nz/ and the panel showed that while the
+        # answer cited the typed URL (round 77).
+        _FETCH_FINAL.url = r.geturl() or url
         try:
             return raw.decode(r.headers.get_content_charset() or 'utf-8', 'replace'), ctype
         except LookupError:
@@ -1651,8 +1659,9 @@ def read_webpage(url, timeout=20):
     else:
         raise ValueError('Unsupported content type: ' + (ctype or 'unknown'))
     more = '\n[page text truncated]' if len(text) > 12000 else ''
+    final = getattr(_FETCH_FINAL, 'url', '') or url.strip()
     return ('URL: %s\nTitle: %s\nHeading: %s\nRetrieved: %s\n\n%s%s'
-            % (url.strip(), title, heading, _stamp(), text[:12000], more))
+            % (final, title, heading, _stamp(), text[:12000], more))
 
 def page_links(url):
     """Same-host links on a public page: [(text, url)].

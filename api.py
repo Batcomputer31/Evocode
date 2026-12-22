@@ -599,6 +599,15 @@ def _clean_history(raw):
         if not role or not text or text.startswith(
                 ('Could not reach EVO:', 'Error:')):
             continue
+        # A prior refusal replayed verbatim bled into the next
+        # unrelated recall (round 77): mark it closed.
+        if role == 'assistant' and re.search(
+                r"\b(i can't|i cannot|i won't|refused|"
+                r"not allowed|guest sandbox only)\b",
+                text, re.I) and len(text) < 600:
+            text = ('[Previous request was refused and is '
+                    'closed. Answer the new request on its '
+                    'own merits.]')
         total += len(text)
         if total > 24000:
             break
@@ -676,6 +685,18 @@ def _start_job(agent_factory, prompt, history=None, role='owner', invite='', own
                     ln for ln in reply.splitlines()
                     if not ln.strip().startswith(
                         ('Handoff:', 'Proof:')))
+                # Nor host paths (Library note leaked the full
+                # guest-workspaces path, round 77).
+                try:
+                    _ws77 = str(guest_workspace(invite))
+                    reply = reply.replace(_ws77 + '/', '')
+                    reply = reply.replace(_ws77, 'your workspace')
+                except Exception:
+                    pass
+                reply = re.sub(
+                    r'/home/[^\s]+/evocode/data/'
+                    r'guest-workspaces/[^/\s]+/?',
+                    '', reply)
             try:
                 import problem_solving as _ps
                 reply = _ps.clean_reply(reply, prompt=prompt)
@@ -685,6 +706,9 @@ def _start_job(agent_factory, prompt, history=None, role='owner', invite='', own
             job['status'] = 'done'
             _save_jobs()
         except Exception as e:
+            import traceback as _tb
+            print('chat job error:', _tb.format_exc(),
+                  flush=True)
             job['error'] = f'{type(e).__name__}: internal error'[:300]
             job['status'] = 'error'
             _save_jobs()
@@ -810,6 +834,36 @@ def _feed():
     except Exception:
         pass
     return items[:18]
+
+
+def _guest_notes(ws):
+    """Guest Library notes: their own notes/*.md, title from
+    the first heading line. Was hard-coded [] so a saved note
+    never appeared in Library (round 77)."""
+    items = []
+    folder = Path(ws) / 'notes'
+    if folder.is_dir():
+        for path in sorted(folder.glob('*.md'),
+                           key=lambda p: p.stat().st_mtime,
+                           reverse=True):
+            if path.name == 'last-session.md':
+                continue
+            try:
+                text = path.read_text(encoding='utf-8',
+                                      errors='replace')
+            except OSError:
+                continue
+            lines = [x.strip('# ').strip()
+                     for x in text.splitlines() if x.strip()]
+            items.append({
+                'kind': 'note',
+                'title': lines[0][:100] if lines else path.stem,
+                'body': ' '.join(lines[1:5])[:420],
+                'source': 'notes/' + path.name,
+                'modified': int(path.stat().st_mtime)})
+            if len(items) >= 12:
+                break
+    return items
 
 
 def _skills():
@@ -1023,7 +1077,7 @@ def _dashboard(role='owner', invite=''):
         return {'role': 'guest', 'tasks': [], 'background': [],
                 'goals': [], 'markets': {'symbols': [], 'latest': {}},
                 'connectors': _guest_connectors(invite),
-                'notes': [], 'skills': [],
+                'notes': _guest_notes(ws), 'skills': [],
                 'browser': {'mode': 'Guest sandbox', 'route': ''},
                 'vpn': {'text': '', 'exit_nodes': [], 'current_exit': ''},
                 'workspace': _workspace_summary(ws), 'files': files,
@@ -1079,6 +1133,8 @@ def _safe_path(root_name, rel, root_path=None):
     if target != root and not target.is_relative_to(root):
         raise ValueError('path outside root')
     parts = set(target.relative_to(root).parts)
+    if root_path is not None:
+        parts.discard('notes')  # guest's own Library notes
     if root_name == 'code':
         parts.discard('workspace')
         if 'workspace' in target.relative_to(root).parts:

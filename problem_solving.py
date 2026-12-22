@@ -75,7 +75,15 @@ def _strip_markdown(text, keep_code):
         return f'[code hidden, {n} lines — ask for code or /verbose]'
     text = re.sub(r'```.*?```', _fence, text, flags=re.S)
     out = []
+    _fence = False
     for line in text.splitlines():
+        if line.strip().startswith('```'):
+            _fence = not _fence
+            out.append(line.strip())
+            continue
+        if _fence:
+            out.append(line.rstrip())  # code is content, untouched
+            continue
         s = line.rstrip()
         if re.match(r'^\s*\|?[\s:|-]+\|[\s:|-]*$', s) and '-' in s:
             continue  # table separator
@@ -85,7 +93,10 @@ def _strip_markdown(text, keep_code):
         s = re.sub(r'^\s{0,3}#{1,6}\s+', '', s)          # headings
         s = re.sub(r'^\s*>\s?', '', s)                    # quotes
         s = re.sub(r'^\s*[•·\-*]\s+', '', s)              # bullet markers
-        s = s.replace('—', ',').replace('–', '-')
+        # 'word — next' became 'word , next': dash to comma
+        # must eat the space before it (round 77).
+        s = re.sub(r'\s*—\s*', ', ', s).replace('–', '-')
+        s = re.sub(r',\s*,', ',', s)
         s = re.sub(r'\*\*(.+?)\*\*', r'\1', s)            # bold
         s = re.sub(r'(?<!\w)\*(.+?)\*(?!\w)', r'\1', s)   # italic
         s = re.sub(r'__(.+?)__', r'\1', s)
@@ -144,13 +155,37 @@ def clean_reply(text, verbose=False, prompt=''):
         return text
     keep_code = bool(_CODE_ASK.search(prompt))
     text = _strip_markdown(text, keep_code)
-    if not keep_code:
-        text = re.sub(r'[ \t]+([,.;:!?])', r'\1', text)
-    lines = [ln.strip() for ln in text.splitlines()]
-    lines = [ln for ln in lines if ln]
+    # Punctuation spacing always (code ask shipped ' , ' too),
+    # but never inside a fenced block.
+    _fenced = text.split('```')
+    for _i in range(0, len(_fenced), 2):
+        _fenced[_i] = re.sub(r'[ \t]+([,.;:!?])', r'\1',
+                             _fenced[_i])
+        _fenced[_i] = re.sub(r'\s+,', ',', _fenced[_i])
+    text = '```'.join(_fenced)
+    # Code indentation is content: stripping every line broke
+    # nested Python (round 77). Keep indent inside fences and
+    # on indented code-looking lines when code was asked for.
+    lines = []
+    _in_fence = False
+    for ln in text.splitlines():
+        if ln.strip().startswith('```'):
+            _in_fence = not _in_fence
+            lines.append(ln.strip())
+        elif _in_fence:
+            lines.append(ln.rstrip())
+        elif keep_code and re.match(r'^(?:    |\t)\S', ln):
+            lines.append(ln.rstrip())
+        elif ln.strip():
+            lines.append(ln.strip())
+    lines = [ln for ln in lines if ln.strip()]
     lines = _dedupe_repeated_block(lines)
-    seen=set(); deduped=[]
+    seen=set(); deduped=[]; _fence=False
     for ln in lines:  # child+parent synthesis repeats blocks; keep first
+        if ln.strip().startswith('```'):
+            _fence = not _fence; deduped.append(ln); continue
+        if _fence or ln[:1] in (' ', '\t'):
+            deduped.append(ln); continue
         key=' '.join(ln.lower().split())
         if key in seen and len(key)>12: continue
         seen.add(key); deduped.append(ln)
@@ -170,20 +205,34 @@ def clean_reply(text, verbose=False, prompt=''):
                      if re.match(r'proof\b\s*:', ln, re.I)), None)
     if proof_at and proof_at > 1:
         lines.insert(1, lines.pop(proof_at))
-    trimmed = False
     cap = 30 if detail else MAX_LINES
-    if len(lines) > cap:
-        lines, trimmed = lines[:cap], True
+    # A code reply is not trimmed mid-function and no internal
+    # 'Trimmed' marker ships (round 77): detail/code asks keep
+    # their lines; plain replies cut cleanly at a line end.
+    if len(lines) > cap and not keep_code:
+        lines = lines[:cap]
     text = '\n'.join(lines)
-    ccap = 4000 if detail else MAX_CHARS
-    if len(text) > ccap:
-        text, trimmed = text[:ccap].rsplit(' ', 1)[0], True
+    ccap = 8000 if (detail or keep_code) else MAX_CHARS
+    if len(text) > ccap and not keep_code:
+        text = text[:ccap].rsplit('\n', 1)[0]
     # Anti-hallucination: a done claim with no proof word gets flagged.
     _greeting = bool(re.match(r'\s*(hi|hello|hey|thanks|thank you|cheers|'
                               r'good (morning|afternoon|evening|night)|'
                               r'how are you)\b', prompt, re.I))
-    if trimmed:
-        text += '\nTrimmed — ask for detail if needed.'
+    # Delete refusal must never offer an rm command as the
+    # workaround (round 77).
+    if re.search(r"\b(can't|cannot|won't|refus|not allowed|"
+                 r"denied)\b", text, re.I):
+        _kept = []
+        for ln in text.splitlines():
+            if re.search(r'\brm\s+-[a-z]*[rf]|\brm\s+/|'
+                         r'run\s+.*\brm\b', ln, re.I):
+                ln = re.split(r'(?<=[.!])\s+(?=[A-Z])', ln)[0]
+                if re.search(r'\brm\b', ln, re.I):
+                    continue
+            _kept.append(ln)
+        text = '\n'.join(_kept).strip() or \
+            'I cannot do that delete.'
     return text
 
 
