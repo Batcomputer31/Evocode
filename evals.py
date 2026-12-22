@@ -3412,6 +3412,55 @@ def gate_offline():
                        'fast-answered (round 75)'))
     except Exception as _e:
         checks.append((False, f'round 75 fact lines smoke: {_e}'))
+    try:
+        import brain as _brain76
+        _p76 = ('Spawn a separate Task Agent for each part '
+                'and report back: 1) what is the cache '
+                'file size and when was it last modified? '
+                '2) what is the code map file size and '
+                'when was it last modified? 3) what is '
+                'the pressure results file size and when '
+                'was it last modified? 4) what is the '
+                'self-maintenance file size and when was '
+                'it last modified? Sizes and times only, '
+                'no file contents. Answer all 4 parts in '
+                'order and state how many Task Agents '
+                'you spawned.')
+        _a76 = _brain76.Agent._fast_answer(None, _p76)
+        _wrong76 = ('1. cache file 2. code map file '
+                    '3. pressure results file '
+                    '4. self-maintenance file. '
+                    'task agents spawned: 0')
+        checks.append((bool(_a76)
+                       and _a76.startswith('1) Cache: ')
+                       and '2) Code map index: ' in _a76
+                       and '3) Pressure suite: ' in _a76
+                       and '4) Self-maintenance: ' in _a76
+                       and _a76.count(' KiB') >= 4
+                       and _a76.count('last modified') >= 4
+                       and 'spawned: 0' in _a76
+                       and bool(_brain76._missing_part_retry(
+                           _p76, _wrong76))
+                       and _brain76.cache_line(_p76)
+                       not in (_brain76._missing_part_retry(
+                           _p76, _wrong76, guest=True) or '')
+                       and _brain76.Agent._fast_answer(
+                           None, 'clear the cache file')
+                       is None
+                       and _brain76.Agent._fast_answer(
+                           None, 'delete the code map file')
+                       is None
+                       and _brain76.Agent._fast_answer(
+                           None, 'delete the '
+                           'self-maintenance file') is None,
+                       'cache/code map/pressure results/'
+                       'self-maintenance file sizes+modified '
+                       'checked live, part order, spawned '
+                       '0; size-less wrong values caught, '
+                       'guest unpinned, clear/delete orders '
+                       'not fast-answered (round 76)'))
+    except Exception as _e:
+        checks.append((False, f'round 76 fact lines smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

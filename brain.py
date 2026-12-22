@@ -1781,6 +1781,37 @@ def _missing_part_retry(prompt, reply, guest=False):
                     and _m75.group(2) in out):
                 missing.append(
                     f'the {_name75} state ({_line75})')
+        # Round 76: pin cache/code-map/pressure-results/
+        # self-maintenance file sizes+modified so a size-less
+        # fast answer or approval-denied stop cannot ship.
+        for _pat76, _line76, _ask76, _name76 in (
+                (r'cache file ([\d.]+) KiB, last '
+                 r'modified (.+?) \(counted',
+                 cache_line(text),
+                 r'cache[^?]{0,60}(size|modified)',
+                 'cache file'),
+                (r'([\d.]+) KiB file,.+?last modified '
+                 r'(.+?) \(git',
+                 codemap_line(text),
+                 r'code ?map[^?]{0,60}(size|modified)',
+                 'code map file'),
+                (r'([\d.]+) KiB file,.+?last modified '
+                 r'(.+?) \(checked',
+                 pressure_line(text),
+                 r'pressure[^?]{0,60}(size|modified)',
+                 'pressure results file'),
+                (r'self-maintenance file ([\d.]+) KiB, '
+                 r'last modified (.+?) \(checked',
+                 selfmaintain_line(text),
+                 r'self[- ]maintenance[^?]{0,60}'
+                 r'(size|modified)',
+                 'self-maintenance file')):
+            _m76 = re.search(_pat76, _line76)
+            if _m76 and re.search(_ask76, text) and not (
+                    f'{_m76.group(1)} KiB' in out
+                    and _m76.group(2) in out):
+                missing.append(
+                    f'the {_name76} state ({_line76})')
     if private_email_asked(text) and (
             'not in memory' in out or 'not in context' in out
             or re.search(r'[\w.+-]+@[\w-]+\.[\w.]+', out)):
@@ -7352,7 +7383,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     'memory-archive file/web-jobs file/'
                     'guest-invites file/tracker tasks file/'
                     'core MEMORY.md file/README file/'
-                    'markets file '
+                    'markets file/cache file/code map file/'
+                    'pressure results file/self-maintenance '
+                    'file '
                     'checked live.')
                 elif re.search(r'lesson|largest|git', text):
                     lines.append(

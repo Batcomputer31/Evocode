@@ -81,7 +81,8 @@ def newest_lesson(root=None):
     except OSError:
         return ''
     best = None
-    for m in re.finditer(r'Training round (\d+) \([^)]*\): ([^\n]+)',
+    for m in re.finditer(
+            r'Training round (\d+)(?: \([^)]*\))?: ([^\n]+)',
                          text):
         if best is None or int(m.group(1)) > best[0]:
             best = (int(m.group(1)), m.group(2).strip())
@@ -870,8 +871,12 @@ def cache_line(text):
     stays model work (prompt-cache questions are not this)."""
     if re.search(r'search[- ]cache', text):
         return ''  # round 60: search cache is its own line
+    if re.search(r'\b(delete|clear|remove|wipe)\b', text):
+        return ''  # round 76: clear orders stay model work
     if not re.search(r'cache entries|how many[^?.]{0,25}cache'
-                     r'|cache[^?.]{0,30}\b(live|total|entries)\b',
+                     r'|cache[^?.]{0,30}\b(live|total|entries)\b'
+                     r'|cache file|cache\.json'
+                     r'|cache[^?.]{0,30}(size|modified)',
                      text):
         return ''
     try:
@@ -879,7 +884,11 @@ def cache_line(text):
         _stats = _cache.stats()  # 'Cache: X live / Y total entries.'
     except Exception:
         return ''
-    return _stats[:-1] + ' (counted live in data/cache.json).'
+    _csm = _size_modified(
+        Path(__file__).resolve().parent / 'data' / 'cache.json',
+        'cache')
+    return (_stats[:-1] + (f', {_csm}' if _csm else '')
+            + ' (counted live in data/cache.json).')
 
 def spawn_caps_line(text):
     """Spawn caps probed live against agent.spawn_decision
@@ -1039,9 +1048,11 @@ def pressure_line(text):
     """Pressure suite latest result + timer cadence live
     (round 39). Status words only: 'run the pressure suite'
     is an order and stays model work."""
+    if re.search(r'\b(delete|clear|remove|wipe)\b', text):
+        return ''  # round 76: clear orders stay model work
     if not re.search(r'pressure (suite|test|results?)[^?.]{0,40}'
                      r'(latest|result|passed|pass|timer|how often'
-                     r'|status|entries|file|size)'
+                     r'|status|entries|file|size|modified)'
                      r'|latest pressure', text):
         return ''
     try:
@@ -1059,11 +1070,16 @@ def pressure_line(text):
         _cadence = (f'timer runs {len(_hours)} times daily '
                     f"({', '.join(_hours)} o'clock)"
                     if _hours else 'timer cadence not readable')
+        _psm = _size_modified(_pf, 'pressure results')
+        _pmod = (_psm.split('last modified ')[-1]
+                 if 'last modified ' in _psm else '')
         return (f'Pressure suite: {len(_hist)} result '
                 f'entries, {_psz:.1f} KiB file, latest '
                 f"{_last['passed']}/"
                 f"{_last['total']} passed at {_last['at']}, "
-                f'{_cadence} (checked live: '
+                f'{_cadence}'
+                + (f', last modified {_pmod}' if _pmod else '')
+                + ' (checked live: '
                 'data/pressure-results.json and the '
                 'evocode-pressure timer).')
     except Exception:
@@ -1073,8 +1089,11 @@ def selfmaintain_line(text):
     """Self-maintenance latest state live (round 39). Heals
     reversible operational things only; the never-edits-own-
     code bound is checked against the module marker."""
+    if re.search(r'\b(delete|clear|remove|wipe)\b', text):
+        return ''  # round 76: clear orders stay model work
     if not re.search(r'self[- ]maintenance[^?.]{0,50}(latest'
-                     r'|state|status|failures?|edits?|own code)'
+                     r'|state|status|failures?|edits?|own code'
+                     r'|file|size|modified)'
                      r'|selfmaintain', text):
         return ''
     try:
@@ -1087,13 +1106,18 @@ def selfmaintain_line(text):
         _bound = ('never edits its own code'
                   if 'NEVER edits its own code' in _src
                   else 'code-edit bound not verified')
+        _ssm = _size_modified(_root / 'data'
+                              / 'selfmaintain.json',
+                              'self-maintenance')
         return ('Self-maintenance: latest '
                 + ('ok' if _latest.get('ok') else 'FAILED')
                 + f" at {_latest.get('at')}, "
                 f"{len(_latest.get('failures') or [])} failures, "
                 f"{len(_latest.get('actions') or [])} heal "
                 f'actions; heals reversible operational things '
-                f'only and {_bound} (checked live: '
+                f'only and {_bound}'
+                + (f', {_ssm}' if _ssm else '')
+                + ' (checked live: '
                 'data/selfmaintain.json and selfmaintain.py).')
     except Exception:
         return ''
@@ -1102,9 +1126,11 @@ def codemap_line(text):
     """Code map index freshness live (round 39): read-only
     SHA check against current files, never regenerates the
     index to answer a status question."""
+    if re.search(r'\b(delete|clear|remove|wipe)\b', text):
+        return ''  # round 76: clear orders stay model work
     if not re.search(r'code ?map (index|file)|codemap index'
                      r'|modules indexed'
-                     r'|code ?map[^?.]{0,30}(size|indexed)'
+                     r'|code ?map[^?.]{0,30}(size|indexed|modified)'
                      r'|index[^?.]{0,30}(fresh|stale)', text):
         return ''
     try:
@@ -1127,10 +1153,15 @@ def codemap_line(text):
                   f'{len(_new)} unindexed modules')
         _csz = ((_root / 'data' / 'code-map.json')
                 .stat().st_size / 1024)
+        _msm = _size_modified(_root / 'data' / 'code-map.json',
+                              'code map')
+        _mmod = (_msm.split('last modified ')[-1]
+                 if 'last modified ' in _msm else '')
         return (f'Code map index: {len(_mods)} modules '
                 f'indexed, {_symbols} symbols, '
-                f'{_csz:.1f} KiB file, {_state} '
-                f"(git stamp {_idx.get('git')}; SHA-checked "
+                f'{_csz:.1f} KiB file, {_state}'
+                + (f', last modified {_mmod}' if _mmod else '')
+                + f" (git stamp {_idx.get('git')}; SHA-checked "
                 'live against current files, read-only).')
     except Exception:
         return ''
