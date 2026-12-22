@@ -122,6 +122,22 @@ def _dedupe_repeated_block(lines):
             m = re.search(r'(?<![0-9])1[).]\s', lines[j])
             if not m:
                 continue
+            # Round 89: compound multi-part answers carry
+            # distinct headings (Blueberry/Cherry/Pear
+            # exports:) before each numbered group; those
+            # are parts, not repeated blocks. Keeping the
+            # later tail shipped pear figure under the
+            # blueberry heading.
+            _prev_i = (lines[i - 1].strip().lower()
+                       if i > 0 and not re.match(
+                           r'\d+[).]\s', lines[i - 1])
+                       else '')
+            _prev_j = (lines[j - 1].strip().lower()
+                       if j > 0 and not re.match(
+                           r'\d+[).]\s', lines[j - 1])
+                       else '')
+            if _prev_i and _prev_j and _prev_i != _prev_j:
+                continue
             tail = [lines[j][m.start():]] + lines[j + 1:]
             def _has(block, n):
                 return any(re.match(rf'{n}[).]\s', b) for b in block)
