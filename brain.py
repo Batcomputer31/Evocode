@@ -2053,7 +2053,8 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
         # round 48), so extract exactly or fall through.
         _raw = ' '.join(str(prompt or '').split())
         _prod = re.search(
-            r'\bI (?:sell|make|bake|grow|build)\s+'
+            r'\bI (?:sell|make|bake|grow|build|roast|brew|'
+            r'produce)\s+'
             r'([A-Za-z][A-Za-z \-]{1,40}?)'
             r'(?:,|\.| and my| budget| for \$)',
             _raw, re.I) or re.search(
@@ -2114,8 +2115,10 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
         _ask_text = text[_qm.start():] if _qm else text
         _found = []
         for _key, _pat, _val in (
-                ('prod', r'what do i (?:sell|make)|'
-                         r'what i (?:sell|make)|\bproduct\b',
+                ('prod', r'what do i (?:sell|make|bake|grow|'
+                         r'build|roast|brew|produce)|'
+                         r'what i (?:sell|make|bake|grow|build|'
+                         r'roast|brew|produce)|\bproduct\b',
                  _prod.group(1).strip() if _prod else None),
                 ('budget', r'budget|spend',
                  '$' + _bud_group if _bud_group else None),
@@ -4362,12 +4365,16 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 _u84 = ('https://www.calculate.co.nz/reference/'
                         'nz-interest-rates.php')
                 _p84 = str(_rp84(_u84, timeout=6))
+                # Round 85: [^.]* could not cross the sentence
+                # after the rate, so the direct source never
+                # matched and a stale September blog shipped
+                # in a compound ask.
                 _m84 = re.search(
                     r'The Official Cash Rate is '
-                    r'(\d+(?:\.\d+)?)%\.[^.]*announced on '
+                    r'(\d+(?:\.\d+)?)%\..{0,220}?announced on '
                     r'(\d{1,2} (?:January|February|March|April|'
                     r'May|June|July|August|September|October|'
-                    r'November|December) 20\d\d)', _p84)
+                    r'November|December) 20\d\d)', _p84, re.S)
                 if _m84:
                     import datetime as _dt84
                     _d84 = _dt84.datetime.strptime(
@@ -5384,6 +5391,37 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     return answer(
                         'Latest wool sale: ' + ln, url, when)
             return None
+        if 'renewable' in low and ('electricity' in low
+                                   or 'generation' in low
+                                   or 'power' in low):
+            # Round 85: renewable-share ask fell to the model
+            # loop (~75s honest). MBIE pages truncate in the
+            # reader; Elenz (EA metered data) reads live with
+            # the period in the figure line itself.
+            url = ('https://elenz.co.nz/articles/'
+                   'electricity-generation-nz')
+            _raw, lines = page(url)
+            for ln in lines:
+                _rm85 = re.search(
+                    r'12 months to (' + '|'.join(months) +
+                    r') (20\d\d),?\s+(\d{2}\.\d)% of '
+                    r'New Zealand', ln, re.I)
+                if _rm85 and 'renewable' in ln.lower():
+                    _age85 = ((now.year
+                               - int(_rm85.group(2))) * 12
+                              + now.month
+                              - months.index(
+                                  _rm85.group(1).lower()) - 1)
+                    if _age85 > 6:
+                        return None
+                    return answer(
+                        ln, url,
+                        '12 months to '
+                        + _rm85.group(1).title() + ' '
+                        + _rm85.group(2)
+                        + ' (Electricity Authority metered '
+                        'data via Elenz)')
+            return None
         if 'electricity' in low or 'kwh' in low:
             url = 'https://calk.nz/calculator/power-bill-calculator/'  # MoneyHub reader truncates in nav (r64)
             _raw, lines = page(url)
@@ -5467,6 +5505,27 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         return None
                     return answer(ln, url,
                                   f'twelve months to September {_yr84}')
+            return None
+        if 'avocado' in low and 'export' in low:
+            # Round 85: earnings ask shipped tray volume.
+            # MPI figure via readable report; forecast part
+            # of the line is cut, never shipped as actual.
+            if now.date() > datetime.date(2027, 6, 30):
+                return None
+            url = ('https://buildandrenovate.co.nz/'
+                   'horticulture-exports-forecast-to-'
+                   'reach-10-billion-2/')
+            _raw, lines = page(url)
+            for ln in lines:
+                _am85 = re.search(
+                    r'Avocado export revenue fell to '
+                    r'(\$\d+ million)', ln)
+                if _am85 and '2025/26' in ln:
+                    return answer(
+                        'Avocado export revenue fell to '
+                        + _am85.group(1) + ' in 2025/26 '
+                        '(MPI via Build and Renovate)',
+                        url, '2025/26')
             return None
         if ('christchurch' in low and 'median' in low
                 and ('house' in low or 'sale' in low)):
@@ -5864,10 +5923,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             r'current|today|now)\b[^?]{0,80}'
             r'\b(?:balance|debt|waitlist|waiting list|'
             r'price|cost|rate|average|total|number|'
-            r'forecast|payout|indicator|per kwh)\b'
+            r'forecast|payout|indicator|per kwh|share|'
+            r'percentage|percent)\b'
             r'|\b(?:balance|debt|waitlist|waiting list|'
             r'price|cost|rate|average|total|forecast|'
-            r'payout|indicator|per kwh)\b[^?]{0,80}'
+            r'payout|indicator|per kwh|share|percentage|'
+            r'percent)\b[^?]{0,80}'
             r'\b(?:latest|most recent|most recently|'
             r'current|today|now)\b'
             # Round 66: wine exports worth in the latest
@@ -6524,9 +6585,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                       - 1) > 18:
                             continue
                         if re.search(r'balance|price|cost|'
-                                     r'fee|payout|debt', text,
+                                     r'fee|payout|debt|earnings|'
+                                     r'revenue', text,
                                      re.I) and not re.search(
                                 r'\$\s?\d', _line63):
+                            # Round 85: avocado earnings ask
+                            # shipped tray volume + a 2023
+                            # collapse figure as latest.
                             continue
                         if not re.search(
                                 r'\$\s?\d[\d,]*(?:\.\d+)?'

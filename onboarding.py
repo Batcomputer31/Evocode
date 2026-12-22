@@ -148,6 +148,12 @@ def _clean_name(text, limit=40):
     # Round 84: 'Call yourself Pukeko please' stored the
     # politeness as part of the agent name.
     text = re.sub(r'\s+(?:please|thanks|thank you)$', '', text, flags=re.I).strip(' .!,')
+    # Round 85: 'Karearea, if that is alright' reprompted,
+    # shifting colour answer into the agent name.
+    text = re.sub(
+        r"[,\s]+if (?:that(?:'s| is) (?:alright|okay|ok|fine)|"
+        r"you (?:like|don'?t mind|want))$",
+        '', text, flags=re.I).strip(' .!,')
     if text.lower() in _SKIP_WORDS:
         return ''
     return text[:limit].strip()

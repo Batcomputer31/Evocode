@@ -1084,6 +1084,7 @@ class _Page(HTMLParser):
         self.parts, self.title, self.skip, self.in_title = [], '', 0, False
         self.title_done = False
         self.heading, self.in_h1 = '', False
+        self._h1_buf = ''
         self.meta_description = ''
         self.embedded = []
         self.embedded_title = ''
@@ -1144,20 +1145,29 @@ class _Page(HTMLParser):
         elif tag == 'title' and not self.skip and not self.title_done: self.in_title = True
         # H1 inside <noscript> is still the page's main heading
         # (DOC homepage, round 60); collect heading only.
-        if tag == 'h1' and not self.heading: self.in_h1 = True
+        if tag == 'h1' and not self.heading:
+            self.in_h1 = True; self._h1_buf = ''
         elif tag in self.BREAK: self.parts.append('\n')
     def handle_endtag(self, tag):
         if tag in self.SKIP: self.skip = max(0, self.skip - 1)
         elif tag == 'title' and self.in_title:
             self.in_title = False; self.title_done = True
-        elif tag == 'h1': self.in_h1 = False
+        elif tag == 'h1':
+            self.in_h1 = False
+            # Round 85: first H1 was a junk logo letter ('B.',
+            # Christchurch Art Gallery); keep looking for the
+            # first real heading instead of shipping it.
+            _cand = ' '.join(self._h1_buf.split()).strip()
+            if len(_cand) >= 3:
+                self.heading = _cand
+            self._h1_buf = ''
         elif tag in self.BREAK: self.parts.append('\n')
     def handle_data(self, d):
         if self.in_title: self.title += d
         elif self.in_h1 and self.skip:
-            self.heading += d  # noscript H1: heading, not body
+            self._h1_buf += d  # noscript H1: heading, not body
         elif not self.skip:
-            if self.in_h1: self.heading += d
+            if self.in_h1: self._h1_buf += d
             self.parts.append(d)
     def text(self):
         t = re.sub(r'[ \t\r\f\v]+', ' ', ''.join(self.parts))
