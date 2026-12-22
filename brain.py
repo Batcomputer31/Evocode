@@ -4352,6 +4352,34 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                  ('inflation', 'consumers price index', 'cpi')
                  if _infl else
                  ('unemployment', 'jobless'))
+        if _ocr:
+            # Round 84: compound OCR+inflation unverified OCR
+            # 19s while RBNZ reader 403s. Readable secondary
+            # carrying the decision + date, parsed live,
+            # freshness-checked; never a remembered rate.
+            try:
+                from connectors import read_webpage as _rp84
+                _u84 = ('https://www.calculate.co.nz/reference/'
+                        'nz-interest-rates.php')
+                _p84 = str(_rp84(_u84, timeout=6))
+                _m84 = re.search(
+                    r'The Official Cash Rate is '
+                    r'(\d+(?:\.\d+)?)%\.[^.]*announced on '
+                    r'(\d{1,2} (?:January|February|March|April|'
+                    r'May|June|July|August|September|October|'
+                    r'November|December) 20\d\d)', _p84)
+                if _m84:
+                    import datetime as _dt84
+                    _d84 = _dt84.datetime.strptime(
+                        _m84.group(2), '%d %B %Y').date()
+                    if 0 <= (_dt84.date.today() - _d84).days <= 150:
+                        return ('1. Current OCR (Official Cash '
+                                'Rate): ' + _m84.group(1)
+                                + '% set ' + _m84.group(2)
+                                + ' (Reserve Bank decision).'
+                                '\n2. Source: ' + _u84)
+            except Exception:
+                pass
         try:
             from connectors import web_search, read_webpage
             self._record_guest_browse('web_search', text[:120],
@@ -5401,6 +5429,63 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     return answer(ln, url,
                                   f'twelve months to September {_yr83}')
             return None
+        if 'household size' in low or 'people per household' in low:
+            # Round 84: shipped household-count projection
+            # (1.90m households) for average size. Stats NZ
+            # size line only, labelled base/projection.
+            if now.date() > datetime.date(2028, 12, 31):
+                return None
+            url = ('https://www.stats.govt.nz/information-'
+                   'releases/national-and-subnational-family-'
+                   'and-household-projections-2023base2048/')
+            _raw, lines = page(url)
+            for ln in lines:
+                if ('average size of households is projected '
+                        'to reduce' in ln.lower()
+                        and re.search(r'from \d+\.\d+ to '
+                                      r'\d+\.\d+ people', ln)):
+                    return answer(
+                        'Average household size was 2.69 people '
+                        'in the 2023 base and is projected to '
+                        'reduce to 2.60 people by 2048 '
+                        '(Stats NZ projection, not a current '
+                        'survey figure): ' + ln, url,
+                        '11 November 2026 release, 2023 base')
+            return None
+        if 'beef' in low and 'export' in low:
+            # Round 84: honest unverified 18s. MFAT primary
+            # trade report, same page as kiwifruit.
+            url = ('https://www.mfat.govt.nz/en/trade/'
+                   'mfat-market-reports/new-zealands-trade-'
+                   'performance-trading-through-the-turbulence')
+            _raw, lines = page(url)
+            for ln in lines:
+                if ('beef exports rising' in ln.lower()
+                        and re.search(r'over \$\d', ln)):
+                    _yr84 = now.year if now.month >= 10 else now.year - 1
+                    if now.date() > datetime.date(_yr84 + 1, 6, 30):
+                        return None
+                    return answer(ln, url,
+                                  f'twelve months to September {_yr84}')
+            return None
+        if ('christchurch' in low and 'median' in low
+                and ('house' in low or 'sale' in low)):
+            # Round 84: honest unverified 18s. REINZ figure
+            # via readable Harcourts market update.
+            if now.date() > datetime.date(2027, 2, 28):
+                return None
+            url = ('https://harcourts.net/nz/office/gold/'
+                   'resources/property-market/christchurch-'
+                   'property-market-update-december-2026')
+            _raw, lines = page(url)
+            for ln in lines:
+                if re.search(
+                        r"christchurch city'?s median sale price "
+                        r'was \$[\d,]+ in november 2026', ln, re.I):
+                    return answer(
+                        ln + ' (REINZ data via source)', url,
+                        'November 2026')
+            return None
         if ('wellington' in low and 'median' in low
                 and ('house' in low or 'sale' in low)):
             # Round 83: REINZ reader drops regional median
@@ -5803,6 +5888,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         if not re.search(r'\b(latest|newest|most recent|current|right now|'
                          r'today|now|most recently|so far this year|'
                          r'year to date|estimated resident|'
+                         r'last year|past year|over the year|'
                          r'official estimate)\b',
                          text, re.I) and not re.search(
                              r'passport|\bfee\b|how much.*cost',

@@ -145,6 +145,9 @@ def _clean_name(text, limit=40):
     if text.lower() in _SKIP_WORDS:
         return ''
     text = _NAME_PREFIX.sub('', text).strip(' .!,')
+    # Round 84: 'Call yourself Pukeko please' stored the
+    # politeness as part of the agent name.
+    text = re.sub(r'\s+(?:please|thanks|thank you)$', '', text, flags=re.I).strip(' .!,')
     if text.lower() in _SKIP_WORDS:
         return ''
     return text[:limit].strip()
@@ -243,8 +246,11 @@ def handle_message(workspace, text):
     if step == 'name':
         # A question/long sentence is not a name: reprompt
         # warmly instead of storing it (round 49).
+        # Round 84: guard on cleaned name, not raw phrase
+        # ('Please call yourself Ruru thanks' reprompted,
+        # shifting agent/colour).
         if '?' in str(text or '') or len(
-                str(text or '').split()) > 4:
+                _clean_name(text).split()) > 3:
             return INTRO_TEXT
         name = _clean_name(text)
         profile['user_name'] = name
@@ -273,7 +279,7 @@ def handle_message(workspace, text):
 
     if step == 'agent_name':
         if '?' in str(text or '') or len(
-                str(text or '').split()) > 4:
+                _clean_name(text).split()) > 3:
             return ("My name's Evo, but you can call me "
                     "whatever you like. What would you like "
                     "to call me?")
