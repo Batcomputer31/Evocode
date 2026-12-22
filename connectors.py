@@ -1666,6 +1666,33 @@ def web_search(query, _depth=0, _fast=False):
     return _text
 
 def read_webpage(url, timeout=20):
+    # Round 87: known-source PDFs (mussel letter, Fresh
+    # Facts onions) raised Unsupported content type and
+    # figures stayed unverified. Extract PDF text with
+    # pypdf, bytes fetched direct (decode would corrupt).
+    if str(url).lower().split('?')[0].endswith('.pdf'):
+        try:
+            _public_url(url)
+            _req = urllib.request.Request(
+                url, headers={'User-Agent':
+                              'Mozilla/5.0 (X11; Linux x86_64) '
+                              'evocode/1.0',
+                              'Accept-Language': 'en'})
+            with _opener.open(_req, timeout=max(timeout, 15)) as _r:
+                _data = _r.read(12 * 1024 * 1024)
+                _final = _r.geturl() or url
+            import io as _io
+            from pypdf import PdfReader as _PdfReader
+            _reader = _PdfReader(_io.BytesIO(_data))
+            _text = '\n'.join(
+                (_pg.extract_text() or '')
+                for _pg in _reader.pages)
+            return ('URL: %s\nTitle: \nHeading: \n'
+                    'Retrieved: %s\n\n%s'
+                    % (_final, _stamp(), _text[:300000]))
+        except Exception as _e:
+            return 'ERROR: %s: %s' % (type(_e).__name__,
+                                      str(_e)[:300])
     try:
         raw, ctype = _fetch(url, timeout=timeout)
     except ValueError:

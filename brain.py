@@ -4871,9 +4871,15 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _found_asks = []
         for _key, _pat in (
                 ('prod', r'what do i (?:sell|make|bake|grow|'
-                         r'build|roast|brew|produce)|'
+                         r'build|roast|brew|produce|press|smoke|'
+                         r'mill|weave|carve|knit|sew|paint|craft|'
+                         r'catch|farm|harvest|distil|ferment|'
+                         r'bottle)|'
                          r'what i (?:sell|make|bake|grow|build|'
-                         r'roast|brew|produce)|\bproduct\b'),
+                         r'roast|brew|produce|press|smoke|mill|'
+                         r'weave|carve|knit|sew|paint|craft|catch|'
+                         r'farm|harvest|distil|ferment|bottle)|'
+                         r'\bproduct\b'),
                 ('budget', r'budget|spend'),
                 ('colour', r'colou?r'),
                 ('name', r'your name|what do i call you|name i gave you|what i call you'),
@@ -5696,6 +5702,77 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         f'{_m.group(1)} {_m.group(2)}.',
                         url, f'{_m.group(1)} {_m.group(2)}')
             return None
+        if (('sheepmeat' in low or 'sheep meat' in low
+                or 'lamb' in low)
+                and re.search(r'export|earnings|revenue|'
+                              r'sold overseas|worth', low)):
+            # Round 87: lamb export revenue shipped the
+            # $12.15/kg schedule indicator; sheepmeat
+            # earnings honest unverified. MFAT primary
+            # trade report read live, same page as beef.
+            url = ('https://www.mfat.govt.nz/en/trade/'
+                   'mfat-market-reports/new-zealands-trade-'
+                   'performance-trading-through-the-turbulence')
+            _raw, lines = page(url)
+            for ln in lines:
+                if ('sheep meat exports' in ln.lower()
+                        and re.search(r'to \$\d', ln)
+                        and 'year to september' in ln.lower()):
+                    _yr87 = now.year if now.month >= 10 else now.year - 1
+                    if now.date() > datetime.date(_yr87 + 1, 6, 30):
+                        return None
+                    return answer(ln, url,
+                                  f'year to September {_yr87}')
+            return None
+        if 'mussel' in low and re.search(
+                r'export|earnings|revenue|worth|earned', low):
+            # Round 87: mussel ask shipped aquaculture-total
+            # projected $650m (mussels+salmon). Fisheries NZ
+            # letter: mussel-only annual export revenue.
+            if now.date() > datetime.date(2027, 6, 30):
+                return None
+            url = ('https://www.fasttrack.govt.nz/__data/'
+                   'assets/pdf_file/0013/26050/Waikato-West-'
+                   'Coast-Mussel-combined-feedback.pdf')
+            _raw, lines = page(url)
+            _joined87 = ' '.join(lines)
+            _mm87 = re.search(
+                r'annual export revenue of approximately '
+                r'(\$\d+ million)', _joined87)
+            if _mm87 and 'green-lipped mussel' in _joined87.lower():
+                return answer(
+                    'Green-lipped mussel annual export '
+                    'revenue is approximately '
+                    + _mm87.group(1)
+                    + ' (Fisheries New Zealand, '
+                    'February 2026 letter)', url,
+                    'February 2026, annual figure')
+            return None
+        if 'onion' in low and re.search(
+                r'export|earnings|revenue|worth|earned|'
+                r'sold overseas', low):
+            # Round 87: onion honest unverified / 36s model
+            # price waffle. Fresh Facts 2025 (Onions NZ
+            # data): total export value FOB, season dated.
+            if now.date() > datetime.date(2027, 6, 30):
+                return None
+            url = ('https://unitedfresh.co.nz/assets/site/'
+                   'Fresh-Facts-2025-%E2%80%93-Online-Version'
+                   '-%E2%80%93-28.10.25.pdf')
+            _raw, lines = page(url)
+            _joined87 = ' '.join(lines)
+            _om87 = re.search(
+                r'total export value decreased by\s*'
+                r'[\d.]+% to (\$[\d.]+ million) \(FOB\)',
+                _joined87)
+            if _om87 and 'onion prices' in _joined87.lower():
+                return answer(
+                    'Onion total export value was '
+                    + _om87.group(1)
+                    + ' FOB in the 2024/25 season '
+                    '(Onions New Zealand data via '
+                    'Fresh Facts 2025)', url, '2024/25 season')
+            return None
         if 'lamb' in low:
             # Specific dated AgriHQ article (late Nov 2026);
             # expiry guard stops it shipping stale.
@@ -5939,7 +6016,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             # to the model loop 40-47s honest unverified.
             r'|\b(?:exports?|imports?|passengers?)\b'
             r'[^?]{0,60}\b(?:latest|most recent|current|'
-            r'year|month|reported|worth|value)\b'
+            r'year|month|season|annually|reported|worth|'
+            r'value|revenue|earnings)\b'
+            # Round 87: sold-overseas/each-year/last-season
+            # phrasing fell to 60s model waffle.
+            r'|\b(?:sold overseas|export (?:revenue|'
+            r'earnings|value)|each year|annually|'
+            r'last season|year to september)\b'
             r'|\b(?:latest|most recent|current)\b'
             r'[^?]{0,60}\b(?:exports?|imports?|'
             r'passengers?)\b',
@@ -5953,6 +6036,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                          r'today|now|most recently|so far this year|'
                          r'year to date|estimated resident|'
                          r'last year|past year|over the year|'
+                         r'each year|annually|last season|'
+                         r'sold overseas|export revenue|'
+                         r'export earnings|export value|'
+                         r'year to september|schedule price|'
                          r'official estimate)\b',
                          text, re.I) and not re.search(
                              r'passport|\bfee\b|how much.*cost',
@@ -6258,6 +6345,20 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     # Segment is not the total: mussel
                     # wellness dried/pill/powdered $26.2m
                     # shipped as mussel exports (round 86).
+                    # Round 87: mussel ask shipped aquaculture
+                    # total projected; lamb revenue shipped
+                    # schedule $/kg. Sector total, projection
+                    # and per-kg price are not export earnings.
+                    if re.search(r'\bexports?\b|earnings|'
+                                 r'revenue', text, re.I) \
+                            and re.search(
+                                r'aquaculture products|projected|'
+                                r'schedule indicator|per kg|/kg',
+                                _l58) \
+                            and not re.search(
+                                r'aquaculture|projected|schedule|'
+                                r'per kg', text, re.I):
+                        continue
                     if re.search(r'\bexports?\b', text, re.I) \
                             and re.search(
                                 r'wellness|dried|pill|powdered|'
