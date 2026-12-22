@@ -1037,6 +1037,8 @@ def browser_line(text):
                      r'|how many[^?.]{0,25}(tabs|browser '
                      r'sessions)', text):
         return ''
+    if re.search(r'\b(delete|clear|remove|wipe)\b', text):
+        return ''  # round 90: clear orders stay model work
     try:
         import browser as _b
         _tabs = len(_b._saved_tabs())
@@ -1044,13 +1046,13 @@ def browser_line(text):
                     if isinstance(v, dict) and v.get('connected'))
         _tf = (Path(__file__).resolve().parent / 'data'
                / 'browser-tabs.json')
-        _tsz = (_tf.stat().st_size / 1024
-                if _tf.is_file() else 0)
+        _tsm = _size_modified(_tf, 'browser tabs')
     except Exception:
         return ''
     return (f'Browser: {_tabs} saved tabs, {_sess} connected '
-            f'browser sessions, tabs file {_tsz:.1f} KiB '
-            '(counted live; no URLs or session names).')
+            'browser sessions'
+            + (f', {_tsm}' if _tsm else '')
+            + ' (counted live; no URLs or session names).')
 
 def pressure_line(text):
     """Pressure suite latest result + timer cadence live
@@ -1221,6 +1223,8 @@ def background_queue_line(text):
                      r'|queue[^?.]{0,40}(queued|running|failed)',
                      text):
         return ''
+    if re.search(r'\b(delete|clear|remove|wipe)\b', text):
+        return ''  # round 90: clear orders stay model work
     try:
         _root = Path(__file__).resolve().parent
         _cs = json.loads((_root / 'data'
@@ -1229,11 +1233,14 @@ def background_queue_line(text):
         _bg = json.loads((_root / 'data' / 'background.json')
                          .read_text(encoding='utf-8'))
         _stored = len(_bg) if isinstance(_bg, (list, dict)) else 0
+        _bsm = _size_modified(_root / 'data' / 'background.json',
+                              'background queue')
         return (f"Background queue: {_cs.get('queued', 0)} queued, "
                 f"{_cs.get('running', 0)} running, "
                 f"{_cs.get('failed', 0)} failed, "
-                f'{_stored} background jobs stored '
-                '(checked live: data/caretaker-status.json and '
+                f'{_stored} background jobs stored'
+                + (f', {_bsm}' if _bsm else '')
+                + ' (checked live: data/caretaker-status.json and '
                 'data/background.json).')
     except Exception:
         return ''
@@ -1314,11 +1321,13 @@ def learn_record_line(text):
                      r'|success (versus|vs\.?|and) failure'
                      r'|lessons[^?.]{0,30}recorded', text):
         return ''
+    if re.search(r'\b(delete|clear|remove|wipe)\b', text):
+        return ''  # round 90: clear orders stay model work
     try:
         _lf = (Path(__file__).resolve().parent / 'data'
                / 'learn.json')
         _data = json.loads(_lf.read_text(encoding='utf-8'))
-        _lsz = _lf.stat().st_size / 1024
+        _lsm = _size_modified(_lf, 'learn record')
         _ok = sum(1 for x in _data
                   if isinstance(x, dict)
                   and x.get('outcome') == 'success')
@@ -1326,9 +1335,9 @@ def learn_record_line(text):
                    if isinstance(x, dict)
                    and x.get('outcome') == 'failure')
         return (f'Learn record: {len(_data)} lessons '
-                f'recorded ({len(_data)} learn records, '
-                f'{_lsz:.1f} KiB file), '
-                f'{_ok} success, {_bad} failure '
+                f'recorded ({len(_data)} learn records'
+                + (f', {_lsm}' if _lsm else '')
+                + f'), {_ok} success, {_bad} failure '
                 '(counted live in data/learn.json, '
                 'lesson text not listed).')
     except Exception:
@@ -1939,12 +1948,13 @@ def schedules_detail_line(text):
     enable/disable/delete orders stay model work."""
     if not re.search(r'schedules?[^?.]{0,40}'
                      r'(enabled|next run|due)'
-                     r'|(enabled|next run)[^?.]{0,30}schedules?',
+                     r'|(enabled|next run)[^?.]{0,30}schedules?'
+                     r'|schedule file|schedule\.json',
                      text):
         return ''
-    if re.search(r'\b(create|add|delete|remove|enable|disable)\b',
-                 text):
-        return ''
+    if re.search(r'\b(create|add|delete|remove|enable|disable'
+                 r'|clear|wipe)\b', text):
+        return ''  # round 90: clear orders stay model work
     try:
         _items = _data_items('EVO_SCHEDULE_FILE', 'schedule.json')
         _on = [i for i in _items if i.get('enabled')]
@@ -1962,9 +1972,14 @@ def schedules_detail_line(text):
                     '%Y-%m-%d %H:%M %Z')
             except Exception:
                 _when = _due
+        _sf = Path(os.environ.get('EVO_SCHEDULE_FILE')
+                   or Path(__file__).resolve().parent
+                   / 'data' / 'schedule.json')
+        _ssm = _size_modified(_sf, 'schedule')
         return (f'Schedules detail: {len(_items)} total, '
-                f'{len(_on)} enabled, next run due {_when} '
-                '(counted live in data/schedule.json; names '
+                f'{len(_on)} enabled, next run due {_when}'
+                + (f', {_ssm}' if _ssm else '')
+                + ' (counted live in data/schedule.json; names '
                 'and prompts not listed).')
     except Exception:
         return ''

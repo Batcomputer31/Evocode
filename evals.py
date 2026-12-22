@@ -3567,6 +3567,58 @@ def gate_offline():
                        'fast-answered (round 80)'))
     except Exception as _e:
         checks.append((False, f'round 80 fact lines smoke: {_e}'))
+    try:
+        import brain as _brain90
+        _p90 = ('Spawn a separate Task Agent for each part '
+                'and report back: 1) what is the browser '
+                'tabs file size and when was it last '
+                'modified? 2) what is the learn record '
+                'file size and when was it last modified? '
+                '3) what is the schedule file size and '
+                'when was it last modified? 4) what is '
+                'the background queue file size and when '
+                'was it last modified? Sizes and times '
+                'only, no file contents. Answer all 4 '
+                'parts in order and state how many Task '
+                'Agents you spawned.')
+        _a90 = _brain90.Agent._fast_answer(None, _p90)
+        _wrong90 = ('1. browser tabs file 2. learn record '
+                    'file 3. schedule file 4. background '
+                    'queue file. task agents spawned: 0')
+        checks.append((bool(_a90)
+                       and _a90.startswith('1) Browser: ')
+                       and '2) Learn record: ' in _a90
+                       and '3) Schedules detail: ' in _a90
+                       and '4) Background queue: ' in _a90
+                       and _a90.count(' KiB') >= 4
+                       and _a90.count('last modified') >= 4
+                       and 'spawned: 0' in _a90
+                       and bool(_brain90._missing_part_retry(
+                           _p90, _wrong90))
+                       and _brain90.schedules_detail_line(
+                           _p90)
+                       not in (_brain90._missing_part_retry(
+                           _p90, _wrong90, guest=True) or '')
+                       and _brain90.Agent._fast_answer(
+                           None, 'delete the browser tabs '
+                           'file') is None
+                       and _brain90.Agent._fast_answer(
+                           None, 'clear the learn record '
+                           'file') is None
+                       and _brain90.Agent._fast_answer(
+                           None, 'delete the schedule '
+                           'file') is None
+                       and _brain90.Agent._fast_answer(
+                           None, 'clear the background '
+                           'queue file') is None,
+                       'browser-tabs/learn-record/schedule/'
+                       'background-queue file sizes+modified '
+                       'checked live, part order, spawned '
+                       '0; size-less wrong values caught, '
+                       'guest unpinned, delete/clear orders '
+                       'not fast-answered (round 90)'))
+    except Exception as _e:
+        checks.append((False, f'round 90 fact lines smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)
