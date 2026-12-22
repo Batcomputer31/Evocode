@@ -3619,6 +3619,61 @@ def gate_offline():
                        'not fast-answered (round 90)'))
     except Exception as _e:
         checks.append((False, f'round 90 fact lines smoke: {_e}'))
+    try:
+        import brain as _brain91
+        _p91 = ('Spawn a separate Task Agent for each part '
+                'and report back: 1) what is the browser '
+                'sessions file size and when was it last '
+                'modified? 2) what is the caretaker state '
+                'file size and when was it last modified? '
+                '3) what is the daemon lock file size and '
+                'when was it last modified? 4) what is '
+                'the vpn file size and when was it last '
+                'modified? Sizes and times only, no file '
+                'contents. Answer all 4 parts in order '
+                'and state how many Task Agents you '
+                'spawned.')
+        _a91 = _brain91.Agent._fast_answer(None, _p91)
+        _wrong91 = ('1. browser sessions file 2. caretaker '
+                    'state file 3. daemon lock file 4. vpn '
+                    'file. task agents spawned: 0')
+        checks.append((bool(_a91)
+                       and _a91.startswith('1) Browser: ')
+                       and 'browser sessions file' in _a91
+                       and '2) Caretaker state: ' in _a91
+                       and '3) Daemon lock: ' in _a91
+                       and '4) VPN route: ' in _a91
+                       and 'vpn file' in _a91
+                       and _a91.count(' KiB') >= 4
+                       and _a91.count('last modified') >= 4
+                       and 'Agent Tasks Now' not in _a91
+                       and 'spawned: 0' in _a91
+                       and bool(_brain91._missing_part_retry(
+                           _p91, _wrong91))
+                       and _brain91.caretaker_state_file_line(
+                           _p91)
+                       not in (_brain91._missing_part_retry(
+                           _p91, _wrong91, guest=True) or '')
+                       and _brain91.Agent._fast_answer(
+                           None, 'delete the browser '
+                           'sessions file') is None
+                       and _brain91.Agent._fast_answer(
+                           None, 'clear the caretaker '
+                           'state file') is None
+                       and _brain91.Agent._fast_answer(
+                           None, 'delete the daemon lock '
+                           'file') is None
+                       and _brain91.Agent._fast_answer(
+                           None, 'clear the vpn file')
+                       is None,
+                       'browser-sessions/caretaker-state/'
+                       'daemon-lock/vpn file sizes+modified '
+                       'checked live, part order, spawned '
+                       '0; size-less wrong values caught, '
+                       'guest unpinned, delete/clear orders '
+                       'not fast-answered (round 91)'))
+    except Exception as _e:
+        checks.append((False, f'round 91 fact lines smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

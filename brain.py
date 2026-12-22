@@ -441,6 +441,8 @@ from factlines import (
     schedule_log_line as schedule_log_line,
     caretaker_note_line as caretaker_note_line,
     caretaker_status_file_line as caretaker_status_file_line,
+    caretaker_state_file_line as caretaker_state_file_line,
+    daemon_lock_file_line as daemon_lock_file_line,
     browser_profile_line as browser_profile_line,
     chat_sessions_line as chat_sessions_line,
     agent_live_line as agent_live_line,
@@ -1338,6 +1340,27 @@ def _missing_part_retry(prompt, reply, guest=False):
                          and 'last modified' in out):
             missing.append(
                 f'the browser tabs file size+modified ({_br38})')
+        _bs91 = re.search(r'browser sessions file ([\d.]+) KiB',
+                          _br38)
+        if _bs91 and 'browser sessions file' in text \
+                and f'browser sessions file {_bs91.group(1)} kib' \
+                not in out:
+            missing.append(
+                f'the browser sessions file size ({_br38})')
+        _vn91 = re.search(r'vpn file ([\d.]+) KiB', _vn)
+        if _vn91 and 'vpn file' in text \
+                and f'vpn file {_vn91.group(1)} kib' not in out:
+            missing.append(f'the vpn file size ({_vn})')
+        for _ln91, _lab91 in (
+                (caretaker_state_file_line(text),
+                 'caretaker state'),
+                (daemon_lock_file_line(text), 'daemon lock')):
+            _m91 = re.search(
+                rf'{_lab91} file ([\d.]+) KiB', _ln91)
+            if _m91 and f'{_lab91} file {_m91.group(1)} kib' \
+                    not in out:
+                missing.append(
+                    f'the {_lab91} file size ({_ln91})')
         # Round 39: pin pressure/self-maintenance/code-map/
         # markets so NOT VERIFIED or invented counts cannot
         # ship when code checked them live.
@@ -8625,7 +8648,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     '(no live proof recorded).' if _built
                     else 'not built.'))
             if (re.search(r'caretaker(?! seen| note|\.md'
-                          r'|-status| status file)',
+                          r'|-status| status file| state'
+                          r'|\.json)',
                           text)
                     or 'now and next' in text
                     or 'now/next' in text
@@ -8941,6 +8965,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                           r'caretaker note|caretaker\.md'),
                          ('Caretaker-status file:',
                           r'caretaker[- ]status'),
+                         ('Caretaker state:',
+                          r'caretaker state|caretaker\.json'),
+                         ('Daemon lock:',
+                          r'daemon lock|daemon\.lock'),
                          ('Browser profile:',
                           r'browser profile'),
                          ('Chat sessions:', r'chat sessions'),

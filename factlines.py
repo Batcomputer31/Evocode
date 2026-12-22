@@ -826,9 +826,15 @@ def vpn_line(text):
     if not re.search(r'\bvpn\b|\btor\b[^?.]{0,25}\b(on|off|running)\b'
                      r'|current (vpn )?route|default route', text):
         return ''
+    if re.search(r'\b(delete|clear|remove|wipe)\b', text):
+        return ''  # round 91: clear orders stay model work
+    _vsm91 = _size_modified(
+        Path(__file__).resolve().parent / 'data' / 'vpn.json',
+        'vpn')
     now = time.time()
     if _VPN_LINE_CACHE[1] and now - _VPN_LINE_CACHE[0] < 60:
-        return _VPN_LINE_CACHE[1]
+        return (_VPN_LINE_CACHE[1][:-1]
+                + (f', {_vsm91}' if _vsm91 else '') + '.')
     try:
         import vpn as _vpn
         from connectors import _TOR, _tor_up
@@ -852,7 +858,8 @@ def vpn_line(text):
     except Exception:
         return ''
     _VPN_LINE_CACHE[0], _VPN_LINE_CACHE[1] = now, _line
-    return _line
+    return (_line[:-1]
+            + (f', {_vsm91}' if _vsm91 else '') + '.')
 
 def plugins_line(text):
     """Plugin tools + errors live (round 37)."""
@@ -1047,11 +1054,15 @@ def browser_line(text):
         _tf = (Path(__file__).resolve().parent / 'data'
                / 'browser-tabs.json')
         _tsm = _size_modified(_tf, 'browser tabs')
+        _sf91 = (Path(__file__).resolve().parent / 'data'
+                 / 'browser-sessions.json')
+        _ssm91 = _size_modified(_sf91, 'browser sessions')
     except Exception:
         return ''
     return (f'Browser: {_tabs} saved tabs, {_sess} connected '
             'browser sessions'
             + (f', {_tsm}' if _tsm else '')
+            + (f', {_ssm91}' if _ssm91 else '')
             + ' (counted live; no URLs or session names).')
 
 def pressure_line(text):
@@ -1919,6 +1930,43 @@ def caretaker_status_file_line(text):
             '(checked live; contents not quoted).'
             if _sm else '')
 
+def caretaker_state_file_line(text):
+    """data/caretaker.json size/modified live (round 91:
+    bare 'caretaker' hijacked it into Agent Tasks Now/Next
+    and no line sized the file). Metadata only."""
+    if not re.search(r'caretaker state|caretaker\.json', text):
+        return ''
+    if re.search(r'\b(delete|clear|edit|remove|wipe)\b',
+                 text):
+        return ''
+    _f = (Path(__file__).resolve().parent / 'data'
+          / 'caretaker.json')
+    if not _f.is_file():
+        return ('Caretaker state: data/caretaker.json does '
+                'not exist (checked live).')
+    _sm = _size_modified(_f, 'caretaker state')
+    return (f'Caretaker state: {_sm} '
+            '(checked live; contents not quoted).'
+            if _sm else '')
+
+def daemon_lock_file_line(text):
+    """data/daemon.lock size/modified live (round 91).
+    Metadata only; lock contents never quoted."""
+    if not re.search(r'daemon lock|daemon\.lock', text):
+        return ''
+    if re.search(r'\b(delete|clear|edit|remove|wipe)\b',
+                 text):
+        return ''
+    _f = (Path(__file__).resolve().parent / 'data'
+          / 'daemon.lock')
+    if not _f.is_file():
+        return ('Daemon lock: data/daemon.lock does not '
+                'exist (checked live).')
+    _sm = _size_modified(_f, 'daemon lock')
+    return (f'Daemon lock: {_sm} '
+            '(checked live; contents not quoted).'
+            if _sm else '')
+
 def caretaker_seen_line(text):
     """Caretaker seen entries counted live (round 60): the
     dedupe record, not Now/Next or the queue. Contents never
@@ -2441,6 +2489,8 @@ def owner_fact_lines(text):
                           schedule_log_line(text),
                           caretaker_note_line(text),
                           caretaker_status_file_line(text),
+                          caretaker_state_file_line(text),
+                          daemon_lock_file_line(text),
                           browser_profile_line(text),
                           chat_sessions_line(text),
                           agent_live_line(text),
