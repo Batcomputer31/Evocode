@@ -443,6 +443,10 @@ from factlines import (
     caretaker_status_file_line as caretaker_status_file_line,
     caretaker_state_file_line as caretaker_state_file_line,
     daemon_lock_file_line as daemon_lock_file_line,
+    license_file_line as license_file_line,
+    pyproject_file_line as pyproject_file_line,
+    model_call_lock_file_line as model_call_lock_file_line,
+    routines_lock_file_line as routines_lock_file_line,
     browser_profile_line as browser_profile_line,
     chat_sessions_line as chat_sessions_line,
     agent_live_line as agent_live_line,
@@ -1361,6 +1365,20 @@ def _missing_part_retry(prompt, reply, guest=False):
                     not in out:
                 missing.append(
                     f'the {_lab91} file size ({_ln91})')
+        for _ln92, _lab92 in (
+                (license_file_line(text), 'license'),
+                (pyproject_file_line(text), 'pyproject'),
+                (model_call_lock_file_line(text),
+                 'model-call lock'),
+                (routines_lock_file_line(text),
+                 'routines lock')):
+            _m92 = re.search(
+                rf'{_lab92} file ([\d.]+) KiB', _ln92,
+                re.IGNORECASE)
+            if _m92 and f'{_lab92} file {_m92.group(1)} kib' \
+                    not in out:
+                missing.append(
+                    f'the {_lab92} file size ({_ln92})')
         # Round 39: pin pressure/self-maintenance/code-map/
         # markets so NOT VERIFIED or invented counts cannot
         # ship when code checked them live.
@@ -8399,7 +8417,17 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                      or 'over' in q)
                                     and 'module' in q)
                                    or python_modules_line(q)
-                                   or log_lines_line(q))
+                                   or log_lines_line(q)
+                                   # Round 92: LICENSE size/
+                                   # modified is live metadata;
+                                   # LICENSE lines/heading/type
+                                   # still is not.
+                                   or (license_file_line(q)
+                                       and not re.search(
+                                           r'heading|first line'
+                                           r'|lines? (in|of)'
+                                           r'|count[^?.]{0,25}'
+                                           r'lines?', q)))
                              for q in _xsegs)
         # Round 22: date/time and a named module that does not
         # exist are live-code facts. An existing module's purpose
@@ -8969,6 +8997,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                           r'caretaker state|caretaker\.json'),
                          ('Daemon lock:',
                           r'daemon lock|daemon\.lock'),
+                         ('LICENSE file:', r'license'),
+                         ('Pyproject file:', r'pyproject'),
+                         ('Model-call lock:',
+                          r'model[- ]call lock|model-call\.lock'),
+                         ('Routines lock:',
+                          r'routines lock|routines\.lock'),
                          ('Browser profile:',
                           r'browser profile'),
                          ('Chat sessions:', r'chat sessions'),

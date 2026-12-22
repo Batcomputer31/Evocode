@@ -288,6 +288,10 @@ def routines_line(text):
             r'how many|trusted|count|total|file size|size',
             text):
         return ''
+    if re.search(r'routines lock|routines\.lock', text) \
+            and not re.search(
+                r'how many[^?.]{0,30}routines|trusted', text):
+        return ''  # round 92: routines_lock_file_line owns it
     if re.search(r'\b(delete|clear|remove|wipe)\b', text):
         return ''  # round 73: clear orders stay model work
     try:
@@ -1967,6 +1971,54 @@ def daemon_lock_file_line(text):
             '(checked live; contents not quoted).'
             if _sm else '')
 
+def _meta_file_line(text, pattern, rel, label, title):
+    """Shared size/modified line (round 92). Metadata only;
+    contents never quoted, delete/clear/edit orders fall
+    through to the model."""
+    if not re.search(pattern, text):
+        return ''
+    if re.search(r'\b(delete|clear|edit|remove|wipe|rewrite)\b',
+                 text):
+        return ''
+    _f = Path(__file__).resolve().parent / rel
+    if not _f.is_file():
+        return (f'{title}: {rel} does not exist '
+                '(checked live).')
+    _sm = _size_modified(_f, label)
+    return (f'{title}: {_sm} '
+            '(checked live; contents not quoted).'
+            if _sm else '')
+
+def license_file_line(text):
+    """LICENSE size/modified live (round 92). Size words
+    only, so LICENSE type/line-count parts keep their own
+    answers."""
+    return _meta_file_line(
+        text, r'license[^?]{0,40}(size|modified)',
+        'LICENSE', 'LICENSE', 'LICENSE file')
+
+def pyproject_file_line(text):
+    """pyproject.toml size/modified live (round 92)."""
+    return _meta_file_line(
+        text, r'pyproject(?:\.toml)?[^?]{0,40}(size|modified)',
+        'pyproject.toml', 'pyproject', 'Pyproject file')
+
+def model_call_lock_file_line(text):
+    """data/model-call.lock size/modified live (round 92).
+    Metadata only; lock contents never quoted."""
+    return _meta_file_line(
+        text, r'model[- ]call lock|model-call\.lock',
+        'data/model-call.lock', 'model-call lock',
+        'Model-call lock')
+
+def routines_lock_file_line(text):
+    """data/routines.lock size/modified live (round 92).
+    Metadata only; lock contents never quoted."""
+    return _meta_file_line(
+        text, r'routines lock|routines\.lock',
+        'data/routines.lock', 'routines lock',
+        'Routines lock')
+
 def caretaker_seen_line(text):
     """Caretaker seen entries counted live (round 60): the
     dedupe record, not Now/Next or the queue. Contents never
@@ -2491,6 +2543,10 @@ def owner_fact_lines(text):
                           caretaker_status_file_line(text),
                           caretaker_state_file_line(text),
                           daemon_lock_file_line(text),
+                          license_file_line(text),
+                          pyproject_file_line(text),
+                          model_call_lock_file_line(text),
+                          routines_lock_file_line(text),
                           browser_profile_line(text),
                           chat_sessions_line(text),
                           agent_live_line(text),

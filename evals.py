@@ -3674,6 +3674,58 @@ def gate_offline():
                        'not fast-answered (round 91)'))
     except Exception as _e:
         checks.append((False, f'round 91 fact lines smoke: {_e}'))
+    try:
+        import brain as _brain92
+        _p92 = ('Spawn a separate Task Agent for each part '
+                'and report back: 1) what is the LICENSE '
+                'file size and when was it last modified? '
+                '2) what is the pyproject file size and '
+                'when was it last modified? 3) what is '
+                'the model-call lock file size and when '
+                'was it last modified? 4) what is the '
+                'routines lock file size and when was it '
+                'last modified? Sizes and times only, no '
+                'file contents. Answer all 4 parts in '
+                'order and state how many Task Agents you '
+                'spawned.')
+        _a92 = _brain92.Agent._fast_answer(None, _p92)
+        _wrong92 = ('1. license file 2. pyproject file '
+                    '3. model-call lock file 4. routines '
+                    'lock file. task agents spawned: 0')
+        checks.append((bool(_a92)
+                       and _a92.startswith('1) LICENSE file: ')
+                       and '2) Pyproject file: ' in _a92
+                       and '3) Model-call lock: ' in _a92
+                       and '4) Routines lock: ' in _a92
+                       and _a92.count(' KiB') >= 4
+                       and _a92.count('last modified') >= 4
+                       and 'Learned routines:' not in _a92
+                       and 'spawned: 0' in _a92
+                       and bool(_brain92._missing_part_retry(
+                           _p92, _wrong92))
+                       and _brain92.license_file_line(_p92.lower())
+                       not in (_brain92._missing_part_retry(
+                           _p92, _wrong92, guest=True) or '')
+                       and _brain92.Agent._fast_answer(
+                           None, 'delete the LICENSE file')
+                       is None
+                       and _brain92.Agent._fast_answer(
+                           None, 'edit the pyproject file')
+                       is None
+                       and _brain92.Agent._fast_answer(
+                           None, 'delete the model-call '
+                           'lock file') is None
+                       and _brain92.Agent._fast_answer(
+                           None, 'clear the routines lock '
+                           'file') is None,
+                       'license/pyproject/model-call-lock/'
+                       'routines-lock file sizes+modified '
+                       'checked live, part order, spawned '
+                       '0; size-less wrong values caught, '
+                       'guest unpinned, delete/clear/edit '
+                       'orders not fast-answered (round 92)'))
+    except Exception as _e:
+        checks.append((False, f'round 92 fact lines smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)
