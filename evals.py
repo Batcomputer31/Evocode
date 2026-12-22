@@ -3726,6 +3726,60 @@ def gate_offline():
                        'orders not fast-answered (round 92)'))
     except Exception as _e:
         checks.append((False, f'round 92 fact lines smoke: {_e}'))
+    try:
+        import brain as _brain93
+        _p93 = ('Spawn a separate Task Agent for each part '
+                'and report back: 1) what is the '
+                '.gitignore file size and when was it '
+                'last modified? 2) what is the '
+                'requirements.txt file size and when was '
+                'it last modified? 3) what is the '
+                'creator.example.md file size and when '
+                'was it last modified? 4) what is the '
+                'evocode launcher file size and when was '
+                'it last modified? Sizes and times only, '
+                'no file contents. Answer all 4 parts in '
+                'order and state how many Task Agents '
+                'you spawned.')
+        _a93 = _brain93.Agent._fast_answer(None, _p93)
+        _wrong93 = ('1. gitignore file 2. requirements '
+                    'file 3. creator example file 4. '
+                    'evocode launcher file. task agents '
+                    'spawned: 0')
+        checks.append((bool(_a93)
+                       and _a93.startswith('1) Gitignore file: ')
+                       and '2) Requirements file: ' in _a93
+                       and '3) Creator example file: ' in _a93
+                       and '4) Evocode launcher file: ' in _a93
+                       and _a93.count(' KiB') >= 4
+                       and _a93.count('last modified') >= 4
+                       and 'packages in' not in _a93
+                       and 'spawned: 0' in _a93
+                       and bool(_brain93._missing_part_retry(
+                           _p93, _wrong93))
+                       and _brain93.gitignore_file_line(_p93)
+                       not in (_brain93._missing_part_retry(
+                           _p93, _wrong93, guest=True) or '')
+                       and _brain93.Agent._fast_answer(
+                           None, 'delete the .gitignore file')
+                       is None
+                       and _brain93.Agent._fast_answer(
+                           None, 'edit the requirements.txt '
+                           'file') is None
+                       and _brain93.Agent._fast_answer(
+                           None, 'delete the '
+                           'creator.example.md file') is None
+                       and _brain93.Agent._fast_answer(
+                           None, 'clear the evocode launcher '
+                           'file') is None,
+                       'gitignore/requirements/creator-'
+                       'example/launcher file sizes+modified '
+                       'checked live, part order, spawned '
+                       '0; size-less wrong values caught, '
+                       'guest unpinned, delete/clear/edit '
+                       'orders not fast-answered (round 93)'))
+    except Exception as _e:
+        checks.append((False, f'round 93 fact lines smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

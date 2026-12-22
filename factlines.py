@@ -727,6 +727,12 @@ def requirements_line(text):
         return ''
     if re.search(r'installed|evo_env', text):
         return ''  # installed_packages_line (r69)
+    if re.search(r'requirements[^?]{0,40}(size|modified)',
+                 text) and not re.search(
+                     r'(how many|count)[^?]{0,30}packages'
+                     r'|packages[^?]{0,30}(how many|count)',
+                     text):
+        return ''  # round 93: requirements_file_line owns it
     try:
         _names = []
         for _ln in (Path(__file__).resolve().parent
@@ -2019,6 +2025,42 @@ def routines_lock_file_line(text):
         'data/routines.lock', 'routines lock',
         'Routines lock')
 
+def gitignore_file_line(text):
+    """gitignore size/modified live (round 93). Metadata
+    only; contents never quoted."""
+    return _meta_file_line(
+        text, r'\.?gitignore[^?]{0,40}(size|modified)',
+        '.gitignore', 'gitignore', 'Gitignore file')
+
+def requirements_file_line(text):
+    """requirements.txt size/modified live (round 93).
+    Size words only; package counts keep requirements_line."""
+    return _meta_file_line(
+        text,
+        r'requirements(?:\.txt)?[^?]{0,40}(size|modified)',
+        'requirements.txt', 'requirements',
+        'Requirements file')
+
+def creator_example_file_line(text):
+    """notes/creator.example.md size/modified live
+    (round 93). Template metadata only; the private
+    creator file is never touched or quoted."""
+    return _meta_file_line(
+        text,
+        r'creator[ .]example(?:\.md)?[^?]{0,40}'
+        r'(size|modified)',
+        'notes/creator.example.md', 'creator example',
+        'Creator example file')
+
+def evocode_launcher_file_line(text):
+    """evocode launcher script size/modified live
+    (round 93). Metadata only; contents never quoted."""
+    return _meta_file_line(
+        text,
+        r'(?:evocode )?launcher[^?]{0,40}(size|modified)',
+        'evocode', 'evocode launcher',
+        'Evocode launcher file')
+
 def caretaker_seen_line(text):
     """Caretaker seen entries counted live (round 60): the
     dedupe record, not Now/Next or the queue. Contents never
@@ -2547,6 +2589,10 @@ def owner_fact_lines(text):
                           pyproject_file_line(text),
                           model_call_lock_file_line(text),
                           routines_lock_file_line(text),
+                          gitignore_file_line(text),
+                          requirements_file_line(text),
+                          creator_example_file_line(text),
+                          evocode_launcher_file_line(text),
                           browser_profile_line(text),
                           chat_sessions_line(text),
                           agent_live_line(text),

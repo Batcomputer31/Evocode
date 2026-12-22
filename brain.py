@@ -447,6 +447,10 @@ from factlines import (
     pyproject_file_line as pyproject_file_line,
     model_call_lock_file_line as model_call_lock_file_line,
     routines_lock_file_line as routines_lock_file_line,
+    gitignore_file_line as gitignore_file_line,
+    requirements_file_line as requirements_file_line,
+    creator_example_file_line as creator_example_file_line,
+    evocode_launcher_file_line as evocode_launcher_file_line,
     browser_profile_line as browser_profile_line,
     chat_sessions_line as chat_sessions_line,
     agent_live_line as agent_live_line,
@@ -1379,6 +1383,21 @@ def _missing_part_retry(prompt, reply, guest=False):
                     not in out:
                 missing.append(
                     f'the {_lab92} file size ({_ln92})')
+        for _ln93, _lab93 in (
+                (gitignore_file_line(text), 'gitignore'),
+                (requirements_file_line(text),
+                 'requirements'),
+                (creator_example_file_line(text),
+                 'creator example'),
+                (evocode_launcher_file_line(text),
+                 'evocode launcher')):
+            _m93 = re.search(
+                rf'{_lab93} file ([\d.]+) KiB', _ln93,
+                re.IGNORECASE)
+            if _m93 and f'{_lab93} file {_m93.group(1)} kib' \
+                    not in out:
+                missing.append(
+                    f'the {_lab93} file size ({_ln93})')
         # Round 39: pin pressure/self-maintenance/code-map/
         # markets so NOT VERIFIED or invented counts cannot
         # ship when code checked them live.
@@ -8694,7 +8713,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     and not apk_file_line(text):
                 lines.append(f'Android APK: v{apk_version()} '
                              '(live from build/download page).')
-            if 'who created' in text or 'creator' in text:
+            if 'who created' in text or (
+                    'creator' in text
+                    and not creator_example_file_line(text)):
+                # Round 93: creator.example.md size parts are
+                # file metadata, not an identity question.
                 lines.append('Creator: Bat Certified.')
             # Round 18: guest/composer/principles are own-status too.
             # Live test took 4m05s + a handoff, renumbered the parts
@@ -9003,6 +9026,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                           r'model[- ]call lock|model-call\.lock'),
                          ('Routines lock:',
                           r'routines lock|routines\.lock'),
+                         ('Gitignore file:', r'gitignore'),
+                         ('Requirements file:',
+                          r'requirements'),
+                         ('Creator example file:',
+                          r'creator[ .]example'),
+                         ('Evocode launcher file:',
+                          r'launcher'),
                          ('Browser profile:',
                           r'browser profile'),
                          ('Chat sessions:', r'chat sessions'),
