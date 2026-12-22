@@ -440,6 +440,7 @@ from factlines import (
     background_log_line as background_log_line,
     schedule_log_line as schedule_log_line,
     caretaker_note_line as caretaker_note_line,
+    caretaker_status_file_line as caretaker_status_file_line,
     browser_profile_line as browser_profile_line,
     chat_sessions_line as chat_sessions_line,
     agent_live_line as agent_live_line,
@@ -1550,7 +1551,7 @@ def _missing_part_retry(prompt, reply, guest=False):
             missing.append(f'the guest workspaces ({_gw68})')
         _vs68 = voice_settings_line(text)
         _vsm = re.match(r'Voice settings: voice (.+?), '
-                        r'pitch (.+?), speed (.+?) \(', _vs68)
+                        r'pitch (.+?), speed ([^,()]+)', _vs68)
         if _vsm and not all(x in out for x in _vsm.groups()):
             missing.append(f'the voice settings ({_vs68})')
         _df68 = dream_file_line(text)
@@ -1819,6 +1820,41 @@ def _missing_part_retry(prompt, reply, guest=False):
                     and _m76.group(2) in out):
                 missing.append(
                     f'the {_name76} state ({_line76})')
+        # Round 80: pin checkpoint/caretaker-status/
+        # page-watches/voice-settings file sizes+modified so
+        # a size-less fast answer or approval-denied stop
+        # cannot ship (checkpoint pin only when file exists;
+        # absent case pinned by the round 32 none check).
+        for _pat80, _line80, _ask80, _name80 in (
+                (r'checkpoint file ([\d.]+) KiB, last '
+                 r'modified (.+?) \(checked',
+                 checkpoint_line(text),
+                 r'checkpoint[^?]{0,60}(size|modified)',
+                 'checkpoint file'),
+                (r'caretaker-status file ([\d.]+) KiB, '
+                 r'last modified (.+?) \(checked',
+                 caretaker_status_file_line(text),
+                 r'caretaker[- ]status[^?]{0,60}'
+                 r'(size|modified)',
+                 'caretaker-status file'),
+                (r'page-watches file ([\d.]+) KiB, last '
+                 r'modified (.+?) \(counts',
+                 page_watches_line(text),
+                 r'page[- ]watches[^?]{0,60}'
+                 r'(size|modified)',
+                 'page-watches file'),
+                (r'voice settings file ([\d.]+) KiB, '
+                 r'last modified (.+?) \(checked',
+                 voice_settings_line(text),
+                 r'voice settings[^?]{0,60}'
+                 r'(size|modified)',
+                 'voice settings file')):
+            _m80 = re.search(_pat80, _line80)
+            if _m80 and re.search(_ask80, text) and not (
+                    f'{_m80.group(1)} KiB' in out
+                    and _m80.group(2) in out):
+                missing.append(
+                    f'the {_name80} state ({_line80})')
     if private_email_asked(text) and (
             'not in memory' in out or 'not in context' in out
             or re.search(r'[\w.+-]+@[\w-]+\.[\w.]+', out)):
@@ -7778,7 +7814,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     'built, unproven with a real voice '
                     '(no live proof recorded).' if _built
                     else 'not built.'))
-            if (re.search(r'caretaker(?! seen| note|\.md)',
+            if (re.search(r'caretaker(?! seen| note|\.md'
+                          r'|-status| status file)',
                           text)
                     or 'now and next' in text
                     or 'now/next' in text
@@ -8092,6 +8129,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                          ('Schedule log:', r'schedule log'),
                          ('Caretaker note:',
                           r'caretaker note|caretaker\.md'),
+                         ('Caretaker-status file:',
+                          r'caretaker[- ]status'),
                          ('Browser profile:',
                           r'browser profile'),
                          ('Chat sessions:', r'chat sessions'),
@@ -8276,6 +8315,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     'core MEMORY.md file/README file/'
                     'markets file/cache file/code map file/'
                     'pressure results file/self-maintenance '
+                    'file/checkpoint file/caretaker-status '
+                    'file/page-watches file/voice settings '
                     'file '
                     'checked live.')
                 elif re.search(r'lesson|largest|git', text):

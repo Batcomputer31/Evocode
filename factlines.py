@@ -770,10 +770,14 @@ def checkpoint_line(text):
     fresh one during a run is that live run)."""
     if 'checkpoint' not in text:
         return ''
+    if re.search(r'\b(delete|clear|remove|wipe)\b', text):
+        return ''  # round 80: clear orders stay model work
     _f = (Path(__file__).resolve().parent / 'data'
           / 'checkpoint.json')
     if not _f.is_file():
-        return ('Checkpoint: none waiting to resume '
+        return ('Checkpoint: none waiting to resume; '
+                'checkpoint file does not exist, so no size '
+                'or last-modified time '
                 '(no data/checkpoint.json; a finished run '
                 'clears its own).')
     try:
@@ -791,14 +795,18 @@ def checkpoint_line(text):
         _when = f'{_age // 60}m ago'
     else:
         _when = f'{_age // 3600}h {(_age % 3600) // 60}m ago'
+    _cksm = _size_modified(_f, 'checkpoint')
     if _age < 900:
         return (f'Checkpoint: one present, written {_when} — a '
                 'run writes its checkpoint at turn start and '
                 'clears it on clean finish, so a fresh one is '
-                'the live run, not a stale leftover '
-                '(checked live in data/checkpoint.json).')
+                'the live run, not a stale leftover'
+                + (f', {_cksm}' if _cksm else '')
+                + ' (checked live in data/checkpoint.json).')
     return (f'Checkpoint: one waiting to resume, written '
-            f'{_when} (checked live in data/checkpoint.json).')
+            f'{_when}'
+            + (f', {_cksm}' if _cksm else '')
+            + ' (checked live in data/checkpoint.json).')
 
 def model_fact_line(text):
     # Round 36: 'what model generates images / vision model' is
@@ -1664,12 +1672,14 @@ def page_watches_line(text):
     """Browser page watches counted live (round 46): watch
     schedules plus recorded page baselines. Counts only, no
     URLs. Add/watch orders stay model/tool work."""
-    if not re.search(r'page watches|watch-for-changes'
+    if not re.search(r'page[- ]watches|watch-for-changes'
                      r'|browser[^?.]{0,30}watches', text):
         return ''
     if re.search(r'\b(add|start|create|set up)\b[^?.]{0,40}'
                  r'(watch|page)', text):
         return ''
+    if re.search(r'\b(delete|clear|remove|wipe)\b', text):
+        return ''  # round 80: clear orders stay model work
     try:
         _base = Path(__file__).resolve().parent / 'data'
         _sched = []
@@ -1685,9 +1695,12 @@ def page_watches_line(text):
         _wp = _base / 'page-watches.json'
         _baselines = (len(json.loads(_wp.read_text(
             encoding='utf-8')) or {}) if _wp.is_file() else 0)
+        _wsm = _size_modified(_wp, 'page-watches')
         return (f'Page watches: {_watches} watch-for-changes '
                 f'schedules saved, {_baselines} page '
-                'baselines recorded (counts only, no URLs; '
+                'baselines recorded'
+                + (f', {_wsm}' if _wsm else '')
+                + ' (counts only, no URLs; '
                 'checked live: data/schedule.json, '
                 'data/page-watches.json).')
     except Exception:
@@ -1875,6 +1888,28 @@ def settings_line(text):
     except Exception:
         return ''
 
+def caretaker_status_file_line(text):
+    """data/caretaker-status.json size/modified live (round
+    80: bare 'caretaker' hijacked it into Agent Tasks
+    Now/Next and no line sized the file). Metadata only;
+    contents never quoted. Delete/clear/edit orders stay
+    model work."""
+    if not re.search(r'caretaker[- ]status', text):
+        return ''
+    if re.search(r'\b(delete|clear|edit|remove|wipe)\b',
+                 text):
+        return ''
+    _f = (Path(__file__).resolve().parent / 'data'
+          / 'caretaker-status.json')
+    if not _f.is_file():
+        return ('Caretaker-status file: '
+                'data/caretaker-status.json does not exist '
+                '(checked live).')
+    _sm = _size_modified(_f, 'caretaker-status')
+    return (f'Caretaker-status file: {_sm} '
+            '(checked live; contents not quoted).'
+            if _sm else '')
+
 def caretaker_seen_line(text):
     """Caretaker seen entries counted live (round 60): the
     dedupe record, not Now/Next or the queue. Contents never
@@ -1968,19 +2003,26 @@ def voice_settings_line(text):
     config, not the TTS stack voice_line reports. Set/change
     orders stay model work."""
     if not re.search(r'voice settings|pitch and speed'
-                     r'|voice,? pitch', text):
+                     r'|voice,? pitch|voice\.json', text):
         return ''
     if re.search(r'\b(set|change|update|raise|lower)\b'
                  r'[^?.]{0,25}\b(voice|pitch|speed)\b', text):
         return ''  # "currently set" is status, not an order
+    if re.search(r'\b(delete|clear|edit|remove|wipe)\b',
+                 text):
+        return ''  # round 80: clear orders stay model work
     try:
         _cfg = json.loads((Path(__file__).resolve().parent
                            / 'data' / 'voice.json').read_text(
                                encoding='utf-8'))
+        _vsm = _size_modified(
+            Path(__file__).resolve().parent / 'data'
+            / 'voice.json', 'voice settings')
         return (f"Voice settings: voice {_cfg.get('voice')}, "
                 f"pitch {_cfg.get('pitch')}, "
-                f"speed {_cfg.get('speed')} (checked live in "
-                'data/voice.json).')
+                f"speed {_cfg.get('speed')}"
+                + (f', {_vsm}' if _vsm else '')
+                + ' (checked live in data/voice.json).')
     except Exception:
         return ''
 
@@ -2383,6 +2425,7 @@ def owner_fact_lines(text):
                           background_log_line(text),
                           schedule_log_line(text),
                           caretaker_note_line(text),
+                          caretaker_status_file_line(text),
                           browser_profile_line(text),
                           chat_sessions_line(text),
                           agent_live_line(text),

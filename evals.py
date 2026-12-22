@@ -3513,6 +3513,60 @@ def gate_offline():
             'trimmed/rm clean (round 77)'))
     except Exception as _e:
         checks.append((False, f'round 77 smoke: {_e}'))
+    try:
+        import brain as _brain80
+        _p80 = ('Spawn a separate Task Agent for each part '
+                'and report back: 1) what is the '
+                'checkpoint file size and when was it '
+                'last modified? 2) what is the '
+                'caretaker-status file size and when was '
+                'it last modified? 3) what is the '
+                'page-watches file size and when was it '
+                'last modified? 4) what is the voice '
+                'settings file size and when was it last '
+                'modified? Sizes and times only, no file '
+                'contents. Answer all 4 parts in order '
+                'and state how many Task Agents you '
+                'spawned.')
+        _a80 = _brain80.Agent._fast_answer(None, _p80)
+        _wrong80 = ('1. checkpoint file 2. caretaker-status '
+                    'file 3. page-watches file 4. voice '
+                    'settings file. task agents spawned: 0')
+        checks.append((bool(_a80)
+                       and _a80.startswith('1) Checkpoint: ')
+                       and '2) Caretaker-status file: ' in _a80
+                       and '3) Page watches: ' in _a80
+                       and '4) Voice settings: ' in _a80
+                       and _a80.count(' KiB') >= 3
+                       and _a80.count('last modified') >= 3
+                       and 'spawned: 0' in _a80
+                       and bool(_brain80._missing_part_retry(
+                           _p80, _wrong80))
+                       and _brain80.caretaker_status_file_line(
+                           _p80)
+                       not in (_brain80._missing_part_retry(
+                           _p80, _wrong80, guest=True) or '')
+                       and _brain80.Agent._fast_answer(
+                           None, 'delete the checkpoint file')
+                       is None
+                       and _brain80.Agent._fast_answer(
+                           None, 'delete the '
+                           'caretaker-status file') is None
+                       and _brain80.Agent._fast_answer(
+                           None, 'clear the page-watches '
+                           'file') is None
+                       and _brain80.Agent._fast_answer(
+                           None, 'delete the voice settings '
+                           'file') is None,
+                       'checkpoint/caretaker-status/'
+                       'page-watches/voice settings file '
+                       'sizes+modified checked live, part '
+                       'order, spawned 0; size-less wrong '
+                       'values caught, guest unpinned, '
+                       'delete/clear orders not '
+                       'fast-answered (round 80)'))
+    except Exception as _e:
+        checks.append((False, f'round 80 fact lines smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)
