@@ -13,6 +13,23 @@ import time
 from pathlib import Path
 
 
+def _size_modified(path, label):
+    """'label file X KiB, last modified ...' live (round 75),
+    or '' when the file is missing. Metadata only."""
+    try:
+        from zoneinfo import ZoneInfo
+        _st = Path(path).stat()
+        _when = datetime.datetime.fromtimestamp(
+            _st.st_mtime, ZoneInfo(
+                os.environ.get('EVO_TIMEZONE',
+                               'Pacific/Auckland'))).strftime(
+                    '%Y-%m-%d %H:%M %Z')
+        return (f'{label} file {_st.st_size / 1024:.1f} KiB, '
+                f'last modified {_when}')
+    except Exception:
+        return ''
+
+
 def apk_version(root=None):
     """Live Android APK version, never hardcoded (round 16).
 
@@ -308,16 +325,25 @@ def _data_items(env, name):
 
 def tracker_line(text):
     """Open tracker tasks counted live (round 26)."""
-    if not re.search(r'tracker|open tasks', text) \
-            or not re.search(r'how many|what|list|open', text):
+    if not re.search(r'tracker|open tasks|tasks\.json', text) \
+            or not re.search(r'how many|what|list|open|size'
+                             r'|modified', text):
         return ''
+    if re.search(r'\b(delete|clear|remove|wipe)\b', text):
+        return ''  # round 75: clear orders stay model work
     _tasks = _data_items('EVO_TASKS_FILE', 'tasks.json')
     _open = [t for t in _tasks if t.get('status') != 'done']
     _titles = '; '.join(str(t.get('title') or t.get('id') or '?')
-                        for t in _open[:5])
+                        for t in _open[:5]) \
+        if re.search(r'open|list', text) else ''
+    _tf = Path(os.environ.get('EVO_TASKS_FILE')
+               or Path(__file__).resolve().parent
+               / 'data' / 'tasks.json')
+    _tsz = _size_modified(_tf, 'tasks')
     return (f'Tracker: {len(_open)} open task(s), '
             f'{len(_tasks)} total'
             + (f' — {_titles}' if _titles else ', none open')
+            + (f', {_tsz}' if _tsz else '')
             + ' (counted live in data/tasks.json).')
 
 def goals_schedules_line(text):
@@ -362,17 +388,23 @@ def memory_entries_line(text):
             or 'schedule log' in text \
             or not re.search(
             r'how many entries|entries[^?.]{0,40}memory'
-            r'|memory\.md[^?.]{0,40}entries', text):
+            r'|memory\.md[^?.]{0,40}(entries|size|modified)'
+            r'|core memory[^?.]{0,40}(size|modified)', text):
         return ''  # archive entries are memory_archive_line
+    if re.search(r'\b(delete|clear|remove|wipe)\b', text):
+        return ''  # round 75: clear orders stay model work
     try:
-        _lines = (Path(__file__).resolve().parent / 'MEMORY.md') \
-            .read_text(encoding='utf-8', errors='replace') \
-            .splitlines()
+        _mf = Path(__file__).resolve().parent / 'MEMORY.md'
+        _lines = _mf.read_text(encoding='utf-8',
+                               errors='replace').splitlines()
     except OSError:
         return ''
     _n = sum(1 for ln in _lines if ln.startswith('- '))
+    _msz = _size_modified(_mf, 'MEMORY.md')
     return (f'Core MEMORY.md entries: {_n} entries '
-            f'({len(_lines)} lines, counted live).')
+            f'({len(_lines)} lines'
+            + (f', {_msz}' if _msz else '')
+            + ', counted live).')
 
 def watchlist_line(text):
     """Market watchlist read live (round 26: EVO said empty while
@@ -393,6 +425,23 @@ def watchlist_line(text):
             + (', '.join(_syms) if _syms else 'empty')
             + f' ({len(_syms)} symbols, counted live in '
               'data/markets.json).')
+
+def readme_file_line(text):
+    """README.md file size+modified live (round 75: matched no
+    fact line, so a size check went to approval-denied
+    run_command). Metadata only, contents never quoted."""
+    if not re.search(r'readme(?:\.md)?[^?.]{0,40}'
+                     r'(size|modified)', text):
+        return ''
+    if re.search(r'\b(delete|clear|remove|wipe|edit|rewrite)\b',
+                 text):
+        return ''  # edit/delete orders stay model work
+    _rf = Path(__file__).resolve().parent / 'README.md'
+    _rsz = _size_modified(_rf, 'README')
+    if not _rsz:
+        return ''
+    return (f'README file: {_rsz} '
+            '(checked live; contents not quoted).')
 
 def agent_tasks_line(text):
     """Agent Tasks threads counted live (round 28: EVO answered
@@ -1092,9 +1141,13 @@ def markets_line(text):
     history points counted, never prices fetched."""
     if not re.search(r'market tracking|price sources?'
                      r'|history points'
-                     r'|market[^?.]{0,40}(keys?|trading|history)',
+                     r'|market[^?.]{0,40}(keys?|trading|history)'
+                     r'|markets(?:\.json)?[^?.]{0,40}'
+                     r'(size|modified)',
                      text):
         return ''
+    if re.search(r'\b(delete|clear|remove|wipe)\b', text):
+        return ''  # round 75: clear orders stay model work
     try:
         _root = Path(__file__).resolve().parent
         _src = (_root / 'markets.py').read_text(
@@ -1106,11 +1159,14 @@ def markets_line(text):
         _hist = _data.get('history') or {}
         _points = sum(len(v) for v in _hist.values()
                       if isinstance(v, list))
+        _msz = _size_modified(_root / 'data' / 'markets.json',
+                              'markets')
         return ('Market tracking: price sources CoinGecko '
                 '(crypto) and Stooq (stocks/FX), no keys '
                 'needed, no trading or orders, '
-                f'{_points} history points stored '
-                '(checked live: markets.py markers and '
+                f'{_points} history points stored'
+                + (f', {_msz}' if _msz else '')
+                + ' (checked live: markets.py markers and '
                 'data/markets.json).' if _ok else
                 'Market tracking: not verified live from '
                 'markets.py.')
@@ -2300,7 +2356,8 @@ def owner_fact_lines(text):
                           chat_sessions_line(text),
                           agent_live_line(text),
                           browser_live_line(text),
-                          website_index_line(text)) if ln]
+                          website_index_line(text),
+                          readme_file_line(text)) if ln]
 
 def connector_lines(text):
     try:

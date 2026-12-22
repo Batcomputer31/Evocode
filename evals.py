@@ -3358,6 +3358,60 @@ def gate_offline():
                        'not fast-answered (round 74)'))
     except Exception as _e:
         checks.append((False, f'round 74 fact lines smoke: {_e}'))
+    try:
+        import brain as _brain75
+        _p75 = ('Spawn a separate Task Agent for each part '
+                'and report back: 1) what is the tracker '
+                'tasks file size and when was it last '
+                'modified? 2) what is the core MEMORY.md '
+                'file size and when was it last modified? '
+                '3) what is the README.md file size and '
+                'when was it last modified? 4) what is '
+                'the markets data file size and when was '
+                'it last modified? Sizes and times only, '
+                'no file contents. Answer all 4 parts in '
+                'order and state how many Task Agents '
+                'you spawned.')
+        _a75 = _brain75.Agent._fast_answer(None, _p75)
+        _wrong75 = ('1. tracker 2. memory 3. readme '
+                    '4. markets. task agents spawned: 0')
+        checks.append((bool(_a75)
+                       and _a75.startswith('1) Tracker: ')
+                       and 'tasks file ' in _a75
+                       and '2) Core MEMORY.md entries: '
+                       in _a75
+                       and 'MEMORY.md file ' in _a75
+                       and '3) README file: ' in _a75
+                       and '4) Market tracking: ' in _a75
+                       and 'markets file ' in _a75
+                       and _a75.count(' KiB') >= 4
+                       and _a75.count('last modified') >= 4
+                       and 'spawned: 0' in _a75
+                       and bool(_brain75._missing_part_retry(
+                           _p75, _wrong75))
+                       and _brain75.readme_file_line(_p75.lower())
+                       not in (_brain75._missing_part_retry(
+                           _p75, _wrong75, guest=True) or '')
+                       and _brain75.Agent._fast_answer(
+                           None, 'delete the tracker tasks '
+                           'file') is None
+                       and _brain75.Agent._fast_answer(
+                           None, 'delete the core MEMORY.md '
+                           'file') is None
+                       and _brain75.Agent._fast_answer(
+                           None, 'delete the README.md '
+                           'file') is None
+                       and _brain75.Agent._fast_answer(
+                           None, 'delete the markets data '
+                           'file') is None,
+                       'tracker/MEMORY.md/README/markets '
+                       'file sizes+modified checked live, '
+                       'part order, spawned 0; size-less '
+                       'wrong values caught, guest '
+                       'unpinned, delete orders not '
+                       'fast-answered (round 75)'))
+    except Exception as _e:
+        checks.append((False, f'round 75 fact lines smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

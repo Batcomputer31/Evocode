@@ -445,6 +445,7 @@ from factlines import (
     agent_live_line as agent_live_line,
     browser_live_line as browser_live_line,
     website_index_line as website_index_line,
+    readme_file_line as readme_file_line,
     owner_fact_lines as owner_fact_lines,
     connector_lines as connector_lines, safe_shell_answer as safe_shell_answer,
     host_fact_lines as host_fact_lines,)
@@ -1751,6 +1752,35 @@ def _missing_part_retry(prompt, reply, guest=False):
                     and _m74.group(2) in out):
                 missing.append(
                     f'the {_name74} state ({_line74})')
+        # Round 75: pin tracker/MEMORY.md/README/markets file
+        # sizes+modified so a size-less fast answer cannot ship.
+        for _pat75, _line75, _ask75, _name75 in (
+                (r'tasks file ([\d.]+) KiB, last '
+                 r'modified (.+?) \(counted',
+                 tracker_line(text),
+                 r'tracker[^?]{0,60}(size|modified)',
+                 'tracker tasks file'),
+                (r'MEMORY\.md file ([\d.]+) KiB, last '
+                 r'modified (.+?), counted',
+                 memory_entries_line(text),
+                 r'memory\.md[^?.]{0,40}(size|modified)',
+                 'core MEMORY.md file'),
+                (r'README file ([\d.]+) KiB, last '
+                 r'modified (.+?) \(checked',
+                 readme_file_line(text),
+                 r'readme(?:\.md)?[^?.]{0,40}(size|modified)',
+                 'README file'),
+                (r'markets file ([\d.]+) KiB, last '
+                 r'modified (.+?) \(checked',
+                 markets_line(text),
+                 r'markets[^?]{0,60}(size|modified)',
+                 'markets file')):
+            _m75 = re.search(_pat75, _line75)
+            if _m75 and re.search(_ask75, text) and not (
+                    f'{_m75.group(1)} KiB' in out
+                    and _m75.group(2) in out):
+                missing.append(
+                    f'the {_name75} state ({_line75})')
     if private_email_asked(text) and (
             'not in memory' in out or 'not in context' in out
             or re.search(r'[\w.+-]+@[\w-]+\.[\w.]+', out)):
@@ -7149,6 +7179,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                           r'browser-live|browser live'),
                          ('Website index.html:',
                           r'index\.html'),
+                         ('README file:', r'readme'),
                          ('Guest invite login:', r'guest'),
                          ('Composer:', r'composer|mic|plus'),
                          ('Bat principles', r'principles'),
@@ -7319,7 +7350,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     'snapshot/website index.html/routines '
                     'file/goals file/search-cache file/'
                     'memory-archive file/web-jobs file/'
-                    'guest-invites file '
+                    'guest-invites file/tracker tasks file/'
+                    'core MEMORY.md file/README file/'
+                    'markets file '
                     'checked live.')
                 elif re.search(r'lesson|largest|git', text):
                     lines.append(
