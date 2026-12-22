@@ -1333,6 +1333,11 @@ def _missing_part_retry(prompt, reply, guest=False):
             missing.append(f'the browser counts ({_br38})')
         if _br38 and 'http' in out:
             missing.append('browser counts without URLs')
+        if _br38 and 'last modified' in _br38.lower() \
+                and not ('kib' in out
+                         and 'last modified' in out):
+            missing.append(
+                f'the browser tabs file size+modified ({_br38})')
         # Round 39: pin pressure/self-maintenance/code-map/
         # markets so NOT VERIFIED or invented counts cannot
         # ship when code checked them live.
@@ -1381,6 +1386,12 @@ def _missing_part_retry(prompt, reply, guest=False):
                     _bqm.groups(),
                     ('queued', 'running', 'failed'))):
             missing.append(f'the background queue counts ({_bq40})')
+        if _bq40 and 'last modified' in _bq40.lower() \
+                and not ('kib' in out
+                         and 'last modified' in out):
+            missing.append(
+                'the background queue file size+modified '
+                f'({_bq40})')
         _sk40 = skills_line(text)
         _skm = re.match(r'Skills: (\d+) installed', _sk40)
         if _skm and not re.search(
@@ -1405,6 +1416,11 @@ def _missing_part_retry(prompt, reply, guest=False):
                 and re.search(rf"\b{_lrm.group(3)}\s+failure\b",
                               out)):
             missing.append(f'the learn record split ({_lr40})')
+        if _lr40 and 'last modified' in _lr40.lower() \
+                and not ('kib' in out
+                         and 'last modified' in out):
+            missing.append(
+                f'the learn record file size+modified ({_lr40})')
         # Round 41: pin sandbox/semantic/hard-stops/backups so
         # kernel-isolation, outside-embeddings or empty-folder
         # claims cannot ship when code checked them live.
@@ -1542,6 +1558,11 @@ def _missing_part_retry(prompt, reply, guest=False):
                 rf"\b{_sdm.group(2)}\s+enabled\b", out)
                 and _sdm.group(3) in out):
             missing.append(f'the schedules detail ({_sd68})')
+        if _sd68 and 'last modified' in _sd68.lower() \
+                and not ('kib' in out
+                         and 'last modified' in out):
+            missing.append(
+                f'the schedule file size+modified ({_sd68})')
         _gw68 = guest_workspaces_line(text)
         _gwm = re.match(r'Guest workspaces: (\d+) folders, '
                         r'([\d.]+) MiB', _gw68)
@@ -3881,10 +3902,42 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             else:
                 lines.append(
                     f"{len(lines)+1}. Page says: {_best[:400]}")
+        # Answer depth: title/heading alone is shallow metadata
+        # (round 90) — add real page highlights (headlines,
+        # exhibition, lead lines) quoted from the body read.
+        _seen90 = {(title or '').lower(), (heading or '').lower()}
+        _hi90 = []
+        for _ln90 in body:
+            _k90 = _ln90.lower()
+            if len(_ln90) < 25 or _k90 in _seen90:
+                continue
+            if _k90.startswith(('skip to', 'menu', 'search',
+                                'sign in', 'subscribe',
+                                'explore', 'international visitor',
+                                'free museum entry', 'book ',
+                                'tickets', 'plan your visit')):
+                continue
+            _seen90.add(_k90); _hi90.append(_ln90[:220])
+            if len(_hi90) >= 3:
+                break
+        for _h90 in _hi90:
+            lines.append(f"{len(lines)+1}. On the page: {_h90}")
         lines.append(f"{len(lines)+1}. Source: {url}" +
                      (f' (read {retrieved})' if retrieved else ''))
         if not re.search(r'\b(title|heading|version|latest)\b', text, re.I) and body:
             lines.append(f"{len(lines)+1}. Page starts: " + ' '.join(body[:3])[:500])
+        # Compound browse + recall ('open RNZ ... remind me of
+        # my budget and colour') dropped the recall parts
+        # (round 90): append stated-facts recall, renumbered.
+        try:
+            _rec90 = self._stated_facts_recall(prompt)
+        except Exception:
+            _rec90 = None
+        if _rec90:
+            for _ln90 in _rec90.splitlines():
+                _ln90 = re.sub(r'^\d+\.\s*', '', _ln90.strip())
+                if _ln90:
+                    lines.append(f"{len(lines)+1}. {_ln90}")
         return '\n'.join(lines)
 
     def _false_premise_answer(self, prompt):
@@ -8870,7 +8923,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                          ('Caretaker seen:',
                           r'caretaker seen|seen'),
                          ('Schedules detail:',
-                          r'schedules|next run|enabled'),
+                          r'schedules?|next run|enabled'),
                          ('Guest workspaces:',
                           r'guest workspaces|disk'),
                          ('Voice settings:',
