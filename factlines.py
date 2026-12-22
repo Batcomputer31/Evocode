@@ -530,6 +530,12 @@ def git_history_line(text):
     """Commit total + latest subject live (round 29: EVO hung
     4m40s, run_command approval-denied 4x, no reply at all;
     read-only git in code needs no approval)."""
+    # Round 98: recent-window counts are git_recent_commits_line,
+    # not the all-time total.
+    if re.search(r'commits?[^?.]{0,40}(last|past|today'
+                 r'|yesterday|since)'
+                 r'|(last|past)[^?.]{0,30}commits?', text):
+        return ''
     if not re.search(r'how many[^?.]{0,30}commits'
                      r'|commits in total|total commits'
                      r'|commit count', text):
@@ -645,6 +651,9 @@ def git_tracked_line(text):
     latest commit/tree instead — the git pin forced that topic)."""
     # Round 39: bare files...track cross-fired on "current
     # files, 4) market tracking" in the next part.
+    # Round 98: by-extension breakdown is its own line.
+    if 'extension' in text or 'file type' in text:
+        return ''
     if not re.search(r'git track|tracked files'
                      r'|files[^?.]{0,20}\btracked\b'
                      r'|\.git folder|git folder', text):
@@ -2728,6 +2737,146 @@ def newest_python_line(text):
             '(checked live; contents not quoted).')
 
 
+def _git_out(*args):
+    _root = Path(__file__).resolve().parent
+    try:
+        _r = subprocess.run(['git', '-C', str(_root), *args],
+                            capture_output=True, text=True,
+                            timeout=10)
+    except Exception:
+        return ''
+    return _r.stdout.strip() if _r.returncode == 0 else ''
+
+
+def git_recent_commits_line(text):
+    """Commits in a recent window live (round 98). Generic
+    last/past N days or weeks, today, yesterday; read-only git;
+    make/push/commit orders fall through."""
+    if re.search(r'\b(push|make a commit|commit (this|that|it)'
+                 r'|delete|revert|reset)\b', text):
+        return ''
+    if 'commit' not in text:
+        return ''
+    _bits = []
+    _m = re.search(r'(?:last|past) (\d+) (day|week)s?', text)
+    if _m:
+        _n = int(_m.group(1)) * (7 if _m.group(2) == 'week'
+                                 else 1)
+        _c = _git_out('rev-list', '--count',
+                      f'--since={_n} days ago', 'HEAD')
+        if _c.isdigit():
+            _bits.append(f'{_c} commits in the last '
+                         f'{_m.group(1)} {_m.group(2)}'
+                         + ('s' if _m.group(1) != '1' else ''))
+    if 'today' in text:
+        _c = _git_out('rev-list', '--count', '--since=midnight',
+                      'HEAD')
+        if _c.isdigit():
+            _bits.append(f'{_c} today')
+    if 'yesterday' in text:
+        _c = _git_out('rev-list', '--count',
+                      '--since=yesterday midnight',
+                      '--until=midnight', 'HEAD')
+        if _c.isdigit():
+            _bits.append(f'{_c} yesterday')
+    if not _bits:
+        return ''
+    return ('Recent git commits: ' + ', '.join(_bits)
+            + ' (counted live with read-only git rev-list).')
+
+
+def latest_commit_diff_line(text):
+    """Latest commit diffstat live (round 98): files changed,
+    insertions, deletions. Subject only, no diff contents."""
+    if not re.search(r'(latest|last|most recent) commit', text):
+        return ''
+    if not re.search(r'files? changed|insert|delet|diffstat'
+                     r'|shortstat|lines? changed', text):
+        return ''
+    _out = _git_out('show', '--shortstat',
+                    '--format=%h %s', 'HEAD')
+    if not _out:
+        return ''
+    _head = _out.splitlines()[0]
+    _stat = _out.splitlines()[-1]
+    _f = re.search(r'(\d+) files? changed', _stat)
+    if not _f:
+        return (f'Latest commit diff: {_head}, no files '
+                'changed (read live with git show '
+                '--shortstat).')
+    _i = re.search(r'(\d+) insertions?', _stat)
+    _d = re.search(r'(\d+) deletions?', _stat)
+    return (f'Latest commit diff: {_head} — {_f.group(1)} '
+            f'files changed, {_i.group(1) if _i else 0} '
+            f'insertions, {_d.group(1) if _d else 0} '
+            'deletions (read live with git show --shortstat; '
+            'no diff contents quoted).')
+
+
+def tracked_extension_line(text):
+    """Tracked files by extension live (round 98). Any named
+    extensions, or top extensions when asked by extension;
+    names/counts only."""
+    if re.search(r'\b(delete|remove|untrack)\b', text):
+        return ''
+    if not ('extension' in text or 'file type' in text):
+        return ''
+    if 'tracked' not in text and 'git' not in text:
+        return ''
+    _files = _git_out('ls-files').splitlines()
+    if not _files:
+        return ''
+    from collections import Counter as _Counter
+    _counts = _Counter(Path(q).suffix.lower() or '(none)'
+                       for q in _files if q.strip())
+    _asked = []
+    for _e in re.findall(r'(?<![\w.])\.([a-z0-9]{1,10})\b',
+                         text):
+        if '.' + _e not in _asked:
+            _asked.append('.' + _e)
+    if _asked:
+        _bits = [f'{_e}: {_counts.get(_e, 0)}' for _e in _asked]
+    else:
+        _bits = [f'{_e}: {_n}' for _e, _n
+                 in _counts.most_common(6)]
+    return ('Tracked files by extension: ' + ', '.join(_bits)
+            + f' ({len(_files)} tracked in total, counted '
+            'live with git ls-files).')
+
+
+def git_branch_line(text):
+    """Current branch + upstream + ahead/behind live (round
+    98). Branch names only, never a remote URL; create/switch/
+    delete orders fall through."""
+    if re.search(r'\b(create|switch|checkout|delete|rename'
+                 r'|merge|push|pull)\b[^?.]{0,30}branch'
+                 r'|branch[^?.]{0,30}\b(delete|rename)\b',
+                 text):
+        return ''
+    if not re.search(r'\bbranch\b|upstream', text):
+        return ''
+    _b = _git_out('branch', '--show-current')
+    if not _b:
+        _h = _git_out('rev-parse', '--short', 'HEAD')
+        return (f'Git branch: detached HEAD at {_h}, no '
+                'current branch (read live with read-only '
+                'git).' if _h else '')
+    _up = _git_out('rev-parse', '--abbrev-ref',
+                   '--symbolic-full-name', '@{u}')
+    if not _up:
+        return (f'Git branch: {_b}, no upstream branch set '
+                '(read live with read-only git; no remote '
+                'URL quoted).')
+    _ab = _git_out('rev-list', '--left-right', '--count',
+                   'HEAD...@{u}').split()
+    _ahead = _ab[0] if len(_ab) == 2 else '?'
+    _behind = _ab[1] if len(_ab) == 2 else '?'
+    return (f'Git branch: {_b}, upstream {_up} set, '
+            f'{_ahead} ahead and {_behind} behind it '
+            '(read live with read-only git; no remote URL '
+            'quoted).')
+
+
 def owner_fact_lines(text):
     """Owner-only counts. Callers gate guests out: _fast_answer
     returns None for guests, _volatile_context returns before
@@ -2820,6 +2969,10 @@ def owner_fact_lines(text):
                           browser_live_line(text),
                           website_index_line(text),
                           newest_python_line(text),
+                          git_recent_commits_line(text),
+                          latest_commit_diff_line(text),
+                          tracked_extension_line(text),
+                          git_branch_line(text),
                           readme_file_line(text)) if ln]
     for _ln in named_file_lines(text):
         _rel = _ln.split(' file:', 1)[0]

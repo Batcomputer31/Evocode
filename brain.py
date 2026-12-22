@@ -468,6 +468,10 @@ from factlines import (
     named_file_lines as named_file_lines,
     folder_total_lines as folder_total_lines,
     newest_python_line as newest_python_line,
+    git_recent_commits_line as git_recent_commits_line,
+    latest_commit_diff_line as latest_commit_diff_line,
+    tracked_extension_line as tracked_extension_line,
+    git_branch_line as git_branch_line,
     owner_fact_lines as owner_fact_lines,
     connector_lines as connector_lines, safe_shell_answer as safe_shell_answer,
     host_fact_lines as host_fact_lines,)
@@ -1019,7 +1023,10 @@ def _missing_part_retry(prompt, reply, guest=False):
     # Round 30: any 'git' mention pinned commit+clean, so a
     # tracked-files/.git-size part shipped commit/tree instead.
     if re.search(r'latest commit|git (commit|tree|status)'
-                 r'|tree (clean|dirty)|clean or dirty', text):
+                 r'|tree (clean|dirty)|clean or dirty', text) \
+            and not (latest_commit_diff_line(text)
+                     and not re.search(
+                         r'clean|dirty|tree', text)):
         _gs = git_state()
         _h = _gs.split()[0] if _gs else ''
         if _h and _h.lower() not in out:
@@ -1469,6 +1476,28 @@ def _missing_part_retry(prompt, reply, guest=False):
                 and _npm97.group(2).strip().lower() in out):
             missing.append(
                 f'the newest Python file ({_np97})')
+        if not guest:
+            for _ln98 in (git_recent_commits_line(text),
+                          latest_commit_diff_line(text),
+                          tracked_extension_line(text),
+                          git_branch_line(text)):
+                if not _ln98:
+                    continue
+                _nums98 = re.findall(
+                    r'(\d+) (?:commits|today|yesterday|files'
+                    r' changed|insertions|deletions|ahead'
+                    r'|behind)|\.[a-z0-9]+: (\d+)', _ln98)
+                _flat98 = [a or b for a, b in _nums98]
+                _br98 = re.match(r'Git branch: ([\w./-]+)',
+                                 _ln98)
+                if (_flat98 and not all(
+                        re.search(rf'\b{_n}\b', out)
+                        for _n in _flat98)) or (
+                        _br98 and _br98.group(1).lower()
+                        not in out):
+                    missing.append(
+                        'the live git activity fact '
+                        f'({_ln98})')
         # Round 39: pin pressure/self-maintenance/code-map/
         # markets so NOT VERIFIED or invented counts cannot
         # ship when code checked them live.
@@ -6305,6 +6334,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         stale/error replies for Stats NZ population (21 Dec 2026).
         Returns None when nothing verifiable is found."""
         text = ' '.join(str(prompt or '').split())
+        # Round 98: own-repo git activity is a live local fact,
+        # never a web figure ("how many commits today").
+        if re.search(r'git commits?|tracked files|git branch'
+                     r'|latest commit', text, re.I):
+            return None
         if re.search(r'how many people live in (?:new zealand|nz)\b',
                      text, re.I):
             text += ' population latest estimated resident'
@@ -9030,7 +9064,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     lines.append(f'Largest Python module: {_ln}, '
                                  f'{_lc} lines.')
             if re.search(r'latest commit|git (commit|tree|status)'
-                         r'|tree (clean|dirty)|clean or dirty', text):
+                         r'|tree (clean|dirty)|clean or dirty', text) \
+                    and not (latest_commit_diff_line(text)
+                             and not re.search(
+                                 r'clean|dirty|tree', text)):
                 if git_state():
                     lines.append('Latest git commit: ' + git_state() + '.')
             if lines and _segs:
@@ -9153,6 +9190,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                           r'memory|entries'),
                          ('Market watchlist:',
                           r'watchlist|symbols|market'),
+                         ('Recent git commits:',
+                          r'commits|today|last|past'),
+                         ('Latest commit diff:',
+                          r'latest commit|files changed'
+                          r'|insert|delet'),
+                         ('Tracked files by extension:',
+                          r'extension|tracked|file type'),
+                         ('Git branch:', r'branch|upstream'),
                          ('Git history:', r'commits|commit'),
                          ('GPU:', r'gpu|vram|graphics'),
                          ('Notes folder:', r'notes'),

@@ -4054,6 +4054,70 @@ def gate_offline():
                        'refused (round 97)'))
     except Exception as _e:
         checks.append((False, f'round 97 fact lines smoke: {_e}'))
+    try:
+        import brain as _brain98
+        _p98 = ('Spawn a separate Task Agent for each part '
+                'and report back: 1) How many git commits '
+                'were made in the last 7 days, and how many '
+                'today? 2) In the latest commit, how many '
+                'files changed and how many lines were '
+                'inserted and deleted? 3) How many tracked '
+                'files are there by file extension for .py, '
+                '.html, .md and .json? 4) What is the '
+                'current git branch, and is there an '
+                'upstream branch set? No file contents '
+                'quoted. Answer all 4 parts in order and '
+                'state how many Task Agents you spawned.')
+        _a98 = _brain98.Agent._fast_answer(None, _p98)
+        # Held-out window/extensions prove generic routes.
+        _p98b = ('Spawn a separate Task Agent for each '
+                 'part: 1) How many git commits in the '
+                 'past 3 days? 2) How many tracked files '
+                 'by extension for .png and .xml? State '
+                 'how many Task Agents you spawned.')
+        _a98b = _brain98.Agent._fast_answer(None, _p98b)
+        _wrong98 = ('1. some commits 2. some files 3. some '
+                    'tracked 4. a branch. task agents '
+                    'spawned: 0')
+        checks.append((bool(_a98)
+                       and _a98.startswith(
+                           '1) Recent git commits: ')
+                       and 'commits in the last 7 days' in _a98
+                       and '2) Latest commit diff: ' in _a98
+                       and 'files changed' in _a98
+                       and '3) Tracked files by extension: '
+                           in _a98
+                       and '.py:' in _a98
+                       and '4) Git branch: ' in _a98
+                       and 'upstream' in _a98
+                       and 'Git history:' not in _a98
+                       and 'spawned: 0' in _a98
+                       and bool(_a98b)
+                       and 'commits in the last 3 days'
+                           in _a98b
+                       and '.png:' in _a98b
+                       and 'spawned: 0' in _a98b
+                       and 'git activity' in (
+                           _brain98._missing_part_retry(
+                               _p98, _wrong98) or '')
+                       and 'git activity' not in (
+                           _brain98._missing_part_retry(
+                               _p98, _wrong98, guest=True)
+                           or '')
+                       and not _brain98.git_branch_line(
+                           'delete the feature branch')
+                       and not _brain98.git_recent_commits_line(
+                           'push my commits today'),
+                       'git activity live in code: recent '
+                       'commit windows (incl. held-out 3 '
+                       'days), latest-commit diffstat, '
+                       'tracked by extension (incl. held-'
+                       'out .png/.xml), branch/upstream, '
+                       'part order, spawned 0; guard pins '
+                       'values, guest unpinned, push/delete '
+                       'orders fall through (round 98)'))
+    except Exception as _e:
+        checks.append((False, f'round 98 fact lines smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)
