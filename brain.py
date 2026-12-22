@@ -2054,7 +2054,8 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
         _raw = ' '.join(str(prompt or '').split())
         _prod = re.search(
             r'\bI (?:sell|make|bake|grow|build)\s+'
-            r'([A-Za-z][A-Za-z \-]{1,40}?)(?:,|\.| and my| budget)',
+            r'([A-Za-z][A-Za-z \-]{1,40}?)'
+            r'(?:,|\.| and my| budget| for \$)',
             _raw, re.I) or re.search(
             r'\bmy product is\s+([A-Za-z][A-Za-z \-]{1,40}?)'
             r'(?:,|\.| and I have| and my| budget)', _raw, re.I)
@@ -2063,6 +2064,8 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
             r'\$(\d{1,3}(?:,\d{3})*(?:\.\d{2})?|\d+(?:\.\d{2})?)',
             _raw, re.I) or re.search(
             r'\$([\d,]+(?:\.\d{2})?)\s+to spend', _raw, re.I) or re.search(
+            # 'for $2,300 budget' (round 81)
+            r'\$([\d,]+(?:\.\d{2})?)\s+budget', _raw, re.I) or re.search(
             # 'budget is 2400 dollars' fell to the model, 36s,
             # acked 'I sell...' with wrong pronoun (round 64).
             r'(?:budget|spend)[^$\d]{0,20}'
@@ -6573,6 +6576,26 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         if _m:
             _path = _m.group(1)
             _content = _m.group(2).strip('\n')
+            # 'item,amount then kete,45.50 then poi,30.25'
+            # rows joined by then + total ask (round 81):
+            # rows are lines, total computed from amount col.
+            _csv_total = None
+            if _path.lower().endswith('.csv') and re.search(
+                    r'total', text, re.I):
+                _rows81 = [r.strip() for r in re.split(
+                    r'\s+then\s+', _content) if r.strip()]
+                if len(_rows81) > 1 and all(
+                        ',' in r for r in _rows81):
+                    _content = '\n'.join(_rows81)
+                try:
+                    _vals81 = [float(r.rsplit(',', 1)[1]
+                                     .strip().rstrip('.'))
+                               for r in _content.splitlines()[1:]
+                               if ',' in r]
+                    if _vals81:
+                        _csv_total = sum(_vals81)
+                except ValueError:
+                    _csv_total = None
             try:
                 _out = str(self.execute(
                     'write_file',
@@ -6588,9 +6611,15 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     _out79 = (f'1. Wrote {_path} exactly '
                             f'({len(_content)} characters, '
                             'read back verified).\n'
-                            f'2. Content: {_content}')
+                            '2. Content: '
+                            + (_content.replace('\n', '; ')
+                               if _csv_total is not None
+                               else _content))
                     # Compound create+read+list dropped the list
                     # part (round 79).
+                    if _csv_total is not None:
+                        _out79 += ('\n3. Total: '
+                                   f'{_csv_total:.2f}.')
                     if re.search(r'list (?:my |the )?files|list_files',
                                  flat, re.I):
                         _l79 = str(self.execute(
@@ -6599,7 +6628,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                 _l79.splitlines() if ln.strip()
                                 and not ln.startswith('[')
                                 and ln.strip() != '(empty directory)']
-                        _out79 += ('\n3. Your files: '
+                        _out79 += (('\n4. Your files: '
+                                     if _csv_total is not None
+                                     else '\n3. Your files: ')
                                    + (', '.join(_n79) or 'none')
                                    + '.')
                     return _out79
