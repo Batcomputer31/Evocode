@@ -193,10 +193,19 @@ def clean_reply(text, verbose=False, prompt=''):
     # Renumber each numbered group from 1 (r78): duplicate/gap
     # numbering shipped; a heading/non-numbered line restarts.
     _renum=[]; _n78=0
+    # Two separate lists asked, model merged 1-5 with no
+    # heading to restart on (round 79): counts from prompt.
+    _counts79=[int(x) for x in re.findall(
+        r'list\s+(\d+)\b', prompt, re.I)]
+    _seen79=0
     for ln in deduped:
         _m78=re.match(r'^(\d+)([.)])\s+(.*)$', ln)
         if _m78:
-            _n78+=1; _renum.append(f'{_n78}{_m78.group(2)} {_m78.group(3)}')
+            if (len(_counts79)>=2 and _seen79==_counts79[0]
+                    and _n78==_counts79[0]):
+                _renum.append('Second list:'); _n78=0
+            _n78+=1; _seen79+=1
+            _renum.append(f'{_n78}{_m78.group(2)} {_m78.group(3)}')
         else:
             if ln.strip(): _n78=0
             _renum.append(ln)

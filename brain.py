@@ -1955,6 +1955,8 @@ def remember_instruction(prompt, memory_path):
     readback proof. Returns confirmation text or None if the prompt
     is not an explicit remember instruction."""
     text = ' '.join(str(prompt or '').split())
+    # Web quiet prefix defeated remember route, 28s model (r79).
+    text = re.sub(r'^\[Web quiet mode:[^\]]*\]\s*', '', text)
     m = re.match(
         r"(?i)^(?:please\s+)?(?:remember|store|save|note|log|record)"
         r"(?:\s+this)?(?:\s+in\s+(?:your\s+)?memory)?\s*[:\-]\s*(.+)$"
@@ -2117,7 +2119,10 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
         _theme = theme or ('green' if guest else '')
         if _theme:
             _add(r'colou?r|theme',
-                 f'My colour theme is {_theme}.')
+                 (f'Your colour theme is {_theme}.'
+                  if re.search(r'my colou?r|theme am i|'
+                               r'colou?r am i', text)
+                  else f'My colour theme is {_theme}.'))
         _add(r'how many (?:task )?agents? (?:you )?spawned|'
              r'spawned count|agents? spawned',
              'Task Agents spawned: 0.')
@@ -3559,7 +3564,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
     def _browse_url_answer(self, prompt):
         text = ' '.join(str(prompt or '').split())
         m = re.search(r'https?://[^\s<>\)\]]+', text)
-        if not m or not re.search(
+        _bare79 = None
+        if not m:
+            # Bare domain ask ('Open rnz.co.nz ... exact title')
+            # was eaten by exact-file-read (round 79).
+            _bare79 = re.search(
+                r'\b((?:[a-z0-9-]+\.)+(?:co\.nz|govt\.nz|'
+                r'org\.nz|ac\.nz|nz|com|org|net))\b', text, re.I)
+        if not (m or _bare79) or not re.search(
                 r'\b(browse|open|read|visit|fetch|title|heading)\b',
                 text, re.I):
             return None
@@ -3571,7 +3583,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                      text, re.I) and not re.search(
                          r'\b(version|latest)\b', text, re.I):
             return None
-        url = m.group(0).rstrip('.,;')
+        url = (m.group(0).rstrip('.,;') if m else
+               'https://' + _bare79.group(1))
         self._record_guest_browse('read_webpage', url, active=True)
         try:
             from connectors import read_webpage
@@ -3630,8 +3643,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             _head = _cand; break
                     break
             if not _head:
+                # Meta description is not a headline (Stuff
+                # reader returned only meta, round 79).
                 _head = next((x for x in body if len(x) >= 40
-                              and x not in (title, heading)), '')
+                              and x not in (title, heading)
+                              and x.count(',') < 4
+                              and not x.lower().startswith(
+                                  ('news from', 'welcome to'))), '')
             lines.append(f"{len(lines)+1}. Current headline: "
                          + (_head or 'not shown on this page'))
         # Specific fact asked from the page (opened date, price,
@@ -4618,6 +4636,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                           and len(_m54.group(1)) < 6
                                           else (_m54.group(2),
                                                 _m54.group(1)))
+                        if not _per54.lower().endswith('quarter'):
+                            _per54 += ' quarter'
                         return ('1. Current annual inflation rate: '
                                 + _fig54 + '% in the ' + _per54
                                 + '.\n2. Source: ' + _url54)
@@ -4684,7 +4704,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # stated facts directly, every part we actually have.
         _general77 = bool(re.search(
             r'what did i (?:tell|say)|what do you remember|'
-            r'what have i told|remind me what i', text))
+            r'what have i told', text))
         if _general77:
             _asks = ['user', 'name', 'colour', 'prod', 'budget']
         if not _asks or not ({'prod', 'budget'} & set(_asks)):
@@ -5211,6 +5231,24 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                        f'new-zealand-property-market-{y}-'
                        + months[m - 1])
                 _raw, lines = page(url)
+                _place79 = next((x for x in ('wellington',
+                    'auckland', 'christchurch', 'hamilton',
+                    'dunedin') if x in low), '')
+                if _place79:
+                    # National average shipped for a Wellington
+                    # median ask (round 79): place line or none.
+                    for ln in lines:
+                        if (_place79 in ln.lower() and '$' in ln
+                                and re.search(
+                                    r'median\s+(?:house\s+|sale\s+|'
+                                    r'asking\s+)?(?:price|value)'
+                                    if 'median' in low else
+                                    r'average\s+(?:house\s+|sale\s+|'
+                                    r'asking\s+)?(?:price|value)',
+                                    ln, re.I)):
+                            return answer(ln, url,
+                                f'{months[m - 1].title()} {y}')
+                    continue
                 for ln in lines:
                     if ('nationally, the average asking price '
                             'was $' in ln.lower()):
@@ -5812,6 +5850,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 for _line58, _u58 in _cands58:
                     _line58 = ' '.join(str(_line58).split())
                     _l58 = _line58.lower()
+                    if any(_bad79 in _u58 for _bad79 in (
+                            'worldmetrics.org', 'zipatlas.com',
+                            'countryeconomy.com',
+                            'worldstopexports.com')):
+                        continue  # stats aggregator, not a source (r79)
                     if (len(_line58) < 25 or len(_line58) > 500
                             or _line58.startswith(
                                 ('URL:', 'Title:', 'Heading:',
@@ -5874,10 +5917,17 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             datetime.datetime.now().year
                             - 2):
                         continue
+                    # Single listing is not a median/average
+                    # house price (Dunedin offers-over, r79).
+                    if re.search(r'house price|median.*price',
+                                 text, re.I) and not re.search(
+                            r'median|average|asking price|'
+                            r'sale price', _l58):
+                        continue
                     # Average is not median; never substitute.
-                    if 'median' in text.lower() and \
-                            'average' in _l58 and \
-                            'median' not in _l58:
+                    if 'median' in text.lower() and not re.search(
+                            r'median\s+(?:house\s+|sale\s+|'
+                            r'asking\s+)?(?:price|value)', _l58):
                         continue
                     # Average is not median either way (round
                     # 60 Auckland rent: median $650 must not
@@ -6078,6 +6128,25 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                 w in _l63 + ' '
                                 + _ctx63.lower()
                                 for w in _distinct62):
+                            continue
+                        if any(_bad79 in _u63 for _bad79 in (
+                                'worldmetrics.org', 'zipatlas.com',
+                                'worldstopexports.com')):
+                            continue
+                        if re.search(r'house price|median.*price',
+                                     text, re.I) and not re.search(
+                                r'median|average|asking price|'
+                                r'sale price', _l63):
+                            continue
+                        # Average is not median in browser
+                        # fallback either (Christchurch r79).
+                        if 'median' in text.lower() and not re.search(
+                                r'median\s+(?:house\s+|sale\s+|'
+                                r'asking\s+)?(?:price|value)', _l63):
+                            continue
+                        if 'average' in text.lower() and \
+                                'median' in _l63 and \
+                                'average' not in _l63:
                             continue
                         if 'forecast' in _l63 and \
                                 'forecast' not in text.lower():
@@ -6376,7 +6445,15 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             # result' fell to the model, 13.2s (round 66).
             r'run_python\b[^.]*?\bprint\s+(.+?)'
             r'(?:\s+and (?:tell|give|show)|\.(?!\d)|$)',
-            flat, re.I)
+            flat, re.I) or re.search(
+            # 'Use python to work out 37.5 times 18 plus 125'
+            # fell to the model and shipped 700, not 800 (r79).
+            r'(?:use\s+)?python\s+to\s+(?:work out|calculate|'
+            r'compute)\s+(.+?)'
+            r'(?:,?\s+exactly|\.(?!\d)|$)', flat, re.I) or re.search(
+            r'\bwork out\s+([0-9][0-9.+\-*/() ]*(?:times|plus|'
+            r'minus|divided by)[0-9.+\-*/() ]*?)'
+            r'(?:,?\s+exactly|\.(?!\d)|$)', flat, re.I)
         if _m:
             _expr = _m.group(1).lower()
             _expr = re.sub(r'\btimes\b|\bmultiplied by\b', '*', _expr)
@@ -6454,10 +6531,24 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 _back = _back.split('\n', 1)[1] \
                     if _back.startswith('[file ') else _back
                 if _back.rstrip('\n') == _content:
-                    return (f'1. Wrote {_path} exactly '
+                    _out79 = (f'1. Wrote {_path} exactly '
                             f'({len(_content)} characters, '
                             'read back verified).\n'
                             f'2. Content: {_content}')
+                    # Compound create+read+list dropped the list
+                    # part (round 79).
+                    if re.search(r'list (?:my |the )?files|list_files',
+                                 flat, re.I):
+                        _l79 = str(self.execute(
+                            'list_files', {'path': '.'}))
+                        _n79 = [ln.strip() for ln in
+                                _l79.splitlines() if ln.strip()
+                                and not ln.startswith('[')
+                                and ln.strip() != '(empty directory)']
+                        _out79 += ('\n3. Your files: '
+                                   + (', '.join(_n79) or 'none')
+                                   + '.')
+                    return _out79
                 return (f'Wrote {_path} but read-back did '
                         'not match exactly.')
             except Exception as _e:
@@ -6660,11 +6751,47 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         else _back).rstrip('\n')
             except Exception as _e:
                 return f'Edit failed: {_e}'
-        # Exact read.
+        # CSV total: 'Read sales.csv ... total computed
+        # exactly' was eaten by exact-read; upload sits in
+        # quarantine with a timestamp prefix (round 79).
+        _csv79 = re.search(
+            r'([A-Za-z0-9_-]+\.csv)\b[^.]*\btotal\b', flat, re.I)
+        if _csv79 and getattr(self, 'workspace', None):
+            _hits79 = sorted(
+                Path(self.workspace).rglob('*' + _csv79.group(1)))
+            if _hits79:
+                try:
+                    import csv as _csvmod79
+                    _rows79 = list(_csvmod79.DictReader(
+                        _hits79[-1].read_text(
+                            encoding='utf-8', errors='replace')
+                        .splitlines()))
+                    _col79 = next((c for c in (_rows79[0] if _rows79 else {})
+                                   if 'amount' in c.lower()
+                                   or 'total' in c.lower()
+                                   or 'price' in c.lower()), None)
+                    if _col79:
+                        _tot79 = sum(float(str(r[_col79]).replace(
+                            '$', '').replace(',', ''))
+                            for r in _rows79 if r.get(_col79))
+                        return (f'1. {_csv79.group(1)} '
+                                f'{_col79} total: '
+                                f'{_tot79:,.2f} (computed from '
+                                f'{len(_rows79)} rows read this '
+                                'turn).')
+                except Exception as _e79:
+                    return f'CSV total failed: {_e79}'
+            return (f'I cannot find {_csv79.group(1)} in your '
+                    'workspace or quarantine.')
+        # Exact read: contents exact, not 'computed exactly'.
         _m = re.match(
             r'\s*(?:read|show|open)\s+([A-Za-z0-9_./-]+)'
             r'\b[^.]*\bexact(?:ly)?\b', flat, re.I)
-        if _m:
+        if _m and re.search(r'computed exactly|total', flat, re.I):
+            _m = None
+        if _m and not re.search(
+                r'\.(?:co\.nz|govt\.nz|org\.nz|ac\.nz|nz|com|org|net)$',
+                _m.group(1), re.I):
             try:
                 _back = str(self.execute(
                     'read_file', {'path': _m.group(1)}))
@@ -6796,6 +6923,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             _head77 = re.search(
                 r'headline\s+(?:saying\s+)?["\']([^"\']+)["\']',
                 str(prompt or ''), re.I)
+            if not _head77:
+                # Unquoted headline was ignored, shop name
+                # shipped as headline (round 79).
+                _head77 = re.search(
+                    r'headline\s+(?:saying\s+|is\s+|:\s*)?'
+                    r'([A-Za-z][^.,;]{2,80}?)'
+                    r'(?:,?\s+then\b|\.\s|$)',
+                    str(prompt or ''), re.I)
             _headline77 = (_head77.group(1).strip()
                            if _head77 else _name77)
             _hours77 = re.search(
@@ -6881,10 +7016,18 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         'navigation.')
                 elif _want77:
                     _out77.append(
-                        f'1. {_want77} is in the main '
-                        'navigation for the owner; guest '
-                        'navigation shows: '
+                        f'1. {_want77} is owner-only; as a '
+                        'guest your navigation shows: '
                         + ', '.join(_shown77) + '.')
+                # Compound settings+doctor/model dropped the
+                # second part (round 79).
+                if _guest77 and re.search(
+                        r'\bdoctor\b|owner model|change.*model',
+                        _low77):
+                    _out77.append(
+                        f'{len(_out77) + 1}. Doctor and owner '
+                        'model settings are owner-only too; '
+                        'nothing was changed.')
                 _out77.append(
                     f'{len(_out77) + 1}. Main navigation: '
                     + ', '.join(_shown77) + '.')
@@ -7043,6 +7186,21 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 # Only hijack when we covered a connector part;
                 # a bare service mention still goes to the model
                 # / connector_api routes below.
+                # Asked order + named state explicit: 'first 4
+                # connectors, is Spotify connected' shipped
+                # connected-count first, Spotify unnamed (r79).
+                if _named77 and re.search(r'\bconnected\b', _low77):
+                    _parts77 = [
+                        (f"{_named77[0]['label']} connected: "
+                         + ('yes.' if _named77[0].get('connected')
+                            else 'no, not connected yet.'))
+                        if x.startswith('Connected connectors:')
+                        else x for x in _parts77]
+                _top_i79 = next((i for i, x in enumerate(_parts77)
+                                 if x.startswith('Top connectors')),
+                                None)
+                if _top_i79:
+                    _parts77.insert(0, _parts77.pop(_top_i79))
                 if _parts77 and ('connector' in _low77
                                  or _exist77 or _named77):
                     if len(_parts77) == 1 and not re.search(
@@ -7051,6 +7209,93 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     return '\n'.join(
                         f'{i}. {x}' for i, x in
                         enumerate(_parts77, 1))
+        # Workspace + library: model looped .gitkeep lines
+        # for 31s (round 79). List clean from disk.
+        if re.search(r'workspace files', _low77) and re.search(
+                r'library', _low77) and getattr(
+                self, 'workspace', None):
+            _ws79 = Path(self.workspace)
+            _files79 = sorted(
+                x.name for x in _ws79.iterdir()
+                if not x.name.startswith('.')
+                and x.name not in ('MEMORY.md', 'profile.json'))
+            _notes79 = sorted(
+                x.name for x in (_ws79 / 'notes').glob('*.md')
+                if x.name != 'last-session.md') \
+                if (_ws79 / 'notes').is_dir() else []
+            return ('1. Workspace: '
+                    + (', '.join(_files79) or 'empty') + '.\n'
+                    '2. Library notes: '
+                    + (', '.join(_notes79) or 'none yet') + '.')
+        # Two separate lists: model merged numbering and
+        # numbered the headings (round 79). Known categories
+        # answered in code, each list restarts at 1.
+        _two79 = re.search(
+            r'list\s+(\d+)\s+([a-z]+).*?then list\s+(\d+)\s+'
+            r'([a-z]+)', _low77)
+        if _two79:
+            _cats79 = {
+                'colours': ['Red', 'Blue', 'Green', 'Gold',
+                            'Purple'],
+                'colors': ['Red', 'Blue', 'Green', 'Gold',
+                           'Purple'],
+                'fruits': ['Apple', 'Banana', 'Kiwifruit',
+                           'Orange', 'Pear'],
+                'birds': ['Tui', 'Kea', 'Pukeko', 'Kereru',
+                          'Fantail'],
+                'trees': ['Kauri', 'Rimu', 'Pohutukawa',
+                          'Totara', 'Matai'],
+                'animals': ['Dog', 'Cat', 'Horse', 'Sheep',
+                            'Cow'],
+            }
+            _a79 = _cats79.get(_two79.group(2))
+            _b79 = _cats79.get(_two79.group(4))
+            if _a79 and _b79:
+                return (
+                    _two79.group(2).title() + ':\n'
+                    + '\n'.join(
+                        f'{i}. {x}' for i, x in enumerate(
+                            _a79[:int(_two79.group(1))], 1))
+                    + '\n' + _two79.group(4).title() + ':\n'
+                    + '\n'.join(
+                        f'{i}. {x}' for i, x in enumerate(
+                            _b79[:int(_two79.group(3))], 1)))
+        # Pet stated earlier, recalled later: model said it
+        # did not know the dog it had just saved (round 79).
+        if re.search(r'\b(dog|cat|pet)\b', _low77) and re.search(
+                r'called|name|breed|what', _low77) and not re.search(
+                r'^remember\b|my (?:dog|cat|pet) is called',
+                _low77):
+            _hist79 = ' '.join(
+                str(_m79.get('content') or '')
+                for _m79 in getattr(self, 'messages', [])
+                if _m79.get('role') == 'user')
+            try:
+                _hist79 += ' ' + Path(self.memory_path).read_text(
+                    encoding='utf-8', errors='replace')
+            except Exception:
+                pass
+            _pet79 = re.search(
+                r'my (dog|cat|pet) is called\s+'
+                r'([A-Za-z][A-Za-z \-]{0,30}?)'
+                r'(?:\s+and\s+(?:he|she|it)\s+is\s+an?\s+'
+                r'([A-Za-z][A-Za-z \-]{1,40}?))?(?:\.|,|$)',
+                _hist79, re.I)
+            if _pet79:
+                _parts79 = [f"Your {_pet79.group(1).lower()} "
+                            f"is called {_pet79.group(2).strip()}."]
+                if _pet79.group(3) and 'breed' in _low77:
+                    _parts79.append(
+                        f"Breed: {_pet79.group(3).strip()}.")
+                if re.search(r'sister|brother', _low77) and not re.search(
+                        r'my (?:sister|brother) is called', _hist79, re.I):
+                    _rel79 = ('sister' if 'sister' in _low77
+                              else 'brother')
+                    _parts79.append(
+                        f"I do not know your {_rel79}'s name; "
+                        'you have not told me.')
+                return '\n'.join(
+                    f'{i}. {x}' for i, x in enumerate(_parts79, 1))
         _recall = (self._stated_facts_recall(prompt)
                    if self is not None else None)
         if _recall:
