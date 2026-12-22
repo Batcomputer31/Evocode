@@ -2053,7 +2053,7 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
         # round 48), so extract exactly or fall through.
         _raw = ' '.join(str(prompt or '').split())
         _prod = re.search(
-            r'\bI (?:sell|make|bake|grow|build|roast|brew|'
+            r'\bI (?:sell|make|bake|grow|build|roast|mill|weave|carve|knit|sew|paint|craft|catch|farm|harvest|distil|ferment|smoke|press|bottle|brew|'
             r'produce)\s+'
             r'([A-Za-z][A-Za-z \-]{1,40}?)'
             r'(?:,|\.| and my| budget| for \$)',
@@ -4922,7 +4922,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             # (round 51); only a match that IS the question
             # ('what do I sell') is not a statement.
             for _pm in list(re.finditer(
-                    r'\bI (?:sell|make|bake|grow|build|roast|'
+                    r'\bI (?:sell|make|bake|grow|build|roast|mill|weave|carve|knit|sew|paint|craft|catch|farm|harvest|distil|ferment|smoke|press|bottle|'
                     r'brew|produce)\s+([A-Za-z][A-Za-z \-]{1,40}?)'
                     r'(?:,|\.|;| and my| budget| for \$)',
                     _raw, re.I)) + list(re.finditer(
@@ -5712,7 +5712,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         'Prime lamb schedule indicator: '
                         + ln, url, 'late November 2026')
             return None
-        if 'sheep' in low and 'lamb' not in low:
+        if 'sheep' in low and 'lamb' not in low and not re.search(
+                r'export|earnings|revenue|meat|worth', low):
+            # Flock count is not sheepmeat export earnings
+            # (round 86 hijack).
             if now.date() > datetime.date(2027, 6, 30):
                 return None
             url = ('https://www.rnz.co.nz/news/country/'
@@ -6217,7 +6220,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             'worldmetrics.org', 'zipatlas.com',
                             'countryeconomy.com',
                             'worldstopexports.com',
-                            'kiwifruitatlas.com')):
+                            'kiwifruitatlas.com',
+                            'gitnux.org', 'wifitalents.com', 'zipdo.co', 'worldpopulationreview.com')):
                         continue  # stats aggregator, not a source (r79)
                     if (len(_line58) < 25 or len(_line58) > 500
                             or _line58.startswith(
@@ -6240,9 +6244,27 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     # line with 28%/31% adviser stats shipped
                     # as average balance (round 63).
                     if re.search(r'balance|price|cost|fee|'
-                                 r'payout|debt', text, re.I) \
+                                 r'payout|debt|earnings|revenue|'
+                                 r'exports?|worth', text, re.I) \
                             and not re.search(
                                 r'\$\s?\d', _line58):
+                        continue
+                    # Export ask, export line: honey shipped
+                    # NZ$1.2b economic value, sheep-meat
+                    # earnings shipped sheep count (round 86).
+                    if re.search(r'\bexports?\b', text, re.I) \
+                            and 'export' not in _l58:
+                        continue
+                    # Segment is not the total: mussel
+                    # wellness dried/pill/powdered $26.2m
+                    # shipped as mussel exports (round 86).
+                    if re.search(r'\bexports?\b', text, re.I) \
+                            and re.search(
+                                r'wellness|dried|pill|powdered|'
+                                r'supplement', _l58) \
+                            and not re.search(
+                                r'wellness|dried|pill|powdered|'
+                                r'supplement', text, re.I):
                         continue
                     # Novel topic line must name the thing
                     # itself, not just generic figure words.
@@ -6505,7 +6527,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         if any(_bad79 in _u63 for _bad79 in (
                                 'worldmetrics.org', 'zipatlas.com',
                                 'worldstopexports.com',
-                                'kiwifruitatlas.com')):
+                                'kiwifruitatlas.com',
+                                'gitnux.org', 'wifitalents.com', 'zipdo.co', 'worldpopulationreview.com')):
                             continue
                         if re.search(r'house price|median.*price',
                                      text, re.I) and not re.search(
@@ -6584,9 +6607,23 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                              _pe66.group(1))
                                       - 1) > 18:
                             continue
+                        if re.search(r'\bexports?\b', text,
+                                     re.I) and 'export' \
+                                not in _l63:
+                            continue
+                        if re.search(r'\bexports?\b', text,
+                                     re.I) and re.search(
+                                r'wellness|dried|pill|'
+                                r'powdered|supplement', _l63) \
+                                and not re.search(
+                                    r'wellness|dried|pill|'
+                                    r'powdered|supplement',
+                                    text, re.I):
+                            continue
                         if re.search(r'balance|price|cost|'
                                      r'fee|payout|debt|earnings|'
-                                     r'revenue', text,
+                                     r'revenue|exports?|worth',
+                                     text,
                                      re.I) and not re.search(
                                 r'\$\s?\d', _line63):
                             # Round 85: avocado earnings ask
@@ -8844,7 +8881,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         if getattr(self, 'guest', False):
             try:
                 _pm77 = re.search(
-                    r'\bI (?:sell|make|bake|grow|build|roast|'
+                    r'\bI (?:sell|make|bake|grow|build|roast|mill|weave|carve|knit|sew|paint|craft|catch|farm|harvest|distil|ferment|smoke|press|bottle|'
                     r'brew|produce)\s+([A-Za-z][A-Za-z \-]{1,40}?)'
                     r'(?:,|\.|;| and my| budget| for \$)',
                     str(prompt), re.I)

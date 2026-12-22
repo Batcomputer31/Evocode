@@ -150,10 +150,10 @@ def _clean_name(text, limit=40):
     text = re.sub(r'\s+(?:please|thanks|thank you)$', '', text, flags=re.I).strip(' .!,')
     # Round 85: 'Karearea, if that is alright' reprompted,
     # shifting colour answer into the agent name.
+    # Any trailing polite if-clause ('if that suits you',
+    # round 86) is not part of the name.
     text = re.sub(
-        r"[,\s]+if (?:that(?:'s| is) (?:alright|okay|ok|fine)|"
-        r"you (?:like|don'?t mind|want))$",
-        '', text, flags=re.I).strip(' .!,')
+        r"[,\s]+if\b[^,]*$", '', text, flags=re.I).strip(' .!,')
     if text.lower() in _SKIP_WORDS:
         return ''
     return text[:limit].strip()
@@ -307,6 +307,8 @@ def handle_message(workspace, text):
         colour, hexv = pick_colour(pick)
         if colour is None and (
                 '?' in str(text or '')
+                or 'http' in str(text or '').lower()
+                or len(str(text or '').split()) > 3
                 or len(pick.split()) > 2):
             # A question or long sentence is not a colour
             # ("Who built you?" became colour "You?", a budget

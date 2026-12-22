@@ -1158,7 +1158,19 @@ class _Page(HTMLParser):
             # Christchurch Art Gallery); keep looking for the
             # first real heading instead of shipping it.
             _cand = ' '.join(self._h1_buf.split()).strip()
-            if len(_cand) >= 3:
+            # Date-range H1 is an exhibition date, not the
+            # main heading (Auckland Art Gallery, round 86);
+            # keep looking for a real heading.
+            _alpha86 = re.findall(r'[A-Za-z]{3,}', _cand)
+            _months86 = {'jan','feb','mar','apr','may','jun',
+                         'jul','aug','sep','oct','nov','dec',
+                         'january','february','march','april',
+                         'june','july','august','september',
+                         'october','november','december'}
+            if len(_cand) >= 3 and not (
+                    _alpha86 and all(
+                        w.lower() in _months86
+                        for w in _alpha86)):
                 self.heading = _cand
             self._h1_buf = ''
         elif tag in self.BREAK: self.parts.append('\n')
@@ -1662,7 +1674,16 @@ def read_webpage(url, timeout=20):
         return 'ERROR: %s: %s' % (type(e).__name__, str(e)[:300])
     low = ctype.lower()
     if 'html' in low or raw.lstrip()[:15].lower().startswith(('<!doctype', '<html')):
-        p = _Page(); p.feed(raw); text, title = p.text(), p.title.strip()
+        p = _Page(); p.feed(raw); text = p.text()
+        # Title segments repeated (gallery title shipped
+        # twice, round 86): dedupe comma segments in order.
+        _segs = []
+        for _seg in re.split(r'[,|]', p.title):
+            _seg = ' '.join(_seg.split())
+            if _seg and _seg.lower() not in [
+                    x.lower() for x in _segs]:
+                _segs.append(_seg)
+        title = ' | '.join(_segs)
         heading = ' '.join(p.heading.split()) or p.embedded_title
     elif low.startswith('text/') or 'json' in low or 'xml' in low:
         text, title, heading = raw.strip(), '', ''
