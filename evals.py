@@ -2718,7 +2718,7 @@ def gate_offline():
             and 'my product is' in _bsrc56
             and 'how many people live in' in _bsrc56
             and '_readable' in _bsrc56
-            and 'list_files returned' in _bsrc56
+            and 'Compound create+list+read' in _bsrc56
             and 'search the code' in _bsrc56
             and 'Belt-and-braces' in _asrc56
             and 'woven flax bags' in _brain56.identity_answer(
@@ -2986,7 +2986,7 @@ def gate_offline():
             and '_show_best66' in _bw66
             and 'EVO <em>BROWSER</em>' in _ix66
             and 'bp-tab-title' in _ix66
-            and 'Search Evo Browser or enter address' in _ix66
+            and 'Search or enter address' in _ix66
             and 'Guest sandbox' in _ix66,
             'round66: Evo Browser brand panel/address/tabs, '
             'subject/stale guards, wine known source, '

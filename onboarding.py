@@ -181,7 +181,7 @@ def needs_onboarding(workspace):
 def theme(workspace):
     """(colour_name, hex) chosen in onboarding, green by default."""
     profile = load_profile(workspace) or {}
-    name = str(profile.get('theme_colour') or 'green').lower()
+    name = str(profile.get('theme_colour') or '').lower()
     hexv = str(profile.get('theme_hex') or '')
     if re.fullmatch(r'#[0-9a-f]{6}', hexv):
         return name, hexv
@@ -218,6 +218,21 @@ def handle_message(workspace, text):
             profile['step'] = 'name'
             save_profile(workspace, profile)
             return handle_message(workspace, m.group(1))
+        # First message is often just their name in the visible
+        # browser; swallowing it shifted name/agent/colour (r78).
+        _first = ' '.join(str(text or '').strip(' .!').split())
+        if (_first and len(_first.split()) <= 3
+                and '?' not in _first
+                and _first.lower() not in _SKIP_WORDS
+                and _first.lower() not in (
+                    'hi', 'hello', 'hey', 'kia ora', 'yo')
+                and re.fullmatch(
+                    r"[A-Za-zÀ-ÖØ-öø-ÿĀ-ſ'’-]+"
+                    r"(?: [A-Za-zÀ-ÖØ-öø-ÿĀ-ſ'’-]+){0,2}",
+                    _first)):
+            profile['step'] = 'name'
+            save_profile(workspace, profile)
+            return handle_message(workspace, _first)
         profile['step'] = 'name'
         save_profile(workspace, profile)
         return INTRO_TEXT

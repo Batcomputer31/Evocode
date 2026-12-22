@@ -179,7 +179,8 @@ def clean_reply(text, verbose=False, prompt=''):
         elif ln.strip():
             lines.append(ln.strip())
     lines = [ln for ln in lines if ln.strip()]
-    lines = _dedupe_repeated_block(lines)
+    if len(re.findall(r'numbered list', prompt, re.I)) < 2:
+        lines = _dedupe_repeated_block(lines)
     seen=set(); deduped=[]; _fence=False
     for ln in lines:  # child+parent synthesis repeats blocks; keep first
         if ln.strip().startswith('```'):
@@ -189,6 +190,17 @@ def clean_reply(text, verbose=False, prompt=''):
         key=' '.join(ln.lower().split())
         if key in seen and len(key)>12: continue
         seen.add(key); deduped.append(ln)
+    # Renumber each numbered group from 1 (r78): duplicate/gap
+    # numbering shipped; a heading/non-numbered line restarts.
+    _renum=[]; _n78=0
+    for ln in deduped:
+        _m78=re.match(r'^(\d+)([.)])\s+(.*)$', ln)
+        if _m78:
+            _n78+=1; _renum.append(f'{_n78}{_m78.group(2)} {_m78.group(3)}')
+        else:
+            if ln.strip(): _n78=0
+            _renum.append(ln)
+    deduped=_renum
     lines=[ln for ln in deduped if ln.lower().rstrip(':') != 'outcome']
     lines=[ln for ln in lines if not re.match(
         r'(great question|certainly|in summary|let me know if|as an ai|'

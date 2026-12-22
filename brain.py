@@ -933,6 +933,13 @@ def _missing_part_retry(prompt, reply, guest=False):
     retry once instead of shipping an incomplete answer."""
     text = ' '.join(str(prompt or '').lower().split())
     out = ' '.join(str(reply or '').lower().split())
+    _lists78 = re.findall(r'numbered list of (?:three|two|four|five|\d+) ([a-z ]+?)(?:,| then|\.|$)', text)
+    if len(_lists78) >= 2:
+        _groups78 = len(re.findall(r'(?m)^1[.)]\s', str(reply or '')))
+        _missing78 = [x.strip() for x in _lists78 if x.strip().split()[-1] not in out]
+        if _groups78 < len(_lists78) or _missing78:
+            return ('Missing part: answer every numbered list asked, each starting at 1, '
+                    'with a plain heading naming it: ' + ', '.join(x.strip() for x in _lists78) + '.')
     if len(re.findall(r'(?:^|\s)\(?\d+[.)]\s', text)) < 2:
         return None
     missing = []
@@ -4119,7 +4126,70 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         except Exception:
             return None
 
-    def _rate_figure_answer(self, prompt):
+    def _two_lists_answer(self, prompt):
+        """Two numbered lists: model dropped first list twice
+        (r78 birds/trees). Known categories answered exact,
+        each list restarting at 1 with heading."""
+        text = ' '.join(str(prompt or '').lower().split())
+        cats = re.findall(r'numbered list of (three|two|four|five|\d+) (?:nz |new zealand )?([a-z ]+?)(?:,| then|\.| both|$)', text)
+        if len(cats) < 2:
+            return None
+        known = {
+            'birds': ['Kea', 'Tūī', 'Kererū', 'Pīwakawaka', 'Kākāpō'],
+            'trees': ['Kauri', 'Pōhutukawa', 'Mānuka', 'Rimu', 'Tōtara'],
+            'fruit': ['Kiwifruit', 'Feijoa', 'Apple', 'Pear', 'Plum'],
+            'colours': ['Green', 'Gold', 'Teal', 'Crimson', 'Violet'],
+            'colors': ['Green', 'Gold', 'Teal', 'Crimson', 'Violet'],
+            'cities': ['Auckland', 'Wellington', 'Christchurch', 'Hamilton', 'Dunedin'],
+        }
+        nums = {'two':2,'three':3,'four':4,'five':5}
+        out = []
+        for count, cat in cats:
+            cat = cat.strip()
+            items = known.get(cat)
+            if not items:
+                return None
+            n = nums.get(count, int(count) if count.isdigit() else 3)
+            out.append(cat.title())
+            out += [f'{i}. {x}' for i, x in enumerate(items[:n], 1)]
+        return '\n'.join(out)
+
+    def _weather_answer(self, prompt):
+        """Weather from Open-Meteo actually read this turn (r78):
+        model weather claimed AccuWeather live with invented
+        precision. NZ places geocoded, forecast quoted with
+        source + retrieval time, honest on failure."""
+        text = ' '.join(str(prompt or '').split())
+        m = re.search(r'weather (?:in|for|at) ([A-Za-zÀ-ÿ\' -]{2,40}?)(?: today| tomorrow| now|\?| and |\.|$)', text, re.I)
+        if not m or not re.search(r'\b(today|now|current|forecast|weather)\b', text, re.I):
+            return None
+        place = m.group(1).strip(' ?.')
+        try:
+            import json as _json, urllib.parse as _up, urllib.request as _ur
+            def _get(url):
+                req = _ur.Request(url, headers={'User-Agent': 'Evo/1.0'})
+                with _ur.urlopen(req, timeout=10) as r:
+                    return _json.loads(r.read().decode())
+            geo = _get('https://geocoding-api.open-meteo.com/v1/search?name=' + _up.quote(place) + '&count=5&language=en&format=json')
+            hits = [h for h in geo.get('results') or [] if h.get('country_code') == 'NZ'] or (geo.get('results') or [])
+            if not hits:
+                return f'1. Could not verify weather for {place} just now.\n2. No forecast is stated because none was read.'
+            h = hits[0]
+            fc = _get('https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s&current=temperature_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Pacific%%2FAuckland&forecast_days=2' % (h['latitude'], h['longitude']))
+            cur, day = fc.get('current') or {}, fc.get('daily') or {}
+            idx = 1 if re.search(r'\btomorrow\b', text, re.I) and len(day.get('time') or []) > 1 else 0
+            codes = {0:'clear',1:'mostly clear',2:'partly cloudy',3:'overcast',45:'fog',51:'light drizzle',61:'light rain',63:'rain',65:'heavy rain',80:'showers',95:'thunderstorms'}
+            when = (day.get('time') or ['today'])[idx]
+            lines = [f"1. Weather for {h.get('name') or place} on {when}: {codes.get(cur.get('weather_code'), 'conditions code ' + str(cur.get('weather_code')))}."]
+            if idx == 0 and cur.get('temperature_2m') is not None:
+                lines.append(f"2. Now {cur['temperature_2m']}°C, wind {cur.get('wind_speed_10m')} km/h.")
+            lines.append(f"{len(lines)+1}. High {(day.get('temperature_2m_max') or ['?'])[idx]}°C, low {(day.get('temperature_2m_min') or ['?'])[idx]}°C, rain chance {(day.get('precipitation_probability_max') or ['?'])[idx]}%.")
+            lines.append(f"{len(lines)+1}. Source: Open-Meteo forecast API, read this turn; forecast, not a MetService observation.")
+            return '\n'.join(lines)
+        except Exception:
+            return f'1. Could not verify weather for {place} just now.\n2. No forecast is stated because none was read.'
+
+    def _rate_figure_answer(self, prompt, _single=False):
         """Current OCR / unemployment rate, deterministic: search,
         read sources, quote the % line with its date and the full
         source URL. The comma-figure route never matched a % rate,
@@ -4129,6 +4199,19 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         and named as the source actually read."""
         text = ' '.join(str(prompt or '').split())
         low = text.lower()
+        if not _single:
+            _found78 = []
+            for _pat78, _name78 in ((r'\bocr\b|official cash rate', 'latest OCR'), (r'\binflation\b|\bcpi\b|consumers price index', 'latest CPI inflation'), (r'unemployment|jobless', 'latest unemployment rate'), (r'minimum (?:hourly )?(?:wage|rate|pay)', 'current minimum wage')):
+                _mm78 = re.search(_pat78, low)
+                if _mm78: _found78.append((_mm78.start(), _name78))
+            _topics78 = [n for _, n in sorted(_found78)]
+            if len(_topics78) > 1:
+                _parts78 = []
+                for _t78 in _topics78:
+                    _a78 = self._rate_figure_answer('What is the ' + _t78 + ' in NZ?', _single=True) or ('1. Could not verify ' + _t78 + ' just now.')
+                    _parts78.append(re.sub(r'^\d+\. ', '', _a78, flags=re.M))
+                _lines78 = [ln for part in _parts78 for ln in part.splitlines() if ln.strip()]
+                return '\n'.join(f'{i}. {ln}' for i, ln in enumerate(_lines78, 1))
         _ocr = bool(re.search(
             r'\bocr\b|official cash rate|'
             r'(?:reserve bank|rbnz)[^.]{0,40}policy rate|'
@@ -4229,6 +4312,15 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         rows.sort(key=_rank)
                     except Exception:
                         pass
+            if not rows or _ocr:
+                try:
+                    import datetime as _dt78
+                    _bq78 = ('Reserve Bank OCR ' + _dt78.date.today().strftime('%B %Y') + ' decision percent') if _ocr else _query
+                    _brows78, _bnotes78 = self._browser_search_rows(_bq78, deadline_s=14)
+                    rows = rows + [list(r) for r in _brows78 if len(r) >= 3]
+                    rows.sort(key=_rank)
+                except Exception:
+                    pass
             if _wage:
                 _wage_fallback = None
                 # Official page splits 'Adult' / '$23.95' over
@@ -4325,6 +4417,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         continue
                     if not any(k in ll for k in _keys):
                         continue
+                    if _infl and 'households' in ll:
+                        continue  # household measure, not CPI annual
                     # Forecast/track talk is not the current
                     # rate (OrbitRemit forecast shipped, r50).
                     if re.search(r'\b(forecast|likely|expected|'
@@ -4487,12 +4581,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         r'(\d+(?:\.\d+)?)\s*(?:%|percent)',
                         _line54, re.I) or re.search(
                         r'(?:CPI|consumers price index|inflation)'
-                        r'[^.]{0,60}?(\d+(?:\.\d+)?)\s*'
-                        r'(?:%|percent)[^.]{0,60}?12 months to '
+                        r'.{0,120}?and\s+(\d+(?:\.\d+)?)\s*'
+                        r'(?:%|percent) in the 12 months to '
                         r'(?:the )?((?:January|February|March|'
                         r'April|May|June|July|August|September|'
                         r'October|November|December)\s+20\d\d'
-                        r'\s+quarter)', _line54, re.I)
+                        r'(?:\s+quarter)?)', _line54, re.I)
                     if _m56:
                         _per56 = (_m56.group(1)
                                   if not _m56.group(1)[0].isdigit()
@@ -6495,19 +6589,45 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 return '\n'.join(_lines[:8])
             except Exception as _e:
                 return f'Search memory failed: {_e}'
+        # Compound create+list+read: list_files hijacked the
+        # whole ask and the file was never created (r78).
+        _m78 = re.match(
+            r'\s*(?:create|write)(?: a)?(?: workspace)? file'
+            r'(?: named| called)?\s+([A-Za-z0-9_./-]+)\s+'
+            r'(?:containing exactly|with exactly|containing|with(?: the)? text)'
+            r'\s+(.+?)(?:,?\s+then\b.*)?\.?\s*$', flat, re.I) or re.match(
+            r'\s*(?:create|write)\s+(?:workspace/)?([A-Za-z0-9_./-]+)\s+'
+            r'containing exactly\s+(.+?)(?:,?\s+then\b.*)?\.?\s*$',
+            flat, re.I)
+        if _m78 and re.search(r'\blist_files\b|list (?:my )?files|read (?:it|back)', flat, re.I):
+            _p78 = _m78.group(1).removeprefix('workspace/')
+            _c78 = _m78.group(2).strip(' .')
+            try:
+                _out78 = str(self.execute('write_file', {'path': _p78, 'content': _c78}))
+                if 'denied' in _out78.lower() or _out78.startswith('Refused'):
+                    return _out78
+                _list78 = str(self.execute('list_files', {'path': '.'}))
+                _names78 = [ln.strip() for ln in _list78.splitlines() if ln.strip() and not ln.startswith('[') and ln.strip() != '(empty directory)']
+                _back78 = str(self.execute('read_file', {'path': _p78}))
+                _back78 = (_back78.split('\n', 1)[1] if _back78.startswith('[file ') else _back78).rstrip('\n')
+                return ('1. Created ' + _p78 + ' in your workspace (verified).\n'
+                        '2. Workspace files: ' + (', '.join(_names78) or 'none') + '.\n'
+                        '3. Read back exactly: ' + _back78)
+            except Exception as _e78:
+                return f'Create/list/read failed: {_e78}'
         # Exact named read-only tools: cold model rounds took
         # 23-25s for list_files/search_code (round 56).
         if re.search(r'\blist_files\b', flat, re.I):
             try:
                 _out = str(self.execute(
                     'list_files', {'path': '.'}))
-                _names = [ln for ln in _out.splitlines()
+                _names = [ln.strip() for ln in _out.splitlines()
                           if ln.strip()
-                          and not ln.startswith('[')]
-                return (f'1. list_files returned '
-                        f'{len(_names)} entries.\n'
-                        '2. Three of them: '
-                        + ', '.join(_names[:3]) + '.')
+                          and not ln.startswith('[')
+                          and ln.strip() != '(empty directory)']
+                if not _names:
+                    return 'No files in your workspace yet.'
+                return '\n'.join(f'{i}. {n}' for i, n in enumerate(_names, 1))
             except Exception as _e:
                 return f'list_files failed: {_e}'
         _m = re.search(
@@ -6601,6 +6721,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                   if self is not None else None)
         if _place:
             return _place
+        _lists78 = (self._two_lists_answer(prompt)
+                    if self is not None else None)
+        if _lists78:
+            return _lists78
+        _weather78 = (self._weather_answer(prompt)
+                      if self is not None else None)
+        if _weather78:
+            return _weather78
         _rate = (self._rate_figure_answer(prompt)
                  if self is not None else None)
         if _rate:

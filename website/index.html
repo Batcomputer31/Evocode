@@ -341,7 +341,7 @@ body.guest .side-tools{grid-template-columns:1fr}
 @media (max-width:900px){
   .topbar{position:relative!important;top:0!important;left:0!important;right:0!important;padding:calc(6px + env(safe-area-inset-top)) 8px 6px!important;background:color-mix(in srgb,var(--bg) 94%,transparent)!important;border-bottom:1px solid color-mix(in srgb,var(--gold) 45%,transparent)!important}
   #log{padding-top:18px!important}
-  #browser-panel{top:64px;right:10px;left:auto;width:calc(100vw - 20px);height:min(68dvh,720px);max-width:calc(100vw - 20px)}
+  #browser-panel{top:64px;right:10px;left:auto;width:min(430px,calc(100vw - 20px));height:min(54dvh,560px);max-width:calc(100vw - 20px)}
   #browser-panel.min{width:min(calc(100vw - 20px),380px)}
 }
 </style>
@@ -432,7 +432,7 @@ body.guest .side-tools{grid-template-columns:1fr}
   cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .voice-send{padding:0 16px;border:1px solid #9a7a24;background:#9a7a24;color:#000;
   font-size:15px;font-weight:800}
-.voice-cancel{width:34px;padding:0;border:1px solid rgba(154,122,36,.65);
+.voice-cancel{width:34px;padding:0;border:1px solid color-mix(in srgb,var(--accent,#c9a227) 65%,#c9a227);
   background:transparent;color:#cfd8d2;font-size:15px}
 .composer.voice-on .voice-send,.composer.voice-on .voice-cancel{display:block;
   animation:voice-slide .22s ease-out}
@@ -507,7 +507,7 @@ body.guest .side-tools{grid-template-columns:1fr}
 .msg-row .msg.evo{flex:0 1 auto;min-width:0;width:fit-content;max-width:min(88%,680px);padding:10px 14px 11px;
   border-radius:14px;border-bottom-left-radius:5px;
   background:#072716;color:#cfd8d2;
-  border:1px solid rgba(154,122,36,.65);
+  border:1px solid color-mix(in srgb,var(--accent,#c9a227) 65%,#c9a227);
   box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
 .msg.evo,.msg.evo p,.msg.evo h1,.msg.evo h2,.msg.evo h3,.msg.evo h4,
 .msg.evo strong,.msg.evo em,.msg.evo li,.msg.evo summary{color:#cfd8d2}
@@ -753,7 +753,7 @@ input[type="range"]{width:100%;accent-color:var(--green)}
   background:
     linear-gradient(160deg,rgba(18,92,52,.20),rgba(0,0,0,.55) 42%,rgba(154,122,36,.14));
   background-color:rgba(0,0,0,.88);
-  border:1px solid rgba(154,122,36,.65);
+  border:1px solid color-mix(in srgb,var(--accent,#c9a227) 65%,#c9a227);
   box-shadow:0 38px 100px rgba(0,0,0,.78),0 14px 38px rgba(0,0,0,.55),0 0 0 1px rgba(207,216,210,.06) inset,
     0 0 44px rgba(18,92,52,.07);
   backdrop-filter:blur(20px) saturate(1.25);
@@ -778,7 +778,7 @@ input[type="range"]{width:100%;accent-color:var(--green)}
 #browser-panel.min .bp-resize{display:none}
 .bp-bar{display:flex;flex-direction:column;gap:9px;padding:12px 14px 10px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
   border-bottom:1px solid rgba(154,122,36,.30);
-  background:linear-gradient(180deg,rgba(7,39,22,.72),rgba(7,39,22,.28) 58%,rgba(0,0,0,.25))}
+  background:linear-gradient(180deg,color-mix(in srgb,var(--accent,#125c34) 34%,rgba(0,0,0,.72)),rgba(0,0,0,.28) 58%,rgba(0,0,0,.25))}
 .bp-head{display:flex;align-items:center;gap:10px;min-width:0}
 .bp-mark{flex:0 0 auto;width:34px;height:34px;display:grid;place-items:center;border-radius:50%;
   border:1.5px solid #c9a227;color:#e8cf7a;background:radial-gradient(circle at 35% 30%,#125c34,#072716 72%);
@@ -793,6 +793,7 @@ input[type="range"]{width:100%;accent-color:var(--green)}
   border:1px solid rgba(154,122,36,.38);border-bottom:2px solid var(--accent,#125c34);
   background:linear-gradient(180deg,rgba(18,92,52,.34),rgba(0,0,0,.55));color:#e6efe8;
   font-size:12.5px;font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bp-tab span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .bp-tab i{flex:0 0 auto;width:7px;height:7px;border-radius:50%;background:#c9a227}
 .bp-addr{display:flex;align-items:center;gap:8px}
 .bp-addr .bp-url{flex:1}
@@ -859,7 +860,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
 @media (max-width:900px){body.voice-open.browser-open .voice-card{transform:translateY(58dvh) scale(.62)}}
 
 @media (max-width:900px){
-  #browser-panel{left:auto;right:10px;top:64px;width:calc(100vw - 20px);height:min(68dvh,720px);min-width:0;
+  #browser-panel{left:auto;right:10px;top:64px;width:min(430px,calc(100vw - 20px));height:min(54dvh,560px);min-width:0;
     border-radius:20px;transform:translateY(-14px) scale(.985)}
   #browser-panel.open{transform:none}
   #browser-panel.min{width:min(calc(100vw - 20px),380px)}
@@ -1256,7 +1257,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
     <form class="bp-addr" id="bp-addr" autocomplete="off">
       <div class="bp-url">
         <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
-        <input id="bp-url" type="text" placeholder="Search Evo Browser or enter address" aria-label="Search Evo Browser or enter address" spellcheck="false">
+        <input id="bp-url" type="text" placeholder="Search or enter address" aria-label="Search or enter address" title="Search or enter address" spellcheck="false">
       </div>
       <button class="bp-go" type="submit">GO</button>
     </form>
@@ -3254,7 +3255,7 @@ $('bp-min').onclick = () => { bpMin = !bpMin;
 $('bp-expand').onclick = () => { bpMin = false;
   const panel = $('browser-panel'); panel.classList.remove('min');
   panel.style.left = panel.style.top = ''; panel.style.right = '14px';
-  panel.style.width = 'min(560px,calc(100vw - 28px))'; panel.style.height = 'min(72dvh,760px)'; panel.style.top = '72px';
+  panel.style.width = innerWidth <= 900 ? 'min(430px,calc(100vw - 20px))' : 'min(560px,calc(100vw - 28px))'; panel.style.height = innerWidth <= 900 ? 'min(54dvh,560px)' : 'min(72dvh,760px)'; panel.style.top = '72px';
   bpScheduleShot(); };
 let bpCred = null;
 function bpApplyCredential(st) {
