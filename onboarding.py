@@ -255,16 +255,25 @@ def handle_message(workspace, text):
         # Round 84: guard on cleaned name, not raw phrase
         # ('Please call yourself Ruru thanks' reprompted,
         # shifting agent/colour).
-        if '?' in str(text or '') or len(
-                _clean_name(text).split()) > 3:
+        # Round 88: 'My name is Elspeth, call me Els' reprompted
+        # (4 cleaned words), shifting agent/colour answers.
+        _call88 = re.search(
+            r'(?:my name is|i am|i\'m)\s+([A-Za-zÀ-ÖØ-öø-ÿĀ-ſ\'’-]+'
+            r'(?:\s+[A-Za-zÀ-ÖØ-öø-ÿĀ-ſ\'’-]+){0,2})\s*,?\s*'
+            r'call me\s+([A-Za-zÀ-ÖØ-öø-ÿĀ-ſ\'’-]+)', str(text or ''), re.I)
+        if not _call88 and ('?' in str(text or '') or len(
+                _clean_name(text).split()) > 3):
             return INTRO_TEXT
-        name = _clean_name(text)
+        if _call88:
+            name, call88 = _call88.group(1), _call88.group(2)
+        else:
+            name, call88 = _clean_name(text), ''
         profile['user_name'] = name
-        profile['call_them'] = name.split()[0] if name else ''
+        profile['call_them'] = call88 or (name.split()[0] if name else '')
         profile['step'] = 'agent_name'
         save_profile(workspace, profile)
         if name:
-            first = name.split()[0]
+            first = profile['call_them']
             return (f"Nice to meet you, {first}. My name's Evo, "
                     "but you can call me whatever you like. "
                     "What would you like to call me?")

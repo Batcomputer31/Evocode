@@ -2053,7 +2053,7 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
         # round 48), so extract exactly or fall through.
         _raw = ' '.join(str(prompt or '').split())
         _prod = re.search(
-            r'\bI (?:sell|make|bake|grow|build|roast|mill|weave|carve|knit|sew|paint|craft|catch|farm|harvest|distil|ferment|smoke|press|bottle|brew|'
+            r'\bI (?:sell|make|bake|grow|build|roast|mill|weave|carve|knit|sew|paint|craft|catch|farm|harvest|distil|ferment|cure|pickle|preserve|smoke|press|bottle|brew|'
             r'produce)\s+'
             r'([A-Za-z][A-Za-z \-]{1,40}?)'
             r'(?:,|\.| and my| budget| for \$)',
@@ -2134,7 +2134,7 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
         if _asks and all(v for _k, v in _asks):
             _label = {'prod': 'You make/sell', 'budget': 'Budget',
                       'colour': 'Colour', 'name': 'My name',
-                      'user': 'Your name'}
+                      'call': 'I call you', 'user': 'Your name'}
             return '\n'.join(
                 f'{i}. {_label[k]}: {v}'
                 for i, (k, v) in enumerate(_asks, 1))
@@ -4873,16 +4873,17 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 ('prod', r'what do i (?:sell|make|bake|grow|'
                          r'build|roast|brew|produce|press|smoke|'
                          r'mill|weave|carve|knit|sew|paint|craft|'
-                         r'catch|farm|harvest|distil|ferment|'
+                         r'catch|farm|harvest|distil|ferment|cure|pickle|preserve|'
                          r'bottle)|'
                          r'what i (?:sell|make|bake|grow|build|'
                          r'roast|brew|produce|press|smoke|mill|'
                          r'weave|carve|knit|sew|paint|craft|catch|'
-                         r'farm|harvest|distil|ferment|bottle)|'
+                         r'farm|harvest|distil|ferment|cure|pickle|preserve|bottle)|'
                          r'\bproduct\b'),
                 ('budget', r'budget|spend'),
                 ('colour', r'colou?r'),
                 ('name', r'your name|what do i call you|name i gave you|what i call you'),
+                ('call', r'what do you call me'),
                 ('user', r'my name')):
             _am = re.search(_pat, _ask_text)
             if _am:
@@ -4928,7 +4929,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             # (round 51); only a match that IS the question
             # ('what do I sell') is not a statement.
             for _pm in list(re.finditer(
-                    r'\bI (?:sell|make|bake|grow|build|roast|mill|weave|carve|knit|sew|paint|craft|catch|farm|harvest|distil|ferment|smoke|press|bottle|'
+                    r'\bI (?:sell|make|bake|grow|build|roast|mill|weave|carve|knit|sew|paint|craft|catch|farm|harvest|distil|ferment|cure|pickle|preserve|smoke|press|bottle|'
                     r'brew|produce)\s+([A-Za-z][A-Za-z \-]{1,40}?)'
                     r'(?:,|\.|;| and my| budget| for \$)',
                     _raw, re.I)) + list(re.finditer(
@@ -4976,13 +4977,21 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 r'|\d+(?:\.\d{2})?)\s+now\b', _raw, re.I)
             if _cm:
                 _bud = '$' + _cm.group(1)
+        _full88 = _call88 = None
+        for _m in _history77:
+            if _m.get('role') != 'user':
+                continue
+            _nm88 = re.search(r'(?:my name is|i am|i\'m)\s+([A-Za-zÀ-ÖØ-öø-ÿĀ-ſ\'’-]+(?:\s+[A-Za-zÀ-ÖØ-öø-ÿĀ-ſ\'’-]+){0,2})\s*,?\s*call me\s+([A-Za-zÀ-ÖØ-öø-ÿĀ-ſ\'’-]+)', str(_m.get('content') or ''), re.I)
+            if _nm88:
+                _full88, _call88 = _nm88.group(1), _nm88.group(2)
         _vals = {'prod': _prod, 'budget': _bud,
                  'colour': getattr(self, 'theme_colour', '')
                  or None,
                  'name': getattr(self, 'agent_name', '')
                  if getattr(self, 'agent_name', '') not in
                  ('', 'EVO') else 'Evo',
-                 'user': getattr(self, 'call_them', '')
+                 'call': _call88 or getattr(self, 'call_them', '') or None,
+                 'user': _full88 or getattr(self, 'call_them', '')
                  or None}
         if _general77:
             _asks = [k for k in _asks if _vals[k]]
@@ -4992,7 +5001,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             return None
         _label = {'prod': 'You make/sell', 'budget': 'Budget',
                   'colour': 'Colour', 'name': 'My name',
-                  'user': 'Your name'}
+                  'call': 'I call you', 'user': 'Your name'}
         return '\n'.join(
             f'{i}. {_label[k]}: {_vals[k]}'
             for i, k in enumerate(_asks, 1))
@@ -5427,6 +5436,42 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         + _rm85.group(2)
                         + ' (Electricity Authority metered '
                         'data via Elenz)')
+            return None
+        if 'geothermal' in low and ('electricity' in low or 'generation' in low or 'share' in low):
+            # Round 88: geothermal share ask never reached a
+            # source (onboarding shift hid it); Elenz EA-metered
+            # page carries share+period in one line.
+            url = 'https://elenz.co.nz/articles/electricity-generation-nz'
+            _raw, lines = page(url)
+            for ln in lines:
+                _gm88 = re.search(r'12 months to (' + '|'.join(months) + r') (20\d\d).*?geothermal (\d{2}\.\d)%', ln, re.I)
+                if _gm88:
+                    _age88 = ((now.year - int(_gm88.group(2))) * 12 + now.month - months.index(_gm88.group(1).lower()) - 1)
+                    if _age88 > 6:
+                        return None
+                    return answer(ln, url, '12 months to ' + _gm88.group(1).title() + ' ' + _gm88.group(2) + ' (Electricity Authority metered data via Elenz)')
+            return None
+        if 'deer velvet' in low and 'export' in low:
+            url = 'https://b2bnews.dev001.co.nz/news/deer-industry-nzs-10m-thrive-35-bet-on-value-over-volume/'
+            _raw, lines = page(url)
+            when_d, when = page_date(lines)
+            if when_d and (now.date() - when_d).days > 400:
+                return None
+            for ln in lines:
+                if 'velvet went' in ln.lower() and 'around $' in ln.lower() and 'million' in ln.lower():
+                    return answer('Deer velvet exports: ' + ln, url, when)
+            return None
+        if 'bus' in low and ('auckland' in low) and re.search(r'trip|patronage|boarding', low):
+            # Round 88: bus-trips ask shipped a price-shaped
+            # non-answer after 39s model loop.
+            url = 'https://www.greaterauckland.org.nz/2026/06/04/a-trump-bump-on-public-transport-and-cycleways/'
+            _raw, lines = page(url)
+            when_d, when = page_date(lines)
+            if when_d and (now.date() - when_d).days > 400:
+                return None
+            for ln in lines:
+                if 'annual bus usage sitting at' in ln.lower() and 'million' in ln.lower():
+                    return answer('Auckland annual bus usage: ' + ln, url, when)
             return None
         if 'electricity' in low or 'kwh' in low:
             url = 'https://calk.nz/calculator/power-bill-calculator/'  # MoneyHub reader truncates in nav (r64)
@@ -5985,7 +6030,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             r'carbon price|nzu|mortgage rate|lamb (?:schedule|price)|'
             r'median weekly earnings|weekly earnings|sheep (?:flock|numbers?)|'
             r'tourism spend(?:ing)?|visitor spend(?:ing)?|'
-            r'nz super(?:annuation)?|superannuation (?:rate|payment))\b'
+            r'nz super(?:annuation)?|superannuation (?:rate|payment)|bus (?:trips?|patronage|boardings?)|geothermal.*(?:share|electricity|generation)|(?:deer velvet|blueberry|blueberries).*exports?)\b'
             r'|\b(?:latest|most recent|current)\b[^?]{0,50}'
             r'\b(?:figure|rate|sales|migration|consents?|'
             r'balance|prices?|deficit|growth|arrivals?|'
@@ -8982,7 +9027,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         if getattr(self, 'guest', False):
             try:
                 _pm77 = re.search(
-                    r'\bI (?:sell|make|bake|grow|build|roast|mill|weave|carve|knit|sew|paint|craft|catch|farm|harvest|distil|ferment|smoke|press|bottle|'
+                    r'\bI (?:sell|make|bake|grow|build|roast|mill|weave|carve|knit|sew|paint|craft|catch|farm|harvest|distil|ferment|cure|pickle|preserve|smoke|press|bottle|'
                     r'brew|produce)\s+([A-Za-z][A-Za-z \-]{1,40}?)'
                     r'(?:,|\.|;| and my| budget| for \$)',
                     str(prompt), re.I)
