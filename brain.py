@@ -2070,6 +2070,15 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
             # acked 'I sell...' with wrong pronoun (round 64).
             r'(?:budget|spend)[^$\d]{0,20}'
             r'(\d{1,3}(?:,\d{3})*|\d+)\s+dollars', _raw, re.I)
+        # Same-message correction: 'budget $860. Actually
+        # budget is $915 now' acked $860 (round 82); last
+        # budget figure in the message wins.
+        _bud_all = list(re.finditer(
+            r'(?:budget|spend)[^$\d]{0,20}'
+            r'\$(\d{1,3}(?:,\d{3})*(?:\.\d{2})?|\d+(?:\.\d{2})?)',
+            _raw, re.I))
+        if _bud_all:
+            _bud = _bud_all[-1]
         if _bud:
             _bud_group = _bud.group(1).rstrip(',')
             if re.fullmatch(r'\d+', _bud_group):
@@ -4490,9 +4499,29 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             r'March|April|May|June|July|August|'
                             r'September|October|November|December)'
                             r'\s+20\d\d\s+quarter)', line, re.I)
-                        if _rm54 and _u_rate54 is None:
-                            _u_rate54 = (_rm54.group(1),
-                                         _rm54.group(2), url)
+                        if _rm54:
+                            # Newest period wins: first-found shipped
+                            # stale June 5.6% as latest when a
+                            # September release was also read (r82).
+                            _mn82 = {m: i for i, m in enumerate(
+                                ('january', 'february', 'march',
+                                 'april', 'may', 'june', 'july',
+                                 'august', 'september', 'october',
+                                 'november', 'december'), 1)}
+                            def _per82(_t):
+                                _pm = re.search(
+                                    r'(january|february|march|april|'
+                                    r'may|june|july|august|september|'
+                                    r'october|november|december)\s+'
+                                    r'(20\d\d)', str(_t).lower())
+                                return ((int(_pm.group(2)),
+                                         _mn82[_pm.group(1)])
+                                        if _pm else (0, 0))
+                            if (_u_rate54 is None or _per82(
+                                    _rm54.group(2)) > _per82(
+                                    _u_rate54[1])):
+                                _u_rate54 = (_rm54.group(1),
+                                             _rm54.group(2), url)
                         _pm54 = re.search(
                             r'(\d{1,3}(?:,\d{3})+)\s+people\s+'
                             r'were\s+unemployed', line, re.I)
@@ -4599,6 +4628,61 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         return ('1. Current OCR (Official Cash '
                                 'Rate): ' + _m54.group(1) +
                                 '% set ' + _m54.group(2) +
+                                '.\n2. Source: ' + _url54)
+                    # Snippet form: 'Dec 9, 2026 ... raised ...
+                    # to 3%' date before figure, no % in title
+                    # copy; dumping the raw snippet shipped a
+                    # messy line with a mismatched domain tail
+                    # (round 82 guest pressure).
+                    _mf82 = re.search(
+                        r'(?:raised|lifted|cut|held|increased|increase|'
+                        r'reduced|agreed)[^.]{0,90}?to\s+'
+                        r'(\d+(?:\.\d+)?)\s*(?:%|percent|,|\b)',
+                        _line54, re.I)
+                    _md82 = (re.search(
+                        r'\b(jan|feb|mar|apr|may|jun|jul|aug|'
+                        r'sep|oct|nov|dec)[a-z]*\s+(\d{1,2}),?\s+'
+                        r'(20\d\d)\b', _line54, re.I) or re.search(
+                        r'\b(\d{1,2})\s+(jan|feb|mar|apr|may|'
+                        r'jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+'
+                        r'(20\d\d)\b', _line54, re.I))
+                    if _mf82 and not _md82:
+                        _mu82 = re.search(
+                            r'/(20\d\d)/(?:[a-z]{3}-)?(\d{2})-'
+                            r'(\d{2})/', _url54)
+                        if _mu82:
+                            _mon82b = ('January', 'February',
+                                       'March', 'April', 'May',
+                                       'June', 'July', 'August',
+                                       'September', 'October',
+                                       'November', 'December')
+                            _d82 = (str(int(_mu82.group(3))) + ' '
+                                    + _mon82b[int(_mu82.group(2)) - 1]
+                                    + ' ' + _mu82.group(1))
+                            return ('1. Current OCR (Official Cash '
+                                    'Rate): ' + _mf82.group(1) +
+                                    '% set ' + _d82 +
+                                    '.\n2. Source: ' + _url54)
+                    if _mf82 and _md82:
+                        _mon82 = {'jan': 'January', 'feb': 'February',
+                                  'mar': 'March', 'apr': 'April',
+                                  'may': 'May', 'jun': 'June',
+                                  'jul': 'July', 'aug': 'August',
+                                  'sep': 'September',
+                                  'oct': 'October',
+                                  'nov': 'November',
+                                  'dec': 'December'}
+                        if _md82.group(1).isdigit():
+                            _d82 = (_md82.group(1) + ' '
+                                    + _mon82[_md82.group(2).lower()]
+                                    + ' ' + _md82.group(3))
+                        else:
+                            _d82 = (_md82.group(2) + ' '
+                                    + _mon82[_md82.group(1).lower()]
+                                    + ' ' + _md82.group(3))
+                        return ('1. Current OCR (Official Cash '
+                                'Rate): ' + _mf82.group(1) +
+                                '% set ' + _d82 +
                                 '.\n2. Source: ' + _url54)
                 if _unemp:
                     _m54 = re.search(
@@ -4718,11 +4802,16 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _qm62 = re.search(
             r'\b(what|which|how much|confirm|recall|'
             r'remind)\b', text)
-        _ask_text = text[_qm62.start():] if _qm62 else text
+        # 'In order: my name, your name, colour, what I bake,
+        # budget' dropped everything before 'what' (round 82).
+        _ask_text = (text if 'in order' in text else
+                     text[_qm62.start():] if _qm62 else text)
         _found_asks = []
         for _key, _pat in (
-                ('prod', r'what do i (?:sell|make)|'
-                         r'what i (?:sell|make)|\bproduct\b'),
+                ('prod', r'what do i (?:sell|make|bake|grow|'
+                         r'build|roast|brew|produce)|'
+                         r'what i (?:sell|make|bake|grow|build|'
+                         r'roast|brew|produce)|\bproduct\b'),
                 ('budget', r'budget|spend'),
                 ('colour', r'colou?r'),
                 ('name', r'your name|what do i call you|name i gave you|what i call you'),
@@ -4749,7 +4838,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         if not _asks or not ({'prod', 'budget'} & set(_asks)):
             return None
         _prod = _bud = None
-        _history77 = list(getattr(self, 'messages', []))
+        # Memory first, live messages after: memory appended
+        # last overwrote a same-chat budget correction with
+        # the older noted figure (round 82, $640 over $705).
+        _history77 = []
         try:
             _mem77 = Path(self.memory_path).read_text(
                 encoding='utf-8', errors='replace')
@@ -4757,6 +4849,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                'content': _mem77})
         except Exception:
             pass
+        _history77 += list(getattr(self, 'messages', []))
         for _m in _history77 + [
                 {'role': 'user', 'content': prompt}]:
             if _m.get('role') != 'user':
@@ -4804,7 +4897,15 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 r'budget[^.]{0,60}?\b(?:changed|now|actually|'
                 r'updated|increased|dropped)\b[^$]{0,20}'
                 r'\$(\d{1,3}(?:,\d{3})*(?:\.\d{2})?'
-                r'|\d+(?:\.\d{2})?)', _raw, re.I)
+                r'|\d+(?:\.\d{2})?)', _raw, re.I) or re.search(
+                # 'Actually budget is $915 now' (round 82)
+                r'\b(?:actually|now|changed|updated)\b[^.]{0,30}'
+                r'budget[^$]{0,20}'
+                r'\$(\d{1,3}(?:,\d{3})*(?:\.\d{2})?'
+                r'|\d+(?:\.\d{2})?)', _raw, re.I) or re.search(
+                r'budget[^$]{0,20}'
+                r'\$(\d{1,3}(?:,\d{3})*(?:\.\d{2})?'
+                r'|\d+(?:\.\d{2})?)\s+now\b', _raw, re.I)
             if _cm:
                 _bud = '$' + _cm.group(1)
         _vals = {'prod': _prod, 'budget': _bud,
@@ -5846,7 +5947,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     'population', 'percent', 'million',
                     'billion', 'dollar', 'dollars', 'many',
                     'much', 'went', 'through', 'give',
-                    'source', 'period', 'recent', 'most'}
+                    'source', 'period', 'recent', 'most',
+                    'unverified', 'verified'}
                 _subj66 = [w.lower() for w in _kw
                            if len(w) >= 4
                            and w.lower() not in _generic66]
@@ -7351,6 +7453,31 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     + '\n'.join(
                         f'{i}. {x}' for i, x in enumerate(
                             _b79[:int(_two79.group(3))], 1)))
+        # Family name never told: model took 14s to admit it
+        # (round 82). Deterministic admit, or exact if stated.
+        _fam82 = re.search(
+            r"what(?:'s| is) my (sister|brother|mum|mother|dad|"
+            r'father)(?:\'s)? name', _low77)
+        if _fam82 and len(_low77) < 120:
+            _hist82 = ' '.join(
+                str(_m82.get('content') or '')
+                for _m82 in getattr(self, 'messages', [])
+                if _m82.get('role') == 'user')
+            try:
+                _hist82 += ' ' + Path(self.memory_path).read_text(
+                    encoding='utf-8', errors='replace')
+            except Exception:
+                pass
+            _rel82 = _fam82.group(1)
+            _fm82 = re.search(
+                r'my ' + _rel82 + r' is called\s+'
+                r'([A-Za-z][A-Za-z \-]{0,30}?)(?:\.|,|$)',
+                _hist82, re.I)
+            if _fm82:
+                return (f"Your {_rel82} is called "
+                        f"{_fm82.group(1).strip()}.")
+            return (f"I do not know your {_rel82}'s name; "
+                    'you have not told me.')
         # Pet stated earlier, recalled later: model said it
         # did not know the dog it had just saved (round 79).
         if re.search(r'\b(dog|cat|pet)\b', _low77) and re.search(
@@ -8450,10 +8577,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     r'brew|produce)\s+([A-Za-z][A-Za-z \-]{1,40}?)'
                     r'(?:,|\.|;| and my| budget| for \$)',
                     str(prompt), re.I)
-                _bm77 = re.search(
+                # Last budget wins: same-message correction
+                # stored the old figure in guest memory (r82).
+                _bms77 = list(re.finditer(
                     r'(?:budget|spend)[^$\d]{0,20}'
                     r'\$(\d[\d,]*(?:\.\d{2})?)',
-                    str(prompt), re.I)
+                    str(prompt), re.I))
+                _bm77 = _bms77[-1] if _bms77 else None
                 if _pm77 or _bm77:
                     from memory import append_memory as _am77
                     _fact77 = 'Guest stated: ' + '. '.join(
