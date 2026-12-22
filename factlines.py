@@ -588,7 +588,11 @@ def python_modules_line(text):
     """Module count + total Python lines live (round 29)."""
     if not re.search(r'total lines of python'
                      r'|modules[^?.]{0,40}total lines'
-                     r'|how many[^?.]{0,40}lines of python', text):
+                     r'|how many[^?.]{0,40}lines of python'
+                     r'|lines of code[^?.]{0,50}python'
+                     r'|python[^?.]{0,50}lines of code'
+                     r'|how many lines[^?.]{0,50}'
+                     r'(python|modules)', text):
         return ''
     _sizes = module_sizes()
     if not _sizes:
@@ -2650,6 +2654,80 @@ def named_file_lines(text):
     return _out
 
 
+def folder_total_lines(text):
+    """Recursive file count + total size for ANY named top-level
+    folder in evocode (round 97). Top-level folder lines said
+    app/ had 4 files; recursively it has thousands. Metadata
+    only, contents never read; dependency/cache/guest/browser
+    folders excluded and stated; private folders refused;
+    delete/clear/edit orders fall through. Owner-only via
+    owner_fact_lines callers."""
+    if re.search(r'\b(delete|clear|edit|remove|wipe|clean'
+                 r'|rename)\b', text):
+        return []
+    _root = Path(__file__).resolve().parent
+    _out, _seen = [], set()
+    for _m in re.finditer(
+            r'(?<![\w./-])([a-z][a-z0-9_-]*) folder\b', text):
+        _name = _m.group(1)
+        _win = text[max(0, _m.start() - 80):_m.end() + 80]
+        # Bare 'how many files in the X folder' is the older
+        # top-level line; totals need total/recursive words.
+        if not re.search(r'in total|total size|files in total'
+                         r'|altogether|recursively'
+                         r'|including subfolders', _win):
+            continue
+        if _name in _seen or _name in (
+                'guest-workspaces', 'browser-profile',
+                'quarantine', 'git'):
+            continue
+        _dir = _root / _name
+        if not _dir.is_dir():
+            continue
+        _seen.add(_name)
+        _count = _total = 0
+        for _dp, _dn, _fn in os.walk(_dir):
+            _dn[:] = [d for d in _dn
+                      if d not in _NAMED_FILE_SKIP_DIRS]
+            for _f in _fn:
+                try:
+                    _total += (Path(_dp) / _f).stat().st_size
+                    _count += 1
+                except OSError:
+                    pass
+        _size = (f'{_total / 1048576:.1f} MiB'
+                 if _total >= 1048576
+                 else f'{_total / 1024:.1f} KiB')
+        _out.append(
+            f'{_name.capitalize()} folder total: {_count} '
+            f'files, {_size} in total (counted live '
+            f'recursively under {_name}/, excluding '
+            'node_modules, .git, caches, guest-workspaces '
+            'and browser-profile folders).')
+    return _out
+
+
+def newest_python_line(text):
+    """Newest-modified root Python file live (round 97)."""
+    if not re.search(
+            r'(newest|most recently modified|latest modified'
+            r'|recently changed)[^?.]{0,40}(python|\.py|module)'
+            r'|(python|\.py)[^?.]{0,40}'
+            r'(newest|most recently)', text):
+        return ''
+    _root = Path(__file__).resolve().parent
+    try:
+        _f = max(_root.glob('*.py'),
+                 key=lambda q: q.stat().st_mtime)
+    except (OSError, ValueError):
+        return ''
+    _sm = _size_modified(_f, _f.name)
+    if not _sm:
+        return ''
+    return (f'Newest Python file: {_sm} '
+            '(checked live; contents not quoted).')
+
+
 def owner_fact_lines(text):
     """Owner-only counts. Callers gate guests out: _fast_answer
     returns None for guests, _volatile_context returns before
@@ -2741,6 +2819,7 @@ def owner_fact_lines(text):
                           agent_live_line(text),
                           browser_live_line(text),
                           website_index_line(text),
+                          newest_python_line(text),
                           readme_file_line(text)) if ln]
     for _ln in named_file_lines(text):
         _rel = _ln.split(' file:', 1)[0]
@@ -2751,6 +2830,14 @@ def owner_fact_lines(text):
                        for _s in _specific):
             continue
         _specific.append(_ln)
+    _totals97 = folder_total_lines(text)
+    if _totals97:
+        _drop97 = {ln.split(' folder total:')[0].lower()
+                   for ln in _totals97}
+        _specific = [s for s in _specific if not any(
+            s.lower().startswith(d + ' folder:')
+            for d in _drop97)]
+        _specific += _totals97
     return _specific
 
 def connector_lines(text):

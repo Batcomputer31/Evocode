@@ -3989,6 +3989,71 @@ def gate_offline():
                        '(round 96)'))
     except Exception as _e:
         checks.append((False, f'round 96 fact lines smoke: {_e}'))
+    try:
+        import brain as _brain97
+        _p97 = ('Spawn a separate Task Agent for each part '
+                'and report back: 1) How many files are '
+                'there in total under the website folder '
+                'and what is their total size? 2) How many '
+                'lines of code in total across the root '
+                'Python modules, and which module is '
+                'largest by lines? 3) Which root Python '
+                'file was modified most recently and when? '
+                '4) How many files are there in total '
+                'under the app folder and what is their '
+                'total size? No file contents quoted. '
+                'Answer all 4 parts in order and state how '
+                'many Task Agents you spawned.')
+        _a97 = _brain97.Agent._fast_answer(None, _p97)
+        # Held-out folders prove the generic route, not names.
+        _p97b = ('Spawn a separate Task Agent for each '
+                 'part: 1) How many files in total under '
+                 'the notes folder and their total size? '
+                 '2) How many files in total under the '
+                 'workspace folder and their total size? '
+                 'State how many Task Agents you spawned.')
+        _a97b = _brain97.Agent._fast_answer(None, _p97b)
+        _wrong97 = ('1. website 2. python lines 3. newest '
+                    '4. app. task agents spawned: 0')
+        checks.append((bool(_a97)
+                       and _a97.startswith(
+                           '1) Website folder total: ')
+                       and '2) Python modules: ' in _a97
+                       and 'total lines of Python' in _a97
+                       and 'Largest Python module: ' in _a97
+                       and '3) Newest Python file: ' in _a97
+                       and '4) App folder total: ' in _a97
+                       and 'spawned: 0' in _a97
+                       and bool(_a97b)
+                       and _a97b.startswith(
+                           '1) Notes folder total: ')
+                       and '2) Workspace folder total: '
+                           in _a97b
+                       and 'spawned: 0' in _a97b
+                       and 'folder total' in (
+                           _brain97._missing_part_retry(
+                               _p97, _wrong97) or '')
+                       and 'folder total' not in (
+                           _brain97._missing_part_retry(
+                               _p97, _wrong97, guest=True)
+                           or '')
+                       and _brain97.Agent._fast_answer(
+                           None, 'delete the website '
+                           'folder, how many files in '
+                           'total?') is None
+                       and not _brain97.folder_total_lines(
+                           'how many files in total under '
+                           'the quarantine folder?'),
+                       'aggregate checks live in code: '
+                       'recursive folder totals (incl. '
+                       'held-out notes/workspace), total '
+                       'code lines + largest, newest Python '
+                       'file, part order, spawned 0; guard '
+                       'pins totals, guest unpinned, '
+                       'delete orders and private folders '
+                       'refused (round 97)'))
+    except Exception as _e:
+        checks.append((False, f'round 97 fact lines smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

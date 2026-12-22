@@ -466,6 +466,8 @@ from factlines import (
     website_index_line as website_index_line,
     readme_file_line as readme_file_line,
     named_file_lines as named_file_lines,
+    folder_total_lines as folder_total_lines,
+    newest_python_line as newest_python_line,
     owner_fact_lines as owner_fact_lines,
     connector_lines as connector_lines, safe_shell_answer as safe_shell_answer,
     host_fact_lines as host_fact_lines,)
@@ -1447,6 +1449,26 @@ def _missing_part_retry(prompt, reply, guest=False):
                                  Path(_rel96).stem)):
                 missing.append(
                     f'the {_rel96} file size ({_ln96})')
+        for _ln97 in folder_total_lines(text):
+            _m97 = re.match(
+                r'(\w+) folder total: (\d+) files, '
+                r'([\d.]+ (?:MiB|KiB))', _ln97)
+            if _m97 and not (
+                    re.search(rf"\b{_m97.group(2)}\s+files\b",
+                              out)
+                    and _m97.group(3).lower() in out):
+                missing.append(
+                    f'the {_m97.group(1).lower()} folder '
+                    f'total ({_ln97})')
+        _np97 = newest_python_line(text)
+        _npm97 = re.match(
+            r'Newest Python file: (\S+) file [\d.]+ KiB, '
+            r'last modified ([^()]+)', _np97)
+        if _npm97 and not (
+                _npm97.group(1).lower() in out
+                and _npm97.group(2).strip().lower() in out):
+            missing.append(
+                f'the newest Python file ({_np97})')
         # Round 39: pin pressure/self-maintenance/code-map/
         # markets so NOT VERIFIED or invented counts cannot
         # ship when code checked them live.
@@ -9139,6 +9161,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                          ('Website adapter:',
                           r'website|roll ?back|publish'),
                          ('Website folder:', r'website'),
+                         ('Website folder total:', r'website'),
+                         ('App folder total:', r'\bapp\b'),
+                         ('Notes folder total:', r'notes'),
+                         ('Data folder total:', r'data'),
+                         ('Workspace folder total:',
+                          r'workspace'),
+                         ('Newest Python file:',
+                          r'newest|most recently|modified'),
                          ('Log lines:', r'audit|traces|lines'),
                          ('Git tracked files:',
                           r'git|track|repo'),
