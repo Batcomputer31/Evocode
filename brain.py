@@ -1040,6 +1040,15 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
     # to be reminded of are checkable in code; missing = one retry
     # naming the part, never a composed answer.
     _miss120 = []
+    # Round 129: internal search-budget talk shipped to guest
+    # ('hit the search budget', 'out of searches'). Natural reply
+    # only: state what is verified/unverified, no machinery.
+    if re.search(r'search budget|out of searches|search round|'
+                 r'continue .* next round', out):
+        _miss120.append('a natural final answer with no internal '
+                        'search-budget or next-round talk (state '
+                        'plainly what is verified and what is '
+                        'unverified from evidence already read)')
     for _acr in dict.fromkeys(re.findall(r'\b[A-Z]{2,6}\b',
                                          str(prompt or ''))):
         if _acr in ('NZ', 'I', 'EVO'):
@@ -1261,6 +1270,36 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
                         '; keep searching for the newest release '
                         'or say the current figure is unverified)')
                     break
+    # Round 129: March-quarter CPI shipped as latest in
+    # December. Year-only freshness missed stale quarters:
+    # a quarterly period older than six months is not latest.
+    if re.search(r'\b(current|latest)\b', text):
+        import datetime as _dt129
+        _today129 = _dt129.date.today()
+        _months129 = {m: i + 1 for i, m in enumerate(
+            ('january', 'february', 'march', 'april', 'may',
+             'june', 'july', 'august', 'september', 'october',
+             'november', 'december'))}
+        for _sent129 in re.split(r'[.\n]', str(reply or '')):
+            _pm129 = re.search(
+                r'(January|February|March|April|May|June|July|'
+                r'August|September|October|November|December) '
+                r'(20\d\d) quarter', _sent129)
+            if not _pm129 or not re.search(r'\d', _sent129):
+                continue
+            if 'unverified' in _sent129.lower():
+                continue
+            _age129 = ((_today129.year - int(_pm129.group(2))) * 12
+                       + _today129.month
+                       - _months129[_pm129.group(1).lower()])
+            if _age129 > 6:
+                _miss120.append(
+                    'the latest figure with a current period '
+                    '(the period shipped, ' + _pm129.group(0)
+                    + ', is over six months old; search for the '
+                    'newest release or say the latest figure is '
+                    'unverified, never call an old quarter latest)')
+                break
     # Round 124: "Open Wellington Zoo, then colour/budget"
     # shipped "Opening Wellington Zoo now" with no page
     # substance. A browse part must carry evidence from the

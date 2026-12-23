@@ -218,7 +218,7 @@ def _parse_extras(text):
                                or m.group(3)).rstrip(',')
     m = re.search(r"\bI (?:press|sell|make|bake|grow|build|roast|"
                   r"brew|produce|mill|weave|carve|cure|smoke|bottle|"
-                  r"catch|farm|harvest|ferment|dry|pickle|preserve|"
+                  r"catch|farm|harvest|ferment|dry|pickle|preserve|distil|"
                   r"fire|glaze)"
                   r"\s+([A-Za-z][A-Za-z \-]{1,40}?)"
                   r"(?=,|\.|;| and (?:my|I)\b| budget|$)",
