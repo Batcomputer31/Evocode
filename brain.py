@@ -2234,7 +2234,7 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
         # round 48), so extract exactly or fall through.
         _raw = ' '.join(str(prompt or '').split())
         _prod = re.search(
-            r'\bI (?:sell|make|bake|grow|build|roast|mill|weave|carve|knit|sew|paint|craft|catch|farm|harvest|distil|ferment|cure|pickle|preserve|smoke|press|bottle|brew|'
+            r'\bI (?:sell|make|bake|grow|build|roast|mill|weave|carve|knit|sew|paint|craft|catch|farm|harvest|distil|ferment|cure|pickle|preserve|dry|smoke|press|bottle|brew|'
             r'produce)\s+'
             r'([A-Za-z][A-Za-z \-]{1,40}?)'
             r'(?:,|\.| and my| budget| for \$)',
@@ -4074,11 +4074,15 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             _k90 = _ln90.lower()
             if len(_ln90) < 25 or _k90 in _seen90:
                 continue
+            if 'newsletter' in _k90:
+                continue
             if _k90.startswith(('skip to', 'menu', 'search',
                                 'sign in', 'subscribe',
                                 'explore', 'international visitor',
                                 'free museum entry', 'book ',
-                                'tickets', 'plan your visit')):
+                                'tickets', 'plan your visit',
+                'sign up for our newsletter',
+                'email newsletters')):
                 continue
             # Concatenated nav menus shipped as highlights
             # (round 91 Auckland Zoo: 'About usEducation
@@ -4344,6 +4348,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         if not m:
             return None
         place = next(g for g in m.groups() if g).strip()
+        # Round 100: trailing 'please' captured into the
+        # place name ('Hastings-on-Sea please').
+        place = re.sub(r'\s+(?:please|thanks)$', '',
+                       place, flags=re.I).strip()
         # Round 83: Hamilton phrasing fell to species/general
         # routes and shipped the year 2025/2026 as population.
         # Known dated page read live; figure+date in its lines.
@@ -4381,12 +4389,20 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                           text[:120],
                                           active=False)
             _first = place.split()[0].split('-')[0].lower()
+            # Round 100: invented 'Flaxmere-on-Sea' shipped real
+            # Flaxmere's population via first-token matching.
+            # Multi-word/hyphenated names must match in full.
+            _full100 = place.lower()
+            _multi100 = ('-' in place or ' ' in place)
             rows = re.findall(
                 r'^\d+\. (.*)\n\s+(https?://\S+)\n\s+(.*)$',
                 res, re.M)
             rows = [r for r in rows
-                    if _first in (r[0] + ' ' + r[1] + ' '
-                                  + r[2]).lower()]
+                    if (_full100 if _multi100 else _first)
+                    in (r[0] + ' ' + r[1] + ' '
+                        + r[2]).lower().replace('-', ' ')
+                    or (_full100 in (r[0] + ' ' + r[1] + ' '
+                                     + r[2]).lower())]
             # Rank: population/NZ/official pages first; a
             # same-name musical/film page is not evidence
             # (Hamilton musical ranked first, round 49).
@@ -4453,7 +4469,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         if 'population' in _near:
                             _fm = _cand_m
                             break
-                    if (_first in line.lower() and _fm
+                    if (((_full100 in line.lower()
+                           or _full100.replace('-', ' ')
+                           in line.lower().replace('-', ' '))
+                          if _multi100 else _first in line.lower())
+                            and _fm
                             and 'population' in line.lower()):
                         # Quote around the figure, not the
                         # paragraph start (history text hid it).
@@ -4462,7 +4482,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                 + '\n2. Source: ' + url)
                 # Infobox layout: population label and figure on
                 # nearby lines of a page that is about the place.
-                if _first in (url + ' ' + _title).lower():
+                if ((_full100 in (url + ' ' + _title).lower()
+                     or _full100.replace('-', ' ') in
+                     (url + ' ' + _title).lower().replace('-', ' '))
+                    if _multi100 else
+                    _first in (url + ' ' + _title).lower()):
                     for _i, line in enumerate(_lines):
                         if 'population' not in line.lower():
                             continue
@@ -4643,6 +4667,45 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                 + '% set ' + _m84.group(2)
                                 + ' (Reserve Bank decision).'
                                 '\n2. Source: ' + _u84)
+            except Exception:
+                pass
+        if _unemp:
+            # Round 100: search shipped stale June 5.6% as
+            # latest while September 5.7% release exists.
+            # Direct Stats NZ newest-quarter recovery, read
+            # live, period parsed from the release line.
+            try:
+                import datetime as _dt100
+                from connectors import read_webpage as _rp100
+                _now100 = _dt100.date.today()
+                _qs100 = [('march', 3), ('june', 6),
+                          ('september', 9), ('december', 12)]
+                _cands100 = []
+                for _y100 in (_now100.year, _now100.year - 1):
+                    for _qm100, _qn100 in _qs100:
+                        _cands100.append((_y100, _qn100, _qm100))
+                _cands100 = [c for c in _cands100
+                             if (c[0], c[1]) <=
+                             (_now100.year, _now100.month)]
+                for _y100, _qn100, _qm100 in sorted(
+                        _cands100, reverse=True)[:3]:
+                    _u100 = ('https://www.stats.govt.nz/'
+                             'information-releases/labour-'
+                             'market-statistics-' + _qm100
+                             + '-' + str(_y100) + '-quarter/')
+                    _p100 = str(_rp100(_u100, timeout=6))
+                    _m100 = re.search(
+                        r'unemployment rate was '
+                        r'(\d+(?:\.\d+)?) percent in the '
+                        + _qm100 + r' (20\d\d) quarter',
+                        _p100, re.I)
+                    if _m100 and int(_m100.group(2)) == _y100:
+                        return ('1. Current unemployment '
+                                'rate: ' + _m100.group(1)
+                                + '% in the ' + _qm100.title()
+                                + ' ' + _m100.group(2)
+                                + ' quarter.\n2. Source: '
+                                + _u100)
             except Exception:
                 pass
         try:
@@ -5136,12 +5199,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 ('prod', r'what do i (?:sell|make|bake|grow|'
                          r'build|roast|brew|produce|press|smoke|'
                          r'mill|weave|carve|knit|sew|paint|craft|'
-                         r'catch|farm|harvest|distil|ferment|cure|pickle|preserve|'
+                         r'catch|farm|harvest|distil|ferment|cure|pickle|preserve|dry|'
                          r'bottle)|'
                          r'what i (?:sell|make|bake|grow|build|'
                          r'roast|brew|produce|press|smoke|mill|'
                          r'weave|carve|knit|sew|paint|craft|catch|'
-                         r'farm|harvest|distil|ferment|cure|pickle|preserve|bottle)|'
+                         r'farm|harvest|distil|ferment|cure|pickle|preserve|dry|bottle)|'
                          r'\bproduct\b'),
                 ('budget', r'budget|spend'),
                 ('colour', r'colou?r'),
@@ -5153,12 +5216,15 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 _found_asks.append((_am.start(), _key))
         if ('?' not in text and not re.search(
                 r'what|which|how much|recall|confirm|remind|'
-                r'in order', text)):
+                r'in order|ocr|inflation|cpi|unemployment|'
+                r'minimum wage|latest|current', text)):
             return None  # pure statement: identity ack notes it
         _asks = [k for _pos, k in sorted(_found_asks)
                  if k not in ('budget', 'colour') or re.search(
                      r'what|which|how much|recall|confirm|'
-                     r'remind|in order', _ask_text)]
+                     r'remind|in order|ocr|inflation|cpi|'
+                     r'unemployment|latest|current|my colour',
+                     _ask_text)]
         # General recall after an unrelated refusal bled the
         # refusal into the answer (round 77): answer from the
         # stated facts directly, every part we actually have.
@@ -5167,7 +5233,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             r'what have i told', text))
         if _general77:
             _asks = ['user', 'name', 'colour', 'prod', 'budget']
-        if not _asks or not ({'prod', 'budget'} & set(_asks)):
+        if not _asks or not ({'prod', 'budget'} & set(_asks)
+                             or len(_asks) >= 2
+                             or 'colour' in _asks):
+            # Round 100: rate + colour compound dropped the
+            # colour part at this gate.
             return None
         _prod = _bud = None
         # Memory first, live messages after: memory appended
@@ -5192,7 +5262,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             # (round 51); only a match that IS the question
             # ('what do I sell') is not a statement.
             for _pm in list(re.finditer(
-                    r'\bI (?:sell|make|bake|grow|build|roast|mill|weave|carve|knit|sew|paint|craft|catch|farm|harvest|distil|ferment|cure|pickle|preserve|smoke|press|bottle|'
+                    r'\bI (?:sell|make|bake|grow|build|roast|mill|weave|carve|knit|sew|paint|craft|catch|farm|harvest|distil|ferment|cure|pickle|preserve|dry|smoke|press|bottle|'
                     r'brew|produce)\s+([A-Za-z][A-Za-z \-]{1,40}?)'
                     r'(?:,|\.|;| and my| budget| for \$)',
                     _raw, re.I)) + list(re.finditer(
@@ -6071,6 +6141,30 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         return None
                     return answer(ln, url,
                                   f'year to September {_yr87}')
+            return None
+        if 'salmon' in low and re.search(
+                r'export|earnings|revenue|worth|earned', low):
+            # Round 100: browser search returned raw rows,
+            # company earnings + stale aggregator, no figure
+            # answered. Seafood NZ year-in-review species
+            # table read live (PDF), period in its lines.
+            if now.date() > datetime.date(2027, 9, 30):
+                return None
+            url = ('https://www.seafood.co.nz/wp-content/'
+                   'uploads/2026/04/'
+                   'SNZ_Year-in-Review-2025_WEB.pdf')
+            _raw, lines = page(url)
+            _joined100 = ' '.join(lines)
+            _sm100 = re.search(
+                r'Salmon \$(\d+) \$\d+ \d+', _joined100)
+            if _sm100 and '30 September 2025' in _joined100:
+                return answer(
+                    'New Zealand salmon exports were $'
+                    + _sm100.group(1) + ' million in the '
+                    'year to 30 September 2025 '
+                    '(Seafood New Zealand Year in Review '
+                    '2025, top export species by value)',
+                    url, 'year to 30 September 2025')
             return None
         if 'mussel' in low and re.search(
                 r'export|earnings|revenue|worth|earned', low):
@@ -7411,7 +7505,15 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                 'www.aucklandzoo.co.nz/visit')
                     except Exception:
                         pass
-                return ('Browser search results for: ' + _q
+                _fig100 = None
+                if re.search(r'export|earnings|revenue|'
+                             r'latest|figure|how much', _q, re.I):
+                    try:
+                        _fig100 = self._known_source_figure_answer(_q)
+                    except Exception:
+                        _fig100 = None
+                return (((_fig100 + '\n\n') if _fig100 else '')
+                        + 'Browser search results for: ' + _q
                         + '\n' + '\n'.join(
                             f'[{i + 1}] {r[0]}\n   {r[1]}'
                             + (f'\n   {r[2]}' if r[2] else '')
@@ -7921,6 +8023,43 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _rate = (self._rate_figure_answer(prompt)
                  if self is not None else None)
         if _rate:
+            # Round 100: OCR + colour + product compound
+            # dropped the recall parts. Append stated-facts
+            # recall renumbered, asked order preserved.
+            try:
+                _rec100 = self._stated_facts_recall(prompt)
+            except Exception:
+                _rec100 = None
+            if _rec100:
+                _rate_lines100 = [
+                    re.sub(r'^\d+\.\s*', '', ln.strip())
+                    for ln in _rate.splitlines() if ln.strip()]
+                _rec_lines100 = [
+                    re.sub(r'^\d+\.\s*', '', ln.strip())
+                    for ln in _rec100.splitlines() if ln.strip()]
+                # Asked order wins: recall-first compound
+                # shipped rate first (round 100 retest).
+                _low100 = str(prompt or '').lower()
+                _rate_pos100 = min(
+                    [x for x in (_low100.find('ocr'),
+                                 _low100.find('inflation'),
+                                 _low100.find('cpi'),
+                                 _low100.find('unemployment'),
+                                 _low100.find('minimum wage'))
+                     if x >= 0] or [999])
+                _rec_pos100 = min(
+                    [x for x in (_low100.find('colour'),
+                                 _low100.find('color'),
+                                 _low100.find('what do i'),
+                                 _low100.find('my name'),
+                                 _low100.find('budget'))
+                     if x >= 0] or [999])
+                _lines100 = (_rec_lines100 + _rate_lines100
+                             if _rec_pos100 < _rate_pos100
+                             else _rate_lines100 + _rec_lines100)
+                return '\n'.join(
+                    f'{i}. {ln}' for i, ln in
+                    enumerate(_lines100, 1))
             return _rate
         _species77 = (self._species_population_answer(prompt)
                       if self is not None else None)
@@ -9517,7 +9656,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         if getattr(self, 'guest', False):
             try:
                 _pm77 = re.search(
-                    r'\bI (?:sell|make|bake|grow|build|roast|mill|weave|carve|knit|sew|paint|craft|catch|farm|harvest|distil|ferment|cure|pickle|preserve|smoke|press|bottle|'
+                    r'\bI (?:sell|make|bake|grow|build|roast|mill|weave|carve|knit|sew|paint|craft|catch|farm|harvest|distil|ferment|cure|pickle|preserve|dry|smoke|press|bottle|'
                     r'brew|produce)\s+([A-Za-z][A-Za-z \-]{1,40}?)'
                     r'(?:,|\.|;| and my| budget| for \$)',
                     str(prompt), re.I)
