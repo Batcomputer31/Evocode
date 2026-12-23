@@ -1201,6 +1201,54 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
         if _outs121 and _outs121[-1] not in str(reply or ''):
             _miss120.append('the run output from the tool result '
                             '(' + _outs121[-1] + ')')
+    # Round 131: CSV total using python shipped 286 for rows
+    # totalling 276; the model arithmetic was never checked
+    # against a python run. A stated total must appear in
+    # tool evidence from this turn.
+    if re.search(r'total[^.]{0,40}python|python[^.]{0,40}total',
+                 text):
+        _tm131 = re.search(r'total[^0-9$]{0,20}\$?\s*'
+                           r'([0-9][0-9,]*(?:\.[0-9]+)?)',
+                           str(reply or ''), re.I)
+        _toolnums131 = set()
+        for _tt in (tool_texts or []):
+            for _ln in str(_tt or '').splitlines():
+                _ln = _ln.strip().strip('$')
+                if re.fullmatch(r'-?[0-9][0-9,]*(?:\.[0-9]+)?',
+                                _ln):
+                    try:
+                        _toolnums131.add(float(
+                            _ln.replace(',', '')))
+                    except ValueError:
+                        pass
+        if _tm131:
+            try:
+                _tv131 = float(_tm131.group(1).replace(',', ''))
+            except ValueError:
+                _tv131 = None
+            if _tv131 is not None and _tv131 not in _toolnums131:
+                _miss120.append(
+                    'the total computed by actually running '
+                    'python on the file this turn (the total '
+                    'you stated does not appear in any tool '
+                    'result; run it and state the run output)')
+        else:
+            _miss120.append('the total from running python on '
+                            'the file this turn')
+    # Round 131: museum browse at night shipped "is open"
+    # from stale page status text. Hours/highlights are
+    # evidence; current open/closed is not, unless asked
+    # and proved live.
+    if re.search(r'\b(open|browse|visit)\b', text) and \
+            re.search(r'\b(is open|open now|currently open|'
+                      r'is closed|closed now)\b', out) and \
+            not re.search(r'open now|currently open|'
+                          r'is it open', text):
+        _miss120.append(
+            'the opened page highlight and its stated hours '
+            'without claiming the place is open or closed '
+            'right now (page status text can be stale; '
+            'quote hours instead)')
     # Round 121: a novel-figure ask shipped a bare "I don't
     # know." Honest is right, bare is not: state what was
     # checked and that the figure is unverified.
@@ -1335,7 +1383,9 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
                 'stated', 'product', 'opening', 'opened'}
         if not _titles124 or len(_subst127) < 2:
             _miss120.append(
-                'the opened page itself (state the page '
+                'the opened page itself (call read_webpage '
+                'on the named site homepage now, never reply '
+                'with an opening preamble; state the page '
                 'title and one real highlight from the '
                 'page you opened this turn, such as an '
                 'exhibition, hours or headline in your '
@@ -3866,7 +3916,16 @@ class Agent(MemoryMixin, SpawnMixin):
                 'for the same release and read another '
                 'reputable source reporting it (bank, news, '
                 'official mirror); one blocked page never '
-                'makes a figure unverified by itself. '
+                'makes a figure unverified by itself. Before '
+                'calling an official figure unverified you '
+                'must have searched for that release by name '
+                'and read a secondary source carrying it, or '
+                'name in the reply what you checked; a bare '
+                'unverified with no check named is not an '
+                'answer. Compound current-fact asks: one '
+                'search per figure, read the best source for '
+                'each, then answer; do not burn the turn '
+                're-searching the same figure. '
                 'Aggregator figures are not evidence: if only '
                 'an aggregator or an old-year figure turns '
                 'up, say unverified without quoting that '
@@ -3889,7 +3948,11 @@ class Agent(MemoryMixin, SpawnMixin):
                 'in the guest Evo Browser panel; web_search '
                 'searches. Opening a named site means '
                 'read_webpage on its real homepage this turn. '
-                'Never deny having a browser. Public HTTPS '
+                'Never deny having a browser. Never claim a '
+                'place is open now or closed now unless the '
+                'page evidence states current status; quote '
+                'its hours and highlights instead, page '
+                'status text can be stale. Public HTTPS '
                 'only: localhost, file://, tailnet, .local and '
                 'private addresses are blocked.\n'
                 'SANDBOX: allowlisted tools only, inside the '
@@ -3908,7 +3971,10 @@ class Agent(MemoryMixin, SpawnMixin):
                 'asked to read back, run the check/test asked, '
                 'and report the verified result. Never claim '
                 'an edit you did not make with a write/edit '
-                'tool this turn.\n'
+                'tool this turn. A total computed by running '
+                'code on the guest own data is verified by '
+                'that run; never add an unverified or '
+                'external-source disclaimer to it.\n'
                 'CONNECTORS: connector_catalog is the evidence for connector lists; pass category (e.g. AI) so only that category returns, answer only the category asked, name every connector in that category with its honest state (AI category plus Muse in Agent), keep it concise unless asked for detail, and check running/status parts with connector_api instead of guessing. Go straight to connector_catalog/connector_api for connector asks; never search files or the workspace for connector status. OCR beside CPI/NZ/interest means Official Cash Rate, never a scanning tool. Check the date on every current/latest figure: a monthly or quarterly indicator dated last year is stale evidence, keep searching for the newest release. LATEST means the newest dated evidence you read: an older release is never the latest if later evidence exists; resolve the conflict from the newest source opened or say the latest figure is unverified.\n'
                 'OUTPUT: outcome first, tidy numbered items '
                 'when order matters, exactly the parts asked '
@@ -5109,7 +5175,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             message = {**message,
                                        'content': _text}
                             self.messages[-1] = message
-                    if _retry and _part_retries120 < 2 and not _past_deadline120():
+                    if _retry and _part_retries120 < 3 and not _past_deadline120():  # round 131: bare opening preamble exhausted 2 retries
                         _part_retries120 += 1
                         if 'figure' in _retry:
                             # Round 121: stale-figure retries hit

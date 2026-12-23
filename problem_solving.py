@@ -235,6 +235,11 @@ def clean_reply(text, verbose=False, prompt=''):
                 _n78=0
             _renum.append(ln)
     deduped=_renum
+    # Round 131: computed total from guest data shipped with
+    # a needless 'not verified by any external source' line.
+    deduped = [ln for ln in deduped if not re.search(
+        r'not verified by any external source|'
+        r'calculation from the data you provided', ln, re.I)]
     # Round 130: internal tool-talk shipped via force-final
     # ('I cannot use tools in this turn. Based on evidence
     # gathered in the previous turn'). Machinery never ships.
