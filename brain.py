@@ -5758,6 +5758,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # known source, honest per part.
         _topics89 = [t for t in (
             'blueberry', 'cherry', 'pear', 'onion', 'paua',
+            'blackcurrant', 'walnut', 'truffle',
             'hops',
             'mussel', 'kiwifruit', 'beef', 'avocado', 'apple',
             'wine') if t in low or (
@@ -6361,6 +6362,53 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         + str(_hy104) + '/tradeflow/'
                         'Exports/partner/ALL/product/'
                         '121010', str(_hy104))
+            return None
+        if re.search(r'blackcurrant|walnut|truffle', low) and \
+                re.search(r'export|earnings|revenue|sales', low):
+            # Round 105: blackcurrant/walnut/truffle novel
+            # asks honest unverified; HEA Annual Report 2025
+            # exports table read live (2023/2024/2025 kg,
+            # NZ$ FOB, unit value). Latest column only.
+            if now.date() > datetime.date(2027, 12, 31):
+                return None
+            _crop105 = ('Blackcurrants' if 'blackcurrant' in low
+                        else 'Walnuts' if 'walnut' in low
+                        else 'Truffles')
+            url = ('https://hea.co.nz/images/'
+                   'HEA_Annual_Report_2025_WEB.pdf')
+            _raw, lines = page(url)
+            if not lines:
+                _raw, lines = page(url)
+            if 'exports of hea products' not in _raw.lower() \
+                    or '2023 2024 2025' not in _raw:
+                return None
+            if _crop105 == 'Truffles' and \
+                    'no recorded exports of truffles' \
+                    in _raw.lower():
+                return answer(
+                    'New Zealand truffle exports: no '
+                    'recorded exports in 2025 (HEA Annual '
+                    'Report 2025, year ending 30 September '
+                    '2025)', url, '2025')
+            for ln in lines:
+                if not ln.startswith(_crop105 + ' '):
+                    continue
+                # kg/FOB/unit triples per year: FOB is
+                # token 7; first >=1000 tokens are kg
+                # columns (blackcurrant shipped 2024 kg).
+                _nums105 = re.findall(
+                    r'\$?([\d,]+(?:\.\d+)?)', ln)
+                _fobs105 = ([_nums105[7]]
+                            if len(_nums105) > 7 else [])
+                if _fobs105:
+                    return answer(
+                        'New Zealand '
+                        + _crop105.lower().rstrip('s')
+                        + ' exports were NZ$'
+                        + _fobs105[0] + ' FOB in 2025 '
+                        '(HEA Annual Report 2025 exports '
+                        'table, year ending 30 September '
+                        '2025)', url, '2025')
             return None
         if re.search(r'feijoa|tamarillo', low) and re.search(
                 r'export|earnings|revenue|sales', low):
@@ -7963,6 +8011,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     except Exception:
                         _fig101 = None
                     if _fig101:
+                        if 'could not verify' in \
+                                _fig101.lower():
+                            return _fig101
                         return (_fig101 + '\n\nBrowser search '
                                 'itself found no relevant rows '
                                 'just now; figure above is from '
@@ -8288,6 +8339,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                 _out79 += (
                                     f'\n{_n104}. Python: '
                                     + _v104 + '.')
+                    if re.search(
+                            r'where.*(?:files|notes).*(?:menu|live)'
+                            r'|files and notes', flat, re.I):
+                        _n105 = len(_out79.splitlines()) + 1
+                        _out79 += (
+                            f'\n{_n105}. Menu: your files live '
+                            'in Workspace; your notes live '
+                            'in Library.')
                     return _out79
                 return (f'Wrote {_path} but read-back did '
                         'not match exactly.')
@@ -9028,6 +9087,28 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                 None)
                 if _top_i79:
                     _parts77.insert(0, _parts77.pop(_top_i79))
+                # Round 105: connectors+browse compound
+                # dropped the browse part both orders.
+                _bm105 = re.search(
+                    r'\b(?:open|read|visit|browse)\s+'
+                    r'(?:the\s+)?.{2,60}?\bwebsite\b[^.]*',
+                    str(prompt or ''), re.I)
+                if _bm105 and _parts77:
+                    _seg105 = re.split(
+                        r',?\s+then\s+(?:list|show)\b',
+                        _bm105.group(0), flags=re.I)[0]
+                    _ba105 = self._browse_url_answer(
+                        _seg105)
+                    if _ba105:
+                        _bl105 = '; '.join(
+                            re.sub(r'^\d+\.\s*', '', x)
+                            for x in _ba105.splitlines()
+                            if x.strip())
+                        if _bm105.start() < _low77.find(
+                                'connector'):
+                            _parts77.insert(0, _bl105)
+                        else:
+                            _parts77.append(_bl105)
                 if _parts77 and ('connector' in _low77
                                  or _exist77 or _named77):
                     if len(_parts77) == 1 and not re.search(

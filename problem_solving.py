@@ -204,7 +204,10 @@ def clean_reply(text, verbose=False, prompt=''):
         if _fence or ln[:1] in (' ', '\t'):
             deduped.append(ln); continue
         key=' '.join(ln.lower().split())
-        if key in seen and len(key)>12: continue
+        # Compound parts sharing one source: each part
+        # keeps its Source line (round 105).
+        if key in seen and len(key)>12 and not re.match(
+                r'\d+[.)]\s+source( date)?:', key): continue
         seen.add(key); deduped.append(ln)
     # Renumber each numbered group from 1 (r78): duplicate/gap
     # numbering shipped; a heading/non-numbered line restarts.
