@@ -1673,14 +1673,29 @@ def read_webpage(url, timeout=20):
     if str(url).lower().split('?')[0].endswith('.pdf'):
         try:
             _public_url(url)
-            _req = urllib.request.Request(
-                url, headers={'User-Agent':
-                              'Mozilla/5.0 (X11; Linux x86_64) '
-                              'evocode/1.0',
-                              'Accept-Language': 'en'})
-            with _opener.open(_req, timeout=max(timeout, 15)) as _r:
-                _data = _r.read(12 * 1024 * 1024)
-                _final = _r.geturl() or url
+            _data = b''
+            _final = url
+            for _try103 in range(2):
+                _req = urllib.request.Request(
+                    url, headers={'User-Agent':
+                                  'Mozilla/5.0 (X11; Linux '
+                                  'x86_64) AppleWebKit/537.36 '
+                                  '(KHTML, like Gecko) '
+                                  'Chrome/126.0 Safari/537.36',
+                                  'Accept': 'application/pdf,*/*',
+                                  'Accept-Language': 'en-NZ,en'})
+                with _opener.open(
+                        _req, timeout=max(timeout, 15)) as _r:
+                    _data = _r.read(12 * 1024 * 1024)
+                    _final = _r.geturl() or url
+                if _data[:4] == b'%PDF':
+                    break
+                # Some hosts intermittently serve an HTML
+                # challenge for a PDF URL (Fresh Facts,
+                # round 103); one retry, then honest error.
+            if _data[:4] != b'%PDF':
+                return ('ERROR: PdfStreamError: host '
+                        'returned non-PDF content')
             import io as _io
             from pypdf import PdfReader as _PdfReader
             _reader = _PdfReader(_io.BytesIO(_data))
