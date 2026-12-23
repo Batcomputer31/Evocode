@@ -279,6 +279,49 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'calc-165 smoke: {e}'))
     try:
+        import factlines as _f172
+        _c172 = ' '.join(_f172.calc_lines(
+            'a paint mix is in the ratio 3:5 (blue to '
+            'white) and i need 960 ml in total. a recipe '
+            'for 4 servings uses 350 g flour: how much '
+            'for 10 servings? a right-angled triangle has '
+            'sides 9 cm and 12 cm: hypotenuse? a ladder '
+            '6.5 m long leans with its foot 2.5 m from a '
+            'wall: how high? a bag has 4 red marbles and '
+            '6 blue marbles, two drawn without '
+            'replacement: probability both are red, and '
+            'probability at least one is red?'))
+        _held172 = ' '.join(_f172.calc_lines(
+            'split 450 g in the ratio 2:7. a recipe for '
+            '6 servings uses 480 ml milk: how much for '
+            '4 servings? a right-angled triangle has '
+            'sides 5 cm and 12 cm. a ladder 10 m long '
+            'with its foot 6 m from a wall. a bag has '
+            '3 green marbles and 5 yellow marbles, two '
+            'drawn without replacement: probability both '
+            'are green, and probability at least one is '
+            'green?'))
+        checks.append((
+            all(x in _c172 for x in
+                ('360 ml blue', '600 ml white',
+                 '875 g flour', 'hypotenuse 15 cm',
+                 'reaches 6.00 m', 'both red is 2/15',
+                 '13.33%', 'at least one red is 2/3',
+                 '66.67%'))
+            and all(x in _held172 for x in
+                ('100 g first part', '350 g second part',
+                 '320 ml milk', 'hypotenuse 13 cm',
+                 'reaches 8.00 m', 'both green is 3/28',
+                 '10.71%', 'at least one green is 9/14',
+                 '64.29%'))
+            and _f172.calc_lines('hello') == []
+            and _f172.calc_lines(
+                'the ratio of staff to students is high'
+            ) == [],
+            'ratio/recipe/pythagoras/probability in code'))
+    except Exception as e:
+        checks.append((False, f'calc-172 smoke: {e}'))
+    try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
         out=security.sandbox_run("print('sandbox-ok')")

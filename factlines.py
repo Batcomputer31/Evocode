@@ -844,6 +844,122 @@ def calc_lines(text):
              f'triangle base {num(b)} {u} height '
              f'{num(h)} {u}: area {num(b * h / 2)} '
              f'{u} squared')
+    # Round 172: ratio splits, recipe scaling, Pythagoras
+    # and two-draw probability. Owner compound answered
+    # ratio/recipe/hypotenuse right but ladder height
+    # 5.92 m (really 6.00 m) and both probabilities wrong
+    # (4/15 and 11/15, really 2/15 and 2/3), 211s. The
+    # ask states every figure: compute and pin it.
+    def _ratio(a, b, total, unit, la, lb):
+        if a + b <= 0 or total <= 0:
+            return
+        _pin('Ratio maths',
+             f'ratio {num(a)}:{num(b)} of {num(total)} '
+             f'{unit} in total is {num(total * a / (a + b))} '
+             f'{unit} {la} and {num(total * b / (a + b))} '
+             f'{unit} {lb}')
+    for m in re.finditer(
+            r'ratio\s+(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)'
+            r'(?:\s*\(([a-z][a-z ]*?) to ([a-z][a-z ]*?)\))?'
+            r'[^?.]{0,70}?([\d,]+(?:\.\d+)?)\s*'
+            r'(ml|litres?|g|kg|cm|mm|m)?\s+in total', text):
+        _ratio(float(m.group(1)), float(m.group(2)),
+               float(m.group(5).replace(',', '')),
+               m.group(6) or '', m.group(3) or 'first part',
+               m.group(4) or 'second part')
+    for m in re.finditer(
+            r'(?:split|share|divide)\s+([\d,]+(?:\.\d+)?)'
+            r'\s*(ml|litres?|g|kg|cm|mm|m|dollars?)?\s+in '
+            r'(?:the )?ratio\s+(\d+(?:\.\d+)?):'
+            r'(\d+(?:\.\d+)?)', text):
+        _ratio(float(m.group(3)), float(m.group(4)),
+               float(m.group(1).replace(',', '')),
+               m.group(2) or '', 'first part', 'second part')
+    _units = r'(g|kg|ml|litres?|cups?|tbsp|tsp|tablespoons?|teaspoons?)'
+    for m in re.finditer(
+            r'recipe for\s+(\d+)\s+servings?\s+uses\s+'
+            r'([\d,]+(?:\.\d+)?)\s*' + _units +
+            r'\s+([a-z]+)[^?.]{0,70}?for\s+(\d+)\s+servings?',
+            text):
+        base_n, amt = int(m.group(1)), float(
+            m.group(2).replace(',', ''))
+        want = int(m.group(5))
+        if base_n:
+            _pin('Recipe maths',
+                 f'{num(amt)} {m.group(3)} {m.group(4)} for '
+                 f'{base_n} servings scaled to {want} '
+                 f'servings is {num(amt * want / base_n)} '
+                 f'{m.group(3)} {m.group(4)}')
+    for m in re.finditer(
+            r'right[- ]angled triangle[^?.]{0,50}?sides?\s+'
+            r'(\d+(?:\.\d+)?)\s*(cm|mm|m)?\s+and\s+'
+            r'(\d+(?:\.\d+)?)\s*(?:cm|mm|m)?\b', text):
+        a, b = float(m.group(1)), float(m.group(3))
+        _pin('Pythagoras maths',
+             f'right-angled triangle sides {num(a)} '
+             f'{m.group(2) or ""} and {num(b)} '
+             f'{m.group(2) or ""}: hypotenuse '
+             f'{num(_math.hypot(a, b))} {m.group(2) or ""}')
+    for m in re.finditer(
+            r'ladder\s+(\d+(?:\.\d+)?)\s*(m|cm|metres?)\s+'
+            r'long[^?.]{0,60}?foot\s+(\d+(?:\.\d+)?)\s*'
+            r'(?:m|cm|metres?)?\s+from[^?.]{0,30}?wall', text):
+        hyp, foot = float(m.group(1)), float(m.group(3))
+        if hyp > foot:
+            h = _math.sqrt(hyp * hyp - foot * foot)
+            _pin('Pythagoras maths',
+                 f'ladder {num(hyp)} {m.group(2)} long, foot '
+                 f'{num(foot)} {m.group(2)} from the wall: '
+                 f'reaches {h:.2f} {m.group(2)} up the wall')
+    for m in re.finditer(
+            r'hypotenuse\s+(\d+(?:\.\d+)?)\s*(cm|mm|m)?'
+            r'[^?.]{0,50}?(?:one side|a side|other side)\s+'
+            r'(\d+(?:\.\d+)?)', text):
+        hyp, a = float(m.group(1)), float(m.group(3))
+        if hyp > a:
+            _pin('Pythagoras maths',
+                 f'hypotenuse {num(hyp)} {m.group(2) or ""} '
+                 f'with one side {num(a)} '
+                 f'{m.group(2) or ""}: other side '
+                 f'{num(_math.sqrt(hyp * hyp - a * a))} '
+                 f'{m.group(2) or ""}')
+    _bag = re.search(
+        r'bag has\s+(\d+)\s+([a-z]+)\s+marbles?\s+and\s+'
+        r'(\d+)\s+([a-z]+)\s+marbles?', text)
+    if _bag and 'probabilit' in text:
+        from fractions import Fraction as _Frac
+        _counts = {_bag.group(2): int(_bag.group(1)),
+                   _bag.group(4): int(_bag.group(3))}
+        _total = sum(_counts.values())
+        _repl = 'with replacement' in text and \
+            'without replacement' not in text
+        for _kind, _pat in (
+                ('both', r'both\s+(?:are\s+)?([a-z]+)'),
+                ('at least one', r'at least one is\s+([a-z]+)')):
+            _tm = re.search(_pat, text)
+            if not _tm or _tm.group(1) not in _counts:
+                continue
+            _c = _counts[_tm.group(1)]
+            _o = _total - _c
+            if _repl:
+                _both = _Frac(_c, _total) ** 2
+                _none = _Frac(_o, _total) ** 2
+            elif _total >= 2:
+                _both = _Frac(_c * (_c - 1),
+                              _total * (_total - 1))
+                _none = _Frac(_o * (_o - 1),
+                              _total * (_total - 1))
+            else:
+                continue
+            _p = _both if _kind == 'both' else 1 - _none
+            _mode = ('with' if _repl else 'without')
+            _pin('Probability maths',
+                 f'bag {_bag.group(1)} {_bag.group(2)} and '
+                 f'{_bag.group(3)} {_bag.group(4)} marbles, '
+                 f'two drawn {_mode} replacement: '
+                 f'probability {_kind} {_tm.group(1)} is '
+                 f'{_p.numerator}/{_p.denominator} = '
+                 f'{float(_p) * 100:.2f}%')
     seen, uniq = set(), []
     for ln in out:
         if ln not in seen:
