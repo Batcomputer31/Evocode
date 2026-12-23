@@ -1753,8 +1753,20 @@ def serve(agent_factory, port=8765, workspace=None):
                             if takeover:
                                 state['takeover'] = takeover
                                 state['active'] = bool(takeover.get('active'))
-                                state['state'] = ('live' if state['active']
-                                                  else 'idle')
+                                # WORKING while the browse job
+                                # runs, LIVE after (round 91):
+                                # takeover session alone must
+                                # not mask the working state.
+                                import time as _t91
+                                _working91 = (
+                                    state.get('state') == 'working'
+                                    and _t91.time() - float(
+                                        state.get('activity')
+                                        or 0) < 180)
+                                state['state'] = (
+                                    'working' if _working91 else
+                                    'live' if state['active']
+                                    else 'idle')
                                 state['url'] = takeover.get('url') or state['url']
                                 state['title'] = takeover.get('title') or state['title']
                                 state['has_shot'] = bool(

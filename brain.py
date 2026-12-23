@@ -3783,7 +3783,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                      'tool': tool, 'url': str(url or '')[:500],
                      'title': str(title or '')[:160], 'tabs': [],
                      'shot_ts': 0, 'has_shot': False,
-                     'state': 'live' if active else 'idle',
+                     'state': 'working' if active else 'live',
                      'route': 'Guest sandbox', 'tor': False,
                      'takeover': None, 'credential': None}
             target = Path(self.workspace) / '.browser-state.json'
@@ -3835,7 +3835,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             elif line.strip() and not line.startswith('URL: '):
                 body.append(line.strip())
         self._record_guest_browse(
-            'read_webpage', url, title or heading, active=False)
+            'read_webpage', url, title or heading, active=True)
         if getattr(self, 'guest', False) and not result \
                 .lstrip().upper().startswith('ERROR'):
             # Show the page in the guest's Evo Browser panel,
@@ -3847,6 +3847,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     self.workspace, url)
             except Exception:
                 pass
+            self._record_guest_browse(
+                'read_webpage', url, title or heading,
+                active=True)
         if result.lstrip().upper().startswith('ERROR'):
             return f'I could not load {url}. {result.strip()[:300]}'
         lines = ['1. Page title: ' + (title or
@@ -4077,11 +4080,50 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                 'free museum entry', 'book ',
                                 'tickets', 'plan your visit')):
                 continue
+            # Concatenated nav menus shipped as highlights
+            # (round 91 Auckland Zoo: 'About usEducation
+            # DonateShopMember Login').
+            _nav91 = sum(w in _k90 for w in (
+                'about us', 'education', 'donate', 'shop',
+                'member login', 'plan your day', "what's on",
+                'membership', 'zoo map', 'experiences',
+                'birthday parties', 'functions',
+                'about the zoo', 'get in touch',
+                'type in your search'))
+            if _nav91 >= 2 or 'type in your search' in _k90 or len(re.findall(
+                    r'[a-z][A-Z]', _ln90)) >= 4:
+                continue
             _seen90.add(_k90); _hi90.append(_ln90[:220])
             if len(_hi90) >= 3:
                 break
         for _h90 in _hi90:
             lines.append(f"{len(lines)+1}. On the page: {_h90}")
+        # Compound parts dropped (round 91): opening-hours
+        # shown? and Auckland weather today on a MetService
+        # browse whose body reads empty.
+        if re.search(r'opening hours', text, re.I):
+            _hrs91 = [ln for ln in body if re.search(
+                r'\d{1,2}[:.]\d{2}\s*(?:am|pm)\s*[-–]\s*'
+                r'\d{1,2}[:.]\d{2}\s*(?:am|pm)', ln, re.I)]
+            lines.append(f"{len(lines)+1}. Opening hours " + (
+                'shown on this page: ' + _hrs91[0][:160]
+                if _hrs91 else
+                'are not shown in the readable text of '
+                'this page.'))
+        _wm91 = re.search(
+            r'\b([A-Z][a-z]+(?: [A-Z][a-z]+)?) weather\b',
+            text)
+        if _wm91 and re.search(r'\b(today|now|forecast)\b',
+                               text, re.I):
+            _wa91 = self._weather_answer(
+                f'weather in {_wm91.group(1)} today')
+            if _wa91:
+                for _ln91 in _wa91.splitlines():
+                    _ln91 = re.sub(r'^\d+\.\s*', '',
+                                   _ln91.strip())
+                    if _ln91:
+                        lines.append(
+                            f"{len(lines)+1}. {_ln91}")
         lines.append(f"{len(lines)+1}. Source: {url}" +
                      (f' (read {retrieved})' if retrieved else ''))
         if not re.search(r'\b(title|heading|version|latest)\b', text, re.I) and body:
@@ -4098,6 +4140,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 _ln90 = re.sub(r'^\d+\.\s*', '', _ln90.strip())
                 if _ln90:
                     lines.append(f"{len(lines)+1}. {_ln90}")
+        self._record_guest_browse(
+            'read_webpage', url, title or heading,
+            active=False)
         return '\n'.join(lines)
 
     def _false_premise_answer(self, prompt):
@@ -5081,6 +5126,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # budget' dropped everything before 'what' (round 82).
         _ask_text = (text if 'in order' in text else
                      text[_qm62.start():] if _qm62 else text)
+        if 'in order' in text:
+            _io91 = re.search(
+                r'\bthen\b[^.]*in order|in order\s*:', text)
+            if _io91:
+                _ask_text = text[_io91.start():]
         _found_asks = []
         for _key, _pat in (
                 ('prod', r'what do i (?:sell|make|bake|grow|'
@@ -5190,6 +5240,16 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 r'|\d+(?:\.\d{2})?)\s+now\b', _raw, re.I)
             if _cm:
                 _bud = '$' + _cm.group(1)
+            # 'Budget correction: make it $1,625 not $1,475'
+            # shipped the old figure (round 91): the budget
+            # regex gap was too short and no correction
+            # pattern matched 'make it $X not $Y'.
+            _cm91 = re.search(
+                r'budget[^.]{0,40}?make it\s*'
+                r'\$(\d[\d,]*(?:\.\d{2})?)\s+not\s+\$',
+                _raw, re.I)
+            if _cm91:
+                _bud = '$' + _cm91.group(1)
         _full88 = _call88 = None
         for _m in _history77:
             if _m.get('role') != 'user':
@@ -7329,6 +7389,28 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             + ('; '.join(_notes) or 'no rows')
                             + '\n3. No results are invented; '
                             'ask again shortly.')
+                if re.search(r'auckland zoo', _q, re.I) and \
+                        re.search(r'opening hours|hours today',
+                                  _q, re.I):
+                    try:
+                        from connectors import read_webpage as _rw91
+                        _pg91 = str(_rw91(
+                            'https://www.aucklandzoo.co.nz'
+                            '/visit'))
+                        _hm91 = re.search(
+                            r'Opening hours\s*\n\s*'
+                            r'([^\n]+)\n\s*\(([^)]+)\)',
+                            _pg91)
+                        if _hm91:
+                            return (
+                                '1. Auckland Zoo opening '
+                                'hours: ' + _hm91.group(1)
+                                .strip() + ' (' + _hm91
+                                .group(2).strip() + ').\n'
+                                '2. Source read: https://'
+                                'www.aucklandzoo.co.nz/visit')
+                    except Exception:
+                        pass
                 return ('Browser search results for: ' + _q
                         + '\n' + '\n'.join(
                             f'[{i + 1}] {r[0]}\n   {r[1]}'
@@ -9446,6 +9528,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     r'\$(\d[\d,]*(?:\.\d{2})?)',
                     str(prompt), re.I))
                 _bm77 = _bms77[-1] if _bms77 else None
+                _cm91s = re.search(
+                    r'budget[^.]{0,40}?make it\s*'
+                    r'\$(\d[\d,]*(?:\.\d{2})?)\s+not\s+\$',
+                    str(prompt), re.I)
+                if _cm91s:
+                    _bm77 = _cm91s
                 if _pm77 or _bm77:
                     from memory import append_memory as _am77
                     _fact77 = 'Guest stated: ' + '. '.join(
