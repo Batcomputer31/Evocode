@@ -2317,6 +2317,15 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
             # after 'not' is the one being replaced.
             if not re.search(r'\bnot\s*$',
                              _raw[:m.start(1) - 1], re.I)]
+        # 'budget is 640 dollars, actually make that 715
+        # dollars' acked 640 (round 112): correction figure
+        # in dollars with no $ sign wins too.
+        _corr112 = list(re.finditer(
+            r'\b(?:actually\s+)?(?:make that|make it|'
+            r'change that to|change it to)\s+'
+            r'(\d[\d,]*)\s+dollars', _raw, re.I))
+        if _corr112:
+            _corr103 = _corr112
         if _corr103:
             _bud_all = _corr103
         if _bud_all:
@@ -5670,6 +5679,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 _raw, re.I))
             if _cm103:
                 _bud = '$' + _cm103[-1].group(1)
+            _cm112 = list(re.finditer(
+                r'\b(?:actually\s+)?(?:make that|make it|'
+                r'change that to|change it to)\s+'
+                r'(\d[\d,]*)\s+dollars', _raw, re.I))
+            if _cm112:
+                _bud = '$' + _cm112[-1].group(1)
         if _bud:
             _bud = _bud.rstrip(',')  # '$1,515, not' (r104)
         _full88 = _call88 = None
@@ -9010,6 +9025,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     'codes': ['code', 'invite'],
                     'code': ['code', 'invite'],
                     'login': ['login', 'guest-login', 'invite'],
+                    'seeded': ['seed', 'seeding'],
+                    'seeding': ['seed', 'seeding'],
+                    'lessons': ['lesson', 'lessons'],
+                    'lesson': ['lesson', 'lessons'],
                 }
                 _need110 = []
                 for _t110 in _terms110:
@@ -9030,6 +9049,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                 'tailnet') else 1)
                             for _t110 in _need110
                             if _t110 in _low110)
+                        # Round 112: 'lines where lessons are
+                        # seeded' cited junk lines; the def
+                        # line naming the job is the answer.
+                        if _ln110.strip().startswith('def ') \
+                                and _score110:
+                            _score110 += 3
                         if ('proxy' in _low110 or
                                 'socks' in _low110) and not \
                                 re.search(r'block|deny|refus|'
@@ -9056,6 +9081,63 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             'terms in the live file.')
                 _out110.append('Nothing changed.')
                 return '\n'.join(_out110)
+        def _conn_part112():
+            """Connector/Ollama part of a compound ask, so a
+            rate or figure route returning early cannot drop
+            it (round 112: AI connectors + OCR shipped OCR
+            only; saffron exports + Ollama dropped Ollama)."""
+            _low = str(prompt or '').lower()
+            _lines = []
+            if re.search(r'\bai connectors?\b', _low):
+                _lines.append(
+                    'AI connectors here: Muse, Claude, '
+                    'ChatGPT, Perplexity, Copilot, Gemini, '
+                    'Grok, Ollama.')
+            elif 'connector' in _low and re.search(
+                    r'\b(which|what|list|show|top)\b', _low):
+                try:
+                    import connectors as _c112
+                    _rows = _c112.connector_catalog_rows(
+                        guest=bool(getattr(self, 'guest', False)))
+                    _top = [r['label'] for r in _rows
+                            if r.get('top10')]
+                    if _top:
+                        _lines.append('Top connectors here: '
+                                      + ', '.join(_top) + '.')
+                except Exception:
+                    pass
+            if re.search(r'\bollama\b[^.]*\brunning\b'
+                         r'|\brunning\b[^.]*\bollama\b', _low):
+                try:
+                    import connectors as _c112
+                    _ol = _c112.connector_api_call(
+                        'ollama', 'models', {},
+                        workspace=getattr(self, 'workspace', None),
+                        guest=bool(getattr(self, 'guest', False)))
+                except Exception:
+                    _ol = ('Ollama is not running on this '
+                           'machine right now.')
+                _lines.append(str(_ol).splitlines()[0])
+            return _lines
+
+        def _merge112(_main, _main_keys):
+            _part = _conn_part112()
+            if not _part:
+                return _main
+            _low = str(prompt or '').lower()
+            _cpos = min([x for x in (_low.find('connector'),
+                                     _low.find('ollama'))
+                         if x >= 0] or [999])
+            _mpos = min([x for x in (_low.find(k)
+                                     for k in _main_keys)
+                         if x >= 0] or [999])
+            _ml = [re.sub(r'^\d+\.\s*', '', ln.strip())
+                   for ln in _main.splitlines() if ln.strip()]
+            _all = (_part + _ml if _cpos < _mpos
+                    else _ml + _part)
+            return '\n'.join(f'{i}. {ln}' for i, ln in
+                              enumerate(_all, 1))
+
         _exact54 = (self._exact_tool_answer(prompt)
                     if self is not None else None)
         if _exact54:
@@ -9274,7 +9356,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 return '\n'.join(
                     f'{i}. {ln}' for i, ln in
                     enumerate(_lines100, 1))
-            return _rate
+            return _merge112(_rate, ('ocr', 'cash rate',
+                                     'inflation', 'cpi',
+                                     'unemployment',
+                                     'minimum wage'))
         _species77 = (self._species_population_answer(prompt)
                       if self is not None else None)
         if _species77:
@@ -9320,7 +9405,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     return '\n'.join(
                         f'{i}. {ln}' for i, ln in
                         enumerate(_all109, 1))
-            return _fig
+            return _merge112(_fig, ('export', 'figure',
+                                    'latest', 'worth'))
         # Round 77 compound/UI/library/te-reo deterministic parts.
         _low77 = ' '.join(str(prompt or '').lower().split())
         # Market-stall plan within a stated budget: computed

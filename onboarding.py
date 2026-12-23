@@ -181,8 +181,12 @@ def _parse_extras(text):
                   raw, re.I)
     if m:
         out['call'] = m.group(1)
+    # Round 112: 'you are Lagi, colour hibiscus red' was
+    # not parsed, onboarding reprompted and swallowed every
+    # later answer. 'you are X' + bare 'colour Y' count.
     m = re.search(r"\b(?:call yourself|name yourself|your name is|"
-                  r"you can be|be called|go by|call you)\s+("
+                  r"you can be|be called|go by|call you|you are|"
+                  r"you're)\s+("
                   + _NAME_CAPTURE + r")", raw, re.I)
     if m:
         out['agent'] = _clean_name(m.group(1))
@@ -200,6 +204,16 @@ def _parse_extras(text):
                 out['hex'] = hexv
         elif seg and len(seg.split()) <= 3:
             out['colour'] = seg
+    if 'colour' not in out:
+        m = re.search(r"\bcolou?r\s+([A-Za-z][A-Za-z -]{2,40})",
+                      raw, re.I)
+        if m:
+            seg = ' '.join(m.group(1).strip(' .!,').split()[:3]).lower()
+            colour, hexv = pick_colour(seg)
+            if colour:
+                out['colour'] = colour
+                if hexv:
+                    out['hex'] = hexv
     return out
 
 
