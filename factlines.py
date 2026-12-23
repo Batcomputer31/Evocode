@@ -2877,6 +2877,158 @@ def git_branch_line(text):
             'quoted).')
 
 
+
+_CODE_STRUCTURE_CACHE = {}
+
+
+def code_structure_lines(text):
+    """Code structure counts live (round 102): functions/classes
+    defined in any named root module or across all of them,
+    TODO/FIXME markers in comments, and local-module imports
+    (named module, or which module imports the most). Counted
+    with ast/tokenize in code; contents never quoted. A live
+    4-part check timed out at 150s, 0/4, after spawning two
+    Task Agents that stopped approval-denied. Delete/fix/edit
+    orders fall through to the model. Owner-only via
+    owner_fact_lines callers."""
+    if re.search(r'\b(delete|clear|edit|remove|wipe|clean'
+                 r'|rename|fix|refactor|add|create|rewrite)\b',
+                 text):
+        return []
+    _want_named = bool(re.search(r'functions?|classes|defined',
+                                 text))
+    _want_total = bool(re.search(r'functions?|classes', text)
+                       and re.search(r'across all|all your'
+                                     r'|in total|total', text)
+                       and re.search(r'python|modules', text))
+    _want_markers = bool(
+        re.search(r'\b(todo|fixme)\b', text)
+        and re.search(r'markers?|python|modules?|code|\.py',
+                      text))
+    _want_imports = bool(re.search(
+        r'imports?[^?]{0,40}local|local[^?]{0,40}imports?'
+        r'|which[^?]{0,50}imports', text))
+    if not (_want_named or _want_total or _want_markers
+            or _want_imports):
+        return []
+    import ast as _ast
+    import io as _io
+    import tokenize as _tok
+    _root = Path(__file__).resolve().parent
+    _mods = sorted(_root.glob('*.py'))
+    _names = {q.stem for q in _mods}
+    # Coverage checks call this per part; parsing every
+    # module each time took seconds. Cache on mtime+size.
+    try:
+        _key = tuple((q.name, q.stat().st_mtime_ns,
+                      q.stat().st_size) for q in _mods)
+    except OSError:
+        _key = ()
+    if _key and _key in _CODE_STRUCTURE_CACHE:
+        _per = _CODE_STRUCTURE_CACHE[_key]
+        _mods = []
+    else:
+        _per = {}
+    for _q in _mods:
+        try:
+            _src = _q.read_text(encoding='utf-8',
+                                errors='replace')
+            _tree = _ast.parse(_src)
+        except (OSError, SyntaxError):
+            continue
+        _f = sum(isinstance(_n, (_ast.FunctionDef,
+                                 _ast.AsyncFunctionDef))
+                 for _n in _ast.walk(_tree))
+        _c = sum(isinstance(_n, _ast.ClassDef)
+                 for _n in _ast.walk(_tree))
+        _imp = set()
+        for _n in _ast.walk(_tree):
+            if isinstance(_n, _ast.Import):
+                _imp |= {a.name.split('.')[0]
+                         for a in _n.names}
+            elif (isinstance(_n, _ast.ImportFrom)
+                  and _n.level == 0 and _n.module):
+                _imp.add(_n.module.split('.')[0])
+        _todo = _fixme = 0
+        try:
+            for _t in _tok.generate_tokens(
+                    _io.StringIO(_src).readline):
+                if _t.type == _tok.COMMENT:
+                    _todo += len(re.findall(
+                        r'\bTODO\b', _t.string, re.I))
+                    _fixme += len(re.findall(
+                        r'\bFIXME\b', _t.string, re.I))
+        except Exception:
+            pass
+        _per[_q.name] = (_f, _c, _todo, _fixme,
+                         (_imp & _names) - {_q.stem})
+    if _key and _per:
+        _CODE_STRUCTURE_CACHE.clear()
+        _CODE_STRUCTURE_CACHE[_key] = _per
+    if not _per:
+        return []
+    _out = []
+    for _m in re.finditer(r'(?<![\w./-])([a-z0-9_]+\.py)\b',
+                          text):
+        _name = _m.group(1)
+        if _name not in _per:
+            continue
+        _lo = max(0, _m.start() - 80,
+                  text.rfind('?', 0, _m.start()) + 1)
+        _hi = text.find('?', _m.end())
+        _win = text[_lo:_m.end() + 80 if _hi < 0
+                    else min(_hi, _m.end() + 80)]
+        _f, _c, _todo, _fixme, _imp = _per[_name]
+        if _want_named and re.search(
+                r'functions?|classes|defined', _win):
+            _ln = (f'Code structure {_name}: {_f} functions, '
+                   f'{_c} classes defined (counted live with '
+                   'ast; contents not quoted).')
+            if _ln not in _out:
+                _out.append(_ln)
+        if _want_imports and 'import' in _win:
+            _ln = (f'Local imports {_name}: {_name} imports '
+                   f'{len(_imp)} other local modules '
+                   '(counted live with ast, lazy imports '
+                   'included; contents not quoted).')
+            if _ln not in _out:
+                _out.append(_ln)
+    if _want_markers:
+        _todo = sum(v[2] for v in _per.values())
+        _fixme = sum(v[3] for v in _per.values())
+        _top = max(_per.items(), key=lambda kv: kv[1][2]
+                   + kv[1][3])
+        _most = (f'most in {_top[0]} '
+                 f'({_top[1][2] + _top[1][3]})'
+                 if _top[1][2] + _top[1][3] else
+                 'no module has any')
+        _out.append(
+            f'TODO/FIXME markers: {_todo} TODO, {_fixme} '
+            f'FIXME in comments across {len(_per)} Python '
+            f'modules, {_most} (counted live in code '
+            'comments only; contents not quoted).')
+    if _want_imports and re.search(
+            r'which[^?]{0,60}imports|imports the most'
+            r'|most other local', text):
+        _rank = sorted(_per.items(),
+                       key=lambda kv: -len(kv[1][4]))
+        _topn = len(_rank[0][1][4])
+        _tops = [k for k, v in _rank if len(v[4]) == _topn]
+        _out.append(
+            f"Local imports: {' and '.join(_tops)} imports "
+            f'{_topn} other local modules, the most of any '
+            'module (counted live with ast, lazy imports '
+            'included; contents not quoted).')
+    if _want_total:
+        _out.append(
+            'Code structure total: '
+            f"{sum(v[0] for v in _per.values())} functions, "
+            f"{sum(v[1] for v in _per.values())} classes "
+            f'across {len(_per)} Python modules (counted '
+            'live with ast; contents not quoted).')
+    return _out
+
+
 def owner_fact_lines(text):
     """Owner-only counts. Callers gate guests out: _fast_answer
     returns None for guests, _volatile_context returns before
@@ -2991,6 +3143,7 @@ def owner_fact_lines(text):
             s.lower().startswith(d + ' folder:')
             for d in _drop97)]
         _specific += _totals97
+    _specific += code_structure_lines(text)
     return _specific
 
 def connector_lines(text):

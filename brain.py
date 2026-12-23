@@ -472,6 +472,7 @@ from factlines import (
     latest_commit_diff_line as latest_commit_diff_line,
     tracked_extension_line as tracked_extension_line,
     git_branch_line as git_branch_line,
+    code_structure_lines as code_structure_lines,
     owner_fact_lines as owner_fact_lines,
     connector_lines as connector_lines, safe_shell_answer as safe_shell_answer,
     host_fact_lines as host_fact_lines,)
@@ -1498,6 +1499,17 @@ def _missing_part_retry(prompt, reply, guest=False):
                     missing.append(
                         'the live git activity fact '
                         f'({_ln98})')
+        if not guest:
+            for _ln102 in code_structure_lines(text):
+                _nums102 = re.findall(r'\d+', _ln102)
+                _mods102 = re.findall(r'[a-z0-9_]+\.py', _ln102)
+                if (not all(re.search(rf'\b{_n}\b', out)
+                            for _n in _nums102)
+                        or not all(_m in out
+                                   for _m in _mods102)):
+                    missing.append(
+                        'the live code structure fact '
+                        f'({_ln102})')
         # Round 39: pin pressure/self-maintenance/code-map/
         # markets so NOT VERIFIED or invented counts cannot
         # ship when code checked them live.
@@ -8966,7 +8978,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                              'listing).')
             if _counts and not ((module_size_line(text)
                                  or python_modules_line(text)
-                                 or codemap_line(text))
+                                 or codemap_line(text)
+                                 or code_structure_lines(text))
                                 and 'tools' not in text):
                 _mods = len(list(Path(__file__).resolve().parent.glob('*.py')))
                 _line = f'Modules: {_mods}. Tools: {len(TOOLS)}.'
@@ -9419,6 +9432,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                          ('Tracked files by extension:',
                           r'extension|tracked|file type'),
                          ('Git branch:', r'branch|upstream'),
+                         ('TODO/FIXME markers:',
+                          r'todo|fixme'),
+                         ('Local imports:',
+                          r'imports the most|most other local'
+                          r'|which[^?.]{0,60}imports'),
+                         ('Code structure total:',
+                          r'across all|all your python'),
                          ('Git history:', r'commits|commit'),
                          ('GPU:', r'gpu|vram|graphics'),
                          ('Notes folder:', r'notes'),
@@ -9496,6 +9516,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                           r'slash|terminal commands'),
                          ('Latest git commit:',
                           r'commit|tree|clean|dirty')])
+                _keys += [(f'{_pre102} {_m102}:',
+                           re.escape(_m102))
+                          for _pre102 in ('Code structure',
+                                          'Local imports')
+                          for _m102 in sorted(set(re.findall(
+                              r'\b[a-z0-9_]+\.py\b', text)))]
                 _used, _ordered = set(), []
                 for _i, _seg in enumerate(_segs):
                     _group = [j for j, ln in enumerate(lines)

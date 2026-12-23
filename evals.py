@@ -4118,6 +4118,76 @@ def gate_offline():
                        'orders fall through (round 98)'))
     except Exception as _e:
         checks.append((False, f'round 98 fact lines smoke: {_e}'))
+    try:
+        import brain as _brain102
+        _p102 = ('Spawn a separate Task Agent for each part '
+                 'and report back: 1) How many functions and '
+                 'how many classes are defined in brain.py? '
+                 '2) How many TODO markers and how many FIXME '
+                 'markers are in your Python modules in '
+                 'total, and which module has the most of '
+                 'them? 3) Which of your Python modules '
+                 'imports the most other local modules, and '
+                 'how many local modules does it import? '
+                 '4) How many functions and how many classes '
+                 'are defined across all your Python modules '
+                 'in total? No file contents quoted. Answer '
+                 'all 4 parts in order and state how many '
+                 'Task Agents you spawned.')
+        _a102 = _brain102.Agent._fast_answer(None, _p102)
+        # Held-out module/imports prove the generic route.
+        _p102b = ('Spawn a separate Task Agent for each '
+                  'part: 1) How many functions and classes '
+                  'are defined in evals.py? 2) How many '
+                  'local modules does api.py import? State '
+                  'how many Task Agents you spawned.')
+        _a102b = _brain102.Agent._fast_answer(None, _p102b)
+        _wrong102 = ('1. some functions 2. some markers '
+                     '3. some imports 4. some total. '
+                     'task agents spawned: 0')
+        checks.append((bool(_a102)
+                       and _a102.startswith(
+                           '1) Code structure brain.py: ')
+                       and '2) TODO/FIXME markers: ' in _a102
+                       and '3) Local imports: ' in _a102
+                       and 'imports' in _a102
+                       and '4) Code structure total: ' in _a102
+                       and 'spawned: 0' in _a102
+                       and bool(_a102b)
+                       and _a102b.startswith(
+                           '1) Code structure evals.py: ')
+                       and '2) Local imports api.py: ' in _a102b
+                       and 'spawned: 0' in _a102b
+                       and 'code structure' in (
+                           _brain102._missing_part_retry(
+                               _p102, _wrong102) or '')
+                       and 'code structure' not in (
+                           _brain102._missing_part_retry(
+                               _p102, _wrong102, guest=True)
+                           or '')
+                       and not _brain102.code_structure_lines(
+                           'delete all the todo and fixme '
+                           'markers from your python modules')
+                       and not _brain102.code_structure_lines(
+                           'fix the fixme markers in brain.py')
+                       and not _brain102.code_structure_lines(
+                           'how many classes are at school '
+                           'today, and what is on my todo list?')
+                       and not _brain102.code_structure_lines(
+                           'import my photos from the local '
+                           'folder'),
+                       'code structure live in code: '
+                       'functions/classes per named module '
+                       'and in total, TODO/FIXME comment '
+                       'markers, local imports (incl. '
+                       'held-out evals.py/api.py), part '
+                       'order, spawned 0; guard pins values, '
+                       'guest unpinned, delete/fix orders '
+                       'and school/todo-list/photo-import '
+                       'near neighbours fall through '
+                       '(round 102)'))
+    except Exception as _e:
+        checks.append((False, f'round 102 fact lines smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)
