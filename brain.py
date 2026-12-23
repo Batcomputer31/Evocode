@@ -3815,7 +3815,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             _bare79 = re.search(
                 r'\b((?:[a-z0-9-]+\.)+(?:co\.nz|govt\.nz|'
                 r'org\.nz|ac\.nz|nz|com|org|net))\b', text, re.I)
-        if not (m or _bare79) or not re.search(
+        _named101 = None
+        if not (m or _bare79):
+            _named101 = re.search(
+                r'\b(?:open|read|visit|browse)\s+(?:the\s+)?'
+                r'([A-Za-z][A-Za-z \-]{2,40}?)\s+'
+                r'(?:website|web site|site)\b', text, re.I)
+        if not (m or _bare79 or _named101) or not re.search(
                 r'\b(browse|open|read|visit|fetch|title|heading)\b',
                 text, re.I):
             return None
@@ -3827,8 +3833,39 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                      text, re.I) and not re.search(
                          r'\b(version|latest)\b', text, re.I):
             return None
-        url = (m.group(0).rstrip('.,;') if m else
-               'https://' + _bare79.group(1))
+        if m:
+            url = m.group(0).rstrip('.,;')
+        elif _bare79:
+            url = 'https://' + _bare79.group(1)
+        else:
+            # Round 101: named place, no domain given. Try the
+            # obvious NZ domains and accept one only when its
+            # own title carries every name word.
+            _words101 = [w.lower() for w in re.findall(
+                r'[A-Za-z]+', _named101.group(1))]
+            _slug101 = ''.join(_words101)
+            url = ''
+            try:
+                from connectors import read_webpage as _rw101
+                for _dom101 in ('.co.nz', '.nz', '.org.nz',
+                                '.com'):
+                    _cand101 = 'https://' + _slug101 + _dom101
+                    _pg101 = str(_rw101(_cand101, timeout=6))
+                    _tm101 = re.search(r'(?m)^Title: (.+)$',
+                                       _pg101)
+                    if _tm101 and all(
+                            w in _tm101.group(1).lower()
+                            for w in _words101):
+                        url = _cand101
+                        break
+            except Exception:
+                url = ''
+            if not url:
+                return ('1. Could not verify the official '
+                        'website for ' + _named101.group(1)
+                        + ' from live sources just now; no '
+                        'site is claimed.\n2. Give me the '
+                        'address and I will open it.')
         self._record_guest_browse('read_webpage', url, active=True)
         try:
             from connectors import read_webpage
@@ -4213,6 +4250,47 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                      if _sing58 else ''):
             if _v58.strip() and _v58 not in _queries:
                 _queries.append(_v58.strip())
+        # Round 101: plastic cutlery ban is real (1 July
+        # 2023) but degraded search could not confirm it.
+        # Legislation read live; both lines must be present.
+        if 'plastic' in _subject and any(
+                w in _subject for w in
+                ('cutlery', 'tableware', 'plates', 'bowls')):
+            try:
+                from connectors import read_webpage as _rw101b
+                _u101b = ('https://www.legislation.govt.nz/'
+                          'regulation/public/2022/0312/latest/'
+                          'whole.html')
+                _p101b = str(_rw101b(_u101b, timeout=6)) \
+                    .replace('\xa0', ' ')
+                _item101 = next(
+                    (w for w in ('cutlery', 'tableware',
+                                 'plates', 'bowls')
+                     if w in _subject), 'cutlery')
+                # Plates/bowls sit under the tableware
+                # definition in the regulations (r101).
+                _ev101 = ('tableware' if _item101 in
+                          ('plates', 'bowls') else _item101)
+                _def101 = (_ev101 == _item101 or
+                           'means a bowl, plate, platter'
+                           in _p101b)
+                if _def101 and ('plastic ' + _ev101
+                        + ' that is single-use' in _p101b
+                        or 'single-use plastic ' + _ev101
+                        in _p101b) and \
+                        'come into force on 1 July 2023' \
+                        in _p101b:
+                    return ('1. Single-use plastic '
+                            + _item101 + ' '
+                            'was banned in New Zealand from '
+                            '1 July 2023: the regulations '
+                            'state they come into force on '
+                            'that date and list it as a '
+                            'product '
+                            'that must not be manufactured '
+                            'or sold.\n2. Source: ' + _u101b)
+            except Exception:
+                pass
         try:
             from connectors import web_search, read_webpage
             rows = []
@@ -5579,7 +5657,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # known source, honest per part.
         _topics89 = [t for t in (
             'blueberry', 'cherry', 'pear', 'onion',
-            'mussel', 'kiwifruit', 'beef', 'avocado',
+            'mussel', 'kiwifruit', 'beef', 'avocado', 'apple',
             'wine') if t in low or (
                 t == 'blueberry' and 'blueberries' in low)
             or (t == 'cherry' and 'cherries' in low)
@@ -5962,6 +6040,50 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         + _am85.group(1) + ' in 2025/26 '
                         '(MPI via Build and Renovate)',
                         url, '2025/26')
+            return None
+        if re.search(r'\bapples?\b', low) and re.search(
+                r'export|earnings|revenue|worth|earned', low):
+            # Round 101: apple exports honest unverified.
+            # NZ Apples and Pears figure via readable
+            # FreshPlaza report, period in the line read.
+            if now.date() > datetime.date(2027, 12, 31):
+                return None
+            url = ('https://www.freshplaza.com/asia/article/'
+                   '9892521/despite-orchard-closures-new-'
+                   'zealand-apple-exports-rise-27/')
+            _raw, lines = page(url)
+            for ln in lines:
+                _am101 = re.search(
+                    r'export earnings reached (NZ\$[\d.]+ '
+                    r'billion)', ln)
+                if _am101 and '2025' in ' '.join(lines):
+                    return answer(
+                        'New Zealand apple export earnings '
+                        'reached ' + _am101.group(1)
+                        + ' in 2025 (NZ Apples and Pears '
+                        'via FreshPlaza)', url, '2025')
+            return None
+        if ('auckland' in low and 'median' in low
+                and ('house' in low or 'sale' in low)):
+            # Round 101: Auckland median honest unverified;
+            # REINZ November figure via readable Property
+            # Brokers report. Median only, never average.
+            if now.date() > datetime.date(2027, 2, 28):
+                return None
+            url = ('https://www.propertybrokers.co.nz/news/'
+                   'regional-price-strength-stands-out-as-'
+                   'october-sales-pace-slows-reinz-stats-'
+                   'october-2027')
+            _raw, lines = page(url)
+            if 'november 2026' not in _raw.lower():
+                return None
+            for ln in lines:
+                if re.search(
+                        r'median price for auckland .*to '
+                        r'\$[\d,]+', ln, re.I):
+                    return answer(
+                        ln + ' (REINZ November 2026 data '
+                        'via source)', url, 'November 2026')
             return None
         if ('christchurch' in low and 'median' in low
                 and ('house' in low or 'sale' in low)):
@@ -7489,6 +7611,20 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             _q = _m.group(1).strip(' .')
             try:
                 _rows, _notes = self._browser_search_rows(_q)
+                if not _rows and re.search(
+                        r'latest|figure|consents|export|'
+                        r'earnings', _q, re.I):
+                    _fig101 = None
+                    try:
+                        _fig101 = (self._known_source_figure_answer(_q)
+                                   or self._latest_figure_answer(_q))
+                    except Exception:
+                        _fig101 = None
+                    if _fig101:
+                        return (_fig101 + '\n\nBrowser search '
+                                'itself found no relevant rows '
+                                'just now; figure above is from '
+                                'the source read this turn.')
                 if not _rows:
                     return ('1. Browser search found no relevant '
                             'results for: ' + _q + '\n2. Engines: '
@@ -7524,6 +7660,15 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         _fig100 = self._known_source_figure_answer(_q)
                     except Exception:
                         _fig100 = None
+                    if not _fig100:
+                        # Round 101: browser search for latest
+                        # building consents found no rows; the
+                        # Stats NZ official recovery already
+                        # answers it. Verified figure first.
+                        try:
+                            _fig100 = self._latest_figure_answer(_q)
+                        except Exception:
+                            _fig100 = None
                 return (((_fig100 + '\n\n') if _fig100 else '')
                         + 'Browser search results for: ' + _q
                         + '\n' + '\n'.join(
@@ -7584,7 +7729,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             # fell to the model and shipped 700, not 800 (r79).
             r'(?:use\s+)?python\s+to\s+(?:work out|calculate|'
             r'compute)\s+(.+?)'
-            r'(?:,?\s+exactly|\.(?!\d)|$)', flat, re.I) or re.search(
+            r'(?:,?\s+exactly|,?\s+and (?:tell|give|show)\b.*|'
+            r'\.(?!\d)|$)', flat, re.I) or re.search(
             r'\bwork out\s+([0-9][0-9.+\-*/() ]*(?:times|plus|'
             r'minus|divided by)[0-9.+\-*/() ]*?)'
             r'(?:,?\s+exactly|\.(?!\d)|$)', flat, re.I)
@@ -7631,6 +7777,35 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         except ValueError:
                             if _v.endswith('.0'):
                                 _v = _v[:-2]
+                        # Round 101: calc + connectors compound
+                        # dropped the connectors part (model,
+                        # 15s). Answer both, asked order.
+                        _cm101 = re.search(
+                            r'first (\d+|three|four|five|six|ten)'
+                            r' connectors', flat, re.I)
+                        if _cm101:
+                            try:
+                                import connectors as _cn101
+                                _rows101 = [r for r in
+                                    _cn101.connector_catalog_rows(
+                                        guest=bool(getattr(
+                                            self, 'guest', False)))
+                                    if r.get('top10')]
+                                _want101 = {'three': 3, 'four': 4,
+                                    'five': 5, 'six': 6,
+                                    'ten': 10}.get(
+                                    _cm101.group(1).lower())
+                                if _want101 is None:
+                                    _want101 = int(_cm101.group(1))
+                                _names101 = ', '.join(
+                                    r['label'] for r in
+                                    _rows101[:_want101])
+                                return ('1. ' + _v + '\n2. First '
+                                        + _cm101.group(1)
+                                        + ' connectors in order: '
+                                        + _names101 + '.')
+                            except Exception:
+                                pass
                         return _v
                     return _out.strip()
                 except Exception as _e:
@@ -7965,6 +8140,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             r'\b[^.]*\bexact(?:ly)?\b', flat, re.I)
         if _m and re.search(r'computed exactly|total', flat, re.I):
             _m = None
+        # 'Open hamilton gardens website ... exact title' was
+        # eaten as read_file('hamilton') (round 101): a website
+        # ask is browse, never a workspace file.
+        if _m and re.search(r'\b(website|web site|site|title|'
+                            r'heading)\b', flat, re.I):
+            _m = None
         if _m and not re.search(
                 r'\.(?:co\.nz|govt\.nz|org\.nz|ac\.nz|nz|com|org|net)$',
                 _m.group(1), re.I):
@@ -8218,22 +8399,46 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             except Exception:
                 _labels77 = []
             if _labels77:
-                _want77 = next((x for x in _labels77
-                                if x.lower() in _low77), '')
                 _guest77 = bool(getattr(self, 'guest', False))
                 _shown77 = [x for x in _labels77 if not (
                     _guest77 and x in ('Agent Tasks',
                                        'Settings'))]
                 _out77 = []
-                if _want77 and _want77 in _shown77:
-                    _out77.append(
-                        f'1. Tap {_want77} in the main '
-                        'navigation.')
-                elif _want77:
-                    _out77.append(
-                        f'1. {_want77} is owner-only; as a '
-                        'guest your navigation shows: '
-                        + ', '.join(_shown77) + '.')
+                # Round 101: connectors+settings+files compound
+                # answered Connectors only. Every named label,
+                # asked order, plus connected state when asked.
+                _conn101 = ''
+                if 'connector' in _low77 and re.search(
+                        r'\bconnected\b', _low77):
+                    try:
+                        import connectors as _cn101b
+                        _all101 = _cn101b.connector_catalog_rows(
+                            guest=_guest77)
+                        _on101 = [r['label'] for r in _all101
+                                  if r.get('connected')]
+                        _conn101 = (
+                            'Connected connectors: '
+                            + (', '.join(_on101) if _on101
+                               else 'none connected yet')
+                            + f' ({len(_on101)} of '
+                            f'{len(_all101)} in the catalog).')
+                    except Exception:
+                        pass
+                _wants101 = sorted(
+                    (x for x in _labels77
+                     if x.lower() in _low77),
+                    key=lambda x: _low77.find(x.lower()))
+                for _want77 in _wants101:
+                    if _want77 in _shown77:
+                        _out77.append(
+                            f'{len(_out77) + 1}. Tap {_want77} '
+                            'in the main navigation.')
+                    else:
+                        _out77.append(
+                            f'{len(_out77) + 1}. {_want77} is '
+                            'owner-only; as a guest your '
+                            'navigation shows: '
+                            + ', '.join(_shown77) + '.')
                 # Compound settings+doctor/model dropped the
                 # second part (round 79).
                 if _guest77 and re.search(
@@ -8247,10 +8452,18 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     _out77.append(
                         f'{len(_out77) + 1}. Your files are in '
                         'Workspace; your notes are in Library.')
+                if _conn101:
+                    _ci101 = next(
+                        (i for i, x in enumerate(_out77)
+                         if 'Tap Connectors' in x),
+                        len(_out77))
+                    _out77.insert(_ci101, _conn101)
                 _out77.append(
-                    f'{len(_out77) + 1}. Main navigation: '
+                    'Main navigation: '
                     + ', '.join(_shown77) + '.')
-                return '\n'.join(_out77)
+                return '\n'.join(
+                    f'{i}. ' + re.sub(r'^\d+\.\s*', '', x)
+                    for i, x in enumerate(_out77, 1))
         # Library note: write it for real, title kept, relative
         # path only, and it shows in Library (notes/*.md).
         _lib77 = re.match(
