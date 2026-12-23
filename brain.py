@@ -505,14 +505,27 @@ def _no_tool_retry(prompt, tools_used):
     """Check/count/cite prompts must be answered from tools read this
     turn. Training round 8: a 2-part audit got a 5-word identity
     fragment with zero tool calls and shipped as the final reply."""
-    if tools_used:
+    # Round 124: a novel exports ask answered in 4s with an
+    # unsourced category claim; a non-web tool had run, so the
+    # any-tool check passed. Figure/export/ban asks need a web
+    # tool this turn, not just any tool.
+    _web124 = {'web_search', 'read_webpage', 'browser_search',
+               'browser_open', 'browser_text'}
+    if tools_used and (_web124 & set(tools_used)):
+        return None
+    if tools_used and not re.search(
+            r'\b(current|latest|today|population|unemployment|'
+            r'weather|exports?|worth|revenue|how much|banned|'
+            r'ban on|open|browse|visit|look up)\b',
+            str(prompt or ''), re.I):
         return None
     if re.search(r'\b(cite|read this turn|how many|check|audit|count|'
                  r'research|current|latest|today|source|population|'
                  r'unemployment|weather|which .*not mentioned|'
                  r'open|browse|visit|look up|facebook|website|'
                  r'connector|connectors|ollama|connected|'
-                 r'requirements\.txt|readme)\b',
+                 r'requirements\.txt|readme|exports?|worth|'
+                 r'revenue|how much|banned|ban on)\b',
                  str(prompt or ''), re.I):
         return ('You answered the latest message without using any '
                 'tool, so nothing was checked this turn. Previous '
@@ -1168,6 +1181,25 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
                         '; keep searching for the newest release '
                         'or say the current figure is unverified)')
                     break
+    # Round 124: "Open Wellington Zoo, then colour/budget"
+    # shipped "Opening Wellington Zoo now" with no page
+    # substance. A browse part must carry evidence from the
+    # page opened this turn: its title or URL, not a preamble.
+    if re.search(r'\b(open|browse|visit)\b', text):
+        _titles124 = []
+        for _tt in (tool_texts or []):
+            _tm124 = re.search(r'(?im)^title:\s*(.+)$',
+                               str(_tt or ''))
+            if _tm124:
+                _titles124.append(_tm124.group(1).strip())
+        if not _titles124 or not any(
+                t.lower() in out for t in _titles124):
+            if 'http' not in out:
+                _miss120.append(
+                    'the opened page itself (state the page '
+                    'title and one real highlight from the '
+                    'page you opened this turn, not just '
+                    'that it is opening)')
     if _miss120:
         return ('Missing part: your reply dropped '
                 + ', '.join(_miss120)
@@ -3599,12 +3631,23 @@ class Agent(MemoryMixin, SpawnMixin):
                 'One search per figure, query carrying the '
                 'current year and the official publisher where '
                 'one exists; read the newest dated result '
-                'first, not the first result. '
+                'first, not the first result. For NZ '
+                'official figures go straight to the '
+                'publisher (rbnz.govt.nz for the OCR, '
+                'stats.govt.nz for CPI and population) '
+                'with read_webpage or a site: search; '
+                'general snippets returning old or '
+                'overseas results are not evidence. '
                 'Cite the real source URL and date/period for '
                 'figures. Never invent a figure, date, '
                 'population, ban, file, edit, connection or '
                 'source. If proof is missing or search fails, '
-                'say unverified plainly instead of guessing. A '
+                'say unverified plainly instead of guessing. '
+                'Unverified is only for external facts needing '
+                'a source; guest profile facts (name, colour, '
+                'budget, product) are known from the profile '
+                'below, state them plainly, never call them '
+                'unverified. A '
                 'false premise gets corrected only with '
                 'specifics sourced this turn.\n'
                 'BROWSER: read_webpage opens a real public site '
@@ -4159,7 +4202,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # proof-gate retries also stop instead of stacking full
         # model rounds into a timeout/cut-out.
         _turn_started120 = time.monotonic()
-        _deadline120 = 170 if getattr(self, 'guest', False) else 600
+        _deadline120 = 100 if getattr(self, 'guest', False) else 600  # round 124: degraded search must not burn minutes
         _deadline_noted120 = False
         def _past_deadline120():
             return (time.monotonic() - _turn_started120
@@ -4875,14 +4918,21 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                       'result URLs now, then answer '
                                       'citing them. Snippets alone are '
                                       'not verified.')
-                        elif (_research_calls > 8
+                        elif (_research_calls > (6 if getattr(
+                                self, 'guest', False) else 8)
                                 and name in ('web_search', 'browser_search',
                                              'read_webpage', 'browser_text',
                                              'browser_open', 'browser_reader')):
+                            # Round 124: novel guest figure burned
+                            # 100s across source calls. Guests get
+                            # a tighter research budget and force
+                            # final on first block; honest
+                            # unverified beats a two-minute turn.
                             _budget_blocks += 1
-                            if _budget_blocks >= 2:
+                            if _budget_blocks >= (1 if getattr(
+                                    self, 'guest', False) else 2):
                                 _force_final = True
-                            result = ('Research budget reached (8 source calls '
+                            result = ('Research budget reached (source calls '
                                       'this turn). Stop searching. Answer now '
                                       'from the sources already read, as tidy '
                                       'numbered items, citing at least two '
