@@ -1352,6 +1352,67 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
                     'newest release or say the latest figure is '
                     'unverified, never call an old quarter latest)')
                 break
+    # Round 132: OCR 2.85% / CPI 3.0% q/q shipped wrong;
+    # numbers existed somewhere in snippets, never tied to
+    # the indicator in a source read. An OCR/CPI percent must
+    # co-occur with its indicator in tool evidence, and CPI
+    # latest means the annual figure, not q/q alone.
+    for _lab132, _pat132, _kw132 in (
+            ('OCR', r'official cash rate|\bocr\b',
+             r'official cash rate|\bocr\b'),
+            ('CPI', r'\bcpi\b|consumers price',
+             r'\bcpi\b|consumers price|inflation')):
+        if not re.search(_pat132, text):
+            continue
+        for _sent132 in re.split(r'\n|(?<=\.)\s+(?=[A-Z0-9])', str(reply or '')):
+            if not re.search(_pat132, _sent132, re.I):
+                continue
+            _pm132 = re.search(r'(\d+(?:\.\d+)?)\s*%', _sent132)
+            if not _pm132 or 'unverified' in _sent132.lower():
+                continue
+            _val132 = _pm132.group(1)
+            _ev132 = ' '.join(str(t or '') for t in (tool_texts or []))
+            import datetime as _dt132
+            _yr132 = str(_dt132.date.today().year)
+            _tied132 = any(
+                re.search(_kw132, _chunk132, re.I)
+                and re.search(re.escape(_val132) + r'\s*(%|percent)',
+                              _chunk132, re.I)
+                and (_yr132 in _chunk132 or re.search(
+                    r'current|latest|raised|held|unchanged|'
+                    r'decision|annual', _chunk132, re.I))
+                for _chunk132 in re.split(r'\n|(?<=\.)\s+(?=[A-Z0-9])', _ev132))
+            # Reply date/period must itself be in evidence:
+            # OCR 3.9% shipped with an invented 16 Dec date.
+            for _dm132 in re.findall(
+                    r'\b\d{1,2} (?:January|February|March|April|'
+                    r'May|June|July|August|September|October|'
+                    r'November|December) 20\d\d\b', _sent132):
+                if _dm132.lower() not in _ev132.lower():
+                    _miss120.append(
+                        'the ' + _lab132 + ' figure with a date '
+                        'from a source read this turn (the date '
+                        + _dm132 + ' is not in evidence; read '
+                        'the newest release and cite its real '
+                        'date, or say unverified)')
+            if not _tied132:
+                _miss120.append(
+                    'the ' + _lab132 + ' figure tied to its '
+                    'indicator in a source read this turn (the '
+                    + _val132 + '% shipped is not in evidence '
+                    'beside ' + _lab132 + '; read the publisher '
+                    'or a reputable secondary carrying it, or '
+                    'say that figure is unverified)')
+            if _lab132 == 'CPI' and re.search(
+                    r'q/q|quarterly|quarter-on-quarter',
+                    _sent132, re.I) and not re.search(
+                    r'annual|year', _sent132, re.I):
+                _miss120.append(
+                    'the latest CPI annual figure (a q/q '
+                    'figure alone is not the latest CPI; '
+                    'state the annual increase with period '
+                    'and source, or say unverified)')
+            break
     # Round 124: "Open Wellington Zoo, then colour/budget"
     # shipped "Opening Wellington Zoo now" with no page
     # substance. A browse part must carry evidence from the
@@ -1381,6 +1442,22 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
             - _title127 - {
                 'https', 'source', 'colour', 'budget',
                 'stated', 'product', 'opening', 'opened'}
+        # Round 132: Zealandia opened a US jewellery store,
+        # reply admitted it was not the Wellington sanctuary
+        # and stopped. Admitting the wrong entity is not a
+        # browse answer: search NZ and open the correct site.
+        if re.search(r"not the [a-z ]{0,50}(sanctuary|museum|"
+                     r"zoo|gallery|gardens|in wellington|"
+                     r"in new zealand)|wrong (site|place|"
+                     r"entity)|different (place|site|"
+                     r"organisation|organization)", out):
+            _miss120.append(
+                'the correct NZ site itself (the page opened '
+                'was the wrong entity: web_search the named '
+                'place with New Zealand, read_webpage its '
+                'real homepage, state its title and one real '
+                'highlight; never stop at admitting the '
+                'mismatch)')
         if not _titles124 or len(_subst127) < 2:
             _miss120.append(
                 'the opened page itself (call read_webpage '
@@ -3942,13 +4019,23 @@ class Agent(MemoryMixin, SpawnMixin):
                 'budget, product) are known from the profile '
                 'below, state them plainly, never call them '
                 'unverified. A '
+                'Novel figure: search once, read the best '
+                'official or relevant source; if no figure '
+                'is there, say unverified naming the check, '
+                'do not tour publishers, and state specifics '
+                'only from pages read this turn. A '
                 'false premise gets corrected only with '
                 'specifics sourced this turn.\n'
                 'BROWSER: read_webpage opens a real public site '
                 'in the guest Evo Browser panel; web_search '
                 'searches. Opening a named site means '
                 'read_webpage on its real homepage this turn. '
-                'Never deny having a browser. Never claim a '
+                'Named NZ places: verify the opened page is '
+                'the NZ entity asked for; if wrong entity '
+                'or country, search with New Zealand and '
+                'open the correct homepage, never stop at '
+                'the mismatch. Never deny having a browser. '
+                'Never claim a '
                 'place is open now or closed now unless the '
                 'page evidence states current status; quote '
                 'its hours and highlights instead, page '
@@ -4082,7 +4169,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 'to guests and must never be chosen. Opening a named '
                 'public site (Facebook, RNZ, a museum) means '
                 'read_webpage on its real homepage this turn, then '
-                'answer from the page; never deny having a browser. '
+                'answer from the page; verify it is the NZ '
+                'entity asked for, if wrong search with '
+                'New Zealand and open the correct homepage; '
+                'never deny having a browser. '
                 'Your guest browser is public-HTTPS only: localhost, '
                 'file://, tailnet (.ts.net), .local and private '
                 'addresses are blocked by the route guard, and you '
@@ -4512,6 +4602,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _continue_retries = 0
         _clarify_retries = 0
         _missing_retries = 0
+        _stale_retries132 = 0
         _part_retries120 = 0
         _seen_urls127 = {_norm_url127(u) for u in re.findall(
             r'https?://[^\s)\]]+', str(prompt or ''))}
@@ -4861,12 +4952,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                          for m in self.messages[:start]
                          if m.get('role') == 'assistant'],
                         tools_used=_tools_used)
-                    if _retry and _missing_retries < 3 and not _past_deadline120():
-                        _missing_retries += 1
+                    if _retry and _stale_retries132 < 2 and not _past_deadline120():
+                        _stale_retries132 += 1
                         if self.messages and self.messages[-1] is message:
                             self.messages.pop()
                         self.messages.append({'role': 'user',
-                                              'content': _retry})
+                                              'content': _retry + ' Answer every part in asked order; profile facts (colour, budget, product) state plainly, external figure unverified if no source read.'})
                         continue
                     if _retry:
                         # Retries exhausted and the reply still
@@ -4876,11 +4967,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         # plainly against the latest question.
                         final = ('I could not verify that from '
                                  'live sources this turn, so I '
-                                 'will not guess. Latest question: '
-                                 + re.sub(
-                                     r'^\[Web quiet mode:[^\]]*\]'
-                                     r'\s*', '',
-                                     str(prompt))[:200])
+                                 'will not guess.')
                         self.messages[-1] = {'role': 'assistant',
                                              'content': final}
                         self.emit('final', final)
@@ -5292,8 +5379,19 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                       'result URLs now, then answer '
                                       'citing them. Snippets alone are '
                                       'not verified.')
-                        elif (_research_calls > (5 if getattr(
-                                self, 'guest', False) else 8)
+                        elif (_research_calls > (
+                                # Round 132: single novel-figure
+                                # (exports) guest asks toured
+                                # publishers for 78s; cap source
+                                # calls at 3, OCR/CPI compounds
+                                # keep 5 for secondary sources.
+                                3 if getattr(self, 'guest', False)
+                                and re.search(r'exports?|worth',
+                                              str(prompt), re.I)
+                                and not re.search(
+                                    r'\b(OCR|CPI)\b', str(prompt))
+                                else 5 if getattr(
+                                    self, 'guest', False) else 8)
                                 and name in ('web_search', 'browser_search',
                                              'read_webpage', 'browser_text',
                                              'browser_open', 'browser_reader')):
