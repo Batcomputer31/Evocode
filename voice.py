@@ -109,7 +109,7 @@ CLONE_DIR = VOICE_DIR / 'clones' / 'evo'
 # clip in CLONE_DIR and is the default; Kokoro George is the fallback if
 # Qwen, llama-tts, or the reference is unavailable. Piper stays last resort.
 VOICE_CATALOG = {
-    'qwen': ('qwen:clone', 'Real cloned male voice (Qwen3-TTS, Kokoro fallback)'),
+    'qwen': ('qwen:clone', 'Evo cloned voice'),
     'emma': ('kokoro:bf_emma', 'British female, natural and professional (Kokoro)'),
     'heart': ('kokoro:af_heart', 'American female, most natural (Kokoro)'),
     'george': ('kokoro:bm_george', 'British male, natural (Kokoro)'),

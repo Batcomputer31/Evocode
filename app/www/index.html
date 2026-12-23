@@ -924,17 +924,13 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
     <input class="field" type="password" id="password" placeholder="Password"
            aria-label="Password" autocomplete="current-password" autofocus>
     <button class="primary" id="login-btn" type="submit">Sign in</button>
-    <div class="signin-divider" aria-hidden="true">GUEST</div>
     <input class="field guest-field" type="password" id="guest-code" placeholder="Guest code"
            aria-label="Guest code" autocomplete="off" autocapitalize="characters" spellcheck="false">
     <div id="gueststate" role="status"></div>
-    <button class="primary" id="guest-btn" type="button">Continue as guest</button>
-    <div class="signin-hint">Paste your one-time guest code, then tap Continue.</div>
     <input type="hidden" id="base" value="">
     <input type="hidden" id="token" value="">
     <button id="save-connection" type="button" hidden></button>
   </form>
-  <a class="signin-download" href="/download">Download app</a>
 </section>
 
 <!-- After login: normal chat interface -->
@@ -990,7 +986,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
       <div class="composer-wrap">
         <div id="attach-tray" aria-label="Attachments"></div>
         <div class="composer" id="composer">
-          <button class="plus-btn" id="plus" type="button" aria-label="File, picture or camera" aria-haspopup="menu" aria-expanded="false" title="File, picture, camera">+</button>
+          <button class="plus-btn" id="plus" type="button" aria-label="File, picture, camera or model" aria-haspopup="menu" aria-expanded="false" title="File, picture, camera, model">+</button>
           <textarea id="prompt" rows="1" placeholder="Ask…" autocomplete="off"></textarea>
           <button class="voice-cancel" id="voice-cancel" type="button" aria-label="Cancel voice" title="Cancel">✕</button>
           <button class="voice-send" id="voice-send" type="button" aria-label="Send voice message">Send</button>
@@ -1004,7 +1000,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
               <ellipse cx="12" cy="33.4" rx="6.4" ry="1.7" fill="#c9a227" stroke="#9a7a24"/>
             </svg>
           </button>
-          <div class="plus-menu" id="plus-menu" role="menu" aria-label="File, picture or camera">
+          <div class="plus-menu" id="plus-menu" role="menu" aria-label="File, picture, camera or model">
             <button class="plus-item" id="attach" type="button" role="menuitem">
               <svg class="ico" viewBox="0 0 24 24"><path d="m20 12.5-8.2 8.2a5.5 5.5 0 0 1-7.8-7.8L12 5a3.7 3.7 0 0 1 5.2 5.2l-7.7 7.7a1.8 1.8 0 0 1-2.6-2.6L14 8.2"/></svg>File
             </button>
@@ -1013,6 +1009,9 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
             </button>
             <button class="plus-item" id="camera-btn" type="button" role="menuitem">
               <svg class="ico" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg>Camera
+            </button>
+            <button class="plus-item" id="model-btn" type="button" role="menuitem">
+              <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>Model
             </button>
           </div>
         </div>
@@ -1159,9 +1158,9 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
           <div class="range-row"><span>Speed</span><input id="set-speed" type="range" min="0.5" max="2" step="0.05"><output id="speed-out">1.00</output></div>
           <div class="row"><button class="btn small" id="voice-sample" type="button">Play</button></div>
         </div>
-        <div class="card setting"><label for="set-model">Model</label>
+        <div class="card setting"><label for="set-model">Evo model</label>
           
-          <input class="field" id="set-model" type="text" autocomplete="off" placeholder="evo">
+          <input class="field" id="set-model" type="text" autocomplete="off" placeholder="Evo">
           
         </div>
         <div class="card setting"><label>Output</label>
@@ -1245,6 +1244,15 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
       <button class="btn green" id="preview-ask" type="button">Ask about this file</button>
       <button class="btn" id="preview-copy" type="button">Copy</button>
     </div>
+  </div>
+</div>
+
+<div class="modal" id="model-modal" hidden role="dialog" aria-modal="true" aria-label="Evo model">
+  <div class="modal-card">
+    <div class="modal-head"><strong>Evo model</strong>
+      <button class="icon-btn" id="model-close" type="button" aria-label="Close">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="modal-body"><div id="model-body">Checking…</div></div>
   </div>
 </div>
 
@@ -1575,7 +1583,7 @@ function autoKey(v) { let h = 2166136261;
   return v.length + ':' + (h >>> 0); }
 function setLoginBusy(on, label='Sign in') {
   loginBusy = on;
-  for (const id of ['password','guest-code','login-btn','guest-btn'])
+  for (const id of ['password','guest-code','login-btn'])
     $(id).disabled = on;
   $('login-btn').textContent = on ? 'Signing in' : 'Sign in';
   if (on) { const el = $('loginstate');
@@ -1637,7 +1645,6 @@ for (const [kind, id] of [['owner','password'], ['guest','guest-code']]) {
 $('guest-code').addEventListener('keydown', e => {
   if (e.key === 'Enter') { e.preventDefault(); guestLogin(); }
 });
-$('guest-btn').addEventListener('click', () => guestLogin());
 $('login-form').addEventListener('submit', e => {
   e.preventDefault(); ownerLogin();
 });
@@ -1648,7 +1655,7 @@ $('save-connection').onclick = () => {
 };
 $('logout').onclick = async () => {
   try { await api('/logout', {method:'POST', body:'{}'}); } catch {}
-  showSignin('Signed out.');
+  showSignin('');
 };
 
 /* ---------- views ---------- */
@@ -2297,10 +2304,10 @@ async function refreshDashboard(note=true) {
     renderFiles();
     const open = dashboard.counts?.open_tasks || 0;
     $('task-count').hidden = !open; $('task-count').textContent = open;
-    $('side-status').textContent = 'Model ' + (settings.model || 'evo') +
+    $('side-status').textContent = 'Evo' +
       (settings.quiet ? ' · quiet' : ' · verbose');
     $('login-pill').textContent = userRole === 'guest' ? 'Guest'
-      : 'Signed in · ' + (settings.voice || 'alan') + ' voice';
+      : 'Signed in';
     if (userRole === 'owner') refreshGuestInvites();
   } catch (e) {
     if (note) toast('Dashboard: ' + e.message);
@@ -2623,6 +2630,51 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') setPlusMenu(false);
 });
+$('model-close').onclick = () => $('model-modal').hidden = true;
+$('model-btn').onclick = async () => {
+  $('model-modal').hidden = false;
+  const body = $('model-body'); body.textContent = 'Checking…';
+  try {
+    const d = await api('/models-info');
+    const rows = [];
+    rows.push('<p><strong>Current: Evo</strong> — running locally, customised by Bat.</p>');
+    if ((d.server_models || []).length) {
+      rows.push('<p>Loaded and selectable' + (d.can_select ? '' : ' (owner only)') + ':</p>');
+      d.server_models.forEach((m, i) => {
+        const label = i === 0 ? 'Evo' : 'Evo ' + (i + 1);
+        rows.push(d.can_select
+          ? '<p><button class="btn small green model-pick" type="button" data-model="' + esc(m) + '">Use ' + label + '</button></p>'
+          : '<p>' + label + '</p>');
+      });
+    } else {
+      rows.push('<p>No selectable model reported by the Evo model server right now.</p>');
+    }
+    (d.local_gguf || []).forEach(g => {
+      rows.push('<p>' + esc(g.name) + ' · ' + esc(g.size_gb) + ' GB</p>');
+    });
+    if (d.ollama) {
+      rows.push('<p>Ollama: ' + (d.ollama.running
+        ? 'running here, models: ' + esc((d.ollama.models || []).join(', ') || 'none pulled')
+        : (d.ollama.installed ? 'installed here, not running' : 'not installed here'))
+        + '. Evo brain stays as-is unless Bat switches it.</p>');
+    }
+    rows.push('<p>' + esc(d.note || '') + '</p>');
+    if (!d.can_select)
+      rows.push('<p>Guests cannot change the owner model. Bringing your own model endpoint is not wired yet.</p>');
+    body.innerHTML = rows.join('');
+    body.querySelectorAll('.model-pick').forEach(b => {
+      b.onclick = async () => {
+        b.disabled = true;
+        try {
+          await api('/model-select', {method:'POST',
+            body: JSON.stringify({model: b.dataset.model})});
+          toast('Evo model applies from your next message');
+          $('model-modal').hidden = true;
+        } catch (e) { toast(e.message); b.disabled = false; }
+      };
+    });
+  } catch (e) { body.textContent = 'Error: ' + e.message; }
+};
 $('photos-input').addEventListener('change', async e => {
   const files = [...e.target.files]; e.target.value = '';
   if (files.length) await addAttachments(files);
@@ -2912,7 +2964,10 @@ function applySettings() {
   voice.innerHTML = '';
   for (const v of settings.voices || []) {
     const o = document.createElement('option');
-    o.value = v.name; o.textContent = `${v.name} — ${v.label}`;
+    o.value = v.name;
+    const disp = v.name === 'qwen' ? 'Evo voice' : v.name;
+    const lab = String(v.label || '').replace(/Qwen[^,)]*/g, 'Evo');
+    o.textContent = `${disp} — ${lab}`;
     voice.appendChild(o);
   }
   if (settings.voice) voice.value = settings.voice;
@@ -3744,8 +3799,9 @@ main{position:relative}
 /* guest-loop visual fix: stars stay behind opaque controls, even spacing */
 body:before,body:after{opacity:.5}
 #signin:before{opacity:.45}
-.signin-banner{top:31%!important}
-.signin-bottom{top:auto!important;bottom:max(64px,env(safe-area-inset-bottom))!important;max-height:calc(100dvh - 180px);overflow-y:auto;gap:12px!important;padding:16px!important;
+.signin-banner{top:19%!important}
+#loginstate:empty,#gueststate:empty{display:none}
+.signin-bottom{top:auto!important;bottom:max(28px,env(safe-area-inset-bottom))!important;max-height:calc(100dvh - 180px);overflow-y:auto;gap:12px!important;padding:16px!important;
   background:rgba(0,0,0,.88);border:1px solid color-mix(in srgb,var(--gold) 45%,transparent);
   border-radius:16px;box-shadow:0 18px 44px rgba(0,0,0,.55)}
 .signin-bottom .field,.signin-bottom .primary{background:#04120b!important}

@@ -322,6 +322,65 @@ CONNECTOR_CATALOG = {
         'endpoints': {'me': ('GET', '/me'),
                       'accounts': ('GET', '/me/accounts'),
                       'media': ('GET', '/{ig_id}/media')}},
+    # AI connectors (round 110, Bat): real API-token services,
+    # read-only models action proves the key live. A consumer
+    # subscription is not an API key; labels say so. Copilot has
+    # no single public API key (Azure/GitHub/M365 are separate
+    # doors), so it stays honest coming, never fake-connected.
+    'claude': {
+        'base_url': 'https://api.anthropic.com/v1', 'auth': 'token',
+        'scopes': ['models (Anthropic API key)'],
+        'auth_url': 'https://console.anthropic.com/settings/keys',
+        'note': ('Paste your own Anthropic API key. A Claude '
+                 'subscription login is not an API key.'),
+        'endpoints': {'models': ('GET', '/models')}},
+    'chatgpt': {
+        'base_url': 'https://api.openai.com/v1', 'auth': 'token',
+        'scopes': ['models (OpenAI API key)'],
+        'auth_url': 'https://platform.openai.com/api-keys',
+        'note': ('Paste your own OpenAI API key. A ChatGPT '
+                 'subscription login is not an API key.'),
+        'endpoints': {'models': ('GET', '/models')}},
+    'perplexity': {
+        'base_url': 'https://api.perplexity.ai/orchestrator/v1',
+        'auth': 'token',
+        'scopes': ['models (Perplexity API key)'],
+        'auth_url': 'https://www.perplexity.ai/settings/api',
+        'note': 'Paste your own Perplexity API key.',
+        'endpoints': {'models': ('GET', '/models')}},
+    'gemini': {
+        'base_url': 'https://generativelanguage.googleapis.com/v1beta',
+        'auth': 'token',
+        'scopes': ['models (Gemini API key)'],
+        'auth_url': 'https://aistudio.google.com/apikey',
+        'note': ('Paste your own Gemini API key from AI '
+                 'Studio.'),
+        'endpoints': {'models': ('GET', '/models')}},
+    'grok': {
+        'base_url': 'https://api.x.ai/v1', 'auth': 'token',
+        'scopes': ['models (xAI API key)'],
+        'auth_url': 'https://console.x.ai/',
+        'note': 'Paste your own xAI API key.',
+        'endpoints': {'models': ('GET', '/models')}},
+    'copilot': {
+        'base_url': '', 'auth': 'coming',
+        'scopes': ['no single public Copilot API key'],
+        'auth_url': '',
+        'note': ('No single public Copilot API key exists: '
+                 'Azure OpenAI, GitHub Copilot and Microsoft '
+                 '365 Copilot are separate doors with their '
+                 'own auth. Not fake-connected.'),
+        'endpoints': {}},
+    'ollama': {
+        'base_url': 'http://127.0.0.1:11434', 'auth': 'local',
+        'scopes': ['local models list (read-only)'],
+        'auth_url': '',
+        'note': ('Local Ollama on this machine, read-only '
+                 'model list. Evo brain stays on its own '
+                 'local model unless Bat switches it. '
+                 'Nothing downloads here.'),
+        'endpoints': {'models': ('GET', '/api/tags'),
+                      'version': ('GET', '/api/version')}},
     'threads': {'base_url': '', 'auth': 'coming', 'scopes': ['profile/posts'], 'auth_url': '', 'endpoints': {}},
     'whatsapp': {
         'base_url': 'https://graph.facebook.com/v21.0', 'auth': 'oauth2',
@@ -352,6 +411,13 @@ for _coming_name in ('yahoo_mail','icloud_mail','linkedin','x','tiktok','reddit'
 
 CONNECTOR_DISPLAY = {
     'muse': ('Muse', 'Mu', 'Pair Muse itself · read-only identity/status', 'Agent'),
+    'claude': ('Claude', 'Cl', 'Anthropic API key · models', 'AI'),
+    'chatgpt': ('ChatGPT', 'GPT', 'OpenAI API key · models', 'AI'),
+    'perplexity': ('Perplexity', 'Px', 'Perplexity API key · models', 'AI'),
+    'copilot': ('Copilot', 'Co', 'No single public API key', 'AI'),
+    'gemini': ('Gemini', 'Ge', 'Gemini API key · models', 'AI'),
+    'grok': ('Grok', 'Gr', 'xAI API key · models', 'AI'),
+    'ollama': ('Ollama', 'Ol', 'Local models on this machine', 'AI'),
     'gmail': ('Gmail', 'Mail', 'Read and search mail', 'Email'),
     'outlook': ('Outlook', 'O', 'Mail and calendar', 'Email'),
     'yahoo_mail': ('Yahoo Mail', 'Y!', 'Mail', 'Email'),
@@ -464,8 +530,13 @@ def connector_catalog_rows(guest=False, guest_connected=(), guest_verified=()):
                       'it through the browser only.'))
         elif coming:
             support, action, nxt = 'coming', 'Coming', 'Not built yet. No fake connect.'
-        elif name in ('cloudflare', 'huggingface'):
-            support, action, nxt = 'setup', 'Setup', f'Paste your own scoped {label} token below. Stored encrypted ' + ('in your guest sandbox only.' if guest else 'on EVO.') + ' Nothing connects without you.'
+        elif name in ('cloudflare', 'huggingface', 'claude',
+                      'chatgpt', 'perplexity', 'gemini', 'grok'):
+            support, action, nxt = 'setup', 'Setup', ((spec.get('note') + ' ') if spec.get('note') else '') + f'Paste your own {label} API key below. Verified live against its models list, stored encrypted ' + ('in your guest sandbox only, never the owner key.' if guest else 'on EVO.') + ' Nothing connects without you.'
+        elif name == 'ollama':
+            support, action, nxt = 'setup', 'Check local', (spec.get('note') or '') + ' Ask Evo for Ollama models; if Ollama is not running here it says so plainly.'
+        elif name == 'copilot':
+            support, action, nxt = 'coming', 'Coming', spec.get('note') or 'Not built yet. No fake connect.'
         elif name == 'canvas':
             support, action, nxt = 'coming', 'Coming', 'Not built yet: needs your Canvas instance address plus a token flow. No fake connect.'
         elif name == 'github':
@@ -491,7 +562,7 @@ def connector_catalog_rows(guest=False, guest_connected=(), guest_verified=()):
                      'legacy_name': legacy_name,
                      'action': action, 'next': nxt, 'category': category, 'auth': spec.get('auth', ''),
                      'note': spec.get('note', ''),
-                     'token_paste': bool(spec.get('endpoints')) and name != 'muse',
+                     'token_paste': bool(spec.get('endpoints')) and name not in ('muse', 'ollama'),
                      'pairing': name == 'muse',
                      'browser_signup': name in _BROWSER_SESSION_SERVICES or name in ('cloudflare','huggingface'),
                      'extra_field': ('phone_number_id'
@@ -775,6 +846,24 @@ def _guest_tokens_from_workspace(workspace):
     except Exception:
         return {}
 
+def guest_connector_state(workspace):
+    """(connected, verified) service names in a guest sandbox.
+    Names only, never token values."""
+    try:
+        from cryptography.fernet import Fernet
+        ws = Path(workspace)
+        raw = json.loads(Fernet((ws / '.connector-key').read_bytes())
+                         .decrypt((ws / '.connectors.enc').read_bytes()))
+        connected = {str(k).lower() for k, v in (raw or {}).items()
+                     if v}
+        verified = {str(k).lower() for k, v in (raw or {}).items()
+                    if isinstance(v, dict)
+                    and v.get('verified') is True}
+        return connected, verified
+    except Exception:
+        return set(), set()
+
+
 def _guest_connector_extra(workspace, service):
     try:
         from cryptography.fernet import Fernet
@@ -849,6 +938,16 @@ def _format_connector_result(service, action, payload):
         for i, f in enumerate(items[:30], 1):
             lines.append(f"{i}. {f.get('name') or f.get('id')}")
         return '\n'.join(lines)
+    if action == 'models' and isinstance(data, dict):
+        items = data.get('data') or data.get('models') or []
+        names = [str((it or {}).get('id') or (it or {}).get('name')
+                     or '?') for it in items[:40]
+                 if isinstance(it, dict)]
+        label = CONNECTOR_DISPLAY.get(service, (service,))[0]
+        return (f'{label} models ({len(items)}):\n'
+                + '\n'.join(f'{i}. {n}' for i, n in
+                             enumerate(names, 1))
+                if names else f'{label} models: none listed.')
     return json.dumps(data, indent=2)[:8000]
 
 def connector_api_call(service, action, args=None, workspace=None, guest=False):
@@ -888,6 +987,20 @@ def connector_api_call(service, action, args=None, workspace=None, guest=False):
                 '4. External Muse account/mail: not claimed; this is a local Evo pairing.')
     if method.upper() != 'GET':
         return 'ERROR: connector_api is read-only (GET endpoints only).'
+    if service == 'ollama':
+        # Local only, no key, model names only. Evo brain does
+        # not switch to Ollama from a connector call.
+        _ourl = spec['base_url'].rstrip('/') + path
+        _ores = _http_call('GET', _ourl, None,
+                           {'Accept': 'application/json'},
+                           timeout=4)
+        _ohead, _, _obody = _ores.partition('\n')
+        if not _ohead.startswith('HTTP 2'):
+            return ('Ollama is not running on this machine '
+                    'right now, so no local Ollama models '
+                    'are listed. Evo brain stays on its own '
+                    'local model.')
+        return _format_connector_result(service, action, _obody)
     if guest:
         token = _guest_tokens_from_workspace(workspace).get(service)
         if not token:
@@ -933,9 +1046,15 @@ def connector_api_call(service, action, args=None, workspace=None, guest=False):
         query.setdefault('limit', '30')
     if query:
         url += '?' + urllib.parse.urlencode(query)
-    result = _http_call('GET', url, None,
-                        {'Authorization': 'Bearer ' + str(token),
-                         'Accept': 'application/json'})
+    _headers = {'Accept': 'application/json'}
+    if service == 'claude':
+        _headers['x-api-key'] = str(token)
+        _headers['anthropic-version'] = '2023-06-01'
+    elif service == 'gemini':
+        _headers['x-goog-api-key'] = str(token)
+    else:
+        _headers['Authorization'] = 'Bearer ' + str(token)
+    result = _http_call('GET', url, None, _headers)
     head, _, body = result.partition('\n')
     if not head.startswith('HTTP 2'):
         return _redact(head + '\n' + body[:1000])
@@ -961,6 +1080,13 @@ _VERIFY_ENDPOINTS = {
     'whatsapp': ('https://graph.facebook.com/v21.0/{phone_number_id}'
                  '?fields=verified_name,display_phone_number,quality_rating',
                  'Bearer'),
+    'claude': ('https://api.anthropic.com/v1/models', 'x-api-key'),
+    'chatgpt': ('https://api.openai.com/v1/models', 'Bearer'),
+    'perplexity': ('https://api.perplexity.ai/orchestrator/v1/models',
+                   'Bearer'),
+    'gemini': ('https://generativelanguage.googleapis.com/v1beta/models',
+               'x-goog-api-key'),
+    'grok': ('https://api.x.ai/v1/models', 'Bearer'),
 }
 
 def verify_connector_token(name, token, extra=None):
@@ -983,9 +1109,16 @@ def verify_connector_token(name, token, extra=None):
             return False, ('WhatsApp needs the Phone Number ID as well '
                            'as the Business Cloud API token')
         url = url.replace('{phone_number_id}', phone_id)
-    req = urllib.request.Request(url, headers={
-        'Authorization': f'{scheme} {token}', 'Accept': 'application/json',
-        'User-Agent': 'evocode-connector-verify'})
+    _vh = {'Accept': 'application/json',
+           'User-Agent': 'evocode-connector-verify'}
+    if scheme == 'x-api-key':
+        _vh['x-api-key'] = str(token)
+        _vh['anthropic-version'] = '2023-06-01'
+    elif scheme == 'x-goog-api-key':
+        _vh['x-goog-api-key'] = str(token)
+    else:
+        _vh['Authorization'] = f'{scheme} {token}'
+    req = urllib.request.Request(url, headers=_vh)
     try:
         with _connector_opener.open(req, timeout=12) as r:
             return (200 <= r.status < 300), f'verified live (HTTP {r.status})'
@@ -1003,7 +1136,7 @@ def init_tools(tools_list):
     TOOLS = tools_list
     _connector_reg.register('connector_catalog', 'List the connectors catalog (every service, ready/setup/coming) and connection status.', {}, [], _connector_catalog)
     _connector_reg.register('connector_connect', 'Connect a catalog service by name: registers its tools if a token is stored, else prints the honest auth steps. Approval required.', {'name': 'Catalog name, e.g. github'}, ['name'], _connector_connect)
-    _connector_reg.register('connector_api', 'Read-only connected-service API: service + action (github user/repos/repo, gmail profile/messages/message, google_calendar calendars/events, google_drive files/file, facebook/messenger/instagram me, spotify me/playlists/tracks, youtube channels/subscriptions, whatsapp phone/templates, cloudflare accounts/zones, huggingface whoami/models, muse identity/status). Guests use only their own sandbox token; owner uses owner token. args_json for path/query params.', {'service': 'Catalog name, e.g. github', 'action': 'Endpoint action, e.g. repos', 'args_json': 'Optional JSON object of path/query params'}, ['service', 'action'], _connector_api)
+    _connector_reg.register('connector_api', 'Read-only connected-service API: service + action (github user/repos/repo, gmail profile/messages/message, google_calendar calendars/events, google_drive files/file, facebook/messenger/instagram me, spotify me/playlists/tracks, youtube channels/subscriptions, whatsapp phone/templates, cloudflare accounts/zones, huggingface whoami/models, claude/chatgpt/perplexity/gemini/grok models, ollama models/version, muse identity/status). Guests use only their own sandbox token; owner uses owner token. args_json for path/query params.', {'service': 'Catalog name, e.g. github', 'action': 'Endpoint action, e.g. repos', 'args_json': 'Optional JSON object of path/query params'}, ['service', 'action'], _connector_api)
     _connector_reg.register('connector_disconnect', 'Disconnect a catalog service: deletes its encrypted token and tools. Approval required.', {'name': 'Catalog name'}, ['name'], _connector_disconnect)
     for _cat_name in list(CONNECTOR_CATALOG):
         try:

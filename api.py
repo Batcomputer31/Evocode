@@ -1220,6 +1220,66 @@ def _upload(data, root_path=None):
             'note': 'Saved to quarantine — never executed automatically.'}
 
 
+
+def _models_info(role='owner'):
+    """Model picker facts, live: configured name, ids the model
+    server itself reports, GGUF files on disk. No key, no host
+    address, no download. Guests see the same honest picture but
+    cannot select (owner-only POST). Round 110, Bat plus-button
+    model idea: harness is OpenAI-compatible, llama.cpp router
+    mode (--models-dir) loads by name when enabled."""
+    import urllib.request
+    current = 'Evo'
+    server_models, server_ok = [], False
+    try:
+        import brain as _brain
+        base, _model, key = _brain.model_config()
+        req = urllib.request.Request(
+            base + '/models',
+            headers={'Authorization': 'Bearer ' + key}
+            if key else {})
+        with urllib.request.urlopen(req, timeout=4) as r:
+            data = json.loads(r.read() or b'{}')
+        server_models = [str(m.get('id')) for m in
+                         data.get('data', []) if m.get('id')]
+        server_ok = True
+    except Exception:
+        pass
+    local = []
+    models_dir = Path.home() / 'models'
+    if models_dir.is_dir():
+        for f in sorted(models_dir.glob('*.gguf')):
+            try:
+                local.append({'name': 'Evo model on disk',
+                              'size_gb': round(
+                                  f.stat().st_size / 1e9, 1)})
+            except OSError:
+                pass
+    ollama = {'installed': bool(__import__('shutil').which(
+        'ollama')), 'running': False, 'models': []}
+    try:
+        with urllib.request.urlopen(
+                'http://127.0.0.1:11434/api/tags',
+                timeout=2) as r:
+            _od = json.loads(r.read() or b'{}')
+        ollama['running'] = True
+        ollama['models'] = [str(m.get('name')) for m in
+                            _od.get('models', [])
+                            if m.get('name')]
+    except Exception:
+        pass
+    return {'current': current, 'server_models': server_models,
+            'ollama': ollama,
+            'server_ok': server_ok, 'local_gguf': local,
+            'can_select': role == 'owner',
+            'note': ('Same Evo harness, swap the model '
+                     'underneath. Selectable = reported by '
+                     'the Evo model server now. A model on '
+                     'disk loads via router mode or a '
+                     "restart on Bat's timing; nothing "
+                     'downloads here.')}
+
+
 def _update_settings(data):
     values = _settings()
     if 'quiet' in data:
@@ -1725,6 +1785,8 @@ def serve(agent_factory, port=8765, workspace=None):
             if not self._authed():
                 return self._send(401, {'error': 'unauthorized'})
             role, invite = self._role()
+            if path == '/models-info':
+                return self._send(200, _models_info(role))
             if path == '/guest-invites':
                 if role != 'owner':
                     return self._send(403, {'error': 'owner only'})
@@ -2305,6 +2367,24 @@ def serve(agent_factory, port=8765, workspace=None):
                         data, guest_workspace(invite) if role == 'guest' else None))
                 if self.path == '/settings':
                     return self._send(200, _update_settings(data))
+                if self.path == '/model-select':
+                    # Owner only: guests never reach here (not in
+                    # the guest POST allowlist). Only a model the
+                    # server reports can be selected, so a pick
+                    # can never point chat at an unloaded name.
+                    _want = str(data.get('model') or '').strip()
+                    _info = _models_info(role)
+                    if _want not in _info['server_models']:
+                        return self._send(400, {
+                            'error': 'model not reported by the '
+                                     'model server; not '
+                                     'selected',
+                            'server_models':
+                                _info['server_models']})
+                    _update_settings({'model': _want})
+                    return self._send(200, {
+                        'ok': True, 'current': _want,
+                        'applies': 'next message'})
                 if self.path == '/theme':
                     import onboarding as _onb_theme
                     colour = str(data.get('colour') or '').strip().lower()[:40]

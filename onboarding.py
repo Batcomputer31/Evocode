@@ -161,6 +161,81 @@ def _clean_name(text, limit=40):
     return text[:limit].strip()
 
 
+_WORD = r"[A-Za-zÀ-ÖØ-öø-ÿĀ-ſ'’-]+"
+_NAME_CAPTURE = (_WORD + r"(?:\s+(?!(?:call|and|make|please|"
+                 r"thanks|colour|color)\b)" + _WORD + r"){0,2}")
+
+
+def _parse_extras(text):
+    """Agent name / call-them / colour told in the same message.
+
+    Round 110: "I'm Sefina Tuilagi, call me Fina, call yourself
+    Talanoa and make my colour sunset coral" kept only the name
+    and then reprompted for the agent name the guest had just
+    given, shifting every later answer. Anything already told
+    in one message is taken in that message.
+    """
+    raw = str(text or '')
+    out = {}
+    m = re.search(r"(?<!you can )\bcall me\s+(" + _WORD + r")",
+                  raw, re.I)
+    if m:
+        out['call'] = m.group(1)
+    m = re.search(r"\b(?:call yourself|name yourself|your name is|"
+                  r"you can be|be called|go by|call you)\s+("
+                  + _NAME_CAPTURE + r")", raw, re.I)
+    if m:
+        out['agent'] = _clean_name(m.group(1))
+    m = re.search(r"\b(?:make (?:my )?(?:colou?r|theme)|"
+                  r"my colou?r is|colou?r is|theme is|make it)\s+"
+                  r"([A-Za-z][A-Za-z -]{2,40})", raw, re.I)
+    if m:
+        seg = re.sub(r"\s+(?:please|thanks|thank you)$", '',
+                     m.group(1).strip(' .!,'), flags=re.I)
+        seg = ' '.join(seg.split()[:3]).lower()
+        colour, hexv = pick_colour(seg)
+        if colour:
+            out['colour'] = colour
+            if hexv:
+                out['hex'] = hexv
+        elif seg and len(seg.split()) <= 3:
+            out['colour'] = seg
+    return out
+
+
+def _apply_extras(workspace, profile, extras, greeting=''):
+    """Store extras; return a reply if onboarding can advance
+    past the agent-name step, else None."""
+    if extras.get('agent'):
+        profile['agent_name'] = extras['agent']
+    if extras.get('colour'):
+        profile['theme_colour'] = extras['colour']
+        if extras.get('hex'):
+            profile['theme_hex'] = extras['hex']
+        elif extras['colour'] in THEME_COLOURS:
+            profile['theme_hex'] = THEME_COLOURS[extras['colour']]
+    agent = profile.get('agent_name')
+    colour = profile.get('theme_colour')
+    call = profile.get('call_them')
+    if agent and colour:
+        profile.pop('step', None)
+        profile['onboarded_at'] = time.strftime('%Y-%m-%dT%H:%M:%S%z')
+        save_profile(workspace, profile)
+        opener = (greeting + f"{agent} it is. I like it. "
+                  f"{colour.capitalize()} it is.")
+        return opener + "\n\n" + capabilities_text(agent)
+    if agent:
+        profile['step'] = 'colour'
+        save_profile(workspace, profile)
+        opener = greeting + f"{agent} it is. I like it."
+        if call and not greeting:
+            opener = f"{agent} it is. I like it, {call}."
+        return (opener + " One more thing — I'm green by default. "
+                "Don't like green? Let's go purple. Or gold, blue, "
+                "any colour you like. What colour would you like?")
+    return None
+
+
 def profile_path(workspace):
     return Path(workspace) / 'profile.json'
 
@@ -221,14 +296,33 @@ def handle_message(workspace, text):
     if step == 'intro':
         # They may already have told us: "Hi, I'm Wiremu" must not
         # earn a re-ask. Only an explicit name pattern counts.
-        m = re.search(r"(?:i'?m|i am|my name is|call me|this is)\s+"
-                      r"([A-Za-zÀ-ÖØ-öø-ÿĀ-ſ'’-]+"
-                      r"(?:\s+[A-Za-zÀ-ÖØ-öø-ÿĀ-ſ'’-]+){0,2})",
+        m = re.search(r"(?:i'?m|i am|my name is|call me|this is)\s+("
+                      + _NAME_CAPTURE + r")",
                       str(text or ''), re.I)
         if m and m.group(1).lower() not in _SKIP_WORDS:
+            extras = _parse_extras(text)
+            if extras.get('agent') or extras.get('colour'):
+                profile['user_name'] = m.group(1).strip(' .!,')
+                profile['call_them'] = (
+                    extras.get('call')
+                    or profile['user_name'].split()[0])
+                greeting = (f"Nice to meet you, "
+                            f"{profile['call_them']}. ")
+                reply = _apply_extras(workspace, profile, extras,
+                                      greeting)
+                if reply:
+                    return reply
+                profile['step'] = 'agent_name'
+                save_profile(workspace, profile)
+                return (greeting + "My name's Evo, but you can "
+                        "call me whatever you like. What would "
+                        "you like to call me?")
             profile['step'] = 'name'
             save_profile(workspace, profile)
-            return handle_message(workspace, m.group(1))
+            return handle_message(
+                workspace,
+                text if 'call me' in str(text or '').lower()
+                else m.group(1))
         # First message is often just their name in the visible
         # browser; swallowing it shifted name/agent/colour (r78).
         _first = ' '.join(str(text or '').strip(' .!').split())
@@ -268,15 +362,30 @@ def handle_message(workspace, text):
             r'([A-Za-zÀ-ÖØ-öø-ÿĀ-ſ\'’-]+'
             r'(?:\s+[A-Za-zÀ-ÖØ-öø-ÿĀ-ſ\'’-]+){0,2})\s*,\s*'
             r'call me\s+([A-Za-zÀ-ÖØ-öø-ÿĀ-ſ\'’-]+)', str(text or ''), re.I)
-        if not _call88 and ('?' in str(text or '') or len(
-                _clean_name(text).split()) > 3):
+        _extras = _parse_extras(text)
+        if not _call88 and not _extras.get('agent') and (
+                '?' in str(text or '') or len(
+                    _clean_name(text).split()) > 3):
             return INTRO_TEXT
         if _call88:
             name, call88 = _call88.group(1), _call88.group(2)
+        elif _extras.get('agent'):
+            _nm = re.search(r"(?:i'?m|i am|my name is|this is)\s+("
+                            + _NAME_CAPTURE + r")",
+                            str(text or ''), re.I)
+            name = _nm.group(1).strip(' .!,') if _nm else ''
+            call88 = _extras.get('call') or ''
         else:
             name, call88 = _clean_name(text), ''
         profile['user_name'] = name
         profile['call_them'] = call88 or (name.split()[0] if name else '')
+        if _extras.get('agent') or _extras.get('colour'):
+            greeting = (f"Nice to meet you, {profile['call_them']}. "
+                        if name else "Nice to meet you. ")
+            reply = _apply_extras(workspace, profile, _extras,
+                                  greeting)
+            if reply:
+                return reply
         profile['step'] = 'agent_name'
         save_profile(workspace, profile)
         if name:
@@ -300,13 +409,25 @@ def handle_message(workspace, text):
                 "whatever you like. What would you like to call me?")
 
     if step == 'agent_name':
-        if '?' in str(text or '') or len(
-                _clean_name(text).split()) > 3:
+        _extras = _parse_extras(text)
+        if not _extras.get('agent') and ',' in str(text or ''):
+            _head, _, _tail = str(text).partition(',')
+            _c, _h = pick_colour(_tail.strip().lower())
+            if _c and len(_clean_name(_head).split()) <= 3:
+                _extras['agent'] = _clean_name(_head)
+                _extras['colour'] = _c
+                if _h:
+                    _extras['hex'] = _h
+        if not _extras.get('agent') and ('?' in str(text or '')
+                or len(_clean_name(text).split()) > 3):
             return ("My name's Evo, but you can call me "
                     "whatever you like. What would you like "
                     "to call me?")
-        agent = _clean_name(text) or 'Evo'
+        agent = _extras.get('agent') or _clean_name(text) or 'Evo'
         profile['agent_name'] = agent
+        reply = _apply_extras(workspace, profile, _extras)
+        if reply:
+            return reply
         profile['step'] = 'colour'
         save_profile(workspace, profile)
         call = profile.get('call_them')

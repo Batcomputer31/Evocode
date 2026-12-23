@@ -302,7 +302,7 @@ def doctor(agent=None):
     try:
         import voice as _v
         if _v._voice_ready('qwen'):
-            voice.insert(0, 'qwen-tts clone')
+            voice.insert(0, 'Evo voice')
     except Exception:
         pass
     lines.append(f"{'✓' if voice else '–'} voice {', '.join(voice) or 'not installed'}"

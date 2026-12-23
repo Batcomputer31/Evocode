@@ -973,14 +973,17 @@ def gate_offline():
         _html2=(BASE/'website'/'index.html').read_text(encoding='utf-8')
         checks.append((all(x in _html2 for x in (
             'scheduleAuto', 'autoFailed',
-            'Continue as guest', 'gueststate', 'applyGuestIdentity',
+            'gueststate', 'applyGuestIdentity',
             'EVO-[0-9a-f]{8}-[A-Za-z0-9_-]{24}',
-            'top:58.5%', 'border-radius:6px}',
-            '.signin-download{position:absolute'))
-            and 'guest-btn' in _html2
-            and 'Guest sign in' not in _html2,
-            'sign-in auto-activates owner + guest code, guest button+hint, '
-            'no seeded greeting, identity/theme applied'))
+            'border-radius:6px}'))
+            and all(x not in _html2 for x in (
+                'Continue as guest', 'guest-btn', 'Download app',
+                '>GUEST<', 'Signed out', 'Guest sign in'))
+            and _html2.count('id="password"') == 1
+            and _html2.count('id="login-btn"') == 1
+            and _html2.count('id="guest-code"') == 1,
+            'homepage 3 blocks only (password, Sign in, guest '
+            'code auto-continues), no clutter, identity applied'))
     except Exception as _e:
         checks.append((False, f'auto sign-in smoke: {_e}'))
     try:
@@ -1749,8 +1752,7 @@ def gate_offline():
         _mods3 = len(list(_root3.glob('*.py')))
         checks.append((f'{_mods3} Python modules' in _block2
                        and f'{_loc3} total lines of Python' in _block2
-                       and ('Model served live' in _block2
-                            or 'Configured model alias' in _block2),
+                       and 'Evo model' in _block2,
                        'pressure: LOC/module/model facts computed live, '
                        'exact values in verified facts'))
         with _tf3.TemporaryDirectory() as _td4:

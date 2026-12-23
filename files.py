@@ -1,6 +1,8 @@
 """EVO file tools: ranged read, exact edit, search, quarantine, memory search."""
 import datetime
+import difflib
 import os
+import shutil
 import re
 import subprocess
 import zipfile
@@ -127,7 +129,16 @@ def edit_exact(agent, args):
     text = p.read_text(encoding='utf-8'); n = text.count(args['old'])
     if n != 1:
         raise ValueError('old text found %d times; it must appear exactly once. Include more surrounding lines.' % n)
-    return agent.execute('write_file', {'path': args['path'], 'content': text.replace(args['old'], args['new'])})
+    new_text = text.replace(args['old'], args['new'])
+    out = agent.execute('write_file', {'path': args['path'],
+                                       'content': new_text})
+    # Diff proof (round 110): an edit claim carries the exact
+    # changed lines, capped, so verification is not by memory.
+    diff = '\n'.join(difflib.unified_diff(
+        text.splitlines(), new_text.splitlines(),
+        fromfile=args['path'] + ' (before)',
+        tofile=args['path'] + ' (after)', lineterm='', n=2))
+    return str(out) + '\nDiff:\n' + diff[:2400]
 
 def search_in_files(agent, args):
     root = agent.path(args['root'])
@@ -159,7 +170,7 @@ def search_in_files(agent, args):
     for part in q.split('|'):
         if part.strip():
             queries |= _variants(part.strip())
-    skip, hits = {'.git', '__pycache__', 'node_modules', '.venv', 'venv', '.cache'}, []
+    skip, hits = {'.git', '__pycache__', 'node_modules', '.venv', 'venv', '.cache', 'browser-profile', '.browser-profile', 'guest-workspaces'}, []
     total = [0]
     class _Enough(Exception):
         pass
@@ -186,6 +197,36 @@ def search_in_files(agent, args):
         except (UnicodeDecodeError, OSError, _Enough):
             pass
         return _done()
+    # Homemade fast path (round 110): ripgrep when present,
+    # same variants/caps/skip rules; pure-Python walk stays the
+    # fallback so Evo needs no cloud coding dependency. Root is
+    # already agent.path-guarded (guest sandbox stays boxed).
+    _rg = shutil.which('rg')
+    if _rg:
+        try:
+            _pat = '|'.join(re.escape(v) for v in sorted(queries))
+            _cmd = [_rg, '--no-heading', '--line-number',
+                    '--ignore-case', '--max-filesize', '1M',
+                    '--glob', '!.git', '--glob', '!__pycache__',
+                    '--glob', '!node_modules', '--glob', '!.venv',
+                    '--glob', '!venv', '--glob', '!.cache',
+                    '-e', _pat, str(root)]
+            _proc = subprocess.Popen(
+                _cmd, stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL, text=True)
+            try:
+                for _line in _proc.stdout:
+                    _m = re.match(r'(.+?):(\d+):(.*)', _line.rstrip('\n'))
+                    if _m:
+                        _hit('%s:%s: %s' % (
+                            _m.group(1), _m.group(2),
+                            _m.group(3).strip()[:200]))
+            except _Enough:
+                _proc.kill()
+            _proc.wait(timeout=10)
+            return _done()
+        except Exception:
+            hits.clear(); total[0] = 0
     for cur, dirs, files in os.walk(root):
         agent.check()
         dirs[:] = [d for d in sorted(dirs) if d not in skip]
@@ -193,10 +234,22 @@ def search_in_files(agent, args):
             fp = Path(cur) / fname
             try:
                 if fp.is_symlink() or fp.stat().st_size > 1000000: continue
-                with fp.open(encoding='utf-8') as f:
-                    for i, line in enumerate(f, 1):
-                        if any(v in line.lower() for v in queries):
-                            _hit('%s:%d: %s' % (fp, i, line.strip()[:200]))
+                if fp.name in ('code-map.json', 'package-lock.json'):
+                    continue  # generated indexes, not source
+                # Bytes first (round 110): decode only files
+                # that actually match; whole-tree search was
+                # 3.8s decoding everything.
+                _data = fp.read_bytes()
+                if b'\x00' in _data[:8192]:
+                    continue
+                _low = _data.lower()
+                if not any(v.encode() in _low for v in queries):
+                    continue
+                for i, line in enumerate(
+                        _data.decode('utf-8', 'replace')
+                        .splitlines(), 1):
+                    if any(v in line.lower() for v in queries):
+                        _hit('%s:%d: %s' % (fp, i, line.strip()[:200]))
             except _Enough:
                 return _done()
             except (UnicodeDecodeError, OSError):

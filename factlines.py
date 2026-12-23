@@ -1042,7 +1042,7 @@ def voice_line(text):
         import voice as _v
         _cfg = _v._voice_config()
         _name = _cfg.get('voice', 'qwen')
-        _default = ('Qwen3-TTS clone (qwen, '
+        _default = ('Evo voice ('
                     + ('ready' if _v._voice_ready('qwen')
                        else 'not ready') + ')'
                     if _name == 'qwen' else _name)

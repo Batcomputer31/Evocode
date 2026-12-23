@@ -701,9 +701,10 @@ def _fact_composer():
     root = Path(__file__).resolve().parent
     html = (root / 'website' / 'index.html').read_text(
         encoding='utf-8', errors='replace')
-    if ('File, picture or camera' in html
+    if ('File, picture, camera or model' in html
             and 'Tap Send submits the transcript' in html):
-        return ('Composer: plus left opens File, Picture or Camera; '
+        return ('Composer: plus left opens File, Picture, Camera '
+                'or Model; '
                 'mic right, tap to talk, Send/Cancel appear while '
                 'recording.')
     return None
@@ -765,13 +766,17 @@ def _fact_model():
                 _hf = _m.group(1) if _m else ''
             except OSError:
                 pass
-            return (f'Model served live by llama.cpp: '
-                    f'{_hf or ids[0]} (served id {ids[0]}, alias '
-                    f'{_alias}, read from /models + launcher this '
-                    f'startup).')
+            # User-facing name is Evo (Bat, round 110): the
+            # base model/launcher detail stays in internal
+            # docs, never in chat or menu labels. No claim
+            # the weights were trained from scratch.
+            return ('Evo model served locally on this machine '
+                    '(customised Evo harness, memory, tools '
+                    'and lessons around it; read live this '
+                    'startup).')
     except Exception:
         pass
-    return f'Configured model alias: {_alias} (from environment).'
+    return 'Evo model configured locally (from environment).'
 
 
 # name, compute callable, source of truth
@@ -2245,14 +2250,40 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
         # four (kawakawa balm -> salve/$938.50/olive/Waitaha,
         # round 48), so extract exactly or fall through.
         _raw = ' '.join(str(prompt or '').split())
+        _verbs110 = (r'sell|make|bake|grow|build|roast|mill|'
+                     r'weave|carve|knit|sew|paint|craft|catch|'
+                     r'farm|harvest|distil|ferment|cure|pickle|'
+                     r'preserve|dry|smoke|press|bottle|brew|'
+                     r'produce')
+        # Two-verb statement ('I roast coffee beans and
+        # ferment kimchi for my stall') captured neither
+        # product (round 110): both verb+product pairs count.
+        _pairs110 = sorted(
+            [(m.start(), m.group(1).lower(),
+              m.group(2).strip()) for m in re.finditer(
+                r'\bI (' + _verbs110 + r')\s+'
+                r'([A-Za-z][A-Za-z \-]{1,40}?)'
+                r'(?=,|\.|;| and (?:my|I|' + _verbs110 + r')\b'
+                r'| budget| for (?:my|the|\$))', _raw, re.I)]
+            + [(m.start(), m.group(1).lower(),
+                m.group(2).strip()) for m in re.finditer(
+                r'\band (' + _verbs110 + r')\s+'
+                r'([A-Za-z][A-Za-z \-]{1,40}?)'
+                r'(?=,|\.|;| and (?:my|I|' + _verbs110 + r')\b'
+                r'| budget| for (?:my|the|\$))', _raw, re.I)])
         _prod = re.search(
-            r'\bI (?:sell|make|bake|grow|build|roast|mill|weave|carve|knit|sew|paint|craft|catch|farm|harvest|distil|ferment|cure|pickle|preserve|dry|smoke|press|bottle|brew|'
-            r'produce)\s+'
-            r'([A-Za-z][A-Za-z \-]{1,40}?)'
-            r'(?:,|\.| and my| and I have| and I| budget| for \$)',
-            _raw, re.I) or re.search(
             r'\bmy product is\s+([A-Za-z][A-Za-z \-]{1,40}?)'
             r'(?:,|\.| and I have| and my| budget)', _raw, re.I)
+        if len(_pairs110) > 1:
+            _prod_text = ' and '.join(
+                f'{v} {p}' for _s, v, p in _pairs110)
+        elif _pairs110:
+            _prod_text = _pairs110[0][2]
+        elif _prod:
+            _prod_text = _prod.group(1).strip()
+        else:
+            _prod_text = None
+        _prod = _prod_text
         _bud = re.search(
             r'(?:budget|spend)[^$\d]{0,20}'
             r'\$(\d{1,3}(?:,\d{3})*(?:\.\d{2})?|\d+(?:\.\d{2})?)',
@@ -2276,11 +2307,16 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
         # change that to $2,505' acked the old figure and
         # dropped the product (round 103): a correction
         # figure later in the message wins over all earlier.
-        _corr103 = list(re.finditer(
+        _corr103 = [m for m in re.finditer(
             r'\b(?:change that to|change it to|make it|'
-            r'actually|now)\b[^$]{0,20}'
+            r'actually|now)\b[^$]{0,30}'
             r'\$(\d{1,3}(?:,\d{3})*(?:\.\d{2})?'
-            r'|\d+(?:\.\d{2})?)', _raw, re.I))
+            r'|\d+(?:\.\d{2})?)', _raw, re.I)
+            # 'budget is $1,410 now, not $1,275' acked the
+            # negated old figure (round 110): a figure right
+            # after 'not' is the one being replaced.
+            if not re.search(r'\bnot\s*$',
+                             _raw[:m.start(1) - 1], re.I)]
         if _corr103:
             _bud_all = _corr103
         if _bud_all:
@@ -2301,7 +2337,7 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
                     r'how much)\b', text)):
             return ('Noted for this chat:\n'
                     '1. You make/sell: '
-                    + _prod.group(1).strip()
+                    + _prod_text
                     + '\n2. Budget: $' + _bud_group)
         if (_bud_group and '?' not in text and re.search(
                 r'\b(update|correction|changed|actually)\b', text)
@@ -2324,7 +2360,7 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
                          r'build|roast|brew|produce)|'
                          r'what i (?:sell|make|bake|grow|build|'
                          r'roast|brew|produce)|\bproduct\b',
-                 _prod.group(1).strip() if _prod else None),
+                 _prod_text),
                 ('budget', r'budget|spend',
                  '$' + _bud_group if _bud_group else None),
                 ('colour', r'colou?r', theme or None),
@@ -3828,14 +3864,60 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 r'\b((?:[a-z0-9-]+\.)+(?:co\.nz|govt\.nz|'
                 r'org\.nz|ac\.nz|nz|com|org|net))\b', text, re.I)
         _named101 = None
+        _known110 = None
         if not (m or _bare79):
+            # Named site = direct homepage in Evo Browser,
+            # search only when asked to search (Bat, round
+            # 110): 'Look up Facebook' ran a 40s research
+            # search instead of bringing Facebook itself.
+            _sites110 = {
+                'facebook': 'https://www.facebook.com/',
+                'rnz': 'https://www.rnz.co.nz/',
+                'te papa': 'https://www.tepapa.govt.nz/',
+                'tepapa': 'https://www.tepapa.govt.nz/',
+                'youtube': 'https://www.youtube.com/',
+                'instagram': 'https://www.instagram.com/',
+                'google': 'https://www.google.com/',
+                'wikipedia': 'https://en.wikipedia.org/',
+                'trade me': 'https://www.trademe.co.nz/',
+                'trademe': 'https://www.trademe.co.nz/',
+                'stuff': 'https://www.stuff.co.nz/',
+                'nz herald': 'https://www.nzherald.co.nz/',
+                'metservice': 'https://www.metservice.com/',
+                'air new zealand': 'https://www.airnewzealand.co.nz/',
+                'auckland zoo': 'https://www.aucklandzoo.co.nz/',
+                'wellington zoo': 'https://wellingtonzoo.com/',
+                'auckland museum': 'https://www.aucklandmuseum.com/',
+                'hamilton gardens': 'https://hamiltongardens.co.nz/',
+                'motat': 'https://www.motat.nz/',
+                'zealandia': 'https://www.visitzealandia.com/',
+                'orana wildlife park': 'https://www.oranawildlifepark.co.nz/',
+                'christchurch art gallery': 'https://christchurchartgallery.org.nz/',
+                'auckland art gallery': 'https://www.aucklandartgallery.com/',
+            }
+            _km110 = re.search(
+                r'\b(?:look up|open|read|visit|browse|go to|'
+                r'show me|bring up)\s+(?:the\s+)?('
+                + '|'.join(re.escape(k) for k in sorted(
+                    _sites110, key=len, reverse=True))
+                + r')\b\s*(?:website|web site|site|homepage|'
+                r'home page)?\s*'
+                r'(?:and\s+(?:tell|give|show)\s+me\s+'
+                r'(?:the\s+)?(?:page\s+)?title)?'
+                r'\s*[.!?]?$', text, re.I)
+            if _km110:
+                _known110 = _sites110[_km110.group(1).lower()]
             _named101 = re.search(
-                r'\b(?:open|read|visit|browse)\s+(?:the\s+)?'
+                r'\b(?:open|read|visit|browse|look up|go to|'
+                r'show me|bring up)\s+(?:the\s+)?'
                 r'([A-Za-z][A-Za-z \-]{2,40}?)\s+'
-                r'(?:website|web site|site)\b', text, re.I)
-        if not (m or _bare79 or _named101) or not re.search(
-                r'\b(browse|open|read|visit|fetch|title|heading)\b',
-                text, re.I):
+                r'(?:website|web site|site|homepage|home page)\b',
+                text, re.I)
+        if not (m or _bare79 or _named101 or _known110) or \
+                not re.search(
+                    r'\b(browse|open|read|visit|fetch|title|'
+                    r'heading|look up|go to|show me|bring up)\b',
+                    text, re.I):
             return None
         # Extra asks (headline, price, hours, summary...) are not
         # answered by title/heading alone: send those to the model
@@ -3847,6 +3929,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             return None
         if m:
             url = m.group(0).rstrip('.,;')
+        elif _known110:
+            url = _known110
         elif _bare79:
             url = 'https://' + _bare79.group(1)
         else:
@@ -5421,8 +5505,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 ('budget', r'budget|spend'),
                 ('colour', r'colou?r'),
                 ('name', r'your name|what do i call you|name i gave you|what i call you'),
-                ('call', r'what do you call me'),
-                ('user', r'my name')):
+                ('call', r'what do you call me|what to call me'),
+                ('user', r'my (?:full )?name')):
             _am = re.search(_pat, _ask_text)
             if _am:
                 _found_asks.append((_am.start(), _key))
@@ -5477,25 +5561,48 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             # Confirm what I sell') skipped the product whole
             # (round 51); only a match that IS the question
             # ('what do I sell') is not a statement.
-            for _pm in list(re.finditer(
-                    r'\bI (?:sell|make|bake|grow|build|roast|mill|weave|carve|knit|sew|paint|craft|catch|farm|harvest|distil|ferment|cure|pickle|preserve|dry|smoke|press|bottle|'
-                    r'brew|produce)\s+([A-Za-z][A-Za-z \-]{1,40}?)'
-                    r'(?:,|\.|;| and my| and I have| and I| budget| for \$)',
-                    _raw, re.I)) + list(re.finditer(
-                    r'\bmy product is\s+'
-                    r'([A-Za-z][A-Za-z \-]{1,40}?)'
-                    r'(?:,|\.| and I have| and my| budget)',
-                    _raw, re.I)):
+            _verbs110 = (r'sell|make|bake|grow|build|roast|'
+                         r'mill|weave|carve|knit|sew|paint|'
+                         r'craft|catch|farm|harvest|distil|'
+                         r'ferment|cure|pickle|preserve|dry|'
+                         r'smoke|press|bottle|brew|produce')
+            # Two-verb statement recalled neither product
+            # (round 110): both verb+product pairs, in order.
+            _pairs110 = []
+            for _pm in sorted(
+                    list(re.finditer(
+                        r'\bI (' + _verbs110 + r')\s+'
+                        r'([A-Za-z][A-Za-z \-]{1,40}?)'
+                        r'(?=,|\.|;| and (?:my|I|' + _verbs110
+                        + r')\b| budget| for (?:my|the|\$))',
+                        _raw, re.I))
+                    + list(re.finditer(
+                        r'\band (' + _verbs110 + r')\s+'
+                        r'([A-Za-z][A-Za-z \-]{1,40}?)'
+                        r'(?=,|\.|;| and (?:my|I|' + _verbs110
+                        + r')\b| budget| for (?:my|the|\$))',
+                        _raw, re.I)),
+                    key=lambda m: m.start()):
                 if re.search(r'what (?:do )?\s*$',
                              _raw[:_pm.start()], re.I):
                     continue
-                _cand = _pm.group(1).strip()
-                # 'what I sell and my budget' captured 'and my'
-                # as the product (round 51).
+                _cand = _pm.group(2).strip()
                 if _cand.lower().split()[0] in (
                         'and', 'my', 'the', 'budget'):
                     continue
-                _prod = _cand
+                _pairs110.append(
+                    (_pm.group(1).lower(), _cand))
+            if len(_pairs110) > 1:
+                _prod = ' and '.join(
+                    f'{v} {p}' for v, p in _pairs110)
+            elif _pairs110:
+                _prod = _pairs110[0][1]
+            for _pm in re.finditer(
+                    r'\bmy product is\s+'
+                    r'([A-Za-z][A-Za-z \-]{1,40}?)'
+                    r'(?:,|\.| and I have| and my| budget)',
+                    _raw, re.I):
+                _prod = _pm.group(1).strip()
             for _bm in re.finditer(
                     r'(?:budget|spend)[^$\d]{0,20}'
                     r'\$(\d{1,3}(?:,\d{3})*'
@@ -5524,7 +5631,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 r'budget[^$]{0,20}'
                 r'\$(\d{1,3}(?:,\d{3})*(?:\.\d{2})?'
                 r'|\d+(?:\.\d{2})?)\s+now\b', _raw, re.I)
-            if _cm:
+            if _cm and not re.search(
+                    r'\bnot\s*$', _raw[:_cm.start(1) - 1], re.I):
+                # 'now, not $old' is the replaced figure (r110)
                 _bud = '$' + _cm.group(1)
             # 'Budget correction: make it $1,625 not $1,475'
             # shipped the old figure (round 91): the budget
@@ -8811,10 +8920,138 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         prompt = re.sub(
             r'^\[Web quiet mode:[^\]]*\]\s*', '',
             str(prompt or ''))
+        # Code-read exact lines (Bat, round 110): 'Read
+        # browser.py and security.py, exact lines that block
+        # guest localhost/file/tailnet, don't change' shipped
+        # guest-invite/proof dump or model wander. Named
+        # evocode .py files + line ask = cite matching lines
+        # from live code, nothing else, no changes.
+        _cr110 = re.findall(r'\b([a-z][a-z0-9_]*\.py)\b',
+                            str(prompt or ''), re.I)
+        if _cr110 and re.search(
+                r'\b(read|show|which lines|exact lines|'
+                r'line numbers|where in)\b',
+                str(prompt or ''), re.I) and not re.search(
+                r'\b(edit|create|write|delete|fix|change the|'
+                r'modify)\b', str(prompt or ''), re.I):
+            _root110 = Path(__file__).resolve().parent
+            _files110 = [f for f in dict.fromkeys(
+                x.lower() for x in _cr110)
+                if (_root110 / f).is_file()]
+            if _files110:
+                _stop110 = {
+                    'read', 'show', 'exact', 'lines', 'line',
+                    'numbers', 'number', 'which', 'that', 'this',
+                    'with', 'from', 'tell', 'give', 'quote',
+                    'only', 'dont', "don't", 'change', 'anything',
+                    'guest', 'access', 'block', 'blocks',
+                    'blocked', 'check', 'checks', 'checked',
+                    'before', 'stored', 'parse', 'parses',
+                    'please', 'what', 'where', 'when', 'does',
+                    'into', 'your', 'yours', 'addresses', 'address', 'handle', 'handles'}
+                _terms110 = [w for w in re.findall(
+                    r'[a-z][a-z0-9_-]{2,}',
+                    str(prompt or '').lower())
+                    if w not in _stop110
+                    and w + '.py' not in _files110]
+                _syn110 = {
+                    'localhost': ['localhost', '127.0.0.1',
+                                  'loopback'],
+                    'tailnet': ['tailnet', 'ts.net'],
+                    'local': ['localhost', '127.0.0.1',
+                              'file://', '.local'],
+                    'files': ['file://'],
+                    'file': ['file://'],
+                    'colour': ['colour', 'color'],
+                    'color': ['colour', 'color'],
+                    'token': ['token', 'verify'],
+                    'connector': ['connector'],
+                    'codes': ['code', 'invite'],
+                    'code': ['code', 'invite'],
+                    'login': ['login', 'guest-login', 'invite'],
+                }
+                _need110 = []
+                for _t110 in _terms110:
+                    _need110 += _syn110.get(_t110, [_t110])
+                _need110 = list(dict.fromkeys(_need110))
+                _out110 = []
+                for _f110 in _files110:
+                    _hits110 = []
+                    for _i110, _ln110 in enumerate(
+                            (_root110 / _f110).read_text(
+                                encoding='utf-8',
+                                errors='replace').splitlines(), 1):
+                        _low110 = _ln110.lower()
+                        _score110 = sum(
+                            (3 if _t110 in (
+                                'localhost', '127.0.0.1',
+                                'ts.net', 'file://', '.local',
+                                'tailnet') else 1)
+                            for _t110 in _need110
+                            if _t110 in _low110)
+                        if ('proxy' in _low110 or
+                                'socks' in _low110) and not \
+                                re.search(r'block|deny|refus|'
+                                          r'scheme|host', _low110):
+                            _score110 = 0
+                        if _score110 >= 3 and not re.search(
+                                r'(api[_-]?key|secret|password)'
+                                r'\s*=\s*[\'\"][^\'\"]{8,}',
+                                _low110):
+                            _hits110.append(
+                                (_score110, _i110,
+                                 _ln110.strip()[:160]))
+                    _hits110.sort(key=lambda x: (-x[0], x[1]))
+                    _top110 = sorted(_hits110[:8],
+                                     key=lambda x: x[1])
+                    if _top110:
+                        _out110.append(_f110 + ':')
+                        _out110 += [
+                            f'  {_f110}:{_i110} {_txt110}'
+                            for _sc110, _i110, _txt110 in _top110]
+                    else:
+                        _out110.append(
+                            _f110 + ': no line matches those '
+                            'terms in the live file.')
+                _out110.append('Nothing changed.')
+                return '\n'.join(_out110)
         _exact54 = (self._exact_tool_answer(prompt)
                     if self is not None else None)
         if _exact54:
             return _exact54
+        # Model swap question (Bat, round 110): harness truth,
+        # no model round, no invented download/swap claim.
+        if re.search(r'what model|which model|add (?:my|your|'
+                     r'another|a bigger|a new) model|swap.*model|'
+                     r'bigger model|own model',
+                     str(prompt or ''), re.I) and not re.search(
+                     r'how many|modules|tools|lines of|caretaker|'
+                     r'connected|facebook|gmail|disk|routines|image|vision|'
+                     r'sign_pdf|edit_document|generate|composer',
+                     str(prompt or ''), re.I):
+            _guest110 = bool(getattr(self, 'guest', False))
+            return (
+                '1. Current model: Evo, running locally on '
+                'this machine. Bat customises Evo himself — '
+                'harness, memory, tools, lessons and voice '
+                'around the model.\n'
+                '2. The same Evo harness stays when the model '
+                'underneath changes: tools, memory and '
+                'sandbox do not rebuild.\n'
+                '3. Bigger model: drop it in the models '
+                'folder and Evo can load it by name in '
+                'router mode, unloading the old one — a '
+                'name change, not a rebuild. It still needs '
+                'the RAM/VRAM to fit and a restart onto '
+                'router mode first.\n'
+                + ('4. As a guest you cannot change the '
+                   'owner model, and bringing your own model '
+                   'endpoint is not wired yet — honest, not '
+                   'a hidden switch.'
+                   if _guest110 else
+                   '4. Owner: use the + button Model picker '
+                   'or Settings; a pick applies from your '
+                   'next message.'))
         _orch = re.match(
             r'\s*(?:use (?:the )?orchestrate tool\s*[:\-]?|'
             r'orchestrate(?: this)?\s*[:\-])\s*(.+)',
@@ -8839,6 +9076,53 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _browse = (self._browse_url_answer(prompt)
                    if self is not None else None)
         if _browse:
+            # 'Is Spotify connected for me, and then open the
+            # RNZ website' shipped browse only (round 110):
+            # the connector part asked in the same message
+            # is composed in asked order, honest state.
+            _low110 = str(prompt or '').lower()
+            if 'connected' in _low110 and (
+                    'connector' in _low110 or re.search(
+                        r'\b(spotify|github|gmail|facebook|'
+                        r'messenger|instagram|whatsapp|youtube|'
+                        r'cloudflare)\b', _low110)):
+                try:
+                    import connectors as _conn110
+                    _rows110 = _conn110.connector_catalog_rows(
+                        guest=bool(getattr(self, 'guest', False)))
+                except Exception:
+                    _rows110 = []
+                _named110 = [r for r in _rows110
+                             if r['label'].lower() in _low110]
+                _conn_lines110 = [
+                    f"{r['label']} connected: "
+                    + ('yes.' if r.get('connected')
+                       else 'no, not connected yet.')
+                    for r in _named110] or [
+                    'Connected connectors: '
+                    + (', '.join(r['label'] for r in _rows110
+                                 if r.get('connected'))
+                       or 'none connected yet') + '.']
+                _browse_lines110 = [
+                    re.sub(r'^\d+\.\s*', '', ln.strip())
+                    for ln in _browse.splitlines() if ln.strip()]
+                _conn_pos110 = min(
+                    [x for x in (_low110.find('connected'),
+                                 _low110.find('connector'))
+                     if x >= 0] or [999])
+                _browse_pos110 = min(
+                    [x for x in (_low110.find('open'),
+                                 _low110.find('visit'),
+                                 _low110.find('browse'),
+                                 _low110.find('read'))
+                     if x >= 0] or [999])
+                _all110 = (_conn_lines110 + _browse_lines110
+                           if _conn_pos110 < _browse_pos110
+                           else _browse_lines110
+                           + _conn_lines110)
+                return '\n'.join(
+                    f'{i}. {ln}'
+                    for i, ln in enumerate(_all110, 1))
             return _browse
         _premise = (self._false_premise_answer(prompt)
                     if self is not None else None)
@@ -9279,21 +9563,53 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 pass
         # Connectors + another part: answer every part in code
         # (connected/top/existence/identity), never one alone.
-        if 'connector' in _low77 or re.search(
-                r'\bspotify\b', _low77):
+        if ('connector' in _low77 or re.search(
+                r'\b(spotify|claude|chatgpt|perplexity|copilot|'
+                r'gemini|grok|ollama|github|gmail)\b', _low77)) \
+                and not re.search(
+                    r'how many|modules|caretaker|python version|'
+                    r'evals|disk space|routines|image generation|'
+                    r'browser tabs|web api|slash commands|'
+                    r'composer|principles|guest invite|doctor|'
+                    r'sign a|vision', _low77):
             _parts77 = []
             try:
                 import connectors as _conn77
+                _gc77, _gv77 = (set(), set())
+                if getattr(self, 'guest', False):
+                    _gc77, _gv77 = _conn77.guest_connector_state(
+                        getattr(self, 'workspace', None))
                 _rows77 = _conn77.connector_catalog_rows(
-                    guest=bool(getattr(self, 'guest', False)))
+                    guest=bool(getattr(self, 'guest', False)),
+                    guest_connected=_gc77, guest_verified=_gv77)
             except Exception:
                 _rows77 = []
             if _rows77:
                 _named77 = [r for r in _rows77
-                            if r['label'].lower() in _low77]
+                            if re.search(
+                                r'\b' + re.escape(
+                                    r['label'].lower())
+                                + r'\b', _low77)]
                 _exist77 = bool(re.search(
                     r'is there|do you have|have a|exists?|'
                     r'available', _low77))
+                # Multi named connected asks in asked order:
+                # Claude/Copilot/Ollama fell to the model,
+                # which invented no such connectors (r110).
+                if (len(_named77) > 1 and re.search(
+                        r'\bconnected\b', _low77)
+                        and not re.search(
+                            r'\b(open|browse|visit|website|'
+                            r'top|list)\b', _low77)):
+                    _ordered77 = sorted(
+                        _named77,
+                        key=lambda r: _low77.find(
+                            r['label'].lower()))
+                    return '\n'.join(
+                        f"{i}. {r['label']} connected: "
+                        + ('yes.' if r.get('connected')
+                           else 'no, not connected yet.')
+                        for i, r in enumerate(_ordered77, 1))
                 if _exist77 and _named77:
                     for _r77 in _named77:
                         _parts77.append(
@@ -9404,22 +9720,47 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         enumerate(_parts77, 1))
         # Workspace + library: model looped .gitkeep lines
         # for 31s (round 79). List clean from disk.
-        if re.search(r'workspace files', _low77) and re.search(
-                r'library', _low77) and getattr(
+        if re.search(r'workspace', _low77) and re.search(
+                r'library', _low77) and re.search(
+                r'what|list|show|files', _low77) and getattr(
                 self, 'workspace', None):
+            # 'What files are in my workspace, and what is in
+            # my library' fell to the model, which listed
+            # memory notes and missed the saved note (r110).
             _ws79 = Path(self.workspace)
             _files79 = sorted(
                 x.name for x in _ws79.iterdir()
                 if not x.name.startswith('.')
                 and x.name not in ('MEMORY.md', 'profile.json'))
-            _notes79 = sorted(
-                x.name for x in (_ws79 / 'notes').glob('*.md')
-                if x.name != 'last-session.md') \
-                if (_ws79 / 'notes').is_dir() else []
-            return ('1. Workspace: '
-                    + (', '.join(_files79) or 'empty') + '.\n'
-                    '2. Library notes: '
-                    + (', '.join(_notes79) or 'none yet') + '.')
+            _notes79 = []
+            if (_ws79 / 'notes').is_dir():
+                for _nf79 in sorted(
+                        (_ws79 / 'notes').glob('*.md')):
+                    if _nf79.name == 'last-session.md':
+                        continue
+                    _title79 = _nf79.stem.replace('-', ' ')
+                    try:
+                        _first79 = _nf79.read_text(
+                            encoding='utf-8',
+                            errors='replace').splitlines()
+                        if _first79 and _first79[0].startswith(
+                                '# '):
+                            _title79 = _first79[0][2:].strip()
+                    except OSError:
+                        pass
+                    _notes79.append(_title79)
+            _ws_line79 = ('Workspace: '
+                          + (', '.join(_files79) or 'empty')
+                          + '.')
+            _lib_line79 = ('Library notes: '
+                           + (', '.join(_notes79)
+                              or 'none yet') + '.')
+            _order79 = ([_lib_line79, _ws_line79]
+                        if _low77.find('library')
+                        < _low77.find('workspace')
+                        else [_ws_line79, _lib_line79])
+            return '\n'.join(
+                f'{i}. {x}' for i, x in enumerate(_order79, 1))
         # Two separate lists: model merged numbering and
         # numbered the headings (round 79). Known categories
         # answered in code, each list restarts at 1.
@@ -9658,6 +9999,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 (r'hugging ?face.*\b(whoami|account|profile)\b', 'huggingface', 'whoami'),
                 (r'cloudflare.*\b(zones?|domains?)\b', 'cloudflare', 'zones'),
                 (r'muse.*\b(connector|identity|status|paired|connected)\b|\b(connector|identity|status)\b.*muse', 'muse', 'identity'),
+                (r'\bclaude\b.*\bmodels?\b|\bmodels?\b.*\bclaude\b', 'claude', 'models'),
+                (r'\b(chatgpt|openai)\b.*\bmodels?\b|\bmodels?\b.*\b(chatgpt|openai)\b', 'chatgpt', 'models'),
+                (r'\bperplexity\b.*\bmodels?\b|\bmodels?\b.*\bperplexity\b', 'perplexity', 'models'),
+                (r'\bgemini\b.*\bmodels?\b|\bmodels?\b.*\bgemini\b', 'gemini', 'models'),
+                (r'\bgrok\b.*\bmodels?\b|\bmodels?\b.*\bgrok\b', 'grok', 'models'),
+                (r'\bollama\b.*\b(models?|version)\b|\b(models?|version)\b.*\bollama\b', 'ollama', 'models'),
             ]
             for _pat, _svc, _act in _cmap:
                 if re.search(_pat, _ctext):
@@ -10165,7 +10512,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     _html = ''
                 _plus_at = _html.find('id="plus"')
                 _mic_at = _html.find('id="mic"')
-                if ('File, picture or camera' in _html
+                if ('File, picture, camera or model' in _html
                         and 'Microphone' in _html
                         and 'voice-send' in _html
                         and 'voice-cancel' in _html
@@ -10173,7 +10520,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         and -1 < _plus_at < _mic_at):
                     lines.append(
                         'Composer: plus on the left opens File, '
-                        'Picture or Camera; mic on the right, tap to '
+                        'Picture, Camera or Model; mic on the right, tap to '
                         'talk, Send and Cancel appear while recording '
                         'and the transcript fills the bar — Send '
                         'submits, Cancel discards.')
@@ -10703,11 +11050,43 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         self.messages.append({'role': 'user', 'content': prompt})
         if getattr(self, 'guest', False):
             try:
-                _pm77 = re.search(
-                    r'\bI (?:sell|make|bake|grow|build|roast|mill|weave|carve|knit|sew|paint|craft|catch|farm|harvest|distil|ferment|cure|pickle|preserve|dry|smoke|press|bottle|'
-                    r'brew|produce)\s+([A-Za-z][A-Za-z \-]{1,40}?)'
-                    r'(?:,|\.|;| and my| budget| for \$)',
-                    str(prompt), re.I)
+                _verbs110 = (r'sell|make|bake|grow|build|roast|'
+                             r'mill|weave|carve|knit|sew|paint|'
+                             r'craft|catch|farm|harvest|distil|'
+                             r'ferment|cure|pickle|preserve|dry|'
+                             r'smoke|press|bottle|brew|produce')
+                # Two-verb statement stored no product and the
+                # recall question itself stored 'I sell and
+                # bottle' (round 110): pairs only, never a
+                # question, product kept with its verb.
+                _pairs110 = []
+                for _pm in sorted(
+                        list(re.finditer(
+                            r'\bI (' + _verbs110 + r')\s+'
+                            r'([A-Za-z][A-Za-z \-]{1,40}?)'
+                            r'(?=,|\.|;| and (?:my|I|' + _verbs110
+                            + r')\b| budget| for (?:my|the|\$))',
+                            str(prompt), re.I))
+                        + list(re.finditer(
+                            r'\band (' + _verbs110 + r')\s+'
+                            r'([A-Za-z][A-Za-z \-]{1,40}?)'
+                            r'(?=,|\.|;| and (?:my|I|' + _verbs110
+                            + r')\b| budget| for (?:my|the|\$))',
+                            str(prompt), re.I)),
+                        key=lambda m: m.start()):
+                    if re.search(r'what (?:do )?\s*$',
+                                 str(prompt)[:_pm.start()],
+                                 re.I):
+                        continue
+                    _cand110 = _pm.group(2).strip()
+                    if _cand110.lower().split()[0] in (
+                            'and', 'my', 'the', 'budget'):
+                        continue
+                    _pairs110.append(
+                        (_pm.group(1).lower(), _cand110))
+                _pm77 = (' and '.join(
+                    f'I {v} {prod}' for v, prod in _pairs110)
+                    if _pairs110 else None)
                 # Last budget wins: same-message correction
                 # stored the old figure in guest memory (r82).
                 _bms77 = list(re.finditer(
@@ -10725,8 +11104,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     from memory import append_memory as _am77
                     _fact77 = 'Guest stated: ' + '. '.join(
                         x for x in (
-                            ('I sell ' + _pm77.group(1).strip())
-                            if _pm77 else '',
+                            _pm77 if _pm77 else '',
                             ('my budget is $' + _bm77.group(1))
                             if _bm77 else '') if x) + '.'
                     _am77(self.memory_path, _fact77)
