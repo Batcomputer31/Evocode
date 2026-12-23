@@ -5449,7 +5449,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             _asks = ['user', 'name', 'colour', 'prod', 'budget']
         if not _asks or not ({'prod', 'budget'} & set(_asks)
                              or len(_asks) >= 2
-                             or 'colour' in _asks):
+                             or 'colour' in _asks
+                             or set(_asks) <= {'user', 'name',
+                                               'call'}):
             # Round 100: rate + colour compound dropped the
             # colour part at this gate.
             return None
@@ -5548,7 +5550,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         for _m in _history77:
             if _m.get('role') != 'user':
                 continue
-            _nm88 = re.search(r'(?:my name is|i am|i\'m)\s+([A-Za-zÀ-ÖØ-öø-ÿĀ-ſ\'’-]+(?:\s+[A-Za-zÀ-ÖØ-öø-ÿĀ-ſ\'’-]+){0,2})\s*,?\s*call me\s+([A-Za-zÀ-ÖØ-öø-ÿĀ-ſ\'’-]+)', str(_m.get('content') or ''), re.I)
+            _nm88 = re.search(r'(?:(?:my name is|i am|i\'m)\s+)?([A-Za-zÀ-ÖØ-öø-ÿĀ-ſ\'’-]+(?:\s+[A-Za-zÀ-ÖØ-öø-ÿĀ-ſ\'’-]+){0,2})\s*,\s*call me\s+([A-Za-zÀ-ÖØ-öø-ÿĀ-ſ\'’-]+)', str(_m.get('content') or ''), re.I)
             if _nm88:
                 _full88, _call88 = _nm88.group(1), _nm88.group(2)
         _vals = {'prod': _prod, 'budget': _bud,
@@ -5558,8 +5560,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                  if getattr(self, 'agent_name', '') not in
                  ('', 'EVO') else 'Evo',
                  'call': _call88 or getattr(self, 'call_them', '') or None,
-                 'user': _full88 or getattr(self, 'call_them', '')
-                 or None}
+                 'user': _full88 or getattr(
+                     self, 'user_name', '')
+                 or getattr(self, 'call_them', '') or None}
         if _general77:
             _asks = [k for k in _asks if _vals[k]]
             if not ({'prod', 'budget'} & set(_asks)):
@@ -6681,9 +6684,17 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                        f'new-zealand-property-market-{y}-'
                        + months[m - 1])
                 _raw, lines = page(url)
+                # Round 109: Tauranga median shipped the
+                # national average; any named place needs its
+                # own line or honest none.
                 _place79 = next((x for x in ('wellington',
                     'auckland', 'christchurch', 'hamilton',
-                    'dunedin') if x in low), '')
+                    'dunedin', 'tauranga', 'napier', 'rotorua',
+                    'nelson', 'invercargill', 'whangarei',
+                    'palmerston north', 'new plymouth',
+                    'queenstown', 'gisborne', 'timaru',
+                    'whanganui', 'blenheim', 'masterton')
+                    if x in low), '')
                 if _place79:
                     # National average shipped for a Wellington
                     # median ask (round 79): place line or none.
@@ -7518,7 +7529,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             'worldstopexports.com',
                             'kiwifruitatlas.com',
                             'gitnux.org', 'wifitalents.com', 'zipdo.co', 'worldpopulationreview.com',
-                            'indexbox.io', 'selinawamucii.com', 'tridge.com')):
+                            'indexbox.io', 'selinawamucii.com', 'tridge.com',
+                            'tradingeconomics.com')):
                         continue  # stats aggregator, not a source (r79)
                     if (len(_line58) < 25 or len(_line58) > 500
                             or _line58.startswith(
@@ -7840,7 +7852,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                 'worldstopexports.com',
                                 'kiwifruitatlas.com',
                                 'gitnux.org', 'wifitalents.com', 'zipdo.co', 'worldpopulationreview.com',
-                            'indexbox.io', 'selinawamucii.com', 'tridge.com')):
+                            'indexbox.io', 'selinawamucii.com', 'tridge.com',
+                            'tradingeconomics.com')):
                             continue
                         if re.search(r'house price|median.*price',
                                      text, re.I) and not re.search(
@@ -8164,7 +8177,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         'tridge.com', 'worldstopexports.com',
                         'worldmetrics.org', 'gitnux.org',
                         'wifitalents.com', 'zipdo.co',
-                        'worldpopulationreview.com'))]
+                        'worldpopulationreview.com', 'tradingeconomics.com'))]
                 if not _rows and re.search(
                         r'latest|figure|consents|export|'
                         r'earnings', _q, re.I):
@@ -8380,7 +8393,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _m = re.match(
             r'\s*(?:write|create)\s+(?:a\s+)?(?:file\s+)?'
             r'(?:called\s+|named\s+)?([A-Za-z0-9_./-]+)\s+'
-            r'(?:containing|with)\s+exact(?:ly)?(?:\s+contents?)?[^:\n]*:\s*'
+            r'(?:containing|with)\s+(?:exact(?:ly)?(?:\s+contents?)?|rows?)[^:\n]*:\s*'
             # Trailing instruction is not content: 'Then read
             # it back to me exactly' was written into the file
             # (round 62).
@@ -8393,6 +8406,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         if _m:
             _path = _m.group(1)
             _content = _m.group(2).strip('\n')
+            # Round 109: rows given slash-separated
+            # ('item,qty / rope,4 / pegs,17') are lines.
+            if _path.lower().endswith('.csv') and ' / ' in _content:
+                _parts109 = [r.strip() for r in
+                             _content.split(' / ') if r.strip()]
+                if len(_parts109) > 1 and all(
+                        ',' in r for r in _parts109):
+                    _content = '\n'.join(_parts109)
             # 'item,amount then kete,45.50 then poi,30.25'
             # rows joined by then + total ask (round 81):
             # rows are lines, total computed from amount col.
@@ -8467,7 +8488,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     _pm104 = re.search(
                         r'python\s+to\s+(?:work out|'
                         r'calculate|compute)\s+(.+?)'
-                        r'(?:\.(?!\d)|$)', flat, re.I)
+                        r'(?:\.(?!\d)|$)', flat, re.I) or re.search(
+                        # Round 109: 'tell me 14*9+6 using
+                        # python' dropped the python part.
+                        r'(?:tell me|work out|calculate|compute)'
+                        r'\s+([0-9][0-9.+\-*/() ]*?)\s+'
+                        r'(?:using|with) python', flat, re.I)
                     if _pm104:
                         _expr104 = _pm104.group(1).lower()
                         _expr104 = re.sub(
@@ -8719,6 +8745,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # quarantine with a timestamp prefix (round 79).
         _csv79 = re.search(
             r'([A-Za-z0-9_-]+\.csv)\b[^.]*\btotal\b', flat, re.I)
+        # Round 109: 'Create notes.csv with rows: ... total'
+        # was hijacked as read-total of a missing file.
+        if _csv79 and re.search(
+                r'\b(create|write|make)\b[^.]*\.csv', flat, re.I):
+            _csv79 = None
         if _csv79 and getattr(self, 'workspace', None):
             _hits79 = sorted(
                 Path(self.workspace).rglob('*' + _csv79.group(1)))
@@ -8913,6 +8944,44 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _fig = (self._latest_figure_answer(prompt)
                 if self is not None else None)
         if _fig:
+            # Round 109: fig exports + 'what is my budget?'
+            # shipped figure part only, budget dropped.
+            _low109 = str(prompt or '').lower()
+            if re.search(r'budget|my name|your name|colour|'
+                         r'color|what do i (?:sell|make)',
+                         _low109):
+                try:
+                    _rec109 = self._stated_facts_recall(prompt)
+                except Exception:
+                    _rec109 = None
+                if not _rec109 and 'budget' in _low109:
+                    _rec109 = ('1. Budget: you have not told '
+                               'me a budget.')
+                if _rec109:
+                    _fl109 = [re.sub(r'^\d+\.\s*', '',
+                                     ln.strip())
+                              for ln in _fig.splitlines()
+                              if ln.strip()]
+                    _rl109 = [re.sub(r'^\d+\.\s*', '',
+                                     ln.strip())
+                              for ln in _rec109.splitlines()
+                              if ln.strip()]
+                    _bp109 = min([x for x in (
+                        _low109.find('budget'),
+                        _low109.find('my name'),
+                        _low109.find('colour')) if x >= 0]
+                        or [999])
+                    _fp109 = min([x for x in (
+                        _low109.find('export'),
+                        _low109.find('figure'),
+                        _low109.find('latest')) if x >= 0]
+                        or [999])
+                    _all109 = (_rl109 + _fl109
+                               if _bp109 < _fp109
+                               else _fl109 + _rl109)
+                    return '\n'.join(
+                        f'{i}. {ln}' for i, ln in
+                        enumerate(_all109, 1))
             return _fig
         # Round 77 compound/UI/library/te-reo deterministic parts.
         _low77 = ' '.join(str(prompt or '').lower().split())
@@ -9463,6 +9532,39 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _recall = (self._stated_facts_recall(prompt)
                    if self is not None else None)
         if _recall:
+            # Round 109: Napier median + colour shipped
+            # colour only; figure part composed in order.
+            _low109b = str(prompt or '').lower()
+            if re.search(r'median (?:house|sale) price|'
+                         r'exports?|latest figure', _low109b):
+                try:
+                    _fig109b = (
+                        self._known_source_figure_answer(prompt)
+                        or self._latest_figure_answer(prompt))
+                except Exception:
+                    _fig109b = None
+                if not _fig109b:
+                    _fig109b = ('1. Could not verify that '
+                                'figure from live sources '
+                                'just now; no figure is '
+                                'stated because none was '
+                                'verified.')
+                _fl = [re.sub(r'^\d+\.\s*', '', ln.strip())
+                       for ln in _fig109b.splitlines()
+                       if ln.strip()]
+                _rl = [re.sub(r'^\d+\.\s*', '', ln.strip())
+                       for ln in _recall.splitlines()
+                       if ln.strip()]
+                _fp = min([x for x in (_low109b.find('median'),
+                                       _low109b.find('export'))
+                           if x >= 0] or [999])
+                _rp = min([x for x in (_low109b.find('colour'),
+                                       _low109b.find('budget'),
+                                       _low109b.find('my name'))
+                           if x >= 0] or [999])
+                _all = _fl + _rl if _fp < _rp else _rl + _fl
+                return '\n'.join(f'{i}. {ln}' for i, ln in
+                                 enumerate(_all, 1))
             return _recall
         _ident = identity_answer(prompt, getattr(self, 'agent_name', 'Evo'),
                                 guest=bool(getattr(self, 'guest', False)),

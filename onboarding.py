@@ -124,7 +124,9 @@ def pick_colour(text):
         # 'green' (round 59), same fault as burnt sienna before
         # it was listed. Only when the whole answer is the shade.
         words = pick.split()
-        if (2 <= len(words) <= 3 and words[-1] == name
+        # Round 109: 'copper fern'/'burgundy wine' truncated
+        # to first word; shade kept whole either order.
+        if (2 <= len(words) <= 3 and name in words
                 and all(w.isalpha() for w in words)
                 and not negated):
             return pick, MULTI_COLOURS.get(name) or THEME_COLOURS[name]
@@ -235,7 +237,9 @@ def handle_message(workspace, text):
                 and _first.lower() not in _SKIP_WORDS
                 and not re.fullmatch(
                     r'(?:hi|hello|hey|kia ora|yo|morning|'
-                    r'afternoon|evening|greetings)'
+                    r'afternoon|evening|greetings|talofa|'
+                    r'malo|bula|namaste|bonjour|hola|ciao|'
+                    r'aloha|salut|hej|ola)'
                     r'(?: there| everyone| all| team| evo)?',
                     _first, re.I)  # greeting is not a name (r80)
                 and re.fullmatch(
@@ -257,9 +261,12 @@ def handle_message(workspace, text):
         # shifting agent/colour).
         # Round 88: 'My name is Elspeth, call me Els' reprompted
         # (4 cleaned words), shifting agent/colour answers.
+        # Round 109: bare 'Jessamine, call me Jess' reprompted,
+        # shifting agent/colour. Bare name before call-me counts.
         _call88 = re.search(
-            r'(?:my name is|i am|i\'m)\s+([A-Za-zÀ-ÖØ-öø-ÿĀ-ſ\'’-]+'
-            r'(?:\s+[A-Za-zÀ-ÖØ-öø-ÿĀ-ſ\'’-]+){0,2})\s*,?\s*'
+            r'(?:(?:my name is|i am|i\'m)\s+)?'
+            r'([A-Za-zÀ-ÖØ-öø-ÿĀ-ſ\'’-]+'
+            r'(?:\s+[A-Za-zÀ-ÖØ-öø-ÿĀ-ſ\'’-]+){0,2})\s*,\s*'
             r'call me\s+([A-Za-zÀ-ÖØ-öø-ÿĀ-ſ\'’-]+)', str(text or ''), re.I)
         if not _call88 and ('?' in str(text or '') or len(
                 _clean_name(text).split()) > 3):

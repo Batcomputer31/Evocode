@@ -670,8 +670,14 @@ def _start_job(agent_factory, prompt, history=None, role='owner', invite='', own
                     import onboarding as _onb
                     agent.agent_name, agent.call_them = _onb.identity(
                         guest_workspace(invite))
-                    agent.theme_colour = _onb.load_profile(
-                        guest_workspace(invite)).get('theme_colour', '')
+                    _prof109 = _onb.load_profile(
+                        guest_workspace(invite))
+                    agent.theme_colour = _prof109.get(
+                        'theme_colour', '')
+                    # Round 109: full name never reached agent,
+                    # recall shipped call-name as your name.
+                    agent.user_name = _prof109.get(
+                        'user_name', '')
                 except Exception:
                     pass
             agent.run(prompt)
