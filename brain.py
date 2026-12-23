@@ -3992,11 +3992,21 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             break
                     if _hl103:
                         break
+            if _hl103 and (len(re.findall(
+                    r'[a-z][A-Z\u0100-\u017f]', _hl103)) >= 1
+                    or _hl103.lower().startswith(
+                        ('venues', 'visit', 'plan your'))):
+                _hl103 = ''  # concatenated nav (r104)
             if not _hl103:
                 _hl103 = next((x for x in body
                                if len(x) >= 80
                                and x not in (title, heading)
-                               and x.count(',') < 5), '')
+                               and x.count(',') < 5
+                               and not re.search(
+                                   r'[a-z][A-Z\u0100-\u017f]', x)
+                               and not x.lower().startswith(
+                                   ('venues', 'visit',
+                                    'plan your'))), '')
             lines.append(f"{len(lines)+1}. Highlight: "
                          + (_hl103 or
                             'not shown on this page'))
@@ -4257,10 +4267,22 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         except Exception:
             _rec90 = None
         if _rec90:
-            for _ln90 in _rec90.splitlines():
-                _ln90 = re.sub(r'^\d+\.\s*', '', _ln90.strip())
-                if _ln90:
-                    lines.append(f"{len(lines)+1}. {_ln90}")
+            _rec_lines104 = [
+                re.sub(r'^\d+\.\s*', '', ln.strip())
+                for ln in _rec90.splitlines() if ln.strip()]
+            # Asked order: recall part before Source line,
+            # not after it (round 104 browse+colour).
+            _src104 = [ln for ln in lines
+                       if re.match(r'\d+\. Source:', ln)]
+            lines = [ln for ln in lines
+                     if not re.match(r'\d+\. Source:', ln)]
+            lines = [re.sub(r'^\d+\.', f'{i}.', ln)
+                     for i, ln in enumerate(lines, 1)]
+            for _ln90 in _rec_lines104:
+                lines.append(f"{len(lines)+1}. {_ln90}")
+            for _ln90 in _src104:
+                _ln90 = re.sub(r'^\d+\.', '', _ln90).strip()
+                lines.append(f"{len(lines)+1}. {_ln90}")
         self._record_guest_browse(
             'read_webpage', url, title or heading,
             active=False)
@@ -5374,8 +5396,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 _found_asks.append((_am.start(), _key))
         if ('?' not in text and not re.search(
                 r'what|which|how much|recall|confirm|remind|'
-                r'in order|ocr|inflation|cpi|unemployment|'
-                r'minimum wage|latest|current', text)):
+                r'in order|in that order|ocr|inflation|cpi|'
+                r'unemployment|minimum wage|latest|current',
+                text)):
             return None  # pure statement: identity ack notes it
         _asks = [k for _pos, k in sorted(_found_asks)
                  if k not in ('budget', 'colour') or re.search(
@@ -5486,6 +5509,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 _raw, re.I))
             if _cm103:
                 _bud = '$' + _cm103[-1].group(1)
+        if _bud:
+            _bud = _bud.rstrip(',')  # '$1,515, not' (r104)
         _full88 = _call88 = None
         for _m in _history77:
             if _m.get('role') != 'user':
@@ -5732,7 +5757,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # export asks answer every part from its own
         # known source, honest per part.
         _topics89 = [t for t in (
-            'blueberry', 'cherry', 'pear', 'onion',
+            'blueberry', 'cherry', 'pear', 'onion', 'paua',
+            'hops',
             'mussel', 'kiwifruit', 'beef', 'avocado', 'apple',
             'wine') if t in low or (
                 t == 'blueberry' and 'blueberries' in low)
@@ -6202,6 +6228,139 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         return answer(
                             ln + ' (REINZ data via source)',
                             url, 'November 2026')
+            return None
+        if re.search(r'paua|p\u0101ua', low) and re.search(
+                r'export|earnings|revenue', low):
+            # Round 104: paua honest unverified; Seafood NZ
+            # monthly summary PDF read live, Paua row
+            # current-year column (same source as rock
+            # lobster round 103).
+            for _back104 in range(0, 8):
+                _y104 = now.year
+                _m104 = now.month - _back104
+                while _m104 <= 0:
+                    _y104 -= 1
+                    _m104 += 12
+                _dm104 = _m104 - 2
+                _dy104 = _y104
+                while _dm104 <= 0:
+                    _dy104 -= 1
+                    _dm104 += 12
+                url = ('https://www.seafood.co.nz/'
+                       'wp-content/uploads/'
+                       f'{_y104}/{_m104:02d}/'
+                       f'{str(_dy104)[-2:]}-{_dm104:02d}-'
+                       'Summary-Prov.pdf')
+                _raw, lines = page(url)
+                _joined104 = ' '.join(lines)
+                _hm104 = re.search(
+                    r'Exports of Seafood Produce for '
+                    r'(\d+) Months ending (\w+) (20\d\d)',
+                    _joined104)
+                # Rows are segment rows with the label at
+                # line end (fresh/frozen/processed); a
+                # joined-text match shipped the Scallops
+                # figure as paua in retest (round 104).
+                _pseg104 = []
+                for _ln104 in lines:
+                    _pm104b = re.match(
+                        r'[\d,]+\.\d+\s+\$[\d,]+\s+'
+                        r'[\d,]+\.\d+\s+\$([\d,]+)\s+'
+                        r'[-\d.]+%\s+[-\d.]+%Paua$',
+                        _ln104)
+                    if _pm104b:
+                        _pseg104.append(_pm104b.group(1))
+                if _hm104 and len(_pseg104) == 3:
+                    _ptot104 = sum(int(x.replace(',', ''))
+                                   for x in _pseg104)
+                    return answer(
+                        'New Zealand paua exports were $'
+                        + f'{_ptot104:,}' + ' FOB in total '
+                        '(fresh $' + _pseg104[0]
+                        + ', frozen $' + _pseg104[1]
+                        + ', processed $' + _pseg104[2]
+                        + '; segments summed from the '
+                        'source table) for '
+                        + _hm104.group(1) + ' months '
+                        'ending ' + _hm104.group(2) + ' '
+                        + _hm104.group(3) + ' provisional '
+                        '(Seafood New Zealand from NZ '
+                        'Customs / Stats NZ figures)',
+                        url, _hm104.group(2) + ' '
+                        + _hm104.group(3))
+            return None
+        if re.search(r'goat meat|goatmeat', low) and \
+                re.search(r'export|earnings|revenue', low):
+            # Round 104: goat meat browser search no rows;
+            # WITS/Comtrade HS 020450 read live, year in
+            # page, USD thousand labelled.
+            for _gy104 in range(now.year - 1,
+                                now.year - 4, -1):
+                url = ('https://wits.worldbank.org/trade/'
+                       'comtrade/en/country/NZL/year/'
+                       + str(_gy104) + '/tradeflow/Exports/'
+                       'partner/ALL/product/020450')
+                _raw, lines = page(url)
+                _gm104 = re.search(
+                    r'New Zealand exports of Fresh, chilled '
+                    r'or frozen goat meat was '
+                    r'\$([\d,]+(?:\.\d+)?)K and quantity '
+                    r'([\d,]+)Kg', ' '.join(lines))
+                if _gm104 and str(_gy104) in _raw:
+                    return answer(
+                        'New Zealand fresh, chilled or '
+                        'frozen goat meat exports were US$'
+                        + _gm104.group(1) + ' thousand ('
+                        + _gm104.group(2) + ' kg) in '
+                        + str(_gy104) + ' (World Bank WITS '
+                        '/ UN Comtrade, HS 020450)', url,
+                        str(_gy104))
+            return None
+        if re.search(r'\bhops?\b', low) and re.search(
+                r'export|earnings|revenue', low):
+            # Round 104: hops honest unverified; WITS
+            # segments read live and labelled as segments,
+            # never summed into a claimed total (cones
+            # excl. pellets HS 121010 + extract HS 130213;
+            # pellet code carries near-zero NZ rows).
+            for _hy104 in range(now.year - 1,
+                                now.year - 4, -1):
+                _seg104 = []
+                for _code104, _lab104 in (
+                        ('121010', 'hop cones (excluding '
+                         'ground, powdered or pellets)'),
+                        ('130213', 'hop extract')):
+                    url = ('https://wits.worldbank.org/'
+                           'trade/comtrade/en/country/NZL/'
+                           'year/' + str(_hy104)
+                           + '/tradeflow/Exports/partner/'
+                           'ALL/product/' + _code104)
+                    _raw, lines = page(url)
+                    _hm104b = re.search(
+                        r'New Zealand exports of .+? was '
+                        r'\$([\d,]+(?:\.\d+)?)K and '
+                        r'quantity ([\d,]+)Kg',
+                        ' '.join(lines))
+                    if _hm104b and str(_hy104) in _raw:
+                        _seg104.append(
+                            _lab104 + ' US$'
+                            + _hm104b.group(1)
+                            + ' thousand ('
+                            + _hm104b.group(2) + ' kg)')
+                if len(_seg104) == 2:
+                    return answer(
+                        'New Zealand hop exports by segment '
+                        'in ' + str(_hy104) + ': '
+                        + '; '.join(_seg104)
+                        + ' (World Bank WITS / UN '
+                        'Comtrade, HS 121010 and HS '
+                        '130213; segments labelled, not a '
+                        'summed total)',
+                        'https://wits.worldbank.org/trade/'
+                        'comtrade/en/country/NZL/year/'
+                        + str(_hy104) + '/tradeflow/'
+                        'Exports/partner/ALL/product/'
+                        '121010', str(_hy104))
             return None
         if re.search(r'feijoa|tamarillo', low) and re.search(
                 r'export|earnings|revenue|sales', low):
@@ -7918,6 +8077,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             r'\bwork out\s+([0-9][0-9.+\-*/() ]*(?:times|plus|'
             r'minus|divided by)[0-9.+\-*/() ]*?)'
             r'(?:,?\s+exactly|\.(?!\d)|$)', flat, re.I)
+        if _m and re.match(
+                r'\s*(?:write|create)\s+(?:a\s+)?'
+                r'(?:file\s+)?(?:called\s+|named\s+)?'
+                r'[A-Za-z0-9_./-]+\s+(?:containing|with)\s+'
+                r'exact', flat, re.I):
+            _m = None  # write+read+python: write route
+            # below answers every part (round 104)
         if _m:
             _expr = _m.group(1).lower()
             _expr = re.sub(r'\btimes\b|\bmultiplied by\b', '*', _expr)
@@ -8083,6 +8249,45 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                      else '\n3. Your files: ')
                                    + (', '.join(_n79) or 'none')
                                    + '.')
+                    _pm104 = re.search(
+                        r'python\s+to\s+(?:work out|'
+                        r'calculate|compute)\s+(.+?)'
+                        r'(?:\.(?!\d)|$)', flat, re.I)
+                    if _pm104:
+                        _expr104 = _pm104.group(1).lower()
+                        _expr104 = re.sub(
+                            r'\btimes\b', '*', _expr104)
+                        _expr104 = re.sub(
+                            r'\bplus\b', '+', _expr104)
+                        _expr104 = re.sub(
+                            r'\bminus\b', '-', _expr104)
+                        _expr104 = re.sub(
+                            r'\bdivided by\b', '/',
+                            _expr104).replace(',', '')
+                        if re.fullmatch(
+                                r'[0-9.+\-*/() ]+', _expr104):
+                            _cout104 = str(self.execute(
+                                'run_python',
+                                {'code': 'print('
+                                 + _expr104 + ')'}))
+                            _nums104 = re.findall(
+                                r'(?m)^-?\d+(?:\.\d+)?'
+                                r'\s*$', _cout104)
+                            if _nums104:
+                                _v104 = _nums104[-1].strip()
+                                try:
+                                    _f104 = float(_v104)
+                                    if abs(_f104 - round(
+                                            _f104)) < 1e-9:
+                                        _v104 = str(int(
+                                            round(_f104)))
+                                except ValueError:
+                                    pass
+                                _n104 = len(
+                                    _out79.splitlines()) + 1
+                                _out79 += (
+                                    f'\n{_n104}. Python: '
+                                    + _v104 + '.')
                     return _out79
                 return (f'Wrote {_path} but read-back did '
                         'not match exactly.')
