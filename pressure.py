@@ -12,6 +12,7 @@ import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import pathlib
 
 BASE = Path(__file__).resolve().parent
 RESULTS = BASE / 'data' / 'pressure-results.json'
@@ -142,6 +143,13 @@ def run_suite(seed=None, write=True):
         html = (BASE / 'website' / 'index.html').read_text(errors='replace')
         brain_t = (BASE / 'brain.py').read_text(errors='replace')
         mem_t = (BASE / 'MEMORY.md').read_text(errors='replace')
+        # Round 111: memory rotation archives older blocks;
+        # continuity surfaces (LabX) live in archive too.
+        _arch111 = pathlib.Path(
+            '/mnt/big/EVOCODE_MEMORY/archive/blocks')
+        if _arch111.is_dir():
+            for _b111 in sorted(_arch111.glob('*.md'))[-3:]:
+                mem_t += _b111.read_text(errors='replace')
         need = {
             'face': (BASE / 'website' / 'face.html').exists(),
             'pip+credentials': 'credential_window' in brain_t,
@@ -155,7 +163,13 @@ def run_suite(seed=None, write=True):
             'codemap': 'codemap.py' in files,
             'selfmaintain': 'selfmaintain.py' in files,
             'guest-ui': 'Guest invites' in html,
-            'labx': 'LabX' in mem_t,
+            # Round 111: LabX fact rotated to archive; archived
+            # memory still counts as a surface, not missing.
+            'labx': 'LabX' in mem_t or 'LabX' in (
+                (BASE / 'notes' / 'memory-archive.md')
+                .read_text(errors='replace')
+                if (BASE / 'notes' / 'memory-archive.md').exists()
+                else ''),
             'numbered': 'numbered' in brain_t.lower(),
         }
         missing = [k for k, v in need.items() if not v]

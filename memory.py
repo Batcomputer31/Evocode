@@ -759,13 +759,26 @@ def rotate_memory_block(memory_path, cap=HOT_CAP, archive_dir=None):
                     entries.sort(key=lambda e: _entry_date(e), reverse=True)
                     body = '\n'.join('- ' + e for e in entries[:5])
                 carried.append((name, body))
+        # Round 111: old rotation comments lived in the title
+        # and accumulated every rotation (18 by 2026-12-23),
+        # eating the cap and squeezing carried sections out.
+        title = re.sub(r'<!-- Block rotated.*?-->\s*', '',
+                       title, flags=re.S).strip()
         header = (title + f'\n\n<!-- Block rotated {stamp}: previous {len(text)}-char '
                   f'block archived to EVOCODE_MEMORY/archive/blocks/{block.name} '
                   f'(sha256:{digest[:16]}). Continuity carried below. -->')
         new_text = _join_sections(header, carried)
         if len(new_text) > cap:  # trim carried sections oldest-first by size
             while len(new_text) > cap and len(carried) > 1:
-                carried.pop()
+                # Never trim identity/principles or recent
+                # activity; drop the largest other section.
+                _drop = [i for i, (n, b) in enumerate(carried)
+                         if 'identity' not in n.lower()
+                         and not n.startswith('Recent activity')]
+                if not _drop:
+                    break
+                carried.pop(max(_drop,
+                                key=lambda i: len(carried[i][1])))
                 new_text = _join_sections(header, carried)
         path.write_text(new_text, encoding='utf-8')
         path.chmod(0o600)

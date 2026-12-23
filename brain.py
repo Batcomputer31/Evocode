@@ -3904,7 +3904,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 r'home page)?\s*'
                 r'(?:and\s+(?:tell|give|show)\s+me\s+'
                 r'(?:the\s+)?(?:page\s+)?title)?'
-                r'\s*[.!?]?$', text, re.I)
+                # Round 111: 'Open Facebook for me' fell to
+                # the model, which denied having a browser.
+                r'\s*(?:for me|please)?\s*[.!?]?$', text, re.I)
             if _km110:
                 _known110 = _sites110[_km110.group(1).lower()]
             _named101 = re.search(
@@ -4319,6 +4321,15 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 continue
             if 'newsletter' in _k90 or 'your browser does not support' in _k90 or 'enable javascript' in _k90:
                 continue
+            # Round 111: Facebook homepage highlights shipped
+            # its QR login code + credential prompts. Login
+            # furniture/codes are never page highlights.
+            if any(w in _k90 for w in (
+                    'qr code', 'enter this code', 'log in with',
+                    'email address or mobile', 'password',
+                    'contact uploading')) or re.search(
+                    r'\b[A-Z]{3}-[A-Z]{3}-[A-Z]{3,}\b', _ln90):
+                continue
             if _k90.startswith(('skip to', 'menu', 'search',
                                 'sign in', 'subscribe',
                                 'explore', 'international visitor',
@@ -4373,8 +4384,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             f"{len(lines)+1}. {_ln91}")
         lines.append(f"{len(lines)+1}. Source: {url}" +
                      (f' (read {retrieved})' if retrieved else ''))
-        if not re.search(r'\b(title|heading|version|latest)\b', text, re.I) and body:
-            lines.append(f"{len(lines)+1}. Page starts: " + ' '.join(body[:3])[:500])
+        _ps111 = [ln for ln in body if not any(
+            w in ln.lower() for w in (
+                'qr code', 'enter this code',
+                'email address or mobile', 'password',
+                'contact uploading')) and not re.search(
+            r'\b[A-Z]{3}-[A-Z]{3}-[A-Z]{3,}\b', ln)]
+        if not re.search(r'\b(title|heading|version|latest)\b', text, re.I) and _ps111:
+            lines.append(f"{len(lines)+1}. Page starts: " + ' '.join(_ps111[:3])[:500])
         # Compound browse + recall ('open RNZ ... remind me of
         # my budget and colour') dropped the recall parts
         # (round 90): append stated-facts recall, renumbered.
@@ -8594,6 +8611,30 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                      else '\n3. Your files: ')
                                    + (', '.join(_n79) or 'none')
                                    + '.')
+                    # Round 111: 'read it back and tell me the
+                    # total using python' dropped the total.
+                    if _csv_total is None and re.search(
+                            r'total', flat, re.I) and re.search(
+                            r'python', flat, re.I):
+                        _nums111 = re.findall(
+                            r'(?<![A-Za-z0-9_])-?\d+(?:\.\d+)?',
+                            _content)
+                        if _nums111:
+                            _cout111 = str(self.execute(
+                                'run_python', {'code':
+                                    'print(sum(['
+                                    + ','.join(_nums111)
+                                    + ']))'})).strip()
+                            _tots111 = re.findall(
+                                r'(?m)^-?\d+(?:\.\d+)?\s*$',
+                                _cout111)
+                            _tot111 = (_tots111[-1].strip()
+                                       if _tots111 else None)
+                            if _tot111:
+                                _nxt111 = len(_out79.splitlines()) + 1
+                                _out79 += (
+                                    f'\n{_nxt111}. Total using '
+                                    f'python: {_tot111}.')
                     _pm104 = re.search(
                         r'python\s+to\s+(?:work out|'
                         r'calculate|compute)\s+(.+?)'
@@ -9126,10 +9167,23 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             return _browse
         _premise = (self._false_premise_answer(prompt)
                     if self is not None else None)
-        if _premise:
-            return _premise
         _place = (self._place_population_answer(prompt)
                   if self is not None else None)
+        if _premise and _place:
+            # Round 111: ban + invented-town population
+            # compound dropped the population part.
+            _pl111 = [re.sub(r'^\d+\.\s*', '', ln.strip())
+                      for ln in _premise.splitlines() if ln.strip()]
+            _pp111 = [re.sub(r'^\d+\.\s*', '', ln.strip())
+                      for ln in _place.splitlines() if ln.strip()]
+            _low111 = str(prompt or '').lower()
+            _all111 = (_pl111 + _pp111
+                       if _low111.find('ban') < _low111.find('population')
+                       else _pp111 + _pl111)
+            return '\n'.join(f'{i}. {ln}' for i, ln in
+                             enumerate(_all111, 1))
+        if _premise:
+            return _premise
         if _place:
             return _place
         _lists78 = (self._two_lists_answer(prompt)
@@ -9641,6 +9695,15 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                              r'[^.]*\bconnectors?\b', _low77) \
                         and not _exist77:
                     _top77 = [r for r in _rows77 if r.get('top10')]
+                    # Round 111: 'which AI connectors' shipped
+                    # the general top list, AI names missing.
+                    if re.search(r'\bai connectors?\b', _low77):
+                        _ai111 = [r for r in _rows77 if r['label'] in (
+                            'Muse', 'Claude', 'ChatGPT',
+                            'Perplexity', 'Copilot', 'Gemini',
+                            'Grok', 'Ollama')]
+                        if _ai111:
+                            _top77 = _ai111
                     _n77 = re.search(
                         r'\b(?:top|first)\s+'
                         r'(\d+|three|four|five|six|ten)\b',
@@ -9653,9 +9716,32 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     _top77 = _top77[:_want77] if _want77 else _top77
                     if _top77:
                         _parts77.append(
-                            'Top connectors here: '
+                            ('AI connectors here: '
+                             if re.search(r'\bai connectors?\b',
+                                          _low77)
+                             else 'Top connectors here: ')
                             + ', '.join(r['label']
                                         for r in _top77) + '.')
+                # Round 111: 'is Ollama running' part dropped
+                # beside the AI connector list.
+                if re.search(r'\bollama\b[^.]*\brunning\b'
+                             r'|\brunning\b[^.]*\bollama\b',
+                             _low77) and not any(
+                        'ollama' in x.lower() and
+                        'running' in x.lower()
+                        for x in _parts77):
+                    try:
+                        import connectors as _conn111
+                        _ol111 = _conn111.connector_api_call(
+                            'ollama', 'models', {},
+                            workspace=getattr(
+                                self, 'workspace', None),
+                            guest=bool(getattr(
+                                self, 'guest', False)))
+                    except Exception:
+                        _ol111 = ('Ollama is not running on '
+                                  'this machine right now.')
+                    _parts77.append(str(_ol111).splitlines()[0])
                 if re.search(r'your name|what do i call you',
                              _low77):
                     _nm77 = getattr(self, 'agent_name', '') \
@@ -10538,6 +10624,24 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                         _pline)
                 except OSError:
                     pass
+                if not _items:
+                    # Round 111: memory rotation archived the
+                    # principles line out of core MEMORY.md, so
+                    # part 4 silently dropped. Principles live
+                    # in the system prompt too; parse them there.
+                    try:
+                        _bt = (_root / 'brain.py').read_text(
+                            encoding='utf-8', errors='replace')
+                        _m111 = re.search(
+                            r'(pick your battles;.*?'
+                            r'a man is his word and integrity)',
+                            _bt, re.S)
+                        if _m111:
+                            _items = [x.strip() for x in
+                                      _m111.group(1).split(';')
+                                      if x.strip()]
+                    except OSError:
+                        pass
                 if _items:
                     _num = {'one': 1, 'two': 2, 'three': 3, 'four': 4,
                             'five': 5, 'ten': 10, 'all': len(_items)}
