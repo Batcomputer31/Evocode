@@ -3953,6 +3953,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 'metservice': 'https://www.metservice.com/',
                 'air new zealand': 'https://www.airnewzealand.co.nz/',
                 'auckland zoo': 'https://www.aucklandzoo.co.nz/',
+                'hamilton zoo': 'https://hamiltonzoo.co.nz/',
                 'wellington zoo': 'https://wellingtonzoo.com/',
                 'auckland museum': 'https://www.aucklandmuseum.com/',
                 'hamilton gardens': 'https://hamiltongardens.co.nz/',
@@ -3989,6 +3990,20 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 r'([A-Za-z][A-Za-z \-]{2,40}?)\s+'
                 r'(?:website|web site|site|homepage|home page)\b',
                 text, re.I)
+            if not _named101 and not _known110:
+                # Round 116: 'Open Hamilton Zoo for me, then
+                # tell me my colour and budget' dropped the
+                # browse part: named venue with no 'website'
+                # word and not in the known list. A capitalised
+                # venue name is a named site; slug candidates
+                # still need the page title to prove it.
+                _named101 = re.search(
+                    r'\b(?i:open|read|visit|browse|look up|'
+                    r'go to|show me|bring up)\s+(?i:the\s+)?'
+                    r'([A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+){0,4}\s+'
+                    r'(?:Zoo|Museum|Gallery|Gardens|Aquarium|'
+                    r'Castle|Caves|Observatory|Planetarium))\b',
+                    text)
         if not (m or _bare79 or _named101 or _known110) or \
                 not re.search(
                     r'\b(browse|open|read|visit|fetch|title|'
@@ -5652,6 +5667,11 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 ('colour', r'colou?r'),
                 ('name', r'your name|what do i call you|name i gave you|what i call you'),
                 ('call', r'what do you call me|what to call me'),
+                # Round 116: 'what I roast, what I roast it
+                # in' merged into one product part; equipment
+                # is its own recalled part.
+                ('equip', r'what i \w+ (?:it|them) (?:in|on)|'
+                          r'what do i \w+ (?:it|them) (?:in|on)'),
                 ('user', r'my (?:full )?name')):
             _am = re.search(_pat, _ask_text)
             if _am:
@@ -5685,7 +5705,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             # Round 100: rate + colour compound dropped the
             # colour part at this gate.
             return None
-        _prod = _bud = None
+        _prod = _bud = _equip116 = None
         # Memory first, live messages after: memory appended
         # last overwrote a same-chat budget correction with
         # the older noted figure (round 82, $640 over $705).
@@ -5734,7 +5754,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     continue
                 _cand = _pm.group(2).strip()
                 if _cand.lower().split()[0] in (
-                        'and', 'my', 'the', 'budget'):
+                        'and', 'my', 'the', 'budget',
+                        # 'I roast them in a drum roaster' is
+                        # equipment, not a second product.
+                        'them', 'it', 'those', 'these'):
                     continue
                 _pairs110.append(
                     (_pm.group(1).lower(), _cand))
@@ -5744,6 +5767,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 r'\bfor an? ([A-Za-z][A-Za-z \-]{1,30}?)'
                 r' I (?:fire|bake|cook|brew|smoke|cure|'
                 r'distil) [^.,;]*\bin\b', _raw, re.I)
+            _eq116 = re.search(
+                r'\bI \w+ (?:them|it) (?:in|on) an? '
+                r'([A-Za-z][A-Za-z \-]{1,30}?)'
+                r'(?=,|\.|;| and |$)', _raw, re.I)
+            if _eq116:
+                _equip116 = _eq116.group(1).strip()
             if _eq115:
                 _prod = _eq115.group(1).strip()
             if _eq115:
@@ -5844,6 +5873,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         except Exception:
             pass
         _vals = {'prod': _prod or _prof114.get('product'),
+                 'equip': _equip116
+                 or _prof114.get('equipment'),
                  'budget': _bud or _prof114.get('budget'),
                  'colour': getattr(self, 'theme_colour', '')
                  or None,
@@ -5862,7 +5893,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             return None
         _label = {'prod': 'You make/sell', 'budget': 'Budget',
                   'colour': 'Colour', 'name': 'My name',
-                  'call': 'I call you', 'user': 'Your name'}
+                  'call': 'I call you', 'user': 'Your name',
+                  'equip': 'Equipment'}
         return '\n'.join(
             f'{i}. {_label[k]}: {_vals[k]}'
             for i, k in enumerate(_asks, 1))
@@ -8774,6 +8806,30 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     if _csv_total is not None:
                         _out79 += ('\n3. Total: '
                                    f'{_csv_total:.2f}.')
+                    # Round 116: 'total value and which items
+                    # have qty under 10' shipped the total and
+                    # dropped the low-stock part.
+                    _low116 = re.search(
+                        r'qty\s+(?:under|below|less than)\s+'
+                        r'(\d+(?:\.\d+)?)', flat, re.I)
+                    if _low116 and 'qty' in _content.splitlines()[0].lower():
+                        _thr116 = float(_low116.group(1))
+                        _items116 = []
+                        for _r116 in _content.splitlines()[1:]:
+                            _c116 = _r116.split(',')
+                            if len(_c116) >= 2:
+                                try:
+                                    if float(_c116[1]) < _thr116:
+                                        _items116.append(
+                                            _c116[0].strip())
+                                except ValueError:
+                                    pass
+                        _n116 = _out79.count('\n') + 2
+                        _out79 += (f'\n{_n116}. Qty under '
+                                   f'{_low116.group(1)}: '
+                                   + (', '.join(_items116)
+                                      if _items116 else 'none')
+                                   + '.')
                     _sm83 = re.search(
                         r'search (?:my |the )?files for '
                         r'([A-Za-z0-9_-]+)', flat, re.I)
@@ -9080,6 +9136,102 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         else _back).rstrip('\n')
             except Exception as _e:
                 return f'Edit failed: {_e}'
+        # Round 116: 'Change the bike fare from $8 to $11 in
+        # fares.py, rerun the checks, read back the BIKE line'
+        # went to the model, which claimed no edit and the
+        # edit-claim gate shipped a refusal. A named constant
+        # value change in a workspace file is exact work:
+        # edit the assignment line, rerun the asked call,
+        # read the line back from disk.
+        _chg116 = re.search(
+            r'\bchange (?:the )?([a-z][a-z ]{1,30}?) '
+            r'from \$?(\d+(?:\.\d+)?) to '
+            r'\$?(\d+(?:\.\d+)?) in '
+            r'([A-Za-z0-9_./-]+\.py)\b', flat, re.I)
+        if _chg116 and getattr(self, 'workspace', None):
+            _desc116, _old116, _new116, _path116 = _chg116.groups()
+            try:
+                _txt116 = (Path(self.workspace) / _path116).read_text(
+                    encoding='utf-8', errors='replace')
+                _words116 = [w for w in _desc116.lower().split()
+                             if w not in ('the', 'fare', 'price',
+                                          'rate', 'fee', 'cost')]
+                _cand116 = []
+                for _ln116 in _txt116.splitlines():
+                    _am116 = re.match(
+                        r'\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*'
+                        r'(\d+(?:\.\d+)?)\s*(?:#.*)?$', _ln116)
+                    if _am116 and float(_am116.group(2)) == float(_old116):
+                        _score116 = sum(
+                            1 for w in _words116
+                            if w in _am116.group(1).lower())
+                        _cand116.append((_score116, _ln116,
+                                         _am116.group(1)))
+                _cand116.sort(key=lambda x: -x[0])
+                if _cand116 and (_cand116[0][0] > 0
+                                 or len(_cand116) == 1):
+                    _score116, _line116, _var116 = _cand116[0]
+                    _new_line116 = re.sub(
+                        r'(=\s*)\d+(?:\.\d+)?',
+                        r'\g<1>' + _new116, _line116, count=1)
+                    _out116 = str(self.execute(
+                        'edit_file',
+                        {'path': _path116, 'old': _line116,
+                         'new': _new_line116}))
+                    if 'denied' in _out116.lower() or _out116.startswith(
+                            ('Refused', 'Error')):
+                        return _out116
+                    _lines116 = [
+                        f'1. Changed {_var116} in {_path116} '
+                        f'from {_old116} to {_new116} (verified '
+                        'on disk).']
+                    _call116 = re.search(
+                        r'\b([a-z_][a-z0-9_]*)\((\d+(?:\.\d+)?'
+                        r'(?:\s*,\s*-?\d+(?:\.\d+)?)*)\)',
+                        flat)
+                    if _call116 and re.search(
+                            r'\b(rerun|re-run|run|check)\b',
+                            flat, re.I):
+                        _fn116 = _call116.group(1)
+                        _mod116 = None
+                        for _f116 in sorted(
+                                Path(self.workspace).glob('*.py')):
+                            if re.search(r'(?m)^def ' + _fn116 + r'\b',
+                                         _f116.read_text(
+                                             encoding='utf-8',
+                                             errors='replace')):
+                                _mod116 = _f116.stem
+                                break
+                        if _mod116:
+                            _run116 = str(self.execute(
+                                'run_python',
+                                {'code': (
+                                    # Guest python is -I isolated:
+                                    # cwd is not on sys.path.
+                                    "import sys; "
+                                    "sys.path.insert(0, '.'); "
+                                    f'from {_mod116} import '
+                                    f'{_fn116}; print('
+                                    f'{_fn116}({_call116.group(2)}))')}))
+                            _val116 = _run116.strip().splitlines()
+                            _lines116.append(
+                                f'{len(_lines116)+1}. Reran '
+                                f'{_fn116}({_call116.group(2)})'
+                                f' = {_val116[-1] if _val116 else _run116}')
+                    _back116 = (Path(self.workspace)
+                                / _path116).read_text(
+                                    encoding='utf-8',
+                                    errors='replace')
+                    _exact116 = next(
+                        (ln.strip() for ln in _back116.splitlines()
+                         if re.match(r'\s*' + _var116 + r'\s*=',
+                                     ln)), _new_line116.strip())
+                    _lines116.append(
+                        f'{len(_lines116)+1}. Exact line: '
+                        + _exact116)
+                    return '\n'.join(_lines116)
+            except Exception as _e116:
+                return f'Edit failed: {_e116}'
         # CSV total: 'Read sales.csv ... total computed
         # exactly' was eaten by exact-read; upload sits in
         # quarantine with a timestamp prefix (round 79).

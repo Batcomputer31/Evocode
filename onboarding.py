@@ -224,8 +224,17 @@ def _parse_extras(text):
                   r"(?=,|\.|;| and (?:my|I)\b| budget|$)",
                   raw, re.I)
     if m and m.group(1).strip().lower().split()[0] not in (
-            'and', 'my', 'the', 'budget'):
+            'and', 'my', 'the', 'budget', 'them', 'it',
+            'those', 'these'):
         out['product'] = m.group(1).strip()
+    # Round 116: 'I roast coffee beans, and I roast them in
+    # a drum roaster' — equipment stored separately so recall
+    # can answer product and equipment as two parts.
+    m = re.search(r"\bI \w+ (?:them|it) (?:in|on) an? "
+                  r"([A-Za-z][A-Za-z \-]{1,30}?)"
+                  r"(?=,|\.|;| and |$)", raw, re.I)
+    if m:
+        out['equipment'] = m.group(1).strip()
     # Round 115: 'budget $X for a kiln I fire pottery in'
     # stores the kiln as the recalled product/equipment.
     m = re.search(r"\bfor an? ([A-Za-z][A-Za-z \-]{1,30}?)"
@@ -259,6 +268,8 @@ def _apply_extras(workspace, profile, extras, greeting=''):
         profile['budget'] = extras['budget']
     if extras.get('product'):
         profile['product'] = extras['product']
+    if extras.get('equipment'):
+        profile['equipment'] = extras['equipment']
     if extras.get('agent'):
         profile['agent_name'] = extras['agent']
     if extras.get('colour'):
