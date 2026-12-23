@@ -2405,6 +2405,11 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
         for _key, _pat, _val in (
                 ('prod', r'what do i (?:sell|make|bake|grow|'
                          r'build|roast|brew|produce)|'
+                         # Round 115: 'what I fire pottery
+                         # in' (kiln) dropped from recall.
+                         r'what i (?:fire|bake|cook|brew|'
+                         r'smoke|cure)\b[^,]*\bin\b|'
+                         r'what do i (?:fire|glaze)\b|'
                          r'what i (?:sell|make|bake|grow|build|'
                          r'roast|brew|produce)|\bproduct\b',
                  _prod_text),
@@ -3968,7 +3973,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 r'(?:the\s+)?(?:page\s+)?title)?'
                 # Round 111: 'Open Facebook for me' fell to
                 # the model, which denied having a browser.
-                r'\s*(?:for me|please)?\s*[.!?]?$', text, re.I)
+                # Round 115: 'Open Auckland Art Gallery for
+                # me, then tell me my colour and budget'
+                # failed the end-anchor, browse dropped and
+                # recall answered alone. Compound tail ok;
+                # browse answer appends recall parts.
+                r'\s*(?:for me|please)?\s*'
+                r'(?:[,.;]?\s*(?:then|and then|and)\b.*'
+                r'|[.!?])?$', text, re.I)
             if _km110:
                 _known110 = _sites110[_km110.group(1).lower()]
             _named101 = re.search(
@@ -4532,7 +4544,16 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # model loop for a correct answer (round 53).
         if not re.search(r'\b(heard|told me|is that true|'
                          r'is it true|when did|when was|'
-                         r'exact date|what date)\b', text, re.I):
+                         r'exact date|what date|'
+                         # Round 115: 'Has NZ banned petrol
+                         # lawnmowers, and population of X?'
+                         # missed premise route; place part
+                         # answered alone, order swapped.
+                         r'has\b[^?]{0,40}\bbanned|'
+                         r'have\b[^?]{0,40}\bbanned|'
+                         r'did\b[^?]{0,40}\bban|'
+                         r'is\b[^?]{0,40}\bbanned)\b',
+                         text, re.I):
             return None
         if not re.search(r'\b(ban|banned|banning)\b', text, re.I):
             return None
@@ -5690,7 +5711,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                          r'mill|weave|carve|knit|sew|paint|'
                          r'craft|catch|farm|harvest|distil|'
                          r'ferment|cure|pickle|preserve|dry|'
-                         r'smoke|press|bottle|brew|produce')
+                         r'smoke|press|bottle|brew|produce|fire|glaze')
             # Two-verb statement recalled neither product
             # (round 110): both verb+product pairs, in order.
             _pairs110 = []
@@ -5717,7 +5738,17 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     continue
                 _pairs110.append(
                     (_pm.group(1).lower(), _cand))
-            if len(_pairs110) > 1:
+            # Round 115: 'budget $1,275 for a kiln I fire
+            # pottery in' — equipment is the recalled part.
+            _eq115 = re.search(
+                r'\bfor an? ([A-Za-z][A-Za-z \-]{1,30}?)'
+                r' I (?:fire|bake|cook|brew|smoke|cure|'
+                r'distil) [^.,;]*\bin\b', _raw, re.I)
+            if _eq115:
+                _prod = _eq115.group(1).strip()
+            if _eq115:
+                pass
+            elif len(_pairs110) > 1:
                 _prod = ' and '.join(
                     f'{v} {p}' for v, p in _pairs110)
             elif _pairs110:
@@ -8653,7 +8684,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _m = re.match(
             r'\s*(?:write|create)\s+(?:a\s+)?(?:file\s+)?'
             r'(?:called\s+|named\s+)?([A-Za-z0-9_./-]+)\s+'
-            r'(?:containing|with)\s+(?:exact(?:ly)?(?:\s+contents?)?|rows?)[^:\n]*:\s*'
+            # Round 115: 'Create baskets.csv in my
+            # workspace with rows item,qty,price then...'
+            # (no colon) missed exact route; model wrote
+            # it but read-back rows dropped.
+            r'(?:in (?:my|the) workspace\s+)?'
+            r'(?:containing|with)\s+'
+            r'(?:exact(?:ly)?(?:\s+contents?)?|rows?)'
+            r'(?:[^:\n]*:\s*|\s+)'
             # Trailing instruction is not content: 'Then read
             # it back to me exactly' was written into the file
             # (round 62).
@@ -8685,11 +8723,29 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 if len(_rows81) > 1 and all(
                         ',' in r for r in _rows81):
                     _content = '\n'.join(_rows81)
+                    # Round 115: sentence period after last
+                    # row ('breadfruit,2,15. Read it back')
+                    # was written into the file.
+                    _content = re.sub(r'(\d)\.$', r'\1',
+                                      _content)
                 try:
-                    _vals81 = [float(r.rsplit(',', 1)[1]
-                                     .strip().rstrip('.'))
-                               for r in _content.splitlines()[1:]
-                               if ',' in r]
+                    # Round 115: item,qty,price total is
+                    # qty*price per row, not price alone.
+                    _hdr115 = _content.splitlines()[0].lower() \
+                        if _content.splitlines() else ''
+                    if 'qty' in _hdr115 and 'price' in _hdr115:
+                        _vals81 = [
+                            float(r.split(',')[1]) *
+                            float(r.split(',')[2].strip()
+                                  .rstrip('.'))
+                            for r in _content.splitlines()[1:]
+                            if r.count(',') >= 2]
+                    else:
+                        _vals81 = [float(r.rsplit(',', 1)[1]
+                                         .strip().rstrip('.'))
+                                   for r in
+                                   _content.splitlines()[1:]
+                                   if ',' in r]
                     if _vals81:
                         _csv_total = sum(_vals81)
                 except ValueError:
@@ -9505,9 +9561,27 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     _rec109 = self._stated_facts_recall(prompt)
                 except Exception:
                     _rec109 = None
-                if not _rec109 and 'budget' in _low109:
-                    _rec109 = ('1. Budget: you have not told '
-                               'me a budget.')
+                if not _rec109:
+                    # Round 115: figure+colour+budget with
+                    # budget unknown dropped the colour too.
+                    _parts115 = []
+                    if 'colour' in _low109 or 'color' in _low109:
+                        if getattr(self, 'theme_colour', ''):
+                            _parts115.append((
+                                min([x for x in (
+                                    _low109.find('colour'),
+                                    _low109.find('color'))
+                                    if x >= 0] or [999]),
+                                'Colour: ' + self.theme_colour))
+                    if 'budget' in _low109:
+                        _parts115.append((
+                            _low109.find('budget'),
+                            'Budget: you have not told '
+                            'me a budget.'))
+                    if _parts115:
+                        _rec109 = '\n'.join(
+                            f'{i}. {ln}' for i, (_p, ln) in
+                            enumerate(sorted(_parts115), 1))
                 if _rec109:
                     _fl109 = [re.sub(r'^\d+\.\s*', '',
                                      ln.strip())

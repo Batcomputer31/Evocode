@@ -207,19 +207,31 @@ def _parse_extras(text):
     # Round 114: budget/product told in the all-in-one
     # onboarding message were never stored, so later recall
     # (browse + colour + budget) dropped every part.
+    # Round 115: 'budget is 640 dollars' at onboarding
+    # was not stored; later recall said not told.
     m = re.search(r"budget[^$\d]{0,20}\$(\d[\d,]*(?:\.\d{2})?)"
-                  r"|\$(\d[\d,]*(?:\.\d{2})?)\s+to spend",
+                  r"|\$(\d[\d,]*(?:\.\d{2})?)\s+to spend"
+                  r"|budget[^$\d]{0,20}(\d[\d,]*)\s+dollars",
                   raw, re.I)
     if m:
-        out['budget'] = '$' + (m.group(1) or m.group(2)).rstrip(',')
+        out['budget'] = '$' + (m.group(1) or m.group(2)
+                               or m.group(3)).rstrip(',')
     m = re.search(r"\bI (?:press|sell|make|bake|grow|build|roast|"
                   r"brew|produce|mill|weave|carve|cure|smoke|bottle|"
-                  r"catch|farm|harvest|ferment|dry|pickle|preserve)"
+                  r"catch|farm|harvest|ferment|dry|pickle|preserve|"
+                  r"fire|glaze)"
                   r"\s+([A-Za-z][A-Za-z \-]{1,40}?)"
                   r"(?=,|\.|;| and (?:my|I)\b| budget|$)",
                   raw, re.I)
     if m and m.group(1).strip().lower().split()[0] not in (
             'and', 'my', 'the', 'budget'):
+        out['product'] = m.group(1).strip()
+    # Round 115: 'budget $X for a kiln I fire pottery in'
+    # stores the kiln as the recalled product/equipment.
+    m = re.search(r"\bfor an? ([A-Za-z][A-Za-z \-]{1,30}?)"
+                  r" I (?:fire|bake|cook|brew|smoke|cure|distil)"
+                  r" [^.,;]*\bin\b", raw, re.I)
+    if m:
         out['product'] = m.group(1).strip()
     if 'colour' not in out:
         m = re.search(r"\bcolou?r\s+([A-Za-z][A-Za-z -]{2,40})",
