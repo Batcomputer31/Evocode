@@ -122,6 +122,49 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'compute-lines smoke: {e}'))
     try:
+        import factlines as _f142
+        import os as _os142, tempfile as _tf142
+        _mm = ' '.join(_f142.money_maths_lines(
+            'a price rose from $84 to $105: percentage '
+            'increase, and 12% off $105? simple interest on '
+            '$1200 at 5% per year for 9 months'))
+        _held = ' '.join(_f142.money_maths_lines(
+            'percentage decrease from $200 to $150, 20% off '
+            '$50, simple interest on $2000 at 4% per year '
+            'for 2 years, 15% of $80'))
+        _disc_ok = False
+        with _tf142.TemporaryDirectory() as _td142:
+            _p142 = Path(_td142) / 'quote142.csv'
+            _p142.write_text('item,qty,unit_price\n'
+                             'filter,3,50.00\nvalve,2,30.00\n'
+                             'seal,3,10.00\n')
+            _cwd142 = _os142.getcwd()
+            _os142.chdir(_td142)
+            try:
+                _lines142 = _f142.csv_money_lines(
+                    'from quote142.csv subtotal, then a 10% '
+                    'discount, then gst at 15% on the '
+                    'discounted amount, then final total')
+            finally:
+                _os142.chdir(_cwd142)
+            _disc_ok = bool(_lines142) and all(
+                x in _lines142[0] for x in
+                ('$240.00', '$24.00', '$216.00', '$32.40',
+                 '$248.40'))
+        checks.append((
+            _disc_ok
+            and all(x in _mm for x in
+                    ('25% increase', '$92.40', '$45.00',
+                     '$1245.00'))
+            and all(x in _held for x in
+                    ('25% decrease', '$40.00', '$160.00',
+                     '$2160.00', '$12.00'))
+            and _f142.money_maths_lines('hello') == [],
+            'discount-before-GST + percent/interest maths '
+            'computed in code'))
+    except Exception as e:
+        checks.append((False, f'money-maths smoke: {e}'))
+    try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
         out=security.sandbox_run("print('sandbox-ok')")

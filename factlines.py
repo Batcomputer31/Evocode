@@ -259,7 +259,8 @@ def csv_money_lines(text):
             if f.stat().st_size > 2_000_000:
                 continue
             import csv as _csv
-            from decimal import Decimal, InvalidOperation
+            from decimal import (Decimal, InvalidOperation,
+                                 ROUND_HALF_UP)
             with f.open(newline='', encoding='utf-8-sig') as fh:
                 rows = list(_csv.DictReader(fh))
         except Exception:
@@ -294,25 +295,136 @@ def csv_money_lines(text):
         except (InvalidOperation, ValueError, AttributeError):
             continue
         cent = Decimal('0.01')
-        subtotal = subtotal.quantize(cent)
+        subtotal = subtotal.quantize(cent,
+                                      rounding=ROUND_HALF_UP)
+        # Round 142: a discount in the ask comes off before GST.
+        # The pinned line previously had no discount, so the
+        # model had to recompute the whole chain itself and the
+        # compound timed out at 240s with no reply.
+        disc_m = re.search(
+            r'(\d+(?:\.\d+)?)\s*(?:%|percent)\s+discount'
+            r'|discount\s+of\s+(\d+(?:\.\d+)?)'
+            r'\s*(?:%|percent)', text)
+        disc_rate = (Decimal(disc_m.group(1) or disc_m.group(2))
+                     if disc_m else None)
+        discount = ((subtotal * disc_rate / 100).quantize(
+            cent, rounding=ROUND_HALF_UP)
+            if disc_rate is not None else Decimal('0.00'))
+        base = subtotal - discount
+        disc_seg = (f', {disc_rate.normalize():f}% discount '
+                    f'-${discount:.2f}, discounted '
+                    f'${base:.2f}' if disc_rate is not None
+                    else '')
         rate_m = re.search(r'gst[^?.]{0,25}?(\d+(?:\.\d+)?)'
                            r'\s*(?:%|percent)', text)
         if 'gst' in text:
             rate = (Decimal(rate_m.group(1)) if rate_m
                     else Decimal('15'))
-            gst = (subtotal * rate / 100).quantize(cent)
+            gst = (base * rate / 100).quantize(
+                cent, rounding=ROUND_HALF_UP)
             out.append(
                 f'{name} money (computed live in code from '
                 f'{len(rows)} rows, use exactly, do not '
-                f'recompute): subtotal ${subtotal:.2f}, GST '
+                f'recompute): subtotal ${subtotal:.2f}'
+                f'{disc_seg}, GST '
                 f'at {rate.normalize():f}% ${gst:.2f}, total '
-                f'${subtotal + gst:.2f}.')
+                f'${base + gst:.2f}.')
+        elif disc_rate is not None:
+            out.append(
+                f'{name} money (computed live in code from '
+                f'{len(rows)} rows, use exactly, do not '
+                f'recompute): subtotal ${subtotal:.2f}'
+                f'{disc_seg}, total ${base:.2f}.')
         else:
             out.append(
                 f'{name} money (computed live in code from '
                 f'{len(rows)} rows, use exactly, do not '
                 f'recompute): total ${subtotal:.2f}.')
     return out
+
+
+def money_maths_lines(text):
+    """Round 142: explicit money/percent maths computed in code.
+
+    Owner 4-part compound (quote.csv 10% discount then GST,
+    $84->$105 percent increase and 12% off, simple interest
+    $1200 at 5% for 9 months, false-ban check + write/read
+    back) timed out at 240s, 0/4 parts, no summary written.
+    Same lesson as rounds 23/134/135: arithmetic the ask
+    states in full is code work, pinned verified so the model
+    copies it and spends its time on the search/write parts.
+    Only fully-stated figures match; anything vaguer stays
+    model work. Owner-only via host_fact_lines callers."""
+    from decimal import Decimal, ROUND_HALF_UP
+    cent = Decimal('0.01')
+
+    def money(v):
+        return Decimal(str(v).replace(',', '')).quantize(
+            cent, rounding=ROUND_HALF_UP)
+
+    def pct(v):
+        q = v.quantize(cent, rounding=ROUND_HALF_UP)
+        return f'{q.normalize():f}'
+
+    amt = r'\$?([\d,]+(?:\.\d+)?)'
+    out = []
+    for m in re.finditer(
+            r'(?:rose|increased|went up|fell|dropped|decreased'
+            r'|changed|percentage (?:increase|decrease|change)'
+            r'|percent (?:increase|decrease|change))'
+            r'[^?.]{0,40}?from\s+' + amt + r'\s+to\s+' + amt,
+            text):
+        a, b = money(m.group(1)), money(m.group(2))
+        if a == 0:
+            continue
+        change = (b - a) / a * 100
+        word = ('increase' if change > 0 else
+                'decrease' if change < 0 else 'change')
+        out.append(
+            f'Money maths (computed live in code, use exactly, '
+            f'do not recompute): ${a:.2f} to ${b:.2f} is a '
+            f'{pct(abs(change))}% {word}.')
+    for m in re.finditer(
+            r'(\d+(?:\.\d+)?)\s*(?:%|percent)\s+off\s+\$'
+            r'([\d,]+(?:\.\d+)?)', text):
+        rate, base = Decimal(m.group(1)), money(m.group(2))
+        saving = money(base * rate / 100)
+        out.append(
+            f'Money maths (computed live in code, use exactly, '
+            f'do not recompute): {pct(rate)}% off ${base:.2f} '
+            f'saves ${saving:.2f}, final '
+            f'${base - saving:.2f}.')
+    for m in re.finditer(
+            r'simple interest on\s+' + amt +
+            r'\s+at\s+(\d+(?:\.\d+)?)\s*(?:%|percent)'
+            r'(?:\s+per year|\s+p\.a\.)?\s+for\s+'
+            r'(\d+(?:\.\d+)?)\s*(months?|years?)', text):
+        principal = money(m.group(1))
+        rate = Decimal(m.group(2))
+        span = Decimal(m.group(3))
+        years = span / 12 if m.group(4).startswith('month') \
+            else span
+        interest = money(principal * rate / 100 * years)
+        out.append(
+            f'Money maths (computed live in code, use exactly, '
+            f'do not recompute): simple interest on '
+            f'${principal:.2f} at {pct(rate)}% per year for '
+            f'{pct(span)} {m.group(4)} is ${interest:.2f}, '
+            f'total ${principal + interest:.2f}.')
+    for m in re.finditer(
+            r'(\d+(?:\.\d+)?)\s*(?:%|percent)\s+of\s+\$'
+            r'([\d,]+(?:\.\d+)?)', text):
+        rate, base = Decimal(m.group(1)), money(m.group(2))
+        out.append(
+            f'Money maths (computed live in code, use exactly, '
+            f'do not recompute): {pct(rate)}% of ${base:.2f} '
+            f'is ${money(base * rate / 100):.2f}.')
+    seen, uniq = set(), []
+    for ln in out:
+        if ln not in seen:
+            seen.add(ln)
+            uniq.append(ln)
+    return uniq
 
 
 def private_email_asked(text):
@@ -3484,6 +3596,7 @@ def host_fact_lines(text):
     return ([ln for ln in (working_days_line(text),)
              if ln]
             + csv_money_lines(text)
+            + money_maths_lines(text)
             + [ln for ln in (python_version_line(text),
                            evals_gate_line(text),
                            disk_line(text),
