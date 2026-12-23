@@ -987,7 +987,15 @@ def handle_message(workspace, text, guest=False):
                 or (re.match(r'^(?:make|change|set|update)\b', low)
                     and any(re.search(rf'\b{c}\b', low) for c in COLOURS))):
             return None
-    if re.search(r'\b(?:status|connected|what website)\b', low):
+    # Round 106: 'Spotify connected, then open the Orana
+    # website' shipped website-adapter status: any
+    # 'connected' + 'website' hijacked. Status only when
+    # the connected/status word is about the site itself.
+    if re.search(r'website (?:status|connected)|'
+                 r'(?:status|connected) of (?:my |the )?'
+                 r'(?:website|site)|is (?:my |the )?'
+                 r'(?:website|site) connected|what website|'
+                 r'connected website', low):
         return status(workspace)
     if re.search(r'\b(?:preview|show me|look at)\b', low) and \
             not re.search(r'\b(?:make|change|add|set|update)\b', low):

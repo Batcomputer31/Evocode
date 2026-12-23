@@ -3861,11 +3861,20 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             # (round 103). Try shortened slugs too, accept
             # when the title slug matches the candidate or
             # carries every name word.
-            _slugs103 = [''.join(_words101)]
+            # Round 106: bare 'Zealandia' accepted
+            # zealandia.co.nz (horticulture) before the
+            # ecosanctuary at visitzealandia.com. Single-
+            # word names try visit<name> first; title check
+            # still guards every candidate.
+            _slugs103 = (['visit' + _words101[0],
+                          ''.join(_words101)]
+                         if len(_words101) == 1
+                         else [''.join(_words101)])
             _short103 = [w for w in _words101 if w not in (
                 'war', 'memorial', 'the', 'of', 'new',
-                'zealand')]
+                'zealand', 'ecosanctuary', 'sanctuary')]
             for _cand_words in (_short103,
+                                ['visit'] + _short103[:1],
                                 _words101[:1] + _words101[-1:],
                                 _words101[:2]):
                 _s103 = ''.join(_cand_words)
@@ -3897,7 +3906,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             _tm101.group(1).lower()))
                         if _title_slug103 == _slug101 or all(
                                 w in _tm101.group(1).lower()
-                                for w in _words101):
+                                for w in _short103):
                             url = _cand101
                             break
                     if url:
@@ -5364,7 +5373,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # so recall fell to the model at 13s (round 62).
         _qm62 = re.search(
             r'\b(what|which|how much|confirm|recall|'
-            r'remind)\b', text)
+            r'remind|tell me|list|give me)\b', text)
         # 'In order: my name, your name, colour, what I bake,
         # budget' dropped everything before 'what' (round 82).
         _ask_text = (text if 'in order' in text else
@@ -5761,6 +5770,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             'blackcurrant', 'walnut', 'truffle',
             'hops',
             'mussel', 'kiwifruit', 'beef', 'avocado', 'apple',
+            'boysenberry', 'olive oil',
             'wine') if t in low or (
                 t == 'blueberry' and 'blueberries' in low)
             or (t == 'cherry' and 'cherries' in low)
@@ -6409,6 +6419,56 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         '(HEA Annual Report 2025 exports '
                         'table, year ending 30 September '
                         '2025)', url, '2025')
+            return None
+        if 'boysenberr' in low and re.search(
+                r'export|earnings|revenue|sales', low):
+            # Round 106: boysenberry honest unverified;
+            # HEA trade page read live, total all forms.
+            if now.date() > datetime.date(2027, 12, 31):
+                return None
+            url = ('https://www.hea.co.nz/'
+                   '2012-05-11-03-05-28/boysenberry-trade')
+            _raw, lines = page(url)
+            _bm106 = re.search(
+                r'Total exports of all forms of '
+                r'boysenberries were worth \$([\d.]+) '
+                r'million in (20\d\d)', _raw)
+            if _bm106:
+                return answer(
+                    'New Zealand boysenberry exports '
+                    '(all forms) were worth $'
+                    + _bm106.group(1) + ' million in '
+                    + _bm106.group(2) + ' (Horticulture '
+                    'Export Authority boysenberry trade '
+                    'profile)', url, _bm106.group(2))
+            return None
+        if 'olive oil' in low and re.search(
+                r'export|earnings|revenue|sales', low):
+            # Round 106: olive oil honest unverified;
+            # WITS virgin olive oil segment read live,
+            # labelled virgin only, never total olive oil.
+            for _oy106 in range(now.year - 1,
+                                now.year - 4, -1):
+                url = ('https://wits.worldbank.org/trade/'
+                       'comtrade/en/country/NZL/year/'
+                       + str(_oy106) + '/tradeflow/Exports/'
+                       'partner/ALL/product/150910')
+                _raw, lines = page(url)
+                _om106 = re.search(
+                    r'New Zealand exports of Virgin olive '
+                    r'oil and fractions was '
+                    r'\$([\d,]+(?:\.\d+)?)K and quantity '
+                    r'([\d,]+)Kg', ' '.join(lines))
+                if _om106 and str(_oy106) in _raw:
+                    return answer(
+                        'New Zealand virgin olive oil and '
+                        'fractions exports were US$'
+                        + _om106.group(1) + ' thousand ('
+                        + _om106.group(2) + ' kg) in '
+                        + str(_oy106) + ' (World Bank WITS '
+                        '/ UN Comtrade, HS 150910; virgin '
+                        'segment only, not all olive oil)',
+                        url, str(_oy106))
             return None
         if re.search(r'feijoa|tamarillo', low) and re.search(
                 r'export|earnings|revenue|sales', low):
@@ -8663,6 +8723,46 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             return _weather78
         _rate = (self._rate_figure_answer(prompt)
                  if self is not None else None)
+        if _rate and re.search(r'median (?:house|sale) price',
+                               str(prompt or ''), re.I):
+            # Round 106: median+OCR compound shipped OCR
+            # only, median part dropped both orders.
+            try:
+                _med106 = (self._known_source_figure_answer(
+                    prompt) or self._latest_figure_answer(
+                        prompt))
+            except Exception:
+                _med106 = None
+            if _med106 and 'median' in _med106.lower():
+                _rl106 = [re.sub(r'^\d+\.\s*', '', ln.strip())
+                          for ln in _rate.splitlines()
+                          if ln.strip()]
+                _ml106 = [re.sub(r'^\d+\.\s*', '', ln.strip())
+                          for ln in _med106.splitlines()
+                          if ln.strip()]
+                _low106 = str(prompt or '').lower()
+                _lines106 = (_ml106 + _rl106
+                             if _low106.find('median')
+                             < min([x for x in (
+                                 _low106.find('ocr'),
+                                 _low106.find('cpi'),
+                                 _low106.find('inflation'))
+                                 if x >= 0] or [999])
+                             else _rl106 + _ml106)
+                return '\n'.join(
+                    f'{i}. {ln}' for i, ln in
+                    enumerate(_lines106, 1))
+            if not _med106:
+                return ('1. Could not verify the median '
+                        'house price figure from live '
+                        'sources just now; no figure is '
+                        'stated because none was verified.\n'
+                        + '\n'.join(
+                            f'{i}. ' + re.sub(
+                                r'^\d+\.\s*', '', ln.strip())
+                            for i, ln in enumerate(
+                                [x for x in _rate.splitlines()
+                                 if x.strip()], 2)))
         if _rate:
             # Round 100: OCR + colour + product compound
             # dropped the recall parts. Append stated-facts
