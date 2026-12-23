@@ -497,8 +497,18 @@ def _invented_url127(url, seen):
         return False
     try:
         from urllib.parse import urlparse
-        path = urlparse(u).path
+        _parsed127 = urlparse(u)
+        path = _parsed127.path
+        host = (_parsed127.hostname or '').lower()
     except Exception:
+        return False
+    # Round 127 retest: OCR/CPI collapsed to a generic
+    # unverified in 15s because the model went straight
+    # to the official publisher (round 124 guidance) and
+    # this gate blocked the deep path twice, forcing an
+    # empty final. An official .govt.nz page fetched
+    # live is evidence either way (real page or 404).
+    if host.endswith('.govt.nz'):
         return False
     return path not in ('', '/')
 
@@ -4367,6 +4377,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _search_calls = 0
         _read_calls = 0
         _budget_blocks = 0
+        _invented_blocks127 = 0
         _search_errors = 0
         _force_final = False
         _research_q_turn = bool(re.search(
@@ -5093,8 +5104,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         if (name in ('read_webpage', 'browser_open')
                                 and _invented_url127(
                                     args.get('url'), _seen_urls127)):
-                            _budget_blocks += 1
-                            if _budget_blocks >= 2:
+                            # Invented-path blocks guide the
+                            # model back to search; they do
+                            # not burn the research budget or
+                            # force an empty final at two.
+                            _invented_blocks127 += 1
+                            if _invented_blocks127 >= 4:
                                 _force_final = True
                             result = ('Blocked: that URL was not in '
                                       'the user request or any '
