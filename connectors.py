@@ -1351,7 +1351,12 @@ def _stamp():
 
 
 _JUNK_HOSTS = ('bing.com', 'microsoft.com', 'msn.com', 'doubleclick.net',
-               'googleadservices.com', 'taboola.com', 'outbrain.com')
+               'googleadservices.com', 'taboola.com', 'outbrain.com',
+               'duckduckgo.com')
+# Round 122: DDG lite ad rows (y.js click_metadata) reached a guest
+# as a force-final source dump. Ad/tracker links are never evidence.
+_AD_MARKERS = ('click_metadata', 'ad_domain', 'ad_provider', '/y.js',
+               'aclick', 'rut=', 'vqd=')
 
 
 def _dedupe_results(items, query=''):
@@ -1364,6 +1369,8 @@ def _dedupe_results(items, query=''):
         if not host or link in seen_urls:
             continue
         if any(host == j or host.endswith('.' + j) for j in _JUNK_HOSTS):
+            continue
+        if any(m in link for m in _AD_MARKERS):
             continue
         if not title.strip() or len(snip.strip()) < 20:
             continue

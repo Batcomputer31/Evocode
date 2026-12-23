@@ -4276,7 +4276,16 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         for _b in _src:
                             for _u in re.findall(
                                     r'https?://[^\s)\]]+', _b):
-                                if _u not in _urls:
+                                # Round 122: ad/tracker URLs and
+                                # query-string dumps never ship.
+                                if any(m in _u for m in (
+                                        'click_metadata', 'ad_domain',
+                                        '/y.js', 'aclick', 'rut=',
+                                        'vqd=', 'duckduckgo.com')):
+                                    continue
+                                _u = _u.split('?')[0].split('#')[0]
+                                _u = _u.rstrip('.,;')
+                                if _u not in _urls and len(_u) < 200:
                                     _urls.append(_u)
                         _lines = []
                         for _b in _src:
@@ -4284,6 +4293,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                 _ln = ' '.join(_ln.split())
                                 if (re.search(r'\d+(\.\d+)?\s*%', _ln)
                                         and len(_ln) > 25
+                                        and len(_ln.split()) >= 6
+                                        and not _ln.startswith('http')
+                                        and 'http' not in _ln
+                                        and _ln.count('%') <= 2
+                                        and not any(m in _ln for m in (
+                                            'click_metadata',
+                                            'ad_domain', '/y.js'))
                                         and _ln not in _lines):
                                     _lines.append(_ln[:300])
                         if _lines:
@@ -4640,6 +4656,67 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                      'not verified from a source '
                                      'read this turn, so I will '
                                      'not state one.')
+                            message = {**message,
+                                       'content': _text}
+                            self.messages[-1] = message
+                    # Round 122: invented release/next dates never
+                    # ship (unemployment reply invented "released
+                    # December 2026 / comes March 2027"). A release
+                    # month+year must appear in tool evidence.
+                    _rel122 = re.findall(
+                        r'\b(?:released|release|comes|coming|due|'
+                        r'published|out)\b[^.\n]{0,40}?\b('
+                        r'January|February|March|April|May|June|July|'
+                        r'August|September|October|November|December)'
+                        r'\s+(20\d\d)\b', _text, re.I)
+                    if _rel122:
+                        _ev122 = ' '.join(
+                            str(m.get('content') or '')
+                            for m in self.messages[start:]
+                            if m.get('role') == 'tool').lower()
+                        _bad122 = [(mo, yr) for mo, yr in _rel122
+                                   if (mo.lower() + ' ' + yr)
+                                   not in _ev122]
+                        if _bad122 and _missing_retries < 2 \
+                                and not _past_deadline120():
+                            _missing_retries += 1
+                            if self.messages and \
+                                    self.messages[-1] is message:
+                                self.messages.pop()
+                            self.messages.append({
+                                'role': 'user', 'content':
+                                'That reply stated release/next '
+                                'date(s) ' + ', '.join(
+                                    mo + ' ' + yr
+                                    for mo, yr in _bad122)
+                                + ' with no source read this '
+                                'turn. Remove every release/next '
+                                'date not in a source you read, '
+                                'keep the verified figures and '
+                                'every other part in asked order. '
+                                'Latest request: '
+                                + str(prompt)[:500]})
+                            continue
+                        if _bad122:
+                            _keep122 = []
+                            for _ln122 in _text.splitlines():
+                                _sents122 = re.split(
+                                    r'(?<=[.!?])\s+', _ln122)
+                                _sents122 = [
+                                    x for x in _sents122
+                                    if not any(
+                                        (mo + ' ' + yr).lower()
+                                        in x.lower()
+                                        and re.search(
+                                            r'\b(released|release|'
+                                            r'comes|coming|due|'
+                                            r'published)\b',
+                                            x, re.I)
+                                        for mo, yr in _bad122)]
+                                if _sents122:
+                                    _keep122.append(
+                                        ' '.join(_sents122))
+                            _text = '\n'.join(_keep122).strip()
                             message = {**message,
                                        'content': _text}
                             self.messages[-1] = message
