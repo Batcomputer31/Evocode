@@ -214,6 +214,12 @@ def _parse_extras(text):
                 out['colour'] = colour
                 if hexv:
                     out['hex'] = hexv
+            elif seg and len(seg.split()) <= 3:
+                # Round 113: bare 'colour forest fern' (no known
+                # colour word) was dropped, onboarding stuck on
+                # the colour step swallowing every later ask.
+                # Any colour name works; theme is dynamic.
+                out['colour'] = seg
     return out
 
 

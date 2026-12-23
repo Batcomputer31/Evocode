@@ -2221,7 +2221,7 @@ _EXTRA_TASK_RE = re.compile(
 
 
 def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
-                    call_them=''):
+                    call_them='', user_name=''):
     """Identity/portfolio facts, fast: single source onboarding.py."""
     text = ' '.join(str(prompt or '').lower().split())
     # 'budget $640. Plan a stall, what to cut if rain' was
@@ -2231,6 +2231,13 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
                  r'design|build|create|ideas?|itinerary|'
                  r'recipe|how (?:do|should|can) i|'
                  r'what should i|help me)\b', text):
+        return None
+    # Round 113: edit/rerun part is model+tools work, not identity.
+    if re.search(r'\b(change|edit|update|modify|fix)\b'
+                 r'[^.]{0,120}?\b[\w./-]+\.'
+                 r'(?:py|js|css|html|md|txt|json|csv)\b'
+                 r'|\b(rerun|run)\b[^.]{0,60}?'
+                 r'\b(tests?|python3?)\b', text):
         return None
     if len(text) > 220 or (_INSTRUCTION_RE.search(text)
                            and not re.search(
@@ -2376,7 +2383,7 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
                 ('name', r'your name|what do i call you',
                  agent_name if agent_name
                  and agent_name != 'EVO' else 'Evo'),
-                ('user', r'my name', call_them or None)):
+                ('user', r'my name', user_name or call_them or None)):
             _am = re.search(_pat, _ask_text)
             if _am:
                 _found.append((_am.start(), _key, _val))
@@ -2413,8 +2420,13 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
         _add(r'who are you|your name|name you|named you|call you',
              f'I am {_name}.')
         if call_them:
-            _add(r'what do you call me|my name|who am i',
+            _add(r'what do you call me',
                  f'I call you {call_them}.')
+        if user_name or call_them:
+            # Round 113: 'my name, what to call me' shipped the
+            # call-name twice; full name and call-name differ.
+            _add(r'my name|who am i',
+                 f'Your name is {user_name or call_them}.')
         _add(r'favou?rite bird|\bbird\b',
              f'The bird name you chose for me is {_name}.')
         _theme = theme or ('green' if guest else '')
@@ -2458,7 +2470,7 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
         # Multi-part asks: answer every part, never steamroller.
         if call_them and re.search(
                 r"what(?:'s| is) my name|who am i|my name\?", text):
-            text_out += f' Your name is {call_them}.'
+            text_out += f' Your name is {user_name or call_them}.'
         _num = re.search(
             r'(?:exactly\s+)?(\d|one|two|three|four|five)\s+'
             r'(?:tidy\s+)?(?:numbered\s+)?(?:items|points|lines)', text)
@@ -2473,7 +2485,7 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
                       'Bat has been building AI and multi-agent systems '
                       'for about two years.']
             if call_them:
-                _facts.append(f'Your name is {call_them}.')
+                _facts.append(f'Your name is {user_name or call_them}.')
             if theme:
                 _facts.append(f'My colour theme is {theme}.')
             text_out = '\n'.join(
@@ -3696,10 +3708,17 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 'For latest figures search the ''current year/quarter, prefer the newest release date, and ''if an official page reads empty read a readable secondary ''source with the same release and cite both.')
             _an = getattr(self, 'agent_name', 'EVO') or 'EVO'
             _un = getattr(self, 'call_them', '') or ''
+            _fn = getattr(self, 'user_name', '') or ''
             if _an != 'EVO' or (_un and _un != 'Bat'):
                 system['content'] += (
                     f"\nGUEST IDENTITY: for this guest session your name is {_an}"
+                    # Round 113: model shipped call-name as full
+                    # name in a compound edit+recall turn.
+                    + (f", the guest's full name is {_fn}" if _fn else '')
                     + (f" and you call the guest {_un}" if _un else '')
+                    + (". If asked 'my name' answer the full name; "
+                       "'what to call me' answer the call name"
+                       if _fn and _un and _fn != _un else '')
                     + ". Where the instructions above say EVO, that means you; "
                     "where they say Bat as the person you serve, that means "
                     "this guest. Bat is still your creator — credit him as "
@@ -5493,6 +5512,15 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                      r'recipe|how (?:do|should|can) i|'
                      r'what should i|help me)\b', text):
             return None  # plan/cut/etc is model work, not recall
+        # Round 113: an edit/rerun part is model+tools work;
+        # recall alone dropped the edit entirely.
+        if re.search(r'\b(change|edit|update|modify|fix)\b'
+                     r'[^.]{0,120}?\b[\w./-]+\.'
+                     r'(?:py|js|css|html|md|txt|json|csv)\b'
+                     r'|\b(rerun|run)\b[^.]{0,60}?'
+                     r'\b(tests?|python3?)\b', text):
+            return None
+
         # Asked order, every part: 'confirm my name, your name,
         # colour, sell, budget' dropped the guest's own name
         # and reordered the rest (round 51).
@@ -8991,9 +9019,17 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 r'\b(edit|create|write|delete|fix|change the|'
                 r'modify)\b', str(prompt or ''), re.I):
             _root110 = Path(__file__).resolve().parent
-            _files110 = [f for f in dict.fromkeys(
-                x.lower() for x in _cr110)
-                if (_root110 / f).is_file()]
+            _ws110 = getattr(self, 'workspace', None)
+            # Round 113: read-back of the guest's own cart.py /
+            # rates.py fell to the model, which invented the
+            # edited line. Workspace files count, workspace
+            # wins over an evocode file of the same name.
+            _files110 = []
+            for _f110 in dict.fromkeys(x.lower() for x in _cr110):
+                if _ws110 and (Path(_ws110) / _f110).is_file():
+                    _files110.append((_f110, Path(_ws110) / _f110, 1))
+                elif (_root110 / _f110).is_file():
+                    _files110.append((_f110, _root110 / _f110, 3))
             if _files110:
                 _stop110 = {
                     'read', 'show', 'exact', 'lines', 'line',
@@ -9009,7 +9045,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     r'[a-z][a-z0-9_-]{2,}',
                     str(prompt or '').lower())
                     if w not in _stop110
-                    and w + '.py' not in _files110]
+                    and w + '.py' not in
+                    [f for f, _p, _m in _files110]]
                 _syn110 = {
                     'localhost': ['localhost', '127.0.0.1',
                                   'loopback'],
@@ -9035,10 +9072,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     _need110 += _syn110.get(_t110, [_t110])
                 _need110 = list(dict.fromkeys(_need110))
                 _out110 = []
-                for _f110 in _files110:
+                for _f110, _path110, _min110 in _files110:
                     _hits110 = []
                     for _i110, _ln110 in enumerate(
-                            (_root110 / _f110).read_text(
+                            _path110.read_text(
                                 encoding='utf-8',
                                 errors='replace').splitlines(), 1):
                         _low110 = _ln110.lower()
@@ -9060,7 +9097,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                 re.search(r'block|deny|refus|'
                                           r'scheme|host', _low110):
                             _score110 = 0
-                        if _score110 >= 3 and not re.search(
+                        if _score110 >= _min110 and not re.search(
                                 r'(api[_-]?key|secret|password)'
                                 r'\s*=\s*[\'\"][^\'\"]{8,}',
                                 _low110):
@@ -9750,7 +9787,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         + ('yes.' if r.get('connected')
                            else 'no, not connected yet.')
                         for i, r in enumerate(_ordered77, 1))
-                if _exist77 and _named77:
+                _list77 = bool(re.search(
+                    r'\b(top|list|which|what|show)\b'
+                    r'[^.]*\bconnectors?\b', _low77))
+                # Round 113: 'which AI connectors do you have'
+                # hit existence (Ollama named) and the list part
+                # was blocked by 'do you have'.
+                if _exist77 and _named77 and not _list77:
                     for _r77 in _named77:
                         _parts77.append(
                             f"Yes, there is a {_r77['label']} "
@@ -9777,9 +9820,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             f"{_r77['label']} connected: "
                             + ('yes.' if _r77.get('connected')
                                else 'no, not connected yet.'))
-                if re.search(r'\b(top|list|which|what|show)\b'
-                             r'[^.]*\bconnectors?\b', _low77) \
-                        and not _exist77:
+                if _list77:
                     _top77 = [r for r in _rows77 if r.get('top10')]
                     # Round 111: 'which AI connectors' shipped
                     # the general top list, AI names missing.
@@ -9838,10 +9879,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     _parts77.append(
                         'My colour theme is '
                         + self.theme_colour + '.')
-                if re.search(r'my name', _low77) and getattr(
-                        self, 'call_them', ''):
+                if re.search(r'my name', _low77) and (
+                        getattr(self, 'user_name', '')
+                        or getattr(self, 'call_them', '')):
                     _parts77.append(
-                        'Your name is ' + self.call_them + '.')
+                        'Your name is '
+                        + (getattr(self, 'user_name', '')
+                           or self.call_them) + '.')
                 # Only hijack when we covered a connector part;
                 # a bare service mention still goes to the model
                 # / connector_api routes below.
@@ -10082,7 +10126,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _ident = identity_answer(prompt, getattr(self, 'agent_name', 'Evo'),
                                 guest=bool(getattr(self, 'guest', False)),
                                 theme=getattr(self, 'theme_colour', ''),
-                                call_them=getattr(self, 'call_them', ''))
+                                call_them=getattr(self, 'call_them', ''),
+                                user_name=getattr(self, 'user_name', ''))
         if _ident:
             return _ident
         # Research prompts are never fast-answered: they need live
@@ -11565,6 +11610,53 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             'tools; for background work use background_task '
                             'or task_agent. Final outcome + proof only.'})
                         continue
+                    # Round 113: 'change threshold in rates.py,
+                    # update test, rerun' shipped a claimed edit
+                    # + new total with zero write tools; file on
+                    # disk never changed. Proof is truth: no
+                    # edit tool this turn = not done, retry.
+                    _edit_ask113 = bool(re.search(
+                        r'\b(change|edit|update|modify|fix|replace)\b'
+                        r'[^.\n]{0,120}?\b[\w./-]+\.'
+                        r'(?:py|js|css|html|md|txt|json|csv)\b'
+                        r'|\b[\w./-]+\.(?:py|js|css|html|md|txt|'
+                        r'json|csv)\b[^.\n]{0,80}?'
+                        r'\b(change|edit|update|modify|fix|replace)\b',
+                        str(prompt or ''), re.I)) and not re.search(
+                        r"\b(don't|do not|never)\s+"
+                        r'(change|edit|modify)\b',
+                        str(prompt or ''), re.I)
+                    if (_edit_ask113 and not self.code_revision
+                            and not ({'write_file', 'edit_file'}
+                                     & set(_tools_used))):
+                        if _missing_retries < 3:
+                            _missing_retries += 1
+                            if (self.messages
+                                    and self.messages[-1] is message):
+                                self.messages.pop()
+                            self.messages.append({'role': 'user',
+                                'content':
+                                'You claimed that edit without using '
+                                'any write/edit tool this turn, so '
+                                'nothing on disk changed. Do it now '
+                                'for real: read the named file, '
+                                'edit_file/write_file the change, '
+                                'run the check/test with run_check, '
+                                'read back the exact changed lines, '
+                                'then answer every part in asked '
+                                'order with the verified result. '
+                                'Latest request: '
+                                + str(prompt)[:600]})
+                            continue
+                        final = ('I did not actually make that '
+                                 'edit this turn, so I will not '
+                                 'claim it is done. Ask me again '
+                                 'and I will do it with tools and '
+                                 'verify the file on disk.')
+                        self.messages[-1] = {'role': 'assistant',
+                                             'content': final}
+                        self.emit('final', final)
+                        return
                     _retry = _no_tool_retry(prompt, _tools_used)
                     if _retry and _clarify_retries < 2:
                         _clarify_retries += 1
