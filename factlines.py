@@ -2979,8 +2979,17 @@ def code_structure_lines(text):
         _win = text[_lo:_m.end() + 80 if _hi < 0
                     else min(_hi, _m.end() + 80)]
         _f, _c, _todo, _fixme, _imp = _per[_name]
+        # Round 118: singular largest-function part pulled a
+        # functions/classes count for that file; the guard
+        # then demanded it and buried the real answer.
+        # Named counts need a count ask in the window.
         if _want_named and re.search(
-                r'functions?|classes|defined', _win):
+                r"how many (?:functions|classes)"
+                r"|(?:functions|classes)(?: and|,|/)+"
+                r"(?:how many )?(?:functions|classes)"
+                r"|number of (?:functions|classes)"
+                r"|(?:functions|classes) defined"
+                r"|count (?:of )?(?:functions|classes)", _win):
             _ln = (f'Code structure {_name}: {_f} functions, '
                    f'{_c} classes defined (counted live with '
                    'ast; contents not quoted).')
