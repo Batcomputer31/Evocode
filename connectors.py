@@ -740,8 +740,16 @@ def _catalog_register(name: str) -> None:
         register_connector(name, base, _catalog_token_name(name), spec['endpoints'])
 
 def _connector_catalog(args):
+    # Round 121: category filter cuts evidence bloat (65 rows
+    # returned for an AI-only ask slowed and bloated replies).
+    _cat = str((args or {}).get('category') or '').strip().lower()
     lines = ['Connector catalog (connect by name; tokens stored encrypted, never printed):']
     for name, spec in sorted(CONNECTOR_CATALOG.items()):
+        if _cat:
+            _disp = CONNECTOR_DISPLAY.get(name, ('', '', '', ''))
+            _want = {_cat, 'agent'} if _cat == 'ai' else {_cat}
+            if _disp[3].lower() not in _want and name != _cat:
+                continue
         state = _catalog_state(name)
         lines.append(f"- {name}: {state} · auth={spec['auth']} · scopes={', '.join(spec['scopes'])}")
     lines.append('Connect: connector_connect with a name. Disconnect: connector_disconnect.')
@@ -1134,7 +1142,7 @@ def init_tools(tools_list):
     """Register connector tools into the shared TOOLS schema list."""
     global TOOLS
     TOOLS = tools_list
-    _connector_reg.register('connector_catalog', 'List the connectors catalog (every service, ready/setup/coming) and connection status.', {}, [], _connector_catalog)
+    _connector_reg.register('connector_catalog', 'List the connectors catalog and connection status. Pass category (AI, Social, Work, Dev, Music, Email, Files, Money, Messages, Calendar, Device, School) to return only that category; omit for every service.', {'category': 'Optional category filter, e.g. AI'}, [], _connector_catalog)
     _connector_reg.register('connector_connect', 'Connect a catalog service by name: registers its tools if a token is stored, else prints the honest auth steps. Approval required.', {'name': 'Catalog name, e.g. github'}, ['name'], _connector_connect)
     _connector_reg.register('connector_api', 'Read-only connected-service API: service + action (github user/repos/repo, gmail profile/messages/message, google_calendar calendars/events, google_drive files/file, facebook/messenger/instagram me, spotify me/playlists/tracks, youtube channels/subscriptions, whatsapp phone/templates, cloudflare accounts/zones, huggingface whoami/models, claude/chatgpt/perplexity/gemini/grok models, ollama models/version, muse identity/status). Guests use only their own sandbox token; owner uses owner token. args_json for path/query params.', {'service': 'Catalog name, e.g. github', 'action': 'Endpoint action, e.g. repos', 'args_json': 'Optional JSON object of path/query params'}, ['service', 'action'], _connector_api)
     _connector_reg.register('connector_disconnect', 'Disconnect a catalog service: deletes its encrypted token and tools. Approval required.', {'name': 'Catalog name'}, ['name'], _connector_disconnect)

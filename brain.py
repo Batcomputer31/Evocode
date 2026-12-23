@@ -986,8 +986,9 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
                     'every row (' + ', '.join(_miss114)
                     + '), then the total and biggest row.')
     if re.search(r'read back the exact .*line', text) and not \
-            re.search(r'`[^`]*\b(if|return)\b[^`]*`|'
-                      r'(?m:^\s*(if|return)\b.*[>=])', str(reply or '')):
+            re.search(r'`[^`]*(\b(if|return)\b|=)[^`]*`|'
+                      r'(?m:^\s*(\w+\s*=|(if|return)\b).*[>=])',
+                      str(reply or '')):
         return ('Missing part: quote the exact line read back '
                 'from the file, in backticks, word for word.')
     # Round 120 natural compounds (no saved answers): every named
@@ -1003,6 +1004,11 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
         if not re.search(r'\b' + _acr + r'\b', str(reply or '')):
             _miss120.append(_acr)
     _facts120 = facts or {}
+    # Round 121: a filename (roast.py) fired the product-recall
+    # check and the retry appended a spurious recall line to a
+    # code answer. Filenames are not recall asks.
+    text = re.sub(r'\b[\w-]+\.(?:py|txt|csv|md|json|html|js)\b',
+                  'file', text)
     for _k, _words in (('colour', ('colour', 'color', 'theme')),
                        ('budget', ('budget',)),
                        ('product', ('roast', 'make', 'sell', 'bake',
@@ -1074,6 +1080,94 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
         _miss120.append('Ollama running status (check with '
                         'connector_api service=ollama '
                         'action=models, then state it plainly)')
+    # Round 121: an older release shipped as 'latest' while the
+    # reply itself noted a later conflicting reading. Latest
+    # means newest dated evidence; resolve it or admit the
+    # latest figure is unverified, never ship the older one.
+    if re.search(r'\b(latest|current)\b', text) and re.search(
+            r'conflicting (reports|figures|readings)|later '
+            r'(reading|figure|release) (around|of|for)|'
+            r'but the .* is the confirmed figure', out):
+        _miss120.append('the latest figure resolved from the '
+                        'newest dated evidence you read (an older '
+                        'release is not the latest; if the newest '
+                        'reading cannot be verified from a source '
+                        'you opened, say the latest figure is '
+                        'unverified instead of shipping the older '
+                        'one as latest)')
+    # Round 121: edit+rerun shipped only the exact line, new
+    # output dropped. The run output is in tool evidence;
+    # require it in the reply (value from tools, not composed).
+    if re.search(r'\boutput\b', text) and tool_texts:
+        _outs121 = []
+        for _tt in tool_texts:
+            for _ln in str(_tt or '').splitlines():
+                _ln = _ln.strip()
+                if re.fullmatch(r'-?\d+(\.\d+)?', _ln):
+                    _outs121.append(_ln)
+        if _outs121 and _outs121[-1] not in str(reply or ''):
+            _miss120.append('the run output from the tool result '
+                            '(' + _outs121[-1] + ')')
+    # Round 121: a novel-figure ask shipped a bare "I don't
+    # know." Honest is right, bare is not: state what was
+    # checked and that the figure is unverified.
+    if (len(str(reply or '').strip()) < 40
+            and re.search(r"don't know|do not know|unknown", out)
+            and re.search(r'\b(latest|figure|revenue|how much|'
+                          r'population|rate)\b', text)):
+        _miss120.append('an honest unverified admission naming '
+                        'what you searched/checked and that no '
+                        'source you opened verified the figure '
+                        '(never a bare don\'t know, never invent '
+                        'one)')
+    # Round 121: a browse 'headline' shipped as the page title
+    # ("Stuff: Latest breaking news..."). A headline is a story
+    # heading from the page body, never the page title.
+    if 'headline' in text and tool_texts:
+        for _tt in tool_texts:
+            _tm121 = re.search(r'(?im)^title:\s*(.+)$',
+                               str(_tt or ''))
+            if _tm121 and len(_tm121.group(1).strip()) > 12 and \
+                    _tm121.group(1).strip().lower() in out:
+                _miss120.append('one real story headline from '
+                                'the page body (the page title '
+                                'is not a headline)')
+                break
+    # Round 121: OCR beside CPI/NZ shipped as a missing
+    # scanning tool, figure dropped. In NZ money context OCR
+    # is the Official Cash Rate; search it like any figure.
+    if 'ocr' in text and re.search(r'cpi|new zealand|\bnz\b|'
+                                   r'interest|reserve bank', text) \
+            and re.search(r'ocr tool|no ocr|ocr available|'
+                          r'optical character', out):
+        _miss120.append('the OCR figure (Official Cash Rate in '
+                        'this NZ context, not a scanning tool; '
+                        'search the web and cite source/date)')
+    # Round 121: current OCR/latest CPI shipped dated 2025 in
+    # Dec 2026. Monthly/quarterly indicator figures for a
+    # current/latest ask must carry a current-year period;
+    # older evidence means keep searching or admit unverified.
+    if re.search(r'\b(current|latest)\b', text):
+        import datetime as _dt121
+        _yr121 = _dt121.date.today().year
+        for _acr in dict.fromkeys(re.findall(
+                r'\b[A-Z]{2,6}\b', str(prompt or ''))):
+            if _acr in ('NZ', 'I', 'EVO'):
+                continue
+            for _sent in re.split(r'[.\n]', str(reply or '')):
+                if not re.search(r'\b' + _acr + r'\b', _sent):
+                    continue
+                _yrs = [int(y) for y in
+                        re.findall(r'\b(20\d\d)\b', _sent)]
+                if _yrs and max(_yrs) < _yr121 and \
+                        re.search(r'\d', _sent):
+                    _miss120.append(
+                        'the current ' + _acr + ' figure with a '
+                        + str(_yr121) + ' period (the figure you '
+                        'shipped is dated ' + str(max(_yrs)) +
+                        '; keep searching for the newest release '
+                        'or say the current figure is unverified)')
+                    break
     if _miss120:
         return ('Missing part: your reply dropped '
                 + ', '.join(_miss120)
@@ -2569,11 +2663,20 @@ class Agent(MemoryMixin, SpawnMixin):
                                  if isinstance(v, dict) and v.get('verified')}
             except Exception:
                 pass
+            _cat121 = str(args.get('category') or '').strip().lower()
+            _rows121 = _gc.connector_catalog_rows(
+                guest=True, guest_connected=_names,
+                guest_verified=_verified)
+            if _cat121:
+                _want121 = {_cat121}
+                if _cat121 == 'ai':
+                    _want121.add('agent')
+                _rows121 = [r for r in _rows121
+                            if r['category'].lower() in _want121
+                            or r['name'] == _cat121]
             return '\n'.join(
                 f"{r['label']} [{r['category']}]: {r['state']}"
-                for r in _gc.connector_catalog_rows(
-                    guest=True, guest_connected=_names,
-                    guest_verified=_verified))
+                for r in _rows121)
         if name == 'problem_solve' and str(
                 args.get('action') or 'plan').strip().lower() not in (
                 'plan', 'check_reply'):
@@ -3493,6 +3596,10 @@ class Agent(MemoryMixin, SpawnMixin):
                 'news, latest figures, bans, populations): '
                 'web_search, then read_webpage on the best '
                 'source(s); snippets alone are not verified. '
+                'One search per figure, query carrying the '
+                'current year and the official publisher where '
+                'one exists; read the newest dated result '
+                'first, not the first result. '
                 'Cite the real source URL and date/period for '
                 'figures. Never invent a figure, date, '
                 'population, ban, file, edit, connection or '
@@ -3521,7 +3628,7 @@ class Agent(MemoryMixin, SpawnMixin):
                 'and report the verified result. Never claim '
                 'an edit you did not make with a write/edit '
                 'tool this turn.\n'
-                'CONNECTORS: connector_catalog is the evidence for connector lists; answer only the category asked, name every connector in that category with its honest state (AI category plus Muse in Agent), and check running/status parts with connector_api instead of guessing.\n'
+                'CONNECTORS: connector_catalog is the evidence for connector lists; pass category (e.g. AI) so only that category returns, answer only the category asked, name every connector in that category with its honest state (AI category plus Muse in Agent), keep it concise unless asked for detail, and check running/status parts with connector_api instead of guessing. Go straight to connector_catalog/connector_api for connector asks; never search files or the workspace for connector status. OCR beside CPI/NZ/interest means Official Cash Rate, never a scanning tool. Check the date on every current/latest figure: a monthly or quarterly indicator dated last year is stale evidence, keep searching for the newest release. LATEST means the newest dated evidence you read: an older release is never the latest if later evidence exists; resolve the conflict from the newest source opened or say the latest figure is unverified.\n'
                 'OUTPUT: outcome first, tidy numbered items '
                 'when order matters, no internal Proof/Handoff '
                 'lines, no tool markup, no dumping tool output '
@@ -4547,8 +4654,63 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         tool_texts=[str(m.get('content') or '')
                                     for m in self.messages[start:]
                                     if m.get('role') == 'tool'])
+                    if _retry and 'figure' in _retry and \
+                            (_part_retries120 >= 2
+                             or _past_deadline120()):
+                        # Round 121: retries exhausted and the
+                        # reply still carries a stale-dated
+                        # current figure. Strip those lines and
+                        # say unverified; never ship stale as
+                        # current (same discipline as unsourced
+                        # prices).
+                        import datetime as _dt121b
+                        _yr121b = _dt121b.date.today().year
+                        _strip121 = []
+                        for _acr121 in dict.fromkeys(re.findall(
+                                r'\b[A-Z]{2,6}\b',
+                                str(prompt or ''))):
+                            if _acr121 in ('NZ', 'I', 'EVO'):
+                                continue
+                            for _ln121 in _text.splitlines():
+                                if not re.search(
+                                        r'\b' + _acr121 + r'\b',
+                                        _ln121):
+                                    continue
+                                _yrs121 = [int(y) for y in
+                                           re.findall(
+                                               r'\b(20\d\d)\b',
+                                               _ln121)]
+                                if _yrs121 and max(_yrs121) \
+                                        < _yr121b and re.search(
+                                            r'\d', _ln121):
+                                    _strip121.append(
+                                        (_acr121, _ln121))
+                        if _strip121:
+                            _bad121 = {ln for _, ln in _strip121}
+                            _text = '\n'.join(
+                                ln for ln in _text.splitlines()
+                                if ln not in _bad121).strip()
+                            for _acr121 in dict.fromkeys(
+                                    a for a, _ in _strip121):
+                                _text += ('\nThe current '
+                                          + _acr121 + ' figure '
+                                          'could not be verified '
+                                          'from a current-year '
+                                          'source this turn, so I '
+                                          'will not state one.')
+                            message = {**message,
+                                       'content': _text}
+                            self.messages[-1] = message
                     if _retry and _part_retries120 < 2 and not _past_deadline120():
                         _part_retries120 += 1
+                        if 'figure' in _retry:
+                            # Round 121: stale-figure retries hit
+                            # the 3-search budget and shipped the
+                            # stale figure anyway. A figure retry
+                            # earns fresh searches.
+                            _search_calls = max(0, _search_calls - 2)
+                            _research_calls = max(
+                                0, _research_calls - 2)
                         self.messages.append({'role': 'user',
                                               'content': _retry})
                         continue
