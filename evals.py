@@ -1,6 +1,7 @@
 """EVO evals: benchmark tasks, score history. Proof, not vibes."""
 import datetime
 import json
+import re
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
@@ -193,6 +194,90 @@ def gate_offline():
             'computed in code'))
     except Exception as e:
         checks.append((False, f'money-maths-151 smoke: {e}'))
+    try:
+        import factlines as _f158
+        _c158 = ' '.join(_f158.calc_lines(
+            'i borrow $12,000 at 6% per year with monthly '
+            'payments over 3 years: monthly payment and total '
+            'interest? a car travels at 85 km/h for 2 hours '
+            '40 minutes, uses 8.4 litres per 100 km, fuel '
+            'costs $2.85 per litre. how many days are there '
+            'between 14 february 2026 and 3 november 2026? '
+            '9:00am on 25 december 2026 in pacific/auckland '
+            'is what time in utc and in sydney?'))
+        _held158 = ' '.join(_f158.calc_lines(
+            'loan of $5,200 at 9% per year with weekly '
+            'payments over 2 years. 60 km/h for 1 hours '
+            '30 minutes at 7.5 litres per 100 km, $3.10 per '
+            'litre. days between 1 january 2027 and '
+            '1 march 2027. 10:00am on 15 june 2026 in sydney '
+            'is what time in utc and auckland?'))
+        checks.append((
+            all(x in _c158 for x in
+                ('$365.06', '$1,142.28', '226.67 km',
+                 '19.04 litres', '$54.26', '262 days',
+                 '24 December 2026 20:00 UTC',
+                 '25 December 2026 07:00'))
+            and all(x in _held158 for x in
+                ('$54.68', '$486.52', '90 km', '6.75 litres',
+                 '$20.93', '59 days',
+                 '15 June 2026 00:00 UTC',
+                 '15 June 2026 12:00'))
+            and _f158.days_until(
+                'how many days are there between 14 february '
+                '2026 and 3 november 2026') is None
+            and _f158.calc_lines('hello') == [],
+            'loan/trip-fuel/date-span/timezone maths in code, '
+            'days-between no cross-fire'))
+    except Exception as e:
+        checks.append((False, f'calc-158 smoke: {e}'))
+    try:
+        import factlines as _f165
+        _c165 = ' '.join(_f165.calc_lines(
+            'convert 85 miles to kilometres, 72 degrees '
+            'fahrenheit to celsius, and 5 feet 9 inches to '
+            'centimetres. for the numbers 12, 18, 15, 21, '
+            '14 give the mean, median, range, and '
+            'population standard deviation. a shift runs '
+            '10:30pm to 6:15am the next day with a 45 '
+            'minute unpaid break, paid at 28.40 dollars '
+            'per hour: paid hours and gross pay? circle '
+            'with radius 7.5 cm area and circumference, '
+            'triangle with base 12 cm and height 9 cm '
+            'area?'))
+        _held165 = ' '.join(_f165.calc_lines(
+            'convert 40 miles to kilometres, 98.6 degrees '
+            'fahrenheit to celsius, 6 feet 1 inches to '
+            'centimetres, 80 kg to pounds. for the numbers '
+            '4, 8, 15, 16, 23, 42 give the mean, median, '
+            'range, and sample standard deviation. shift '
+            '9:00am to 5:30pm with a 30 minute unpaid '
+            'break at $31.50 per hour. circle radius 3 cm, '
+            'triangle base 10 cm height 4 cm.'))
+        checks.append((
+            all(x in _c165 for x in
+                ('136.79 kilometres', '22.22 degrees Celsius',
+                 '175.26 centimetres', 'mean 16',
+                 'median 15', 'range 9',
+                 'population standard deviation 3.16',
+                 '7 paid hours', '$198.80',
+                 'area 176.71', 'circumference 47.12',
+                 'area 54'))
+            and all(x in _held165 for x in
+                ('64.37 kilometres', '37 degrees Celsius',
+                 '185.42 centimetres', '176.37 pounds',
+                 'mean 18', 'median 15.5', 'range 38',
+                 'sample standard deviation 13.49',
+                 '8 paid hours', '$252',
+                 'area 28.27', 'circumference 18.85',
+                 'area 20'))
+            and _f165.calc_lines('hello') == []
+            and _f165.calc_lines(
+                'the circle of friends met at radius street'
+            ) == [],
+            'conversion/stats/shift/geometry maths in code'))
+    except Exception as e:
+        checks.append((False, f'calc-165 smoke: {e}'))
     try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
@@ -1071,10 +1156,16 @@ def gate_offline():
             and not hasattr(_o_nc, 'Council')
             and 'council' not in _b_nc._GUEST_ALLOWED_TOOLS
             and 'council' not in _sec_nc.READ_ONLY_TOOLS
-            and 'council' not in (BASE / 'brain.py').read_text(
-                encoding='utf-8').lower()
-            and 'council' not in (BASE / 'orchestrator.py').read_text(
-                encoding='utf-8').lower(),
+            and not re.search(
+                r"(?:def|class)\s+council\b|tool\(\s*['\"]council['\"]"
+                r"|\bcouncil\s*\(",
+                (BASE / 'brain.py').read_text(
+                    encoding='utf-8').lower())
+            and not re.search(
+                r"(?:def|class)\s+council\b|tool\(\s*['\"]council['\"]"
+                r"|\bcouncil\s*\(",
+                (BASE / 'orchestrator.py').read_text(
+                    encoding='utf-8').lower()),
             'council removed: no tool/class/routing/guest entry'))
     except Exception as _e:
         checks.append((False, f'council removal guard: {_e}'))

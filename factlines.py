@@ -150,6 +150,8 @@ def days_until(text):
     maths is code work, not a model guess or a web fetch."""
     if 'how many days' not in text:
         return None
+    if re.search(r'days[^?.]{0,25}between', text):
+        return None  # round 158: two-date ask, not from today
     target = None
     m = re.search(r'(\d{1,2})\s+([a-z]+)\s+(\d{4})', text)
     if m and m.group(2) in _MONTHS:
@@ -512,6 +514,336 @@ def money_maths_lines(text):
             f'do not recompute): ${rate_h:.2f} per hour for '
             f'{pct(hours)} hours is '
             f'${money(rate_h * hours):.2f}.')
+    seen, uniq = set(), []
+    for ln in out:
+        if ln not in seen:
+            seen.add(ln)
+            uniq.append(ln)
+    return uniq
+
+
+def calc_lines(text):
+    """Round 158: loan, trip/fuel, date-span, timezone maths.
+
+    Owner compound (loan amortisation, speed+fuel chain, days
+    between dates + timezone conversion, false-ban check +
+    write/read back) took 229s, shipped an invented part 5
+    from the days_until cross-fire, and never wrote the
+    summary file. Arithmetic the ask states in full is code
+    work (rounds 134/142/151): pin it verified so the model
+    copies it and spends its time on search/write parts.
+    Only fully-stated figures match. Owner-only via
+    host_fact_lines callers."""
+    from decimal import Decimal, ROUND_HALF_UP
+    cent = Decimal('0.01')
+
+    def money(v):
+        return Decimal(str(v).replace(',', '')).quantize(
+            cent, rounding=ROUND_HALF_UP)
+
+    def num(v):
+        q = Decimal(str(v)).quantize(cent,
+                                      rounding=ROUND_HALF_UP)
+        return f'{q.normalize():f}'
+
+    out = []
+    # Loan amortisation: borrow/loan $X at R% per year with
+    # monthly/weekly/fortnightly payments over N years/months.
+    _per = {'monthly': 12, 'weekly': 52, 'fortnightly': 26}
+    for m in re.finditer(
+            r'(?:borrow|loan of|loan)\s+\$([\d,]+(?:\.\d+)?)'
+            r'[^?.]{0,40}?at\s+(\d+(?:\.\d+)?)\s*'
+            r'(?:%|percent)(?:\s+per year|\s+p\.a\.)?'
+            r'[^?.]{0,40}?(monthly|weekly|fortnightly)\s+'
+            r'payments?\s+over\s+(\d+(?:\.\d+)?)\s*'
+            r'(years?|months?)', text):
+        principal = float(m.group(1).replace(',', ''))
+        rate = float(m.group(2)) / 100
+        k = _per[m.group(3)]
+        span = float(m.group(4))
+        n = int(round(span * k if m.group(5).startswith('year')
+                      else span * k / 12))
+        if not n or principal <= 0:
+            continue
+        r = rate / k
+        pay = (principal / n if r == 0 else
+               principal * r / (1 - (1 + r) ** -n))
+        out.append(
+            f'Loan maths (computed live in code, use exactly, '
+            f'do not recompute): ${money(principal):,.2f} at '
+            f'{num(m.group(2))}% per year, {m.group(3)} '
+            f'payments over {num(span)} {m.group(5)} '
+            f'({n} payments) is ${money(pay):,.2f} per '
+            f'payment, total interest '
+            f'${money(pay * n - principal):,.2f}.')
+    # Speed x time distance, with fuel-use/cost chain when the
+    # ask also states litres per 100 km and price per litre.
+    dist = None
+    for m in re.finditer(
+            r'(\d+(?:\.\d+)?)\s*km/h\s+for\s+'
+            r'(?:(\d+(?:\.\d+)?)\s*hours?)?\s*'
+            r'(?:(\d+(?:\.\d+)?)\s*minutes?)?', text):
+        if not (m.group(2) or m.group(3)):
+            continue
+        hours = (float(m.group(2) or 0)
+                 + float(m.group(3) or 0) / 60)
+        dist = float(m.group(1)) * hours
+        seg = (f'{num(m.group(1))} km/h for '
+               f'{num(hours)} hours is {num(dist)} km')
+        fuel_m = re.search(
+            r'(\d+(?:\.\d+)?)\s*litres?\s+per\s+100\s*km',
+            text)
+        price_m = re.search(
+            r'\$([\d,]+(?:\.\d+)?)\s+per\s+litre', text)
+        if fuel_m:
+            litres = dist * float(fuel_m.group(1)) / 100
+            seg += (f', uses {num(litres)} litres at '
+                    f'{num(fuel_m.group(1))} litres per 100 km')
+            if price_m:
+                seg += (f', fuel cost '
+                        f'${money(litres * float(price_m.group(1).replace(",", ""))):,.2f} '
+                        f'at ${money(price_m.group(1)):.2f} '
+                        f'per litre')
+        out.append(
+            f'Trip maths (computed live in code, use exactly, '
+            f'do not recompute): {seg}.')
+    # Days between two fully-stated dates.
+    def _date_at(pos):
+        m = re.search(r'(\d{1,2})\s+([a-z]+)\s+(\d{4})',
+                      text[pos:])
+        if m and m.group(2) in _MONTHS:
+            return (datetime.date(int(m.group(3)),
+                                  _MONTHS[m.group(2)],
+                                  int(m.group(1))), m.group(0))
+        m = re.search(r'([a-z]+)\s+(\d{1,2}),?\s+(\d{4})',
+                      text[pos:])
+        if m and m.group(1) in _MONTHS:
+            return (datetime.date(int(m.group(3)),
+                                  _MONTHS[m.group(1)],
+                                  int(m.group(2))), m.group(0))
+        m = re.search(r'(\d{4})-(\d{2})-(\d{2})', text[pos:])
+        if m:
+            return (datetime.date(*(int(g) for g in m.groups())),
+                    m.group(0))
+        return None, ''
+    for m in re.finditer(r'days[^?.]{0,25}between\s+', text):
+        d1, _ = _date_at(m.end())
+        if not d1:
+            continue
+        rest = text[m.end():]
+        first = re.search(
+            r'(?:\d{1,2}\s+[a-z]+\s+\d{4}'
+            r'|[a-z]+\s+\d{1,2},?\s+\d{4}'
+            r'|\d{4}-\d{2}-\d{2})\s+and\s+', rest)
+        if not first:
+            continue
+        d2, _ = _date_at(m.end() + first.end())
+        if not d2:
+            continue
+        fmt = '%-d %B %Y'
+        out.append(
+            f'Date maths (computed live in code, use exactly, '
+            f'do not recompute): {abs((d2 - d1).days)} days '
+            f'between {d1.strftime(fmt)} and '
+            f'{d2.strftime(fmt)}.')
+    # Timezone conversion: a stated time+date in one named
+    # zone, asked in other named zones. ZoneInfo does DST.
+    _zones = {
+        'utc': 'UTC', 'gmt': 'UTC',
+        'pacific/auckland': 'Pacific/Auckland',
+        'auckland': 'Pacific/Auckland',
+        'wellington': 'Pacific/Auckland',
+        'christchurch': 'Pacific/Auckland',
+        'new zealand': 'Pacific/Auckland',
+        'australia/sydney': 'Australia/Sydney',
+        'sydney': 'Australia/Sydney',
+        'melbourne': 'Australia/Melbourne',
+        'brisbane': 'Australia/Brisbane',
+        'perth': 'Australia/Perth',
+        'adelaide': 'Australia/Adelaide',
+        'london': 'Europe/London',
+        'los angeles': 'America/Los_Angeles',
+        'new york': 'America/New_York',
+        'tokyo': 'Asia/Tokyo', 'singapore': 'Asia/Singapore',
+    }
+    tm = re.search(
+        r'(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s+on\s+', text)
+    if tm:
+        d1, _ = _date_at(tm.end())
+        mentioned = []
+        for name in sorted(_zones, key=len, reverse=True):
+            for zm in re.finditer(
+                    r'(?<![a-z/])' + re.escape(name)
+                    + r'(?![a-z])', text):
+                mentioned.append((zm.start(), _zones[name]))
+        mentioned = [mz for mz in mentioned
+                     if mz[0] >= tm.start()]
+        mentioned.sort()
+        zones = []
+        for _, z in mentioned:
+            if z not in zones:
+                zones.append(z)
+        if d1 and len(zones) >= 2:
+            hour = int(tm.group(1))
+            if tm.group(3) == 'pm' and hour < 12:
+                hour += 12
+            if tm.group(3) == 'am' and hour == 12:
+                hour = 0
+            try:
+                from zoneinfo import ZoneInfo
+                src = datetime.datetime(
+                    d1.year, d1.month, d1.day, hour,
+                    int(tm.group(2) or 0),
+                    tzinfo=ZoneInfo(zones[0]))
+                conv = ', '.join(
+                    f'{z}: '
+                    + src.astimezone(ZoneInfo(z)).strftime(
+                        '%-d %B %Y %H:%M %Z')
+                    for z in zones[1:])
+                out.append(
+                    f'Timezone maths (computed live in code, '
+                    f'use exactly, do not recompute): '
+                    f'{src.strftime("%-d %B %Y %H:%M %Z")} '
+                    f'({zones[0]}) is {conv}.')
+            except Exception:
+                pass
+    # Round 165: unit conversions, list statistics, shift
+    # pay, circle/triangle geometry. Owner compound timed
+    # out at 240s with no reply; the summary file it wrote
+    # had only geometry plus a wrong shift pay ($205.90 for
+    # 7 paid hours at $28.40, really $198.80) and parts 1-2
+    # missing. Fully-stated arithmetic is code work: pin it.
+    def _pin(label, seg):
+        out.append(
+            f'{label} (computed live in code, use exactly, '
+            f'do not recompute): {seg}.')
+    _conv = [
+        (r'(\d+(?:\.\d+)?)\s*miles?\s+to\s+'
+         r'(?:kilometres?|kilometers?|km)\b',
+         lambda v: v * 1.609344, 'miles', 'kilometres'),
+        (r'(\d+(?:\.\d+)?)\s*'
+         r'(?:kilometres?|kilometers?|km)\s+to\s+miles?\b',
+         lambda v: v / 1.609344, 'kilometres', 'miles'),
+        (r'(\d+(?:\.\d+)?)\s*(?:degrees?\s+)?fahrenheit'
+         r'\s+to\s+(?:degrees?\s+)?celsius\b',
+         lambda v: (v - 32) * 5 / 9,
+         'degrees Fahrenheit', 'degrees Celsius'),
+        (r'(\d+(?:\.\d+)?)\s*(?:degrees?\s+)?celsius'
+         r'\s+to\s+(?:degrees?\s+)?fahrenheit\b',
+         lambda v: v * 9 / 5 + 32,
+         'degrees Celsius', 'degrees Fahrenheit'),
+        (r'(\d+(?:\.\d+)?)\s*(?:kg|kilograms?)\s+to\s+'
+         r'(?:pounds?|lbs?)\b',
+         lambda v: v * 2.2046226218, 'kg', 'pounds'),
+        (r'(\d+(?:\.\d+)?)\s*(?:pounds?|lbs?)\s+to\s+'
+         r'(?:kg|kilograms?)\b',
+         lambda v: v / 2.2046226218, 'pounds', 'kg'),
+        (r'(\d+(?:\.\d+)?)\s*litres?\s+to\s+'
+         r'(?:us\s+)?gallons?\b',
+         lambda v: v / 3.785411784, 'litres', 'US gallons'),
+        (r'(\d+(?:\.\d+)?)\s*(?:us\s+)?gallons?\s+to\s+'
+         r'litres?\b',
+         lambda v: v * 3.785411784, 'US gallons', 'litres'),
+        (r'(\d+(?:\.\d+)?)\s*(?:metres?|meters?)\s+to\s+'
+         r'feet\b',
+         lambda v: v / 0.3048, 'metres', 'feet'),
+        (r'(\d+(?:\.\d+)?)\s*(?:cm|centimetres?)\s+to\s+'
+         r'inches\b',
+         lambda v: v / 2.54, 'cm', 'inches'),
+    ]
+    for pat, fn, src_u, dst_u in _conv:
+        for m in re.finditer(pat, text):
+            v = float(m.group(1))
+            _pin('Conversion maths',
+                 f'{num(v)} {src_u} is {num(fn(v))} {dst_u}')
+    for m in re.finditer(
+            r'(\d+(?:\.\d+)?)\s*feet\s+'
+            r'(\d+(?:\.\d+)?)\s*inches\s+to\s+'
+            r'(?:centimetres?|centimeters?|cm)\b', text):
+        cm = (float(m.group(1)) * 12
+              + float(m.group(2))) * 2.54
+        _pin('Conversion maths',
+             f'{num(m.group(1))} feet {num(m.group(2))} '
+             f'inches is {num(cm)} centimetres')
+    # List statistics: "numbers a, b, c ... mean/median/..."
+    for m in re.finditer(
+            r'numbers?\s+(-?\d[\d\s,\.\-]*?\d)\s+'
+            r'(?:give|find|what|calculate|work out)\b'
+            r'[^?.]{0,90}?(mean|median|range|'
+            r'standard deviation)', text):
+        try:
+            vals = [float(x) for x in
+                    re.findall(r'-?\d+(?:\.\d+)?',
+                               m.group(1))]
+        except ValueError:
+            continue
+        if len(vals) < 2:
+            continue
+        import statistics as _st
+        seg = (f'for {", ".join(num(v) for v in vals)}: '
+               f'mean {num(_st.mean(vals))}, '
+               f'median {num(_st.median(vals))}, '
+               f'range {num(max(vals) - min(vals))}, '
+               f'population standard deviation '
+               f'{num(_st.pstdev(vals))}')
+        if 'sample' in text[m.start():m.end() + 40]:
+            seg += (f', sample standard deviation '
+                    f'{num(_st.stdev(vals))}')
+        _pin('Statistics maths', seg)
+    # Shift pay: start/end clock times, unpaid break, rate.
+    def _clock(h, mi, ap):
+        h = int(h) % 12
+        if ap == 'pm':
+            h += 12
+        return h * 60 + int(mi or 0)
+    for m in re.finditer(
+            r'(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s+to\s+'
+            r'(\d{1,2})(?::(\d{2}))?\s*(am|pm)'
+            r'(?:\s+the next day)?[^?.]{0,90}?'
+            r'(\d+(?:\.\d+)?)\s*minutes?\s+'
+            r'(?:unpaid\s+)?break[^?.]{0,90}?'
+            r'(?:\$|dollars?\s*)?'
+            r'(\d+(?:\.\d+)?)\s*(?:dollars?\s+)?'
+            r'(?:per hour|an hour|/\s*hour|/\s*hr)', text):
+        start = _clock(m.group(1), m.group(2), m.group(3))
+        end = _clock(m.group(4), m.group(5), m.group(6))
+        span = (end - start) % (24 * 60)
+        paid_min = span - float(m.group(7))
+        if span <= 0 or paid_min <= 0:
+            continue
+        paid_h = paid_min / 60
+        rate = float(m.group(8))
+        _pin('Shift maths',
+             f'{m.group(1)}:{m.group(2) or "00"}{m.group(3)} '
+             f'to {m.group(4)}:{m.group(5) or "00"}'
+             f'{m.group(6)} is {num(span / 60)} hours, '
+             f'minus a {num(m.group(7))} minute unpaid '
+             f'break is {num(paid_h)} paid hours, gross '
+             f'pay ${money(paid_h * rate):,.2f} at '
+             f'${money(rate):.2f} per hour')
+    # Circle / triangle geometry with stated dimensions.
+    import math as _math
+    for m in re.finditer(
+            r'circle[^?.]{0,40}?radius\s+'
+            r'(\d+(?:\.\d+)?)\s*(cm|mm|metres?|m)?\b',
+            text):
+        r = float(m.group(1))
+        u = m.group(2) or ''
+        _pin('Geometry maths',
+             f'circle radius {num(r)} {u}: area '
+             f'{num(_math.pi * r * r)} {u} squared, '
+             f'circumference {num(2 * _math.pi * r)} {u}')
+    for m in re.finditer(
+            r'triangle[^?.]{0,40}?base\s+'
+            r'(\d+(?:\.\d+)?)\s*(cm|mm|metres?|m)?\b'
+            r'[^?.]{0,40}?height\s+'
+            r'(\d+(?:\.\d+)?)', text):
+        b, h = float(m.group(1)), float(m.group(3))
+        u = m.group(2) or ''
+        _pin('Geometry maths',
+             f'triangle base {num(b)} {u} height '
+             f'{num(h)} {u}: area {num(b * h / 2)} '
+             f'{u} squared')
     seen, uniq = set(), []
     for ln in out:
         if ln not in seen:
@@ -3690,6 +4022,7 @@ def host_fact_lines(text):
              if ln]
             + csv_money_lines(text)
             + money_maths_lines(text)
+            + calc_lines(text)
             + [ln for ln in (python_version_line(text),
                            evals_gate_line(text),
                            disk_line(text),
