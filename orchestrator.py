@@ -65,30 +65,8 @@ class Orchestrator:
                               depth=self.agent.depth + 1, guest=_guest)
                 child.cancel = self.agent.cancel
                 child.handoff_count = self.agent.handoff_count
-                # Deterministic subtask (count/largest/status):
-                # answer from live code on the subtask alone. The
-                # wrapped child prompt defeated fast answers, so
-                # children model-searched and counted a workspace
-                # backup .py as a 34th module (round 48/49).
-                if not _guest and not re.search(
-                        r'\b(build|fix|write|edit|delete|send|'
-                        r'create|install|publish)\b',
-                        subtask, re.I):
-                    try:
-                        _fast = child._fast_answer(subtask)
-                    except Exception:
-                        _fast = None
-                    if _fast:
-                        if live_id:
-                            live_agent_update(
-                                live_id, status='done',
-                                activity='Done.', result=_fast)
-                        if not _guest:
-                            board_post(name, 'Done: ' + _fast[:200])
-                            board_release(name)
-                        self.agent.emit('notice',
-                                        f'✓ [{name}] done')
-                        return f'[{name}] {_fast}'
+                # Round 117: children answer with the model +
+                # tools, never a saved/prompt answer.
                 child.run(f'You are Task Agent [{name}]. One specific task, highest standard.\n'
                           f'Context handoff:\n{context}\n\n'
                           'Module count definition: top-level '

@@ -2142,9 +2142,21 @@ async function ask(text, opts={}) {
   if (/https?:\/\/|\b(browse|browser_search|web_search|search|research|look up|open .+\.(nz|com|org|net))\b/i.test(prompt)
       && typeof openBrowserPanel === 'function') {
     bpWorking = true;
+    bpAskStartedAt = Date.now() / 1000;
+    bpAskTopic = prompt.slice(0, 120);
     openBrowserPanel();
     $('browser-panel').classList.remove('idle');
     $('bp-live-label').textContent = 'WORKING';
+    // Round 117: never show the previous topic's frame (RNZ
+    // under a roast-chicken ask). Clear stale shot/title/url
+    // until a frame from THIS ask arrives.
+    $('bp-img').classList.remove('on');
+    $('bp-img').removeAttribute('src');
+    $('bp-url').value = '';
+    $('bp-tab-title').textContent = 'Evo Browser';
+    const _wait117 = $('bp-wait');
+    _wait117.hidden = false;
+    _wait117.textContent = 'Working — ' + bpAskTopic;
   }
   try {
     const {job} = await api('/chat', {method:'POST',
@@ -3041,7 +3053,7 @@ $('save-settings').onclick = async e => {
 
 
 /* ---------- live browser panel ---------- */
-let bpOpen = false, bpMin = false, bpShotUrl = '', bpShotBusy = false, bpIdle = true, bpWorking = false;
+let bpOpen = false, bpMin = false, bpShotUrl = '', bpShotBusy = false, bpIdle = true, bpWorking = false, bpAskStartedAt = 0, bpAskTopic = '';
 let bpPreview = false;
 function openSitePreview() {
   /* Connected website, live in the floating panel beside chat. */
@@ -3068,6 +3080,16 @@ let bpLastActivity = null, bpClosedAt = 0, bpStateTimer = 0, bpShotTimer = 0;
 
 function bpApplyMeta(m) {
   if (!m) return;
+  if (bpWorking && bpAskStartedAt &&
+      Number(m.activity || 0) < bpAskStartedAt - 2 &&
+      Number(m.shot_ts || 0) < bpAskStartedAt - 2) {
+    $('bp-live-label').textContent = 'WORKING';
+    $('bp-img').classList.remove('on');
+    const _w = $('bp-wait');
+    _w.hidden = false;
+    _w.textContent = 'Working — ' + bpAskTopic;
+    return;
+  }
   if (m.url && document.activeElement !== $('bp-url'))
     $('bp-url').value = m.url;
   if (m.title) $('bp-tab-title').textContent = m.title;
@@ -3114,6 +3136,14 @@ async function bpPollShot() {
           wait.textContent = 'Sign in again.';
         }
       } else bpApplyMeta(state || {active:false, has_shot:false, state:'closed'});
+    } else if (bpWorking && bpAskStartedAt &&
+               Number(r.headers.get('X-Evo-Shot-Ts') || 0) <
+                 bpAskStartedAt - 2) {
+      $('bp-img').classList.remove('on');
+      const _w = $('bp-wait');
+      _w.hidden = false;
+      _w.textContent = 'Working — ' + bpAskTopic;
+      $('bp-live-label').textContent = 'WORKING';
     } else {
       const blob = await r.blob();
       const url = URL.createObjectURL(blob);

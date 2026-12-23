@@ -678,6 +678,13 @@ def _start_job(agent_factory, prompt, history=None, role='owner', invite='', own
                     # recall shipped call-name as your name.
                     agent.user_name = _prof109.get(
                         'user_name', '')
+                    # Round 117: budget/product/equipment were
+                    # stored in profile but never reached the
+                    # model, so natural recall said not recorded.
+                    agent.guest_facts = {
+                        k: _prof109.get(k, '') for k in
+                        ('budget', 'product', 'equipment')
+                        if _prof109.get(k)}
                 except Exception:
                     pass
             agent.run(prompt)

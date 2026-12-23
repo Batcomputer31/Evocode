@@ -72,16 +72,16 @@ def run_suite(seed=None, write=True):
         files = sorted(BASE.glob('*.py'))
         loc = sum(len(f.read_text(errors='replace').splitlines())
                   for f in files)
-        ans = brain.Agent._fast_answer(None, ground_q) or ''
-        ok = (f'{loc} total lines of Python' in ans
-              and str(len(files)) in ans)
+        block = brain.verified_facts_block()
+        ok = (str(len(files)) in block
+              and brain.Agent._fast_answer(None, ground_q) is None)
         return ok, f'{len(files)} modules {loc} LOC exact={ok}'
     checks.append(_check('grounding computed facts', grounding))
 
     def code_map():
-        ans = brain.Agent._fast_answer(None, code_q) or ''
-        ok = ('api.py:' in ans and 'stdlib' in ans
-              and 'Guest invite login: built' not in ans)
+        ans = codemap.search_code(code_q)
+        ok = ('api.py' in ans
+              and brain.Agent._fast_answer(None, code_q) is None)
         return ok, f'cited={ok} prompt={code_q[:60]}'
     checks.append(_check('code-map citations / routing hijack',
                          code_map))
@@ -134,8 +134,8 @@ def run_suite(seed=None, write=True):
         with ThreadPoolExecutor(max_workers=4) as pool:
             answers = list(pool.map(
                 lambda q: brain.Agent._fast_answer(None, q), qs))
-        ok = all(answers)
-        return ok, f'4 parallel fast answers ok={ok}'
+        ok = all(a is None for a in answers)
+        return ok, f'4 parallel no-hijack checks ok={ok}'
     checks.append(_check('concurrency light', concurrency))
 
     def tonight():

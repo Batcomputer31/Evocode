@@ -180,6 +180,23 @@ def _capture_live(st):
     except Exception:
         pass
 
+def record_browse_activity(tool, url='', title='', active=True):
+    """Round 117: a new search/browse ask must never show the
+    previous topic's frame (RNZ shot under a roast-chicken ask).
+    Starting work clears shot/url/title; finishing records the
+    real page/topic just read, with no stale screenshot."""
+    _LIVE.update(active=bool(active), activity=time.time(),
+                 tool=str(tool or ''), url=str(url or '')[:500],
+                 title=str(title or '')[:160], tabs=[])
+    if active:
+        _LIVE.update(shot=None, shot_ts=0.0)
+        try:
+            _live_shot_file().unlink()
+        except OSError:
+            pass
+    _write_live()
+
+
 def browser_live_state():
     """Panel state; merges fresher state written by another EVO process."""
     state = _live_public()
