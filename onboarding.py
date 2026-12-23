@@ -204,6 +204,23 @@ def _parse_extras(text):
                 out['hex'] = hexv
         elif seg and len(seg.split()) <= 3:
             out['colour'] = seg
+    # Round 114: budget/product told in the all-in-one
+    # onboarding message were never stored, so later recall
+    # (browse + colour + budget) dropped every part.
+    m = re.search(r"budget[^$\d]{0,20}\$(\d[\d,]*(?:\.\d{2})?)"
+                  r"|\$(\d[\d,]*(?:\.\d{2})?)\s+to spend",
+                  raw, re.I)
+    if m:
+        out['budget'] = '$' + (m.group(1) or m.group(2)).rstrip(',')
+    m = re.search(r"\bI (?:press|sell|make|bake|grow|build|roast|"
+                  r"brew|produce|mill|weave|carve|cure|smoke|bottle|"
+                  r"catch|farm|harvest|ferment|dry|pickle|preserve)"
+                  r"\s+([A-Za-z][A-Za-z \-]{1,40}?)"
+                  r"(?=,|\.|;| and (?:my|I)\b| budget|$)",
+                  raw, re.I)
+    if m and m.group(1).strip().lower().split()[0] not in (
+            'and', 'my', 'the', 'budget'):
+        out['product'] = m.group(1).strip()
     if 'colour' not in out:
         m = re.search(r"\bcolou?r\s+([A-Za-z][A-Za-z -]{2,40})",
                       raw, re.I)
@@ -226,6 +243,10 @@ def _parse_extras(text):
 def _apply_extras(workspace, profile, extras, greeting=''):
     """Store extras; return a reply if onboarding can advance
     past the agent-name step, else None."""
+    if extras.get('budget'):
+        profile['budget'] = extras['budget']
+    if extras.get('product'):
+        profile['product'] = extras['product']
     if extras.get('agent'):
         profile['agent_name'] = extras['agent']
     if extras.get('colour'):

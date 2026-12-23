@@ -972,6 +972,22 @@ def _missing_part_retry(prompt, reply, guest=False):
         if _groups78 < len(_lists78) or _missing78:
             return ('Missing part: answer every numbered list asked, each starting at 1, '
                     'with a plain heading naming it: ' + ', '.join(x.strip() for x in _lists78) + '.')
+    # Round 114: 'read it back' CSV replies shipped total +
+    # biggest row only, rows dropped; 'read back the exact
+    # discount line' shipped no quoted code line.
+    if 'read it back' in text:
+        _rows114 = re.findall(r'([a-z][a-z \-]{1,30})/(\d+)', text)
+        _miss114 = [f'{a}/{b}' for a, b in _rows114
+                    if a.strip() not in out]
+        if _miss114:
+            return ('Missing part: read the file back in full, '
+                    'every row (' + ', '.join(_miss114)
+                    + '), then the total and biggest row.')
+    if re.search(r'read back the exact .*line', text) and not \
+            re.search(r'`[^`]*\b(if|return)\b[^`]*`|'
+                      r'(?m:^\s*(if|return)\b.*[>=])', str(reply or '')):
+        return ('Missing part: quote the exact line read back '
+                'from the file, in backticks, word for word.')
     if len(re.findall(r'(?:^|\s)\(?\d+[.)]\s', text)) < 2:
         return None
     missing = []
@@ -2333,6 +2349,14 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
             r'(\d[\d,]*)\s+dollars', _raw, re.I))
         if _corr112:
             _corr103 = _corr112
+        # 'budget is not $1,275, it is $1,430' acked the
+        # negated figure (round 114).
+        _corr114 = list(re.finditer(
+            r'budget[^.]{0,30}?\bnot\s*\$[\d,]+'
+            r'[^.]{0,30}?\b(?:it is|it.s|is now)\s*'
+            r'\$(\d[\d,]*(?:\.\d{2})?)', _raw, re.I))
+        if _corr114:
+            _corr103 = _corr114
         if _corr103:
             _bud_all = _corr103
         if _bud_all:
@@ -2357,7 +2381,14 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
                     + '\n2. Budget: $' + _bud_group)
         if (_bud_group and '?' not in text and re.search(
                 r'\b(update|correction|changed|actually)\b', text)
-                and not _prod):
+                and not _prod
+                # Correction + recall in one message shipped
+                # budget alone, dropping name/colour/product
+                # (round 114): recall asks fall through.
+                and not re.search(
+                    r'\b(tell me|what|recall|confirm|remind|'
+                    r'full name|your name|colou?r|call me)\b',
+                    text)):
             return '1. Budget: $' + _bud_group
         if re.search(r'\b(why|when|where)\b', text) and not re.search(
                 r'\b(sell|budget|spend|product|remember|'
@@ -2383,7 +2414,10 @@ def identity_answer(prompt, agent_name='Evo', guest=False, theme='',
                 ('name', r'your name|what do i call you',
                  agent_name if agent_name
                  and agent_name != 'EVO' else 'Evo'),
-                ('user', r'my name', user_name or call_them or None)):
+                ('call', r'what to call me|what do you call me',
+                 call_them or None),
+                ('user', r'my (?:full )?name',
+                 user_name or call_them or None)):
             _am = re.search(_pat, _ask_text)
             if _am:
                 _found.append((_am.start(), _key, _val))
@@ -3994,7 +4028,12 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                 # Round 107: Willowbank Wildlife
                                 # Reserve lives at willowbank.co.nz;
                                 # first-word slug was never tried.
-                                _words101[:1]):
+                                _words101[:1],
+                                # Round 114: Toitu Otago Settlers
+                                # Museum lives at toituosm.com;
+                                # first word + initials slug.
+                                [_words101[0] + ''.join(
+                                    w[0] for w in _words101[1:])]):
                 _s103 = ''.join(_cand_words)
                 if _s103 and _s103 not in _slugs103:
                     _slugs103.append(_s103)
@@ -4018,12 +4057,30 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         _tm101 = re.search(
                             r'(?m)^Title: (.+)$', _pg101)
                         if not _tm101:
+                            # Round 114: toituosm.com reads
+                            # with an empty Title; its body
+                            # carries every name word. Accept
+                            # a name-derived slug only when
+                            # the body proves every word.
+                            _body114 = _pg101.lower().translate(
+                                str.maketrans(
+                                    'āēīōū', 'aeiou'))
+                            if _short103 and all(
+                                    w in _body114
+                                    for w in _short103):
+                                url = _cand101
+                                break
                             continue
+                        # Round 114: 'Toitu Otago Settlers
+                        # Museum' title is 'Toitū ...' with a
+                        # macron; word check failed on ū.
+                        _title114 = _tm101.group(1).lower() \
+                            .translate(str.maketrans(
+                                'āēīōū', 'aeiou'))
                         _title_slug103 = ''.join(re.findall(
-                            r'[a-z]+',
-                            _tm101.group(1).lower()))
+                            r'[a-z]+', _title114))
                         if _title_slug103 == _slug101 or all(
-                                w in _tm101.group(1).lower()
+                                w in _title114
                                 for w in _short103):
                             url = _cand101
                             break
@@ -4032,11 +4089,25 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             except Exception:
                 url = ''
             if not url:
-                return ('1. Could not verify the official '
-                        'website for ' + _named101.group(1)
-                        + ' from live sources just now; no '
-                        'site is claimed.\n2. Give me the '
-                        'address and I will open it.')
+                _fail114 = ('1. Could not verify the official '
+                            'website for ' + _named101.group(1)
+                            + ' from live sources just now; no '
+                            'site is claimed.\n2. Give me the '
+                            'address and I will open it.')
+                # Round 114: browse failure dropped the
+                # colour/budget recall parts asked with it.
+                try:
+                    _rec114 = self._stated_facts_recall(prompt)
+                except Exception:
+                    _rec114 = None
+                if _rec114:
+                    for _ln114 in _rec114.splitlines():
+                        _ln114 = re.sub(r'^\d+\.\s*', '',
+                                        _ln114.strip())
+                        if _ln114:
+                            _n114 = _fail114.count('\n') + 2
+                            _fail114 += f'\n{_n114}. {_ln114}'
+                return _fail114
         self._record_guest_browse('read_webpage', url, active=True)
         try:
             from connectors import read_webpage
@@ -5713,6 +5784,15 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 r'(\d[\d,]*)\s+dollars', _raw, re.I))
             if _cm112:
                 _bud = '$' + _cm112[-1].group(1)
+            # 'budget is not $1,275, it is $1,430' shipped the
+            # negated old figure (round 114): the figure after
+            # 'it is' wins over the negated one.
+            _cm114 = re.search(
+                r'budget[^.]{0,30}?\bnot\s*\$[\d,]+'
+                r'[^.]{0,30}?\b(?:it is|it.s|is now)\s*'
+                r'\$(\d[\d,]*(?:\.\d{2})?)', _raw, re.I)
+            if _cm114:
+                _bud = '$' + _cm114.group(1)
         if _bud:
             _bud = _bud.rstrip(',')  # '$1,515, not' (r104)
         _full88 = _call88 = None
@@ -5722,7 +5802,18 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             _nm88 = re.search(r'(?:(?:my name is|i am|i\'m)\s+)?([A-Za-zÀ-ÖØ-öø-ÿĀ-ſ\'’-]+(?:\s+[A-Za-zÀ-ÖØ-öø-ÿĀ-ſ\'’-]+){0,2})\s*,\s*call me\s+([A-Za-zÀ-ÖØ-öø-ÿĀ-ſ\'’-]+)', str(_m.get('content') or ''), re.I)
             if _nm88:
                 _full88, _call88 = _nm88.group(1), _nm88.group(2)
-        _vals = {'prod': _prod, 'budget': _bud,
+        # Round 114: budget/product told at onboarding live in
+        # the guest profile beside memory; recall must read them.
+        _prof114 = {}
+        try:
+            _prof114 = json.loads(
+                (Path(self.memory_path).parent
+                 / 'profile.json').read_text(
+                     encoding='utf-8', errors='replace'))
+        except Exception:
+            pass
+        _vals = {'prod': _prod or _prof114.get('product'),
+                 'budget': _bud or _prof114.get('budget'),
                  'colour': getattr(self, 'theme_colour', '')
                  or None,
                  'name': getattr(self, 'agent_name', '')
@@ -11774,6 +11865,29 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         _plan77 = bool(re.search(
                             r'\b(plan|budget|stall|layout|'
                             r'itinerary)\b', prompt, re.I))
+                        # Round 114: a code job with the user's
+                        # own $3.50/unit figure had its computed
+                        # total treated as an unsourced market
+                        # price; the whole reply was replaced.
+                        # Arithmetic on user-given figures in a
+                        # build/file job is not a price claim.
+                        if _unsourced77 and re.search(
+                                r'\b(build|create|write|edit|'
+                                r'python|script|\.py|file|code|'
+                                r'run it|rerun)\b',
+                                str(prompt), re.I) and (
+                                re.search(r'\$\s?\d', str(prompt))
+                                # Edit/rerun turn carries the
+                                # figure from the build turn
+                                # (round 114: $45/day, no $ in
+                                # the edit prompt itself).
+                                or re.search(
+                                    r'\b\w+\.py\b.*\b(rerun|run|'
+                                    r'edit|change|update)\b|'
+                                    r'\b(rerun|edit|change|update)'
+                                    r'\b.*\b\w+\.py\b',
+                                    str(prompt), re.I)):
+                            _unsourced77 = []
                         if _unsourced77 and _missing_retries < 2:
                             _missing_retries += 1
                             if self.messages and \
