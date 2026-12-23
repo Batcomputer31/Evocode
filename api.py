@@ -670,6 +670,8 @@ def _start_job(agent_factory, prompt, history=None, role='owner', invite='', own
                     import onboarding as _onb
                     agent.agent_name, agent.call_them = _onb.identity(
                         guest_workspace(invite))
+                    _onb.update_budget_correction(
+                        guest_workspace(invite), prompt)
                     _prof109 = _onb.load_profile(
                         guest_workspace(invite))
                     agent.theme_colour = _prof109.get(

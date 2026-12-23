@@ -210,7 +210,9 @@ def clean_reply(text, verbose=False, prompt=''):
                 r'\d+[.)]\s+source( date)?:', key): continue
         seen.add(key); deduped.append(ln)
     # Renumber each numbered group from 1 (r78): duplicate/gap
-    # numbering shipped; a heading/non-numbered line restarts.
+    # numbering shipped. Round 125: Source/URL/code-fence lines
+    # between items restarted numbering mid-list (1,2,1,2);
+    # only a short heading line restarts a group now.
     _renum=[]; _n78=0
     # Two separate lists asked, model merged 1-5 with no
     # heading to restart on (round 79): counts from prompt.
@@ -226,9 +228,17 @@ def clean_reply(text, verbose=False, prompt=''):
             _n78+=1; _seen79+=1
             _renum.append(f'{_n78}{_m78.group(2)} {_m78.group(3)}')
         else:
-            if ln.strip(): _n78=0
+            _s125=ln.strip()
+            if _s125.startswith('#') or re.match(
+                    r'(first|second|third|list\b.*):$',
+                    _s125, re.I):
+                _n78=0
             _renum.append(ln)
     deduped=_renum
+    # Round 125: tool-output markup quoted as reply lines.
+    deduped=[ln for ln in deduped if not re.search(
+        r'Wrote \S+ \(\d+ characters\)|'
+        r'\[file \S+: \d+ lines, \d+ bytes\]', ln)]
     lines=[ln for ln in deduped if ln.lower().rstrip(':') != 'outcome']
     lines=[ln for ln in lines if not re.match(
         r'(great question|certainly|in summary|let me know if|as an ai|'

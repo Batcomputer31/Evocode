@@ -300,6 +300,30 @@ def _apply_extras(workspace, profile, extras, greeting=''):
     return None
 
 
+def update_budget_correction(workspace, prompt):
+    """Round 125: 'budget is not $X, it is $Y' updated the
+    reply but not the profile, so the next turn shipped the
+    stale budget. Persist corrections; return new budget."""
+    raw = str(prompt or '')
+    m = (re.search(r"budget[^$\d]{0,30}not\s*\$[\d,]+"
+                   r"[^$\d]{0,20}(?:it is|is|make it)\s*"
+                   r"\$(\d[\d,]*(?:\.\d{2})?)", raw, re.I)
+         or re.search(r"(?:actually|now)[^$]{0,30}budget"
+                      r"[^$\d]{0,20}\$(\d[\d,]*(?:\.\d{2})?)",
+                      raw, re.I)
+         or re.search(r"budget[^$\d]{0,20}(?:is now|make it|"
+                      r"change(?:d)? to)\s*"
+                      r"\$(\d[\d,]*(?:\.\d{2})?)", raw, re.I))
+    if not m:
+        return ''
+    budget = '$' + m.group(1).rstrip(',')
+    profile = load_profile(workspace)
+    if profile.get('budget') != budget:
+        profile['budget'] = budget
+        save_profile(workspace, profile)
+    return budget
+
+
 def profile_path(workspace):
     return Path(workspace) / 'profile.json'
 
