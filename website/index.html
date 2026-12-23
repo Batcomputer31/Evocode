@@ -349,9 +349,9 @@ body.guest .side-tools{grid-template-columns:1fr}
 <body data-theme="evo" data-mood="auto" data-state="idle">
 <style>
 /* ---------- chat ---------- */
-#log{flex:1;min-height:0;overflow:auto;padding:26px 18px 18px;scroll-behavior:smooth}
+#log{flex:1;min-height:0;overflow:auto;padding:18px 18px 18px;overscroll-behavior:contain}
 .thread{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
-.welcome{min-height:62vh;display:grid;place-items:center;animation:fadein .5s ease both}
+.welcome{animation:fadein .35s ease both}
 @keyframes fadein{from{opacity:0}to{opacity:1}}
 .welcome .mark{text-align:center;opacity:.9}
 .welcome .mark .logo svg{width:190px}
@@ -776,7 +776,7 @@ input[type="range"]{width:100%;accent-color:var(--green)}
   border-right:2px solid rgba(157,184,166,.75);border-bottom:2px solid rgba(157,184,166,.75);
   border-bottom-right-radius:5px}
 #browser-panel.min .bp-resize{display:none}
-.bp-bar{display:flex;flex-direction:column;gap:9px;padding:12px 14px 10px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
+.bp-bar{display:flex;flex-direction:column;gap:7px;padding:9px 11px 8px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
   border-bottom:1px solid rgba(154,122,36,.30);
   background:linear-gradient(180deg,color-mix(in srgb,var(--accent,#125c34) 34%,rgba(0,0,0,.72)),rgba(0,0,0,.28) 58%,rgba(0,0,0,.25))}
 .bp-head{display:flex;align-items:center;gap:10px;min-width:0}
@@ -786,9 +786,9 @@ input[type="range"]{width:100%;accent-color:var(--green)}
 .bp-brand{flex:1;min-width:0;line-height:1.15}
 .bp-brand b{display:block;font-size:15px;font-weight:900;letter-spacing:.14em;color:#f0e2b6;white-space:nowrap}
 .bp-brand b em{font-style:normal;color:var(--accent,#7fb894)}
-.bp-brand span{display:block;font-size:11.5px;font-weight:700;letter-spacing:.06em;color:#9db8a6;
+.bp-brand span{display:none;font-size:11.5px;font-weight:700;letter-spacing:.06em;color:#9db8a6;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bp-tabs{display:flex;gap:6px;min-width:0}
+.bp-tabs{display:none}
 .bp-tab{flex:1;min-width:0;display:flex;align-items:center;gap:7px;padding:7px 11px;border-radius:10px 10px 0 0;
   border:1px solid rgba(154,122,36,.38);border-bottom:2px solid var(--accent,#125c34);
   background:linear-gradient(180deg,rgba(18,92,52,.34),rgba(0,0,0,.55));color:#e6efe8;
@@ -800,7 +800,7 @@ input[type="range"]{width:100%;accent-color:var(--green)}
 .bp-url input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:#eef4ee;
   font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
 .bp-url input::placeholder{color:#7d9687;font-family:inherit}
-.bp-go{flex:0 0 auto;padding:8px 14px;border-radius:11px;border:1px solid #c9a227;cursor:pointer;
+.bp-go{display:none;flex:0 0 auto;padding:8px 14px;border-radius:11px;border:1px solid #c9a227;cursor:pointer;
   background:linear-gradient(180deg,#14532d,#072716);color:#f0e2b6;font-weight:900;letter-spacing:.08em}
 .bp-go:hover{border-color:#e8cf7a}
 .bp-live{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto;
@@ -822,9 +822,9 @@ input[type="range"]{width:100%;accent-color:var(--green)}
 .bp-btn:hover{color:var(--text);border-color:var(--gold);transform:translateY(-1px)}
 .bp-btn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2.1;
   stroke-linecap:round;stroke-linejoin:round}
-.bp-body{flex:1;min-height:0;display:flex;flex-direction:column;padding:10px}
-.bp-frame{position:relative;flex:1;min-height:0;border-radius:16px;overflow:hidden;
-  background:#072716;border:1px solid rgba(154,122,36,.45);
+.bp-body{flex:1;min-height:0;display:flex;flex-direction:column;padding:0}
+.bp-frame{position:relative;flex:1;min-height:0;border-radius:0;overflow:hidden;
+  background:#072716;border:0;border-top:1px solid rgba(154,122,36,.35);
   box-shadow:inset 0 0 0 1px rgba(207,216,210,.04),0 18px 44px rgba(0,0,0,.5)}
 .bp-frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
   object-position:top center;opacity:0;transition:opacity .35s ease}
@@ -832,14 +832,14 @@ input[type="range"]{width:100%;accent-color:var(--green)}
 .bp-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
 .bp-frame iframe[hidden]{display:none}
 #browser-panel.preview .bp-frame img,#browser-panel.preview .bp-wait{display:none}
-.bp-frame:after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:16px;
+.bp-frame:after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:0;
   box-shadow:inset 0 0 90px rgba(0,0,0,.38)}
 .bp-wait{position:absolute;inset:0;display:grid;place-items:center;text-align:center;
   color:var(--muted);font-weight:750;padding:22px;
   background:linear-gradient(110deg,transparent 30%,rgba(154,122,36,.09) 50%,transparent 70%);
   background-size:220% 100%;animation:goldflow 2.4s linear infinite}
 .bp-wait[hidden]{display:none}
-.bp-keys{display:none;gap:7px;padding:10px 2px 0;flex-wrap:wrap;align-items:center}
+.bp-keys{display:none;gap:7px;padding:10px 10px 10px;flex-wrap:wrap;align-items:center}
 #browser-panel.takeover .bp-keys{display:flex}
 .bp-keys input{flex:1 1 130px;min-width:0;padding:10px 12px;border-radius:11px;
   border:1px solid var(--line2);background:rgba(0,0,0,.82);color:var(--text)}
@@ -848,7 +848,7 @@ input[type="range"]{width:100%;accent-color:var(--green)}
 .bp-keys .bp-status{flex:1 1 100%;color:var(--muted);font-size:13px;font-weight:700}
 .bp-frame.takeover{cursor:pointer}
 
-.bp-cred{display:none;gap:8px;padding:12px 2px 2px;flex-wrap:wrap;align-items:center}
+.bp-cred{display:none;gap:8px;padding:12px 10px 10px;flex-wrap:wrap;align-items:center}
 #browser-panel.credential .bp-cred{display:flex}
 .bp-cred .bp-private{flex:1 1 100%;color:var(--gold2,#d8b84a);font-size:13px;font-weight:800}
 .bp-cred input{flex:1 1 150px;min-width:0;padding:11px 12px;border-radius:11px;border:1px solid var(--line2);background:rgba(0,0,0,.86);color:var(--text)}
@@ -870,7 +870,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
   .bp-brand b em{display:none}
   .bp-live{padding:4px 8px;font-size:10px;letter-spacing:.12em}
   .bp-btn{width:30px;height:30px;border-radius:9px}
-  .bp-body{padding:8px}
+  .bp-body{padding:0}
   #browser-panel.open{transform:none}
   #browser-panel.min{width:min(calc(100vw - 20px),310px)}
 }
@@ -1486,8 +1486,10 @@ function fmtSize(n) {
 }
 
 /* ---------- sign in / out ---------- */
+let guestOnboarding = null;
 function applyGuestIdentity(ob) {
   if (!ob) return;
+  guestOnboarding = ob;
   if (ob.theme_hex || ob.theme_colour)
     applyColourTheme(ob.theme_hex || ob.theme_colour, false);
   const name = ob.agent_name || 'Evo';
@@ -1664,7 +1666,8 @@ function showView(name) {
   
   $('prompt').placeholder = ag ? 'Ask main EVO about [' + ag.name + ']…' : 'Ask…';
   document.body.classList.remove('drawer-open');
-  if (name === 'chat') setTimeout(() => $('prompt').focus(), 80);
+  if (name === 'chat' && window.innerWidth > 900)
+    setTimeout(() => $('prompt').focus({preventScroll:true}), 80);
 }
 document.querySelectorAll('#side-nav .nav-btn').forEach(b =>
   b.onclick = () => showView(b.dataset.view));
@@ -1948,7 +1951,7 @@ function messageEl(msg) {
   });
   return row;
 }
-function renderThread() {
+function renderThread(mode='bottom') {
   const thread = $('thread'); thread.innerHTML = '';
   const ag = activeAgent();
   if (ag) {
@@ -1984,26 +1987,57 @@ function renderThread() {
     }
     if (ag.status === 'working')
       thread.appendChild(messageEl({role:'status', text:ag.activity || 'Working…'}));
-    scrollLog(false);
+    scrollLog(false, mode);
     return;
   }
   const chat = activeChat();
   if (!chat || !chat.messages.length) {
-    thread.innerHTML = `<div class="welcome"><div class="mark">
-      <div class="logo" role="img" aria-label="EVO-CODE"><svg viewBox="0 0 640 118" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M27 8 L97 8 L97 35 L54 35 L54 42.5 L89 42.5 L89 69.5 L54 69.5 L54 77 L97 77 L97 104 L27 104 Z" fill="#072716" fill-rule="evenodd" stroke="#9a7a24" stroke-width="3" stroke-linejoin="miter"/><path d="M105 8 L134 8 L140 65 L146 8 L175 8 L153.5 104 L126.5 104 Z" fill="#072716" fill-rule="evenodd" stroke="#9a7a24" stroke-width="3" stroke-linejoin="miter"/><path d="M183 8 L253 8 L253 104 L183 104 Z M210 35 L226 35 L226 77 L210 77 Z" fill="#072716" fill-rule="evenodd" stroke="#9a7a24" stroke-width="3" stroke-linejoin="miter"/><path d="M261 48 L301 48 L301 64 L261 64 Z" fill="#9a7a24" stroke="#9a7a24" stroke-width="3" stroke-linejoin="miter"/><path d="M379 8 L309 8 L309 104 L379 104 L379 77 L336 77 L336 35 L379 35 Z" fill="#072716" fill-rule="evenodd" stroke="#9a7a24" stroke-width="3" stroke-linejoin="miter"/><path d="M387 8 L457 8 L457 104 L387 104 Z M414 35 L430 35 L430 77 L414 77 Z" fill="#072716" fill-rule="evenodd" stroke="#9a7a24" stroke-width="3" stroke-linejoin="miter"/><path d="M465 8 L515 8 L535 28 L535 84 L515 104 L465 104 Z M492 35 L503 35 L508 47 L508 65 L503 77 L492 77 Z" fill="#072716" fill-rule="evenodd" stroke="#9a7a24" stroke-width="3" stroke-linejoin="miter"/><path d="M543 8 L613 8 L613 35 L570 35 L570 42.5 L605 42.5 L605 69.5 L570 69.5 L570 77 L613 77 L613 104 L543 104 Z" fill="#072716" fill-rule="evenodd" stroke="#9a7a24" stroke-width="3" stroke-linejoin="miter"/></svg></div>
-      <div class="goldline"></div><div class="gold2"></div><div class="gold3"></div></div></div>`;
+    // Round 107 (Bat): hello starts at the top like a normal
+    // chat. No centred logo over empty starfield, no gap.
+    const greet = userRole === 'guest'
+      ? (guestOnboarding && guestOnboarding.needed === false
+          ? 'Kia ora' + (guestOnboarding.call_them &&
+              guestOnboarding.call_them !== 'there'
+              ? ' ' + guestOnboarding.call_them : '')
+            + '. What would you like to hand me?'
+          : "Hi, I'm Evo. What's your name?")
+      : 'Kia ora. What are we doing?';
+    const wrap = document.createElement('div');
+    wrap.className = 'welcome';
+    wrap.appendChild(messageEl({role:'evo', text:greet,
+                                ts:Date.now()}));
+    thread.appendChild(wrap);
+    scrollLog(false, 'top');
     return;
   }
   for (const msg of chat.messages) thread.appendChild(messageEl(msg));
-  scrollLog(false);
+  scrollLog(false, mode);
 }
-function scrollLog(smooth=true) {
+let scrollLogRaf = 0;
+function logNearBottom() {
   const log = $('log');
-  requestAnimationFrame(() => log.scrollTo({top:log.scrollHeight,
-    behavior:smooth ? 'smooth' : 'auto'}));
+  return log.scrollHeight - log.scrollTop - log.clientHeight < 180;
 }
-function addMessage(role, text, thumbs) {
-  let chat = activeChat() || newChat(false);
+function scrollLog(smooth=true, mode='bottom') {
+  // Round 107: one scroll owner. Cancel any pending scroll so
+  // polls/focus/render cannot fight and jump randomly.
+  // mode: top (new chat), bottom (restored/latest),
+  // keep (reading history: never yank), follow (only if the
+  // reader is already near the bottom).
+  const log = $('log');
+  if (mode === 'keep') return;
+  if (mode === 'follow' && !logNearBottom()) return;
+  cancelAnimationFrame(scrollLogRaf);
+  scrollLogRaf = requestAnimationFrame(() => {
+    log.scrollTo({top: mode === 'top' ? 0 : log.scrollHeight,
+                  behavior: smooth ? 'smooth' : 'auto'});
+  });
+}
+function addMessage(role, text, thumbs, chatId) {
+  // Round 107: a reply belongs to the chat that asked, even
+  // if the user opened a new chat while Evo was working.
+  let chat = chats.find(c => c.id === chatId) ||
+             activeChat() || newChat(false);
   let cleanText = String(text || '');
   if (role === 'evo') cleanText = cleanText
     .replace(/[ \t]+([,.;:!?])/g, '$1')
@@ -2016,10 +2050,12 @@ function addMessage(role, text, thumbs) {
     chat.title = msg.text.replace(/\s+/g, ' ').slice(0, 54) || 'New chat';
   chats.sort((a, b) => b.updated - a.updated);
   saveChats(); renderChats();
-  if (!activeAgentId) {
+  if (!activeAgentId && chat.id === activeId) {
     const welcome = $('thread').querySelector('.welcome');
     if (welcome) renderThread();
-    else { $('thread').appendChild(messageEl(msg)); scrollLog(); }
+    else { const follow = role === 'me' || logNearBottom();
+      $('thread').appendChild(messageEl(msg));
+      scrollLog(true, follow ? 'bottom' : 'keep'); }
   }
   return msg;
 }
@@ -2037,9 +2073,9 @@ function setWorking(on) {
     workStart = Date.now(); $('working-time').textContent = '';
     workTimer = setInterval(() => {
       $('working-time').textContent =
-        Math.round((Date.now() - workStart) / 1000) + 's';
+        Math.max(0, Math.round((Date.now() - workStart) / 1000)) + 's';
     }, 1000);
-    scrollLog();
+    scrollLog(true, 'follow');
   }
 }
 async function ask(text, opts={}) {
@@ -2091,7 +2127,8 @@ async function ask(text, opts={}) {
       prior[prior.length - 1].text === prompt.slice(0, 3000)) prior.pop();
   let total = 0;
   const history = prior.filter(m => (total += m.text.length) <= 24000);
-  if (!opts.skipAdd) addMessage('me', prompt, thumbs);
+  const askChatId = activeId;
+  if (!opts.skipAdd) addMessage('me', prompt, thumbs, askChatId);
   setWorking(true);
   // Evo Browser pops up top-right while Evo browses/searches,
   // so Bat can see the work happening (round 90).
@@ -2119,7 +2156,7 @@ async function ask(text, opts={}) {
       }
       if (s.status === 'done') {
         setWorking(false); bpWorking = false; if (typeof bpPollState === 'function') bpPollState(); setMood('done', 2600);
-        addMessage('evo', s.reply || '(no reply)');
+        addMessage('evo', s.reply || '(no reply)', null, askChatId);
         if ((s.reply || '').includes('/site-preview/')
             && typeof openSitePreview === 'function') openSitePreview();
         refreshGuestIdentity();
@@ -2128,7 +2165,7 @@ async function ask(text, opts={}) {
       }
       if (s.status === 'error') {
         setWorking(false); bpWorking = false; setMood('error', 4000);
-        addMessage('evo', 'Error: ' + s.error);
+        addMessage('evo', 'Error: ' + s.error, null, askChatId);
         break;
       }
       if (s.status === 'approval' && s.approval &&
@@ -2152,7 +2189,7 @@ async function ask(text, opts={}) {
           row.appendChild(b);
         });
         box.appendChild(row);
-        $('thread').appendChild(box); scrollLog();
+        $('thread').appendChild(box); scrollLog(true, 'follow');
       }
     }
   } catch (e) {
@@ -2894,7 +2931,7 @@ function applySettings() {
   store.set('evo_mood', settings.mood || 'auto');
   store.set('evo_mood_color', settings.mood_color || '#2a7a4a');
   applyMood();
-  renderThread();
+  renderThread('keep');
 }
 $('set-pitch').addEventListener('input', e =>
   $('pitch-out').textContent = Number(e.target.value).toFixed(2));
@@ -3038,6 +3075,7 @@ async function bpPollShot() {
         route: r.headers.get('X-Evo-Route') || 'Direct',
         active: r.headers.get('X-Evo-Active') === '1',
         tool: r.headers.get('X-Evo-Tool') || '',
+        has_shot: true,
         shot_ts: Number(r.headers.get('X-Evo-Shot-Ts') || 0)});
     }
   } catch {
@@ -3379,15 +3417,7 @@ async function agentsPoll() {
         // Never wipe a live approval card out from under Bat.
         if (activeAgentId && currentView === 'chat' &&
             !document.querySelector('.approve')) {
-          const log = $('log');
-          const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 160;
-          const keepTop = log.scrollTop;
-          renderThread();
-          const ag = activeAgent();
-          if (ag) {
-                      
-          }
-          if (!nearBottom) requestAnimationFrame(() => { log.scrollTop = keepTop; });
+          renderThread(logNearBottom() ? 'bottom' : 'keep');
         }
       }
     } catch {}
@@ -3530,21 +3560,32 @@ function closeVoice() {
   voiceMode = 'idle'; setMood('idle');
 }
 async function speakReply(text) {
-  const clean = String(text || '').replace(/[*_`#>\[\]]/g, '')
-    .replace(/\s+/g, ' ').trim().slice(0, 600);
+  // Round 107: voice was slow because the whole reply (up to
+  // 600 chars, sources and all) was synthesised before a word
+  // played. Speak the first two sentences only, no source
+  // lines or URLs; full text stays in chat.
+  let clean = String(text || '')
+    .replace(/^\s*\d+\.\s*(source|checked|source date):.*$/gim, '')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/[*_`#>[\]]/g, '')
+    .replace(/^\s*\d+\.\s*/gm, '')
+    .replace(/\s+/g, ' ').trim();
+  const sentences = clean.match(/[^.!?]+[.!?]+/g) || [clean];
+  clean = sentences.slice(0, 1).join(' ').trim().slice(0, 180);
   if (!clean || !voiceSpeakOn) { setVoiceMode('idle'); setMood('done', 2600); return; }
   setVoiceMode('speaking', clean);
   try {
     const out = await api('/action', {method:'POST',
       body:JSON.stringify({action:'voice_speak', value:clean})});
     voiceAudio = new Audio('data:audio/wav;base64,' + out.audio_b64);
+    voiceAudio.playbackRate = 1.08;
     voiceAudio.onended = () => { setVoiceMode('idle', 'Tap talk to go again.'); setMood('done', 2600); };
     voiceAudio.onerror = () => setVoiceMode('idle');
     await voiceAudio.play();
   } catch {
     try {
       const u = new SpeechSynthesisUtterance(clean);
-      u.lang = 'en-NZ'; u.rate = 1.02;
+      u.lang = 'en-NZ'; u.rate = 1.08;
       u.onend = () => { setVoiceMode('idle', 'Tap talk to go again.'); setMood('done', 2600); };
       speechSynthesis.speak(u);
     } catch { setVoiceMode('idle'); }
@@ -3639,6 +3680,10 @@ if (!chats.length) newChat(false);
 if (!chats.some(c => c.id === activeId)) activeId = chats[0].id;
 renderChats(); renderAgents(); renderThread(); autoGrow();
 checkLogin();
+if ('serviceWorker' in navigator &&
+    location.protocol === 'https:') {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
 </script>
 <style id="locked-polish">
 /* Theme-aware polish: every surface follows the chosen colour. */
@@ -3687,7 +3732,7 @@ aside{background:color-mix(in srgb,var(--bg) 82%,transparent)!important}
 main{position:relative}
 .topbar{position:absolute;top:calc(6px + env(safe-area-inset-top));left:8px;right:8px;min-height:0;padding:0;background:transparent!important;border:0!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;z-index:20}
 #menu-btn{background:rgba(0,0,0,.35)!important}
-#log{padding-top:64px}
+#log{padding-top:58px}
 .composer{padding:3px 6px!important;border-radius:13px!important;gap:5px!important}
 .composer textarea{min-height:28px!important;padding:3px 4px 2px!important;font-size:15px!important;line-height:1.3!important}
 .composer .plus-btn,.composer .mic-btn{width:30px!important;height:30px!important;border-radius:9px!important}
