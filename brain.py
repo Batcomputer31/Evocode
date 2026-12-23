@@ -482,6 +482,26 @@ from factlines import (
 class Cancelled(Exception):
     pass
 
+def _norm_url127(u):
+    return str(u or '').strip().rstrip('.,;').split('#')[0].rstrip('/')
+
+def _invented_url127(url, seen):
+    """Round 127: a deep source URL the model made up is not
+    evidence. It fetched invented RNZ/Stuff/EPA article paths
+    for a false ban premise and burned the whole turn (170s,
+    no reply, files already done). Only URLs from the user or
+    from tool results this turn may be read; a site homepage
+    stays allowed for named-site browsing."""
+    u = _norm_url127(url)
+    if not u or u in seen:
+        return False
+    try:
+        from urllib.parse import urlparse
+        path = urlparse(u).path
+    except Exception:
+        return False
+    return path not in ('', '/')
+
 def _unavailable_guidance(result, kind, name):
     """Approval unavailable (non-terminal run, web timeout) is not Bat
     declining. Convert that one denial into guidance so the turn keeps
@@ -1242,14 +1262,32 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
                                str(_tt or ''))
             if _tm124:
                 _titles124.append(_tm124.group(1).strip())
-        if not _titles124 or not any(
-                t.lower() in out for t in _titles124):
-            if 'http' not in out:
-                _miss120.append(
-                    'the opened page itself (state the page '
-                    'title and one real highlight from the '
-                    'page you opened this turn, not just '
-                    'that it is opening)')
+        # Round 127: Govett-Brewster browse shipped a bare
+        # link + name, no highlight/hours. A URL alone is
+        # not substance: the reply must carry distinct
+        # body words from the page opened this turn.
+        _body127 = set()
+        for _tt in (tool_texts or []):
+            _body127.update(re.findall(
+                r'[a-z]{5,}', str(_tt or '').lower()))
+        _prompt127 = set(re.findall(r'[a-z]{5,}', text))
+        _title127 = set()
+        for _t127 in _titles124:
+            _title127.update(re.findall(
+                r'[a-z]{5,}', _t127.lower()))
+        _reply127 = set(re.findall(r'[a-z]{5,}', out))
+        _subst127 = (_reply127 & _body127) - _prompt127 \
+            - _title127 - {
+                'https', 'source', 'colour', 'budget',
+                'stated', 'product', 'opening', 'opened'}
+        if not _titles124 or len(_subst127) < 2:
+            _miss120.append(
+                'the opened page itself (state the page '
+                'title and one real highlight from the '
+                'page you opened this turn, such as an '
+                'exhibition, hours or headline in your '
+                'own words, not just a link or that it '
+                'is opening)')
     # Round 126: Facebook browse highlight shipped the QR
     # login code itself. Login codes/prompts are never a
     # highlight and never ship in a reply.
@@ -4338,13 +4376,15 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         _clarify_retries = 0
         _missing_retries = 0
         _part_retries120 = 0
+        _seen_urls127 = {_norm_url127(u) for u in re.findall(
+            r'https?://[^\s)\]]+', str(prompt or ''))}
         # Round 120: a turn must land. Past the soft deadline the
         # model stops calling tools and answers from evidence
         # already gathered (honest unverified for the rest);
         # proof-gate retries also stop instead of stacking full
         # model rounds into a timeout/cut-out.
         _turn_started120 = time.monotonic()
-        _deadline120 = 100 if getattr(self, 'guest', False) else 600  # round 124: degraded search must not burn minutes
+        _deadline120 = 75 if getattr(self, 'guest', False) else 600  # round 127: OCR/goji turns burned 102-112s; force honest final sooner
         _deadline_noted120 = False
         def _past_deadline120():
             return (time.monotonic() - _turn_started120
@@ -5050,7 +5090,23 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                 'browser_reader'):
                         _read_calls += 1
                     try:
-                        if (_search_calls > 3
+                        if (name in ('read_webpage', 'browser_open')
+                                and _invented_url127(
+                                    args.get('url'), _seen_urls127)):
+                            _budget_blocks += 1
+                            if _budget_blocks >= 2:
+                                _force_final = True
+                            result = ('Blocked: that URL was not in '
+                                      'the user request or any '
+                                      'search result this turn. '
+                                      'Invented source paths are '
+                                      'not evidence and will not '
+                                      'be fetched. Read a URL '
+                                      'exactly as returned by '
+                                      'web_search, open only a '
+                                      'site homepage, or answer '
+                                      'that part unverified.')
+                        elif (_search_calls > 3
                                 and name in ('web_search',
                                              'browser_search')):
                             result = ('Search budget reached (3 searches '
@@ -5122,6 +5178,10 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         'browser_open', 'browser_reader')
                         else 6000)
                     self.messages.append({'role': 'tool', 'tool_call_id': call['id'], 'content': _cap(result, _cap120) if isinstance(result, str) else result})
+                    if isinstance(result, str):
+                        _seen_urls127.update(
+                            _norm_url127(u) for u in re.findall(
+                                r'https?://[^\s)\]]+', result))
                     self.emit('result', result)
                     if isinstance(result, ApprovalDenied) and _research_q_turn \
                             and name.startswith('browser_'):

@@ -75,6 +75,21 @@ def gate_offline():
     except Exception as e:
         checks.append((False,f'tools import: {e}'))
     try:
+        import brain as _b127
+        _seen127 = {_b127._norm_url127('https://example.nz/real/page')}
+        checks.append((
+            _b127._invented_url127(
+                'https://www.rnz.co.nz/news/political/571234/fake',
+                _seen127)
+            and not _b127._invented_url127(
+                'https://example.nz/real/page/', _seen127)
+            and not _b127._invented_url127(
+                'https://www.rnz.co.nz/', _seen127)
+            and not _b127._invented_url127('', _seen127),
+            'invented deep source URLs blocked, seen/homepage allowed'))
+    except Exception as e:
+        checks.append((False, f'invented-url smoke: {e}'))
+    try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
         out=security.sandbox_run("print('sandbox-ok')")
