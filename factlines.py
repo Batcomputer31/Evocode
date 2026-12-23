@@ -3029,6 +3029,135 @@ def code_structure_lines(text):
     return _out
 
 
+_CQ_CACHE = {}
+
+def _cq_stats(path):
+    """Per-module code-quality stats, cached on mtime+size."""
+    import ast as _ast
+    import io as _io
+    import tokenize as _tok
+    try:
+        _st = path.stat()
+    except OSError:
+        return None
+    _key = (str(path), _st.st_mtime_ns, _st.st_size)
+    if _key in _CQ_CACHE:
+        return _CQ_CACHE[_key]
+    try:
+        _src = path.read_text(encoding='utf-8', errors='replace')
+        _tree = _ast.parse(_src)
+    except (OSError, SyntaxError):
+        return None
+    _funcs = [(n.name, (n.end_lineno or n.lineno) - n.lineno + 1,
+               bool(_ast.get_docstring(n)))
+              for n in _ast.walk(_tree)
+              if isinstance(n, (_ast.FunctionDef,
+                                _ast.AsyncFunctionDef))]
+    _comments = set()
+    try:
+        for _t in _tok.generate_tokens(
+                _io.StringIO(_src).readline):
+            if _t.type == _tok.COMMENT:
+                _comments.add(_t.start[0])
+    except Exception:
+        pass
+    _blank = sum(1 for ln in _src.splitlines() if not ln.strip())
+    _out = (_funcs, len(_comments), _blank)
+    if len(_CQ_CACHE) > 200:
+        _CQ_CACHE.clear()
+    _CQ_CACHE[_key] = _out
+    return _out
+
+
+def code_quality_lines(text):
+    """Code-quality counts live (round 108): longest function,
+    docstring coverage, comment/blank lines, average function
+    length, oldest Python file - across all root modules or a
+    named one, per numbered part. Counted with ast/tokenize in
+    code; contents never quoted. A live 4-part check stopped
+    approval-denied in 31s, 0/4 parts, spawn count unstated.
+    Delete/fix/edit orders fall through to the model.
+    Owner-only via owner_fact_lines callers."""
+    if re.search(r'\b(delete|clear|edit|remove|wipe|clean'
+                 r'|rename|fix|refactor|add|create|rewrite)\b',
+                 text):
+        return []
+    _segs = [s for s in re.split(
+        r'(?:^|\s)\(?\d+[.)]\s', text) if s.strip()]
+    if not _segs:
+        _segs = [text]
+    _code_ctx = bool(re.search(
+        r'python|modules?|code|\.py|function|docstring', text))
+    _root = Path(__file__).resolve().parent
+    _mods = sorted(_root.glob('*.py'))
+    _by_name = {q.name: q for q in _mods}
+    _lines = []
+    for _seg in _segs:
+        _named = [m for m in re.findall(r'\b[a-z0-9_]+\.py\b',
+                                        _seg) if m in _by_name]
+        _scoped = bool(_named) and not re.search(
+            r'across all|all your|in total', _seg)
+        _scope = [_by_name[_named[0]]] if _scoped else _mods
+        _where = (f' in {_named[0]}' if _scoped else '')
+        _across = ('' if _scoped else
+                   f' across {len(_mods)} Python modules')
+        _stats = [(q, _cq_stats(q)) for q in _scope]
+        _stats = [(q, s) for q, s in _stats if s]
+        if not _stats:
+            continue
+        _funcs = [(f[0], f[1], f[2], q.name)
+                  for q, s in _stats for f in s[0]]
+        if _code_ctx and re.search(
+                r'(longest|biggest|largest) function', _seg) \
+                and _funcs:
+            _name, _n, _doc, _mod = max(_funcs, key=lambda f: f[1])
+            _lines.append(
+                f'Longest function{_where}: {_name} in {_mod}, '
+                f'{_n} lines (checked live with ast{_across}; '
+                'contents not quoted).')
+        if re.search(r'docstring', _seg) and _funcs:
+            _with = sum(1 for f in _funcs if f[2])
+            _lines.append(
+                f'Docstring coverage{_where}: {_with} of '
+                f'{len(_funcs)} functions have a docstring'
+                f'{_across} (checked live with ast; contents '
+                'not quoted).')
+        if _code_ctx and re.search(
+                r'comment lines|blank lines', _seg):
+            _lines.append(
+                f'Comment lines{_where}: '
+                f'{sum(s[1] for _, s in _stats)} comment lines '
+                f'and {sum(s[2] for _, s in _stats)} blank '
+                f'lines{_across} (checked live with tokenize; '
+                'contents not quoted).')
+        if _code_ctx and re.search(
+                r'(average|mean) function (length|size|lines)',
+                _seg) and _funcs:
+            _avg = sum(f[1] for f in _funcs) / len(_funcs)
+            _lines.append(
+                f'Average function length{_where}: {_avg:.1f} '
+                f'lines over {len(_funcs)} functions{_across} '
+                '(checked live with ast; contents not quoted).')
+        if re.search(r'oldest python file|oldest [a-z0-9_]+\.py'
+                     r'|least recently modified', _seg):
+            try:
+                from zoneinfo import ZoneInfo
+                _old = min(_mods, key=lambda q: q.stat().st_mtime)
+                _when = datetime.datetime.fromtimestamp(
+                    _old.stat().st_mtime, ZoneInfo(
+                        os.environ.get('EVO_TIMEZONE',
+                                       'Pacific/Auckland'))
+                    ).strftime('%Y-%m-%d %H:%M %Z')
+                _lines.append(
+                    f'Oldest Python file: {_old.name}, last '
+                    f'modified {_when} (checked live across '
+                    f'{len(_mods)} Python modules; contents '
+                    'not quoted).')
+            except Exception:
+                pass
+    return list(dict.fromkeys(_lines))
+
+
 def owner_fact_lines(text):
     """Owner-only counts. Callers gate guests out: _fast_answer
     returns None for guests, _volatile_context returns before
@@ -3144,6 +3273,17 @@ def owner_fact_lines(text):
             for d in _drop97)]
         _specific += _totals97
     _specific += code_structure_lines(text)
+    _cq108 = code_quality_lines(text)
+    if _cq108 and 'classes' not in text:
+        _specific = [s for s in _specific if not s.startswith(
+            'Code structure total:')]
+        if any(s.startswith('Longest function')
+               for s in _cq108) and not re.search(
+                r'how many functions', text):
+            _specific = [s for s in _specific
+                         if not re.match(
+                             r'Code structure [a-z0-9_]+\.py:', s)]
+    _specific += _cq108
     return _specific
 
 def connector_lines(text):

@@ -4188,6 +4188,70 @@ def gate_offline():
                        '(round 102)'))
     except Exception as _e:
         checks.append((False, f'round 102 fact lines smoke: {_e}'))
+    try:
+        import brain as _brain108
+        import factlines as _fl108
+        _p108 = ('Check your own Python modules and answer in '
+                 'order, spawning a separate Task Agent for '
+                 'each part if you need to: 1) What is your '
+                 'longest function, which module is it in, and '
+                 'how many lines is it? 2) What is your '
+                 'docstring coverage across all your Python '
+                 'modules - how many functions have a '
+                 'docstring out of how many functions in '
+                 'total? 3) How many comment lines and how '
+                 'many blank lines are there across all your '
+                 'Python modules? 4) What is your oldest '
+                 'Python file by last modified date, and when '
+                 'was it last modified? State how many Task '
+                 'Agents you spawned.')
+        _a108 = _brain108.Agent._fast_answer(None, _p108)
+        # Held-out scoped modules + average prove generic route.
+        _p108b = ('Spawn a separate Task Agent for each part: '
+                  '1) What is the longest function in '
+                  'evals.py, and how many lines is it? '
+                  '2) What is the docstring coverage in '
+                  'brain.py? 3) What is the average function '
+                  'length across all your Python modules? '
+                  'State how many Task Agents you spawned.')
+        _a108b = _brain108.Agent._fast_answer(None, _p108b)
+        checks.append((bool(_a108)
+                       and _a108.startswith(
+                           '1) Longest function: ')
+                       and '2) Docstring coverage: ' in _a108
+                       and '3) Comment lines: ' in _a108
+                       and 'blank lines' in _a108
+                       and '4) Oldest Python file: ' in _a108
+                       and 'Code structure total' not in _a108
+                       and 'spawned: 0' in _a108
+                       and bool(_a108b)
+                       and _a108b.startswith(
+                           '1) Longest function in evals.py: ')
+                       and '2) Docstring coverage in brain.py: '
+                       in _a108b
+                       and '3) Average function length: '
+                       in _a108b
+                       and 'spawned: 0' in _a108b
+                       and not _fl108.code_quality_lines(
+                           'delete the blank lines and comment '
+                           'lines from your python modules')
+                       and not _fl108.code_quality_lines(
+                           'fix the longest function in '
+                           'brain.py')
+                       and not _fl108.code_quality_lines(
+                           'what is the oldest file in my '
+                           'photo folder?'),
+                       'code quality live in code: longest '
+                       'function, docstring coverage, '
+                       'comment/blank lines, oldest Python '
+                       'file, average length (incl. held-out '
+                       'scoped evals.py/brain.py), part order, '
+                       'spawned 0, structure-total cross-fire '
+                       'dropped; delete/fix orders and photo '
+                       'near neighbour fall through '
+                       '(round 108)'))
+    except Exception as _e:
+        checks.append((False, f'round 108 fact lines smoke: {_e}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)
