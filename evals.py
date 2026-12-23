@@ -90,6 +90,38 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'invented-url smoke: {e}'))
     try:
+        import factlines as _f134
+        import os as _os134, tempfile as _tf134
+        _wd = _f134.working_days_line(
+            'date 23 working days after wednesday 23 december '
+            '2026, monday to friday only, ignoring public '
+            'holidays')
+        _csv_ok = False
+        with _tf134.TemporaryDirectory() as _td134:
+            _p134 = Path(_td134) / 'invoice.csv'
+            _p134.write_text('item,qty,unit_price\n'
+                             'filter,3,45.50\nhose,2,18.25\n'
+                             'valve,1,27.00\n')
+            _cwd134 = _os134.getcwd()
+            _os134.chdir(_td134)
+            try:
+                _lines134 = _f134.csv_money_lines(
+                    'read invoice.csv and give subtotal, gst '
+                    'at 15 percent, and total')
+            finally:
+                _os134.chdir(_cwd134)
+            _csv_ok = bool(_lines134) and all(
+                x in _lines134[0] for x in
+                ('$200.00', '$30.00', '$230.00'))
+        checks.append((
+            'Monday 25 January 2027' in _wd and _csv_ok
+            and _f134.working_days_line('hello') == ''
+            and _f134.csv_money_lines('delete invoice.csv '
+                                      'total') == [],
+            'working-days + CSV GST maths computed in code'))
+    except Exception as e:
+        checks.append((False, f'compute-lines smoke: {e}'))
+    try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
         out=security.sandbox_run("print('sandbox-ok')")

@@ -178,6 +178,143 @@ def days_until(text):
             target.strftime('%-d %B %Y'),
             today.strftime('%-d %B %Y'))
 
+def working_days_line(text):
+    """Round 134: 'N working days after <date>' computed in code.
+
+    Owner compound timed out at 240s: model wrote summary.txt
+    three times with three wrong totals and wrong finish dates
+    (22/26/28 Jan for 23 working days after 23 Dec 2026; right
+    answer Mon 25 Jan 2027) and never shipped a reply. Date
+    maths is code work (round 23), pinned as a verified fact so
+    the model copies it instead of recomputing. Monday-Friday,
+    start date not counted, public holidays ignored unless the
+    ask says otherwise (then stay silent, model must check)."""
+    m = re.search(r'(\d{1,3})\s+working days?\s+'
+                  r'(after|from|before)\s+'
+                  r'(?:[a-z]+day\s+)?'
+                  r'(\d{1,2})\s+([a-z]+)\s+(\d{4})', text)
+    if not m or m.group(4) not in _MONTHS:
+        m2 = re.search(r'(\d{1,3})\s+working days?\s+'
+                       r'(after|from|before)\s+'
+                       r'(\d{4})-(\d{2})-(\d{2})', text)
+        if not m2:
+            return ''
+        n, direction = int(m2.group(1)), m2.group(2)
+        start = datetime.date(int(m2.group(3)), int(m2.group(4)),
+                              int(m2.group(5)))
+    else:
+        n, direction = int(m.group(1)), m.group(2)
+        start = datetime.date(int(m.group(5)),
+                              _MONTHS[m.group(4)],
+                              int(m.group(3)))
+    if re.search(r'including public holidays|count public '
+                 r'holidays|nz public holidays', text):
+        return ''
+    step = -1 if direction == 'before' else 1
+    day, left = start, n
+    while left:
+        day += datetime.timedelta(days=step)
+        if day.weekday() < 5:
+            left -= 1
+    fmt = '%A %-d %B %Y'
+    return (f'Working-days date (computed live in code, use '
+            f'exactly, do not recompute): {n} working days '
+            f'{direction} {start.strftime(fmt)} is '
+            f'{day.strftime(fmt)} (Monday-Friday, start date '
+            f'not counted, public holidays ignored).')
+
+
+def csv_money_lines(text):
+    """Round 134: named CSV subtotal/GST/total computed in code.
+
+    Same timeout: model totals for invoice.csv wandered
+    ($200.25, $228.85, $229.43; right $200.00 + $30.00 GST =
+    $230.00). Money maths over a named file is code work:
+    Decimal cents, qty x unit-price (or a line-total column),
+    GST rate from the ask (15% NZ default when GST is asked
+    with no rate). Bare name must resolve uniquely in evocode,
+    evocode/workspace or the current folder; private/credential
+    names refused; owner-only via host_fact_lines callers."""
+    if not re.search(r'subtotal|gst|total', text):
+        return []
+    if re.search(r'\b(delete|clear|edit|remove|wipe|rewrite'
+                 r'|rename)\b', text):
+        return []
+    root = Path(__file__).resolve().parent
+    out = []
+    for m in re.finditer(r'(?<![\w./-])'
+                         r'([a-z0-9][a-z0-9._-]*\.csv)'
+                         r'(?![\w/-])', text):
+        name = m.group(1)
+        if re.search(r'private|credential|secret|password|vault',
+                     name):
+            continue
+        cands = [q for d in (root, root / 'workspace', Path.cwd())
+                 for q in [d / name] if q.is_file()]
+        uniq = {str(q.resolve()) for q in cands}
+        if len(uniq) != 1:
+            continue
+        f = Path(uniq.pop())
+        try:
+            if f.stat().st_size > 2_000_000:
+                continue
+            import csv as _csv
+            from decimal import Decimal, InvalidOperation
+            with f.open(newline='', encoding='utf-8-sig') as fh:
+                rows = list(_csv.DictReader(fh))
+        except Exception:
+            continue
+        if not rows or len(rows) > 5000:
+            continue
+        cols = {str(c or '').strip().lower(): c
+                for c in rows[0].keys() if c}
+        qty_c = next((cols[k] for k in
+                      ('qty', 'quantity', 'count', 'units')
+                      if k in cols), None)
+        price_c = next((cols[k] for k in
+                        ('unit_price', 'unit price', 'price',
+                         'rate', 'cost') if k in cols), None)
+        total_c = next((cols[k] for k in
+                        ('line_total', 'line total', 'amount',
+                         'total') if k in cols), None)
+        if not ((qty_c and price_c) or total_c):
+            continue
+        try:
+            subtotal = Decimal('0')
+            for r in rows:
+                if qty_c and price_c:
+                    subtotal += (Decimal(str(r[qty_c]).strip())
+                                 * Decimal(str(r[price_c])
+                                           .strip().lstrip('$')
+                                           .replace(',', '')))
+                else:
+                    subtotal += Decimal(str(r[total_c]).strip()
+                                        .lstrip('$')
+                                        .replace(',', ''))
+        except (InvalidOperation, ValueError, AttributeError):
+            continue
+        cent = Decimal('0.01')
+        subtotal = subtotal.quantize(cent)
+        rate_m = re.search(r'gst[^?.]{0,25}?(\d+(?:\.\d+)?)'
+                           r'\s*(?:%|percent)', text)
+        if 'gst' in text:
+            rate = (Decimal(rate_m.group(1)) if rate_m
+                    else Decimal('15'))
+            gst = (subtotal * rate / 100).quantize(cent)
+            out.append(
+                f'{name} money (computed live in code from '
+                f'{len(rows)} rows, use exactly, do not '
+                f'recompute): subtotal ${subtotal:.2f}, GST '
+                f'at {rate.normalize():f}% ${gst:.2f}, total '
+                f'${subtotal + gst:.2f}.')
+        else:
+            out.append(
+                f'{name} money (computed live in code from '
+                f'{len(rows)} rows, use exactly, do not '
+                f'recompute): total ${subtotal:.2f}.')
+    return out
+
+
 def private_email_asked(text):
     """Bat's private email is never shared (round 23: EVO said
     'not in memory or context' — wrong and the wrong reason;
@@ -3344,7 +3481,10 @@ def safe_shell_answer(prompt, workspace=None):
     return '\n'.join(lines) + '\nProof: computed live in code, no shell, no model round.'
 
 def host_fact_lines(text):
-    return ([ln for ln in (python_version_line(text),
+    return ([ln for ln in (working_days_line(text),)
+             if ln]
+            + csv_money_lines(text)
+            + [ln for ln in (python_version_line(text),
                            evals_gate_line(text),
                            disk_line(text),
                            routines_line(text)) if ln]
