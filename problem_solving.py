@@ -235,6 +235,15 @@ def clean_reply(text, verbose=False, prompt=''):
                 _n78=0
             _renum.append(ln)
     deduped=_renum
+    # Round 130: internal tool-talk shipped via force-final
+    # ('I cannot use tools in this turn. Based on evidence
+    # gathered in the previous turn'). Machinery never ships.
+    deduped=[ln for ln in deduped if not re.search(
+        r'cannot use tools|can.t use tools|'
+        r'evidence gathered in the previous turn|'
+        r'based on the evidence gathered|'
+        r'have not read any full webpages|'
+        r'search budget|out of searches', ln, re.I)]
     # Round 125: tool-output markup quoted as reply lines.
     deduped=[ln for ln in deduped if not re.search(
         r'Wrote \S+ \(\d+ characters\)|'

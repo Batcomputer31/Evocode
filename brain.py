@@ -1044,6 +1044,10 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
     # ('hit the search budget', 'out of searches'). Natural reply
     # only: state what is verified/unverified, no machinery.
     if re.search(r'search budget|out of searches|search round|'
+                 r'cannot use tools|can.t use tools|'
+                 r'evidence gathered in the previous turn|'
+                 r'based on the evidence gathered|'
+                 r'in this turn.|'
                  r'continue .* next round', out):
         _miss120.append('a natural final answer with no internal '
                         'search-budget or next-round talk (state '
@@ -1369,7 +1373,9 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
     # no fallback tried. A blocked publisher means read a
     # reputable secondary carrying the same release.
     if 'ocr' in text and 'unverified' in out and \
-            re.search(r'403|forbidden|blocked', out):
+            re.search(r'403|forbidden|blocked|inaccessible|'
+                      r'unavailable|could not access|'
+                      r'no secondary|not successfully retrieved', out):
         _miss120.append(
             'the OCR figure from a reputable secondary source '
             'carrying the same Reserve Bank release (Reuters, '
@@ -1381,6 +1387,8 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
     # is still a figure claim: source it or say unverified.
     if 'export' in text and re.search(
             r'negligible|almost none|no exports|not exported|'
+            r'not a distinct|no distinct|not tracked|'
+            r'distinct statistical|broader .* categor|'
             r'produces almost', out) and \
             'unverified' not in out and 'http' not in out and \
             'source' not in out:
@@ -1402,6 +1410,18 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
             'reply (publisher and period), from a page opened '
             'this turn, or an honest unverified admission '
             'with no figure')
+    # Round 130: kawakawa cordial exports shipped bare
+    # don't-know, no unverified, no checked naming. An
+    # exports ask lands sourced or honestly unverified.
+    if 'export' in text and not re.search(
+            r'unverified|cannot verify|could not verify|'
+            r'not verified|no official|no reputable', out) and \
+            not re.search(r'https?://|source|according to|'
+                          r'stats nz|mpi|wits|customs', out):
+        _miss120.append(
+            'the exports part as a sourced figure or an '
+            'honest unverified admission naming what you '
+            'checked (never a bare do not know)')
     if _miss120:
         return ('Missing part: your reply dropped '
                 + ', '.join(_miss120)
@@ -4435,7 +4455,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # proof-gate retries also stop instead of stacking full
         # model rounds into a timeout/cut-out.
         _turn_started120 = time.monotonic()
-        _deadline120 = 75 if getattr(self, 'guest', False) else 600  # round 127: OCR/goji turns burned 102-112s; force honest final sooner
+        _deadline120 = 60 if getattr(self, 'guest', False) else 600  # round 127: OCR/goji turns burned 102-112s; force honest final sooner
         _deadline_noted120 = False
         def _past_deadline120():
             return (time.monotonic() - _turn_started120
@@ -5206,7 +5226,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                       'result URLs now, then answer '
                                       'citing them. Snippets alone are '
                                       'not verified.')
-                        elif (_research_calls > (6 if getattr(
+                        elif (_research_calls > (5 if getattr(
                                 self, 'guest', False) else 8)
                                 and name in ('web_search', 'browser_search',
                                              'read_webpage', 'browser_text',
