@@ -419,6 +419,99 @@ def money_maths_lines(text):
             f'Money maths (computed live in code, use exactly, '
             f'do not recompute): {pct(rate)}% of ${base:.2f} '
             f'is ${money(base * rate / 100):.2f}.')
+    # Round 151: GST-inclusive/exclusive amounts, compound
+    # interest, even splits and hourly pay. Owner compound
+    # wrote all four answers correctly to summary151.txt but
+    # shipped no reply inside 240s and never stated a spawn
+    # count: unpinned arithmetic keeps the model recomputing
+    # and re-checking instead of copying and finishing.
+    for m in re.finditer(
+            r'\$([\d,]+(?:\.\d+)?)\s+'
+            r'(?:including|incl\.?|inclusive of)\s+gst'
+            r'(?:\s+at\s+(\d+(?:\.\d+)?)\s*(?:%|percent))?'
+            r'|\$([\d,]+(?:\.\d+)?)\s+gst[- ]inclusive'
+            r'(?:[^?.]{0,25}?(\d+(?:\.\d+)?)\s*(?:%|percent))?',
+            text):
+        total = money(m.group(1) or m.group(3))
+        rate = Decimal(m.group(2) or m.group(4) or '15')
+        ex = money(total / (1 + rate / 100))
+        out.append(
+            f'Money maths (computed live in code, use exactly, '
+            f'do not recompute): ${total:.2f} including GST '
+            f'at {pct(rate)}% is ${ex:.2f} GST-exclusive '
+            f'plus ${total - ex:.2f} GST.')
+    for m in re.finditer(
+            r'\$([\d,]+(?:\.\d+)?)\s+'
+            r'(?:excluding|excl\.?|exclusive of)\s+gst'
+            r'(?:\s+at\s+(\d+(?:\.\d+)?)\s*(?:%|percent))?'
+            r'|add\s+gst\s+at\s+(\d+(?:\.\d+)?)'
+            r'\s*(?:%|percent)\s+to\s+'
+            r'\$([\d,]+(?:\.\d+)?)', text):
+        base = money(m.group(1) or m.group(4))
+        rate = Decimal(m.group(2) or m.group(3) or '15')
+        gst = money(base * rate / 100)
+        out.append(
+            f'Money maths (computed live in code, use exactly, '
+            f'do not recompute): ${base:.2f} excluding GST '
+            f'at {pct(rate)}% plus ${gst:.2f} GST is '
+            f'${base + gst:.2f} total.')
+    _freq = {'annually': 1, 'yearly': 1, 'half-yearly': 2,
+             'semiannually': 2, 'semi-annually': 2,
+             'quarterly': 4, 'monthly': 12, 'weekly': 52,
+             'daily': 365}
+    for m in re.finditer(
+            r'compound interest[^?.]{0,30}?\$'
+            r'([\d,]+(?:\.\d+)?)\s+at\s+'
+            r'(\d+(?:\.\d+)?)\s*(?:%|percent)'
+            r'(?:\s+per year|\s+p\.a\.)?\s+compounded\s+'
+            r'(annually|yearly|half-yearly|semi-?annually'
+            r'|quarterly|monthly|weekly|daily)\s+for\s+'
+            r'(\d+(?:\.\d+)?)\s*(months?|years?)', text):
+        principal = money(m.group(1))
+        rate = Decimal(m.group(2))
+        n = _freq[m.group(3)]
+        span = Decimal(m.group(4))
+        years = span / 12 if m.group(5).startswith('month') \
+            else span
+        periods = n * years
+        factor = 1 + rate / (100 * n)
+        if periods == int(periods):
+            final = money(principal * factor ** int(periods))
+        else:
+            final = money(float(principal)
+                          * float(factor) ** float(periods))
+        out.append(
+            f'Money maths (computed live in code, use exactly, '
+            f'do not recompute): compound interest on '
+            f'${principal:.2f} at {pct(rate)}% per year '
+            f'compounded {m.group(3)} for {pct(span)} '
+            f'{m.group(5)} is ${final - principal:.2f}, '
+            f'final total ${final:.2f}.')
+    for m in re.finditer(
+            r'(?:split|divide|share)\s+\$'
+            r'([\d,]+(?:\.\d+)?)\s+(?:evenly\s+)?'
+            r'(?:between|among|by)\s+(\d+)'
+            r'(?:\s+people|\s+persons|\s+ways)?', text):
+        total = money(m.group(1))
+        count = int(m.group(2))
+        if count:
+            out.append(
+                f'Money maths (computed live in code, use '
+                f'exactly, do not recompute): ${total:.2f} '
+                f'split evenly between {count} is '
+                f'${money(total / count):.2f} each.')
+    for m in re.finditer(
+            r'\$([\d,]+(?:\.\d+)?)\s*'
+            r'(?:per hour|an hour|/\s*hour|/\s*hr)'
+            r'[^?.]{0,20}?for\s+(\d+(?:\.\d+)?)\s*hours?',
+            text):
+        rate_h = money(m.group(1))
+        hours = Decimal(m.group(2))
+        out.append(
+            f'Money maths (computed live in code, use exactly, '
+            f'do not recompute): ${rate_h:.2f} per hour for '
+            f'{pct(hours)} hours is '
+            f'${money(rate_h * hours):.2f}.')
     seen, uniq = set(), []
     for ln in out:
         if ln not in seen:

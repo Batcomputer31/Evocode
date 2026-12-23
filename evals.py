@@ -165,6 +165,35 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'money-maths smoke: {e}'))
     try:
+        import factlines as _f151
+        _mm151 = ' '.join(_f151.money_maths_lines(
+            'a price is $287.50 including gst at 15%: gst '
+            'component and gst-exclusive amount. compound '
+            'interest: $2000 at 4% per year compounded '
+            'annually for 3 years. split $145.60 evenly '
+            'between 7 people, and pay at $28.50 per hour '
+            'for 37.5 hours'))
+        _held151 = ' '.join(_f151.money_maths_lines(
+            '$115 including gst, $100 excluding gst at 15%, '
+            'compound interest on $1000 at 12% compounded '
+            'monthly for 1 year, split $90 between 4 people, '
+            '$20 an hour for 10 hours'))
+        checks.append((
+            all(x in _mm151 for x in
+                ('$250.00', '$37.50', '$249.73', '$2249.73',
+                 '$20.80', '$1068.75'))
+            and all(x in _held151 for x in
+                ('$100.00', '$15.00', '$115.00', '$126.83',
+                 '$1126.83', '$22.50', '$200.00'))
+            and _f151.money_maths_lines(
+                'from quote.csv subtotal then gst at 15% '
+                'on the discounted amount') == []
+            and _f151.money_maths_lines('hello') == [],
+            'GST-inclusive/compound/split/hourly maths '
+            'computed in code'))
+    except Exception as e:
+        checks.append((False, f'money-maths-151 smoke: {e}'))
+    try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
         out=security.sandbox_run("print('sandbox-ok')")
