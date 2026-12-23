@@ -322,6 +322,69 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'calc-172 smoke: {e}'))
     try:
+        import factlines as _f179
+        _c179 = ' '.join(_f179.calc_lines(
+            'an item costs $80 and is marked up by 25%: '
+            'selling price and gross margin percentage? '
+            'an item costs $90 and sells for $150: markup '
+            'percentage and margin percentage? worker a '
+            'can finish alone in 6 hours and worker b '
+            'alone in 4 hours: how long together? a trip '
+            'goes 60 km at 30 km/h then 60 km at 60 km/h: '
+            'overall average speed? an arithmetic '
+            'sequence starts at 7 with common difference '
+            '4: 15th term and sum of the first 15 terms? '
+            'a geometric sequence starts at 3 with common '
+            'ratio 2: 8th term and sum of the first 8 '
+            'terms? from 10 people, how many ways to '
+            'choose a committee of 3, and arrange 3 of '
+            'the 10 in order?'))
+        _held179 = ' '.join(_f179.calc_lines(
+            'an item costs $50 marked up by 40%. an item '
+            'costs $60 and sells for $75: markup and '
+            'margin? one alone in 3 hours, another alone '
+            'in 6 hours, together? 100 km at 50 km/h '
+            'then 100 km at 100 km/h average speed? an '
+            'arithmetic sequence starts at 2 with common '
+            'difference 3: 10th term and sum of the '
+            'first 10 terms? a geometric sequence starts '
+            'at 5 with common ratio 3: 4th term and sum '
+            'of the first 4 terms? from 8 people choose '
+            'a committee of 2, arrange 2 of 8 in order, '
+            'and what is 8c2 and 8p2?'))
+        checks.append((
+            all(x in _c179 for x in
+                ('sells for $100.00', 'gross margin 20%',
+                 'markup of 66.67%', 'margin of 40%',
+                 'together in 2.4 hours',
+                 '(2 hours 24 minutes)',
+                 'average speed of 40 km/h',
+                 'term 15 is 63',
+                 'sum of the first 15 terms is 525',
+                 'term 8 is 384',
+                 'sum of the first 8 terms is 765',
+                 'choosing 3 from 10 is 120 ways',
+                 'arranging 3 from 10 in order is 720'))
+            and all(x in _held179 for x in
+                ('sells for $70.00', 'gross margin 28.57%',
+                 'markup of 25%', 'margin of 20%',
+                 'together in 2 hours',
+                 'average speed of 66.67 km/h',
+                 'term 10 is 29',
+                 'sum of the first 10 terms is 155',
+                 'term 4 is 135',
+                 'sum of the first 4 terms is 200',
+                 'choosing 2 from 8 is 28 ways',
+                 'arranging 2 from 8 in order is 56'))
+            and _f179.calc_lines('hello') == []
+            and _f179.calc_lines(
+                'the committee met at the sequence of '
+                'events, margin call') == [],
+            'markup/work-rate/sequence/combinatorics '
+            'maths in code'))
+    except Exception as e:
+        checks.append((False, f'calc-179 smoke: {e}'))
+    try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
         out=security.sandbox_run("print('sandbox-ok')")

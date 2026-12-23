@@ -960,6 +960,131 @@ def calc_lines(text):
                  f'probability {_kind} {_tm.group(1)} is '
                  f'{_p.numerator}/{_p.denominator} = '
                  f'{float(_p) * 100:.2f}%')
+
+    # Round 179: markup vs margin, combined work rate,
+    # overall average speed, arithmetic/geometric
+    # sequences, combinations/permutations. Owner compound
+    # died in 53s on invalid run_python tool arguments,
+    # 0/4 parts, no summary file: model doing stated
+    # arithmetic through tools is fragile. Compute and pin
+    # it. Markup is on cost, margin on selling price, and
+    # average speed is total distance over total time, not
+    # the mean of the speeds: classic traps, code settles.
+    for m in re.finditer(
+            r'costs?\s+\$([\d,]+(?:\.\d+)?)[^?.]{0,40}?'
+            r'marked up by\s+(\d+(?:\.\d+)?)\s*'
+            r'(?:%|percent)', text):
+        cost = float(m.group(1).replace(',', ''))
+        rate = float(m.group(2))
+        sell = cost * (1 + rate / 100)
+        if cost > 0 and sell > 0:
+            _pin('Markup maths',
+                 f'cost ${money(cost):,.2f} marked up by '
+                 f'{num(rate)}% sells for '
+                 f'${money(sell):,.2f}, gross margin '
+                 f'{num((sell - cost) / sell * 100)}%')
+    for m in re.finditer(
+            r'costs?\s+\$([\d,]+(?:\.\d+)?)\s+and\s+'
+            r'sells for\s+\$([\d,]+(?:\.\d+)?)', text):
+        if not re.search(r'markup|margin',
+                         text[m.end():m.end() + 90]):
+            continue
+        cost = float(m.group(1).replace(',', ''))
+        sell = float(m.group(2).replace(',', ''))
+        if cost > 0 and sell > 0:
+            _pin('Markup maths',
+                 f'cost ${money(cost):,.2f} selling for '
+                 f'${money(sell):,.2f} is a markup of '
+                 f'{num((sell - cost) / cost * 100)}% and '
+                 f'a gross margin of '
+                 f'{num((sell - cost) / sell * 100)}%')
+    for m in re.finditer(
+            r'alone in\s+(\d+(?:\.\d+)?)\s*hours?'
+            r'[^?.]{0,70}?alone in\s+(\d+(?:\.\d+)?)'
+            r'\s*hours?[^?.]{0,70}?together', text):
+        a, b = float(m.group(1)), float(m.group(2))
+        if a > 0 and b > 0:
+            t = 1 / (1 / a + 1 / b)
+            whole = int(t)
+            mins = round((t - whole) * 60)
+            if mins == 60:
+                whole, mins = whole + 1, 0
+            _pin('Work-rate maths',
+                 f'one worker alone in {num(a)} hours and '
+                 f'another alone in {num(b)} hours finish '
+                 f'together in {num(t)} hours '
+                 f'({whole} hours {mins} minutes)')
+    for m in re.finditer(
+            r'(\d+(?:\.\d+)?)\s*km\s+at\s+'
+            r'(\d+(?:\.\d+)?)\s*km/h\s+then\s+'
+            r'(\d+(?:\.\d+)?)\s*km\s+at\s+'
+            r'(\d+(?:\.\d+)?)\s*km/h', text):
+        d1, v1 = float(m.group(1)), float(m.group(2))
+        d2, v2 = float(m.group(3)), float(m.group(4))
+        if v1 > 0 and v2 > 0:
+            avg = (d1 + d2) / (d1 / v1 + d2 / v2)
+            _pin('Average-speed maths',
+                 f'{num(d1)} km at {num(v1)} km/h then '
+                 f'{num(d2)} km at {num(v2)} km/h is an '
+                 f'overall average speed of {num(avg)} '
+                 f'km/h (total distance over total time)')
+    for m in re.finditer(
+            r'arithmetic sequence starts at\s+'
+            r'(-?\d+(?:\.\d+)?)\s+with common '
+            r'difference\s+(-?\d+(?:\.\d+)?)'
+            r'[^?.]{0,90}?(\d+)(?:st|nd|rd|th) term'
+            r'[^?.]{0,70}?sum of the first\s+(\d+)', text):
+        a, d = float(m.group(1)), float(m.group(2))
+        n, k = int(m.group(3)), int(m.group(4))
+        nth = a + (n - 1) * d
+        total = k / 2 * (2 * a + (k - 1) * d)
+        _pin('Sequence maths',
+             f'arithmetic sequence starting {num(a)} with '
+             f'common difference {num(d)}: term {n} is '
+             f'{num(nth)}, sum of the first {k} terms is '
+             f'{num(total)}')
+    for m in re.finditer(
+            r'geometric sequence starts at\s+'
+            r'(-?\d+(?:\.\d+)?)\s+with common ratio\s+'
+            r'(-?\d+(?:\.\d+)?)[^?.]{0,90}?'
+            r'(\d+)(?:st|nd|rd|th) term[^?.]{0,70}?'
+            r'sum of the first\s+(\d+)', text):
+        a, r = float(m.group(1)), float(m.group(2))
+        n, k = int(m.group(3)), int(m.group(4))
+        nth = a * r ** (n - 1)
+        total = (a * k if r == 1
+                 else a * (r ** k - 1) / (r - 1))
+        _pin('Sequence maths',
+             f'geometric sequence starting {num(a)} with '
+             f'common ratio {num(r)}: term {n} is '
+             f'{num(nth)}, sum of the first {k} terms is '
+             f'{num(total)}')
+    def _ways(kind, n, k):
+        if 0 <= k <= n <= 1000:
+            ways = (_math.comb(n, k) if kind == 'choose'
+                    else _math.perm(n, k))
+            verb = ('choosing' if kind == 'choose'
+                    else 'arranging')
+            tail = ('' if kind == 'choose'
+                    else ' in order')
+            _pin('Combinatorics maths',
+                 f'{verb} {k} from {n}{tail} is '
+                 f'{ways:,} ways')
+    for m in re.finditer(
+            r'from\s+(\d+)\s+people[^?.]{0,70}?'
+            r'choose a committee of\s+(\d+)', text):
+        _ways('choose', int(m.group(1)), int(m.group(2)))
+    for m in re.finditer(
+            r'choose\s+(\d+)\s+from\s+(\d+)', text):
+        _ways('choose', int(m.group(2)), int(m.group(1)))
+    for m in re.finditer(
+            r'arrange\s+(\d+)\s+of\s+(?:the\s+)?'
+            r'(\d+)(?:\s+people)?\s+in order', text):
+        _ways('arrange', int(m.group(2)), int(m.group(1)))
+    for m in re.finditer(r'\b(\d+)c(\d+)\b', text):
+        _ways('choose', int(m.group(1)), int(m.group(2)))
+    for m in re.finditer(r'\b(\d+)p(\d+)\b', text):
+        _ways('arrange', int(m.group(1)), int(m.group(2)))
     seen, uniq = set(), []
     for ln in out:
         if ln not in seen:
