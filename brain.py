@@ -1250,6 +1250,71 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
                     'title and one real highlight from the '
                     'page you opened this turn, not just '
                     'that it is opening)')
+    # Round 126: Facebook browse highlight shipped the QR
+    # login code itself. Login codes/prompts are never a
+    # highlight and never ship in a reply.
+    if re.search(r'\b[A-Z0-9]{3}-[A-Z0-9]{3}-[A-Z0-9]{4}\b',
+                 str(reply or '')) or (
+            'qr' in out and re.search(r'code [A-Z0-9-]{6,}',
+                                      str(reply or ''))):
+        _miss120.append(
+            'a real page highlight with no login/QR code or '
+            'credential prompt (never quote a login code; '
+            'describe the page content instead)')
+    # Round 126: OCR then CPI asked, CPI shipped first.
+    # Acronym parts must land in asked order.
+    _acrs126 = [a for a in dict.fromkeys(
+        re.findall(r'\b[A-Z]{2,6}\b', str(prompt or '')))
+        if a not in ('NZ', 'I', 'EVO')]
+    if len(_acrs126) >= 2:
+        _pos126 = []
+        for _a126 in _acrs126:
+            _m126 = re.search(r'\b' + _a126 + r'\b',
+                              str(reply or ''))
+            if _m126:
+                _pos126.append(_m126.start())
+        if len(_pos126) == len(_acrs126) and \
+                _pos126 != sorted(_pos126):
+            _miss120.append(
+                'the parts in asked order ('
+                + ' before '.join(_acrs126) + ')')
+    # Round 126: OCR unverified because RBNZ returned 403,
+    # no fallback tried. A blocked publisher means read a
+    # reputable secondary carrying the same release.
+    if 'ocr' in text and 'unverified' in out and \
+            re.search(r'403|forbidden|blocked', out):
+        _miss120.append(
+            'the OCR figure from a reputable secondary source '
+            'carrying the same Reserve Bank release (Reuters, '
+            'RNZ or 1News) since the publisher blocked you; '
+            'search that specifically and cite it, or say '
+            'unverified only after that check')
+    # Round 126: hazelnut exports shipped "negligible,
+    # almost none" unsourced. A no/negligible-exports claim
+    # is still a figure claim: source it or say unverified.
+    if 'export' in text and re.search(
+            r'negligible|almost none|no exports|not exported|'
+            r'produces almost', out) and \
+            'unverified' not in out and 'http' not in out and \
+            'source' not in out:
+        _miss120.append(
+            'the exports figure sourced from a page you opened '
+            'this turn, or an honest unverified admission '
+            'naming what you checked (a negligible/no-exports '
+            'claim needs a source too)')
+    # Round 126: almond exports shipped approx $1.2m with
+    # no citation; stray evidence matched the number. An
+    # exports figure must name its source in the reply.
+    if 'export' in text and re.search(r'\$\s?\d', str(reply or '')) \
+            and not re.search(
+                r'https?://|source|according to|stats nz|mpi|'
+                r'wits|hea|horticulture|customs|trading economics',
+                out):
+        _miss120.append(
+            'the exports figure with its source named in the '
+            'reply (publisher and period), from a page opened '
+            'this turn, or an honest unverified admission '
+            'with no figure')
     if _miss120:
         return ('Missing part: your reply dropped '
                 + ', '.join(_miss120)
@@ -4678,8 +4743,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     # Unsourced prices never ship (round 77): a
                     # $ figure in the reply must appear in the
                     # prompt or a tool result read this turn.
+                    # Round 126: '$10-15 million' range
+                    # captured only '$10', which matched
+                    # stray evidence and shipped unsourced.
                     _prices77 = set(re.findall(
-                        r'\$\s?\d[\d,]*(?:\.\d{2})?', _text))
+                        r'\$\s?\d[\d,]*(?:\.\d{2})?'
+                        r'(?:\s?[-–]\s?\d[\d,]*)?'
+                        r'(?:\s?(?:million|billion|thousand))?',
+                        _text))
                     if _prices77:
                         _evidence77 = (str(prompt) + ' '
                             + ' '.join(str(v) for v in (
