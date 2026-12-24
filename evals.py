@@ -920,6 +920,42 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'calc-242 smoke: {e}'))
     try:
+        import factlines as _f249
+        _c249 = ' '.join(_f249.generic_calc_lines(
+            '1) calculate (sqrt(225) + 4^3) * 2.5 - 17 / 4. '
+            '2) calculate 1200 * (1 + 0.045/12)^(12*5), '
+            'rounded to cents. 3) calculate sin(pi/6) * 48 '
+            '+ log10(1000) * 7.'))
+        _held249 = ' '.join(_f249.generic_calc_lines(
+            'calculate exp(2) + ln(50). calculate '
+            'factorial(6) / gcd(48, 36). calculate '
+            'hypot(9, 12) + sin_deg(30) * 10. what is '
+            '1,250 * 8% + 40?'))
+        checks.append((
+            '(sqrt(225) + 4^3) * 2.5 - 17 / 4 = 193.25'
+            in _c249
+            and '= 1502.154984629' in _c249
+            and 'sin(pi/6) * 48 + log10(1000) * 7 = 45'
+            in _c249
+            and '= 11.3010791044' in _held249
+            and 'factorial(6) / gcd(48, 36) = 60'
+            in _held249
+            and 'hypot(9, 12) + sin_deg(30) * 10 = 20'
+            in _held249
+            and _f249.generic_calc_lines('hello') == []
+            and _f249.generic_calc_lines(
+                'calculate how many days until christmas'
+            ) == []
+            and _f249.generic_calc_lines(
+                'what is 2026-12-25') == []
+            and _f249.generic_calc_lines(
+                'calculate 10^9999') == []
+            and _f249.generic_calc_lines(
+                "calculate __import__('os')") == [],
+            'generic safe calculator in code'))
+    except Exception as e:
+        checks.append((False, f'calc-249 smoke: {e}'))
+    try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
         out=security.sandbox_run("print('sandbox-ok')")

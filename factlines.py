@@ -5381,12 +5381,126 @@ def safe_shell_answer(prompt, workspace=None):
         return None
     return '\n'.join(lines) + '\nProof: computed live in code, no shell, no model round.'
 
+def generic_calc_lines(text):
+    """Round 249: one generic safe calculator, not another
+    formula family. Rounds 134-242 pinned arithmetic family
+    by family (loan, torque, Bayes...); the list is
+    open-ended, so any ask that states an expression in
+    full is now evaluated in code by a whitelisted AST
+    walker (numbers, + - * / // % ^, parentheses, pi/e/tau,
+    sqrt/log/ln/exp/trig incl. sin_deg, abs/round/min/max/
+    floor/ceil/factorial/gcd/hypot) and pinned verified so
+    the model copies it instead of spending tool rounds on
+    run_python. Live baseline: expression compound correct
+    but 141s, reply mangled * away and 12*5 into (125).
+    Names, attributes, strings, huge powers/results and
+    dates never evaluate."""
+    import ast
+    import math
+    _funcs = {
+        'sqrt': math.sqrt, 'log': math.log,
+        'log10': math.log10, 'log2': math.log2,
+        'ln': math.log, 'exp': math.exp,
+        'sin': math.sin, 'cos': math.cos,
+        'tan': math.tan, 'asin': math.asin,
+        'acos': math.acos, 'atan': math.atan,
+        'atan2': math.atan2, 'sinh': math.sinh,
+        'cosh': math.cosh, 'tanh': math.tanh,
+        'abs': abs, 'round': round, 'min': min,
+        'max': max, 'floor': math.floor,
+        'ceil': math.ceil, 'factorial': math.factorial,
+        'gcd': math.gcd, 'hypot': math.hypot,
+        'degrees': math.degrees, 'radians': math.radians,
+        'sin_deg': lambda v: math.sin(math.radians(v)),
+        'cos_deg': lambda v: math.cos(math.radians(v)),
+        'tan_deg': lambda v: math.tan(math.radians(v)),
+    }
+    _consts = {'pi': math.pi, 'e': math.e, 'tau': math.tau}
+    _ops = {ast.Add: lambda a, b: a + b,
+            ast.Sub: lambda a, b: a - b,
+            ast.Mult: lambda a, b: a * b,
+            ast.Div: lambda a, b: a / b,
+            ast.FloorDiv: lambda a, b: a // b,
+            ast.Mod: lambda a, b: a % b}
+
+    def _eval(node):
+        if isinstance(node, ast.Expression):
+            return _eval(node.body)
+        if isinstance(node, ast.Constant):
+            if isinstance(node.value, bool) or not isinstance(
+                    node.value, (int, float)):
+                raise ValueError('not a number')
+            return float(node.value)
+        if isinstance(node, ast.Name):
+            if node.id in _consts:
+                return _consts[node.id]
+            raise ValueError('unknown name')
+        if isinstance(node, ast.UnaryOp) and isinstance(
+                node.op, (ast.UAdd, ast.USub)):
+            v = _eval(node.operand)
+            return v if isinstance(node.op, ast.UAdd) else -v
+        if isinstance(node, ast.BinOp):
+            if isinstance(node.op, ast.Pow):
+                base, exp = _eval(node.left), _eval(node.right)
+                if abs(exp) > 1000 or abs(base) > 1e6:
+                    raise ValueError('power too large')
+                return base ** exp
+            if type(node.op) in _ops:
+                return _ops[type(node.op)](
+                    _eval(node.left), _eval(node.right))
+            raise ValueError('bad operator')
+        if isinstance(node, ast.Call) and isinstance(
+                node.func, ast.Name) \
+                and node.func.id in _funcs \
+                and not node.keywords \
+                and 1 <= len(node.args) <= 3:
+            args = [_eval(a) for a in node.args]
+            if node.func.id in ('factorial', 'gcd'):
+                if any(a != int(a) or abs(a) > 170
+                       for a in args):
+                    raise ValueError('int arg out of range')
+                args = [int(a) for a in args]
+            return float(_funcs[node.func.id](*args))
+        raise ValueError('not arithmetic')
+
+    out, seen = [], set()
+    for m in re.finditer(
+            r'\b(?:calculate|compute|evaluate|work out|'
+            r'what is|what\'s)\s+'
+            r'((?:\d|\(|sqrt|sin|cos|tan|log|ln|exp|abs|'
+            r'factorial|hypot|gcd|min|max|floor|ceil|round)'
+            r'[0-9a-z_+\-*/^%()., ]*?)'
+            r'(?=,?\s+rounded\b|\.\s|\.$|;|$)', text):
+        expr = m.group(1).strip().rstrip('.,')
+        if (not expr or len(expr) > 120 or expr in seen
+                or not re.search(r'\d', expr)
+                or not re.search(r'[+\-*/^%]|\(', expr)
+                or re.fullmatch(r'\d{4}-\d{2}-\d{2}', expr)):
+            continue
+        seen.add(expr)
+        try:
+            value = _eval(ast.parse(
+                re.sub(r'(?<=\d),(?=\d)', '', expr)
+                .replace('^', '**'), mode='eval'))
+        except Exception:
+            continue
+        if not math.isfinite(value) or abs(value) > 1e15:
+            continue
+        shown = (str(int(value)) if value == int(value)
+                 else f'{value:.10f}'.rstrip('0').rstrip('.'))
+        out.append(
+            f'Calculator (computed live in code, use '
+            f'exactly, do not recompute): {expr} = {shown}.')
+    return out
+
+
 def host_fact_lines(text):
     return ([ln for ln in (working_days_line(text),)
              if ln]
             + csv_money_lines(text)
             + money_maths_lines(text)
             + calc_lines(text)
+            + generic_calc_lines(text)
             + [ln for ln in (python_version_line(text),
                            evals_gate_line(text),
                            disk_line(text),
