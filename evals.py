@@ -598,6 +598,61 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'calc-207 smoke: {e}'))
     try:
+        import factlines as _f214
+        _c214 = ' '.join(_f214.calc_lines(
+            'a project costs $10,000 now and returns '
+            '$4,000 at the end of year 1, $5,000 at the '
+            'end of year 2 and $6,000 at the end of year '
+            '3, with a discount rate of 8% per year: '
+            'present value and net present value? a '
+            'triangle has sides a = 7 cm and b = 9 cm '
+            'with the included angle c = 40 degrees '
+            'between them: find side c and the area. '
+            'calls arrive as a poisson distribution '
+            'with a mean of 3 calls per hour: '
+            'probability of exactly 2 calls, and '
+            'probability of at most 1 call?'))
+        _held214 = ' '.join(_f214.calc_lines(
+            'a project costs $7,000 now and returns '
+            '$3,000 at the end of year 1, $3,000 at the '
+            'end of year 2 and $3,000 at the end of '
+            'year 3, discount rate 10% per year? a '
+            'triangle has sides a = 5 cm and b = 12 cm '
+            'with the included angle c = 90 degrees: '
+            'side c and area? a triangle has angles '
+            'a = 50 degrees and b = 60 degrees and '
+            'side a = 10 cm opposite angle a: find '
+            'sides b and c. a poisson distribution '
+            'with a mean of 2: probability of exactly '
+            '0, and probability of at least 1?'))
+        checks.append((
+            all(x in _c214 for x in
+                ('present value of $12,753.39',
+                 'net present value is $2,753.39',
+                 'worth doing',
+                 'side c = 5.79 cm',
+                 'area 20.25 cm squared',
+                 'probability of exactly 2 is 22.4%',
+                 'probability of at most 1 is 19.91%'))
+            and all(x in _held214 for x in
+                ('present value of $7,460.56',
+                 'net present value is $460.56',
+                 'side c = 13 cm',
+                 'area 30 cm squared',
+                 'angle C = 70 degrees',
+                 'side b = 11.31 cm',
+                 'side c = 12.27 cm',
+                 'probability of exactly 0 is 13.53%',
+                 'probability of at least 1 is 86.47%'))
+            and _f214.calc_lines('hello') == []
+            and _f214.calc_lines(
+                'present value of friendship, a '
+                'triangle of opinion, poisson vibes')
+            == [],
+            'npv/cosine/sine/poisson maths in code'))
+    except Exception as e:
+        checks.append((False, f'calc-214 smoke: {e}'))
+    try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
         out=security.sandbox_run("print('sandbox-ok')")

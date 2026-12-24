@@ -1563,6 +1563,119 @@ def calc_lines(text):
                      f'z-score {num(_z)} and is at '
                      f'approximately the {num(_pct)}th '
                      f'percentile')
+
+    # Round 214: net present value, sine/cosine rule,
+    # Poisson probabilities. Owner compound timed out
+    # at 240s with no reply shipped and spawn count
+    # unstated, though summary214.txt was exact.
+    # Fully-stated arithmetic is
+    # code work (rounds 134-207), pin it verified so the
+    # model copies it. Traps: discount each return by
+    # its own year (not simple interest, not undiscounted
+    # total), included angle means cosine rule for side c
+    # and half a b sin C for area, sine rule needs the
+    # third angle first, and Poisson at most/at least are
+    # cumulative sums, not the single-term probability.
+    _disc_m = re.search(
+        r'discount rate (?:of )?(\d+(?:\.\d+)?)\s*'
+        r'(?:%|percent)', text)
+    _flows = [(int(m.group(2)),
+               float(m.group(1).replace(',', '')))
+              for m in re.finditer(
+                  r'\$([\d,]+(?:\.\d+)?)'
+                  r'[^?.]{0,30}?end of year\s+(\d+)', text)]
+    if _disc_m and _flows and 'return' in text:
+        _rate = float(_disc_m.group(1)) / 100
+        _pv = sum(cf / (1 + _rate) ** yr
+                  for yr, cf in _flows)
+        _seg = (f'returns of ' + ', '.join(
+                    f'${money(cf):,.2f} at the end of '
+                    f'year {yr}' for yr, cf in _flows)
+                + f' discounted at {num(_disc_m.group(1))}%'
+                f' per year have a present value of '
+                f'${money(_pv):,.2f}')
+        _cost_m = re.search(
+            r'(?:costs?|upfront cost of|initial cost of)'
+            r'\s+\$([\d,]+(?:\.\d+)?)\s+'
+            r'(?:now|upfront|today)', text)
+        if _cost_m:
+            _cost = float(_cost_m.group(1).replace(',', ''))
+            _npv = _pv - _cost
+            _seg += (f', so against the '
+                     f'${money(_cost):,.2f} cost now the '
+                     f'net present value is '
+                     f'${money(_npv):,.2f} and it is '
+                     + ('worth doing' if _npv > 0 else
+                        'not worth doing'))
+        _pin('Net present value maths', _seg)
+    for m in re.finditer(
+            r'sides? a\s*=\s*(\d+(?:\.\d+)?)\s*'
+            r'(cm|mm|metres?|m)?\b[^?.]{0,20}?'
+            r'b\s*=\s*(\d+(?:\.\d+)?)\s*'
+            r'(?:cm|mm|metres?|m)?\b[^?.]{0,40}?'
+            r'included angle c\s*=\s*'
+            r'(\d+(?:\.\d+)?)\s*degrees?', text):
+        _a, _u = float(m.group(1)), m.group(2) or ''
+        _b, _ang = float(m.group(3)), float(m.group(4))
+        if _a > 0 and _b > 0 and 0 < _ang < 180:
+            _rad = _math.radians(_ang)
+            _c = _math.sqrt(_a * _a + _b * _b
+                            - 2 * _a * _b * _math.cos(_rad))
+            _area = 0.5 * _a * _b * _math.sin(_rad)
+            _pin('Cosine rule maths',
+                 f'triangle sides a = {num(_a)} {_u} and '
+                 f'b = {num(_b)} {_u} with included angle '
+                 f'C = {num(_ang)} degrees gives side '
+                 f'c = {num(_c)} {_u} by the cosine rule '
+                 f'and area {num(_area)} {_u} squared')
+    for m in re.finditer(
+            r'angles? a\s*=\s*(\d+(?:\.\d+)?)\s*'
+            r'degrees?[^?.]{0,30}?b\s*=\s*'
+            r'(\d+(?:\.\d+)?)\s*degrees?[^?.]{0,50}?'
+            r'side a\s*=\s*(\d+(?:\.\d+)?)\s*'
+            r'(cm|mm|metres?|m)?\b', text):
+        _ang_a = float(m.group(1))
+        _ang_b = float(m.group(2))
+        _a, _u = float(m.group(3)), m.group(4) or ''
+        _ang_c = 180 - _ang_a - _ang_b
+        if _a > 0 and _ang_a > 0 and _ang_b > 0 \
+                and _ang_c > 0:
+            _k = _a / _math.sin(_math.radians(_ang_a))
+            _b = _k * _math.sin(_math.radians(_ang_b))
+            _c = _k * _math.sin(_math.radians(_ang_c))
+            _pin('Sine rule maths',
+                 f'triangle angles A = {num(_ang_a)} '
+                 f'degrees and B = {num(_ang_b)} degrees '
+                 f'give angle C = {num(_ang_c)} degrees, '
+                 f'and with side a = {num(_a)} {_u} the '
+                 f'sine rule gives side b = {num(_b)} '
+                 f'{_u} and side c = {num(_c)} {_u}')
+    _poi_m = re.search(
+        r'poisson[^?.]{0,60}?mean (?:of )?'
+        r'(\d+(?:\.\d+)?)', text)
+    if _poi_m:
+        _lam = float(_poi_m.group(1))
+        if _lam > 0:
+            def _poi(k):
+                return (_math.exp(-_lam) * _lam ** k
+                        / _math.factorial(k))
+            for m in re.finditer(
+                    r'(exactly|at most|at least)\s+(\d+)',
+                    text):
+                _k = int(m.group(2))
+                if m.group(1) == 'exactly':
+                    _prob = _poi(_k)
+                elif m.group(1) == 'at most':
+                    _prob = sum(_poi(i)
+                                for i in range(_k + 1))
+                else:
+                    _prob = 1 - sum(_poi(i)
+                                    for i in range(_k))
+                _pin('Poisson maths',
+                     f'poisson distribution with mean '
+                     f'{num(_lam)}: probability of '
+                     f'{m.group(1)} {_k} is '
+                     f'{num(_prob * 100)}%')
     seen, uniq = set(), []
     for ln in out:
         if ln not in seen:
