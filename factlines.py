@@ -1290,6 +1290,112 @@ def calc_lines(text):
                  f'probability of actually having it '
                  f'(Bayes, low prevalence means most '
                  f'positives are false)')
+    # Round 200: depreciation (straight-line vs reducing
+    # balance), cone/trapezoid geometry, binomial coin
+    # probability. Fully-stated arithmetic is code work
+    # (rounds 134-193), pin it verified so the model
+    # copies it. Straight-line spreads (cost-salvage)
+    # evenly, reducing balance compounds on the shrinking
+    # book value, cone surface is pi*r*(r+slant) with
+    # slant from Pythagoras, trapezoid area averages the
+    # parallel sides, and at-least-k binomial sums the
+    # tail: classic traps.
+    for m in re.finditer(
+            r'(?:bought for|costs?) \$([\d,]+(?:\.\d+)?)'
+            r'[^?.]{0,90}?salvage value of '
+            r'\$([\d,]+(?:\.\d+)?)[^?.]{0,90}?'
+            r'straight-line over (\d+(?:\.\d+)?) years?',
+            text):
+        _cost = float(m.group(1).replace(',', ''))
+        _salv = float(m.group(2).replace(',', ''))
+        _life = float(m.group(3))
+        if _cost > _salv >= 0 and _life > 0:
+            _annual = (_cost - _salv) / _life
+            _seg = (f'cost ${money(_cost):,.2f}, salvage '
+                    f'${money(_salv):,.2f}, straight-line '
+                    f'over {num(_life)} years gives annual '
+                    f'depreciation of '
+                    f'${money(_annual):,.2f}')
+            _bm2 = re.search(
+                r'book value after (\d+(?:\.\d+)?) years?',
+                text)
+            if _bm2:
+                _yrs = float(_bm2.group(1))
+                _seg += (f' and a book value of '
+                         f'${money(_cost - _annual * _yrs):,.2f} '
+                         f'after {num(_yrs)} years')
+            _pin('Depreciation maths', _seg)
+    for m in re.finditer(
+            r'(?:bought for|costs?) \$([\d,]+(?:\.\d+)?)'
+            r'[^?.]{0,70}?depreciat\w+ '
+            r'(\d+(?:\.\d+)?)\s*(?:%|percent)'
+            r'[^?.]{0,50}?reducing balance'
+            r'[^?.]{0,70}?after (\d+(?:\.\d+)?) years?',
+            text):
+        _cost = float(m.group(1).replace(',', ''))
+        _rate = float(m.group(2))
+        _yrs = float(m.group(3))
+        if _cost > 0 and 0 < _rate < 100 and _yrs > 0:
+            _val = _cost * (1 - _rate / 100) ** _yrs
+            _pin('Depreciation maths',
+                 f'cost ${money(_cost):,.2f} depreciating '
+                 f'{num(_rate)}% per year reducing balance '
+                 f'is worth ${money(_val):,.2f} after '
+                 f'{num(_yrs)} years (total depreciation '
+                 f'${money(_cost - _val):,.2f})')
+    for m in re.finditer(
+            r'cone has radius (\d+(?:\.\d+)?)\s*'
+            r'(cm|mm|metres?|m)\b[^?.]{0,40}?height '
+            r'(\d+(?:\.\d+)?)', text):
+        _r, _u, _h = float(m.group(1)), m.group(2), float(
+            m.group(3))
+        if _r > 0 and _h > 0:
+            _slant = _math.hypot(_r, _h)
+            _pin('Cone maths',
+                 f'cone radius {num(_r)} {_u} and height '
+                 f'{num(_h)} {_u} has slant height '
+                 f'{num(_slant)} {_u}, volume '
+                 f'{num(_math.pi * _r * _r * _h / 3)} '
+                 f'{_u} cubed and total surface area '
+                 f'{num(_math.pi * _r * (_r + _slant))} '
+                 f'{_u} squared')
+    for m in re.finditer(
+            r'trapezoid has parallel sides '
+            r'(\d+(?:\.\d+)?)\s*(cm|mm|metres?|m)?\b'
+            r'[^?.]{0,30}?and (\d+(?:\.\d+)?)\s*'
+            r'(?:cm|mm|metres?|m)?\b[^?.]{0,30}?height '
+            r'(\d+(?:\.\d+)?)', text):
+        _a, _u = float(m.group(1)), m.group(2) or 'cm'
+        _b, _h = float(m.group(3)), float(m.group(4))
+        if _a > 0 and _b > 0 and _h > 0:
+            _pin('Trapezoid maths',
+                 f'trapezoid parallel sides {num(_a)} {_u} '
+                 f'and {num(_b)} {_u}, height {num(_h)} '
+                 f'{_u} has area {num((_a + _b) / 2 * _h)} '
+                 f'{_u} squared')
+    _coin = re.search(
+        r'fair coin is flipped (\d+) times', text)
+    if _coin:
+        _n = int(_coin.group(1))
+        if 0 < _n <= 100:
+            for _kind, _pat in (
+                    ('exactly', r'exactly (\d+) heads'),
+                    ('at least', r'at least (\d+) heads')):
+                _km = re.search(_pat, text)
+                if not _km:
+                    continue
+                _k = int(_km.group(1))
+                if not 0 <= _k <= _n:
+                    continue
+                _ways = (_math.comb(_n, _k)
+                         if _kind == 'exactly' else
+                         sum(_math.comb(_n, i)
+                             for i in range(_k, _n + 1)))
+                _pin('Binomial maths',
+                     f'fair coin flipped {_n} times: '
+                     f'probability of {_kind} {_k} heads '
+                     f'is {_ways}/{2 ** _n} = '
+                     f'{num(_ways / 2 ** _n * 100)}%')
     seen, uniq = set(), []
     for ln in out:
         if ln not in seen:

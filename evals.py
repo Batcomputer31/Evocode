@@ -484,6 +484,62 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'calc-193 smoke: {e}'))
     try:
+        import factlines as _f200
+        _c200 = ' '.join(_f200.calc_lines(
+            'a machine bought for $18,000 has a salvage '
+            'value of $3,000 and is depreciated '
+            'straight-line over 5 years: annual '
+            'depreciation and book value after 3 years? '
+            'a van bought for $24,000 depreciates 25% '
+            'per year reducing balance: its value after '
+            '2 years? a cone has radius 6 cm and height '
+            '8 cm: slant height, volume and total '
+            'surface area? a trapezoid has parallel '
+            'sides 10 cm and 14 cm and height 6 cm: '
+            'its area? a fair coin is flipped 5 times: '
+            'probability of exactly 3 heads, and '
+            'probability of at least 4 heads?'))
+        _held200 = ' '.join(_f200.calc_lines(
+            'equipment cost $20,000, salvage value of '
+            '$2,000, straight-line over 6 years, book '
+            'value after 4 years? a car bought for '
+            '$10,000 depreciates 20% per year reducing '
+            'balance, value after 3 years? a cone has '
+            'radius 3 cm and height 4 cm. a trapezoid '
+            'has parallel sides 5 cm and 9 cm and '
+            'height 4 cm. a fair coin is flipped 4 '
+            'times: exactly 2 heads, at least 3 heads?'))
+        checks.append((
+            all(x in _c200 for x in
+                ('annual depreciation of $3,000.00',
+                 'book value of $9,000.00 after 3 years',
+                 'worth $13,500.00 after 2 years',
+                 'slant height 10 cm',
+                 'volume 301.59 cm cubed',
+                 'total surface area 301.59 cm squared',
+                 'area 72 cm squared',
+                 'exactly 3 heads is 10/32 = 31.25%',
+                 'at least 4 heads is 6/32 = 18.75%'))
+            and all(x in _held200 for x in
+                ('annual depreciation of $3,000.00',
+                 'book value of $8,000.00 after 4 years',
+                 'worth $5,120.00 after 3 years',
+                 'slant height 5 cm',
+                 'volume 37.7 cm cubed',
+                 'total surface area 75.4 cm squared',
+                 'area 28 cm squared',
+                 'exactly 2 heads is 6/16 = 37.5%',
+                 'at least 3 heads is 5/16 = 31.25%'))
+            and _f200.calc_lines('hello') == []
+            and _f200.calc_lines(
+                'depreciation of opinion, a cone of '
+                'silence, trapezoid vibes, coin flip of '
+                'fate') == [],
+            'depreciation/cone/trapezoid/binomial '
+            'maths in code'))
+    except Exception as e:
+        checks.append((False, f'calc-200 smoke: {e}'))
+    try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
         out=security.sandbox_run("print('sandbox-ok')")
