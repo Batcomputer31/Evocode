@@ -434,6 +434,56 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'calc-186 smoke: {e}'))
     try:
+        import factlines as _f193
+        _c193 = ' '.join(_f193.calc_lines(
+            'a stall has fixed costs of $4,800, sells each '
+            'item for $35 and each item costs $17 to make: '
+            'contribution, break-even, and profit if it '
+            'sells 400 items? a cylinder has radius 5 cm '
+            'and height 12 cm, and a sphere has radius '
+            '6 cm: volume and surface area of each? a '
+            'disease affects 1% of people. a test detects '
+            '99% of people who have it, but gives a false '
+            'positive for 5% of people who do not have '
+            'it. if someone tests positive, probability '
+            'they actually have it?'))
+        _held193 = ' '.join(_f193.calc_lines(
+            'fixed costs of $6,000, sells each item for '
+            '$50 and each item costs $32 to make: profit '
+            'if it sells 500 items? a cylinder has radius '
+            '3 cm and height 10 cm. a sphere has radius '
+            '4 cm. prevalence is 2%, sensitivity is 95%, '
+            'false positive rate is 10%: probability a '
+            'positive is real?'))
+        checks.append((
+            all(x in _c193 for x in
+                ('contribution of $18.00 per item',
+                 'break-even of 266.67 items, so 267 whole',
+                 'profit of $2,400.00',
+                 'volume 942.48 cm cubed',
+                 'total surface area 534.07 cm squared',
+                 'volume 904.78 cm cubed',
+                 'surface area 452.39 cm squared',
+                 '16.67% probability of actually having'))
+            and all(x in _held193 for x in
+                ('contribution of $18.00 per item',
+                 'break-even of 333.33 items, so 334 whole',
+                 'profit of $3,000.00',
+                 'volume 282.74 cm cubed',
+                 'total surface area 245.04 cm squared',
+                 'volume 268.08 cm cubed',
+                 'surface area 201.06 cm squared',
+                 '16.24% probability of actually having'))
+            and _f193.calc_lines('hello') == []
+            and _f193.calc_lines(
+                'the break-even point of the argument, a '
+                'cylinder of opinion, false positive '
+                'vibes') == [],
+            'break-even/cylinder/sphere/bayes maths '
+            'in code'))
+    except Exception as e:
+        checks.append((False, f'calc-193 smoke: {e}'))
+    try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
         out=security.sandbox_run("print('sandbox-ok')")

@@ -1194,6 +1194,102 @@ def calc_lines(text):
                  f'height of '
                  f'{num(_dist * _math.tan(_math.radians(_ang)))}'
                  f' metres (distance x tan(angle))')
+
+    # Round 193: break-even, cylinder/sphere geometry,
+    # Bayes positive-test probability. Owner compound
+    # timed out at 240s with no reply shipped and spawn
+    # count unstated, though summary193.txt was exact.
+    # Fully-stated arithmetic is code work (rounds
+    # 134-186), pin it verified so the model copies it.
+    # Break-even rounds UP to whole items, cylinder
+    # surface is 2*pi*r*(r+h) (both caps), sphere volume
+    # is 4/3*pi*r^3, and a positive test is mostly false
+    # positives when prevalence is low: classic traps.
+    for m in re.finditer(
+            r'fixed costs? of \$([\d,]+(?:\.\d+)?)'
+            r'[^?.]{0,90}?sells? each (?:item|unit) for '
+            r'\$([\d,]+(?:\.\d+)?)[^?.]{0,70}?each '
+            r'(?:item|unit) costs \$([\d,]+(?:\.\d+)?)',
+            text):
+        _fixed = float(m.group(1).replace(',', ''))
+        _price = float(m.group(2).replace(',', ''))
+        _var = float(m.group(3).replace(',', ''))
+        _contrib = _price - _var
+        if _fixed > 0 and _contrib > 0:
+            _be = _fixed / _contrib
+            _seg = (f'fixed costs ${money(_fixed):,.2f}, '
+                    f'selling price ${money(_price):,.2f}, '
+                    f'variable cost ${money(_var):,.2f} gives '
+                    f'a contribution of '
+                    f'${money(_contrib):,.2f} per item and a '
+                    f'break-even of {num(_be)} items, so '
+                    f'{_math.ceil(_be)} whole items')
+            _pm = re.search(
+                r'profit if it sells ([\d,]+)', text)
+            if _pm:
+                _n = float(_pm.group(1).replace(',', ''))
+                _seg += (f', and selling {num(_n)} items '
+                         f'makes a profit of '
+                         f'${money(_n * _contrib - _fixed):,.2f}')
+            _pin('Break-even maths', _seg)
+    for m in re.finditer(
+            r'cylinder has radius (\d+(?:\.\d+)?)\s*'
+            r'(cm|mm|metres?|m)\b[^?.]{0,40}?height '
+            r'(\d+(?:\.\d+)?)', text):
+        _r, _u, _h = float(m.group(1)), m.group(2), float(
+            m.group(3))
+        if _r > 0 and _h > 0:
+            _pin('Cylinder maths',
+                 f'cylinder radius {num(_r)} {_u} and '
+                 f'height {num(_h)} {_u} has volume '
+                 f'{num(_math.pi * _r * _r * _h)} {_u} '
+                 f'cubed and total surface area '
+                 f'{num(2 * _math.pi * _r * (_r + _h))} '
+                 f'{_u} squared')
+    for m in re.finditer(
+            r'sphere has radius (\d+(?:\.\d+)?)\s*'
+            r'(cm|mm|metres?|m)\b', text):
+        _r, _u = float(m.group(1)), m.group(2)
+        if _r > 0:
+            _pin('Sphere maths',
+                 f'sphere radius {num(_r)} {_u} has volume '
+                 f'{num(4 / 3 * _math.pi * _r ** 3)} {_u} '
+                 f'cubed and surface area '
+                 f'{num(4 * _math.pi * _r * _r)} {_u} '
+                 f'squared')
+    _bayes = None
+    _bm = re.search(
+            r'affects (\d+(?:\.\d+)?)\s*(?:%|percent) '
+            r'of people[^?]{0,90}?detects '
+            r'(\d+(?:\.\d+)?)\s*(?:%|percent)'
+            r'[^?]{0,140}?false positive for '
+            r'(\d+(?:\.\d+)?)\s*(?:%|percent)', text)
+    if _bm:
+        _bayes = tuple(float(_bm.group(i)) for i in (1, 2, 3))
+    else:
+        _bm = re.search(
+            r'prevalence (?:is )?(\d+(?:\.\d+)?)\s*'
+            r'(?:%|percent)[^?.]{0,70}?sensitivity '
+            r'(?:is )?(\d+(?:\.\d+)?)\s*(?:%|percent)'
+            r'[^?.]{0,70}?false positive rate '
+            r'(?:is )?(\d+(?:\.\d+)?)\s*(?:%|percent)',
+            text)
+        if _bm:
+            _bayes = tuple(
+                float(_bm.group(i)) for i in (1, 2, 3))
+    if _bayes:
+        _prev, _sens, _fpr = (v / 100 for v in _bayes)
+        _den = _sens * _prev + _fpr * (1 - _prev)
+        if _den > 0:
+            _pin('Bayes maths',
+                 f'prevalence {num(_bayes[0])}%, test '
+                 f'detects {num(_bayes[1])}% of cases with '
+                 f'a {num(_bayes[2])}% false positive rate: '
+                 f'someone who tests positive has a '
+                 f'{num(_sens * _prev / _den * 100)}% '
+                 f'probability of actually having it '
+                 f'(Bayes, low prevalence means most '
+                 f'positives are false)')
     seen, uniq = set(), []
     for ln in out:
         if ln not in seen:
