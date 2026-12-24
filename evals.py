@@ -653,6 +653,75 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'calc-214 smoke: {e}'))
     try:
+        import factlines as _f221
+        _c221 = ' '.join(_f221.calc_lines(
+            'logarithms: what is log base 2 of 96, what '
+            'is x if 5^x = 250, and what is the ph if '
+            'hydrogen ion concentration is 2.5 x 10^-5 '
+            'mol/l? vector a = (3, 4) and vector b = '
+            '(5, -2) - dot product, magnitudes, angle '
+            'between them? matrix [[4, 7], [2, 6]] - '
+            'determinant and inverse. matrix [[1, 2], '
+            '[3, 4]] multiplied by matrix [[5, 6], '
+            '[7, 8]] - result. f(x) = 4x^3 - 5x^2 + 7x '
+            '- 2 - derivative f prime of x and f prime '
+            'of 2. integral of (2x + 3) dx from x=0 to '
+            'x=3, and integral of x^2 dx from x=1 to '
+            'x=4.'))
+        _held221 = ' '.join(_f221.calc_lines(
+            'log base 3 of 50, ln of 20, x if 2^x = '
+            '100, ph if hydrogen ion concentration is '
+            '4.0 x 10^-3 mol/l? vector a = (1, 2, 2) '
+            'and vector b = (3, 0, -1): dot product '
+            'and angle? matrix [[2, 3], [1, 4]] '
+            'determinant and inverse; [[2, 0], [1, 3]] '
+            'multiplied by [[4, 5], [6, 7]]. f(x) = '
+            '2x^4 + 3x^2 - 6x + 5 - derivative and '
+            'f prime of 1. integral of (3x^2 - 2x) dx '
+            'from 0 to 2, integral of x^3 dx from x=0 '
+            'to x=2.'))
+        checks.append((
+            all(x in _c221 for x in
+                ('log base 2 of 96 is 6.58',
+                 'x is 3.43',
+                 'gives pH 4.6',
+                 'dot product 7',
+                 'magnitude of a 5',
+                 'magnitude of b 5.39',
+                 'angle between them 74.93 degrees',
+                 'determinant 10',
+                 'inverse [[0.6, -0.7], [-0.2, 0.4]]',
+                 'is [[19, 22], [43, 50]]',
+                 'derivative f prime of x = '
+                 '12x^2 - 10x + 7',
+                 'f prime of 2 is 35',
+                 'from x=0 to x=3 is 18',
+                 'from x=1 to x=4 is 21'))
+            and all(x in _held221 for x in
+                ('log base 3 of 50 is 3.56',
+                 'ln of 20 is 3',
+                 'x is 6.64',
+                 'gives pH 2.4',
+                 'dot product 1',
+                 'magnitude of a 3',
+                 'magnitude of b 3.16',
+                 'angle between them 83.95 degrees',
+                 'determinant 5',
+                 'inverse [[0.8, -0.6], [-0.2, 0.4]]',
+                 'is [[8, 10], [22, 26]]',
+                 'derivative f prime of x = '
+                 '8x^3 + 6x - 6',
+                 'f prime of 1 is 8',
+                 'from x=0 to x=2 is 4'))
+            and _f221.calc_lines('hello') == []
+            and _f221.calc_lines(
+                'logarithm of opinion, vector of '
+                'feelings, matrix vibes, integral to '
+                'the team, derivative works') == [],
+            'log/vector/matrix/calculus maths in code'))
+    except Exception as e:
+        checks.append((False, f'calc-221 smoke: {e}'))
+    try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
         out=security.sandbox_run("print('sandbox-ok')")

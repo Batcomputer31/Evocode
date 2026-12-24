@@ -1676,6 +1676,200 @@ def calc_lines(text):
                      f'{num(_lam)}: probability of '
                      f'{m.group(1)} {_k} is '
                      f'{num(_prob * 100)}%')
+
+    # Round 221: logarithms/pH, vectors, 2x2 matrices,
+    # polynomial calculus. Owner compound took 217s and
+    # the reply falsely claimed summary221.txt was
+    # missing though the file was exact, spawn unstated.
+    # Fully-stated arithmetic is code work (rounds
+    # 134-214), pin it verified so the model copies it.
+    # Traps: pH is -log10 of the concentration (the
+    # 10^-5 exponent is not the pH), angle between
+    # vectors needs dot over both magnitudes, matrix
+    # inverse swaps the diagonal and negates the
+    # off-diagonal over the determinant, and a definite
+    # integral is antiderivative at top minus bottom.
+    for m in re.finditer(
+            r'log base (\d+(?:\.\d+)?) of '
+            r'(\d+(?:\.\d+)?)', text):
+        _base, _val = float(m.group(1)), float(m.group(2))
+        if _base > 0 and _base != 1 and _val > 0:
+            _pin('Logarithm maths',
+                 f'log base {num(_base)} of {num(_val)} '
+                 f'is {num(_math.log(_val, _base))}')
+    for m in re.finditer(
+            r'\bln of (\d+(?:\.\d+)?)', text):
+        _val = float(m.group(1))
+        if _val > 0:
+            _pin('Logarithm maths',
+                 f'ln of {num(_val)} is '
+                 f'{num(_math.log(_val))}')
+    for m in re.finditer(
+            r'(\d+(?:\.\d+)?)\^x\s*=\s*'
+            r'(\d+(?:\.\d+)?)', text):
+        _base, _val = float(m.group(1)), float(m.group(2))
+        if _base > 0 and _base != 1 and _val > 0:
+            _pin('Exponential maths',
+                 f'if {num(_base)}^x = {num(_val)} then '
+                 f'x is {num(_math.log(_val, _base))}')
+    for m in re.finditer(
+            r'ph[^?.]{0,80}?(\d+(?:\.\d+)?)\s*'
+            r'(?:x|\*|times)\s*10\^(-?\d+)', text):
+        _conc = float(m.group(1)) * 10 ** int(m.group(2))
+        if _conc > 0:
+            _pin('pH maths',
+                 f'hydrogen ion concentration '
+                 f'{num(m.group(1))} x 10^{m.group(2)} '
+                 f'mol/L gives pH '
+                 f'{num(-_math.log10(_conc))}')
+    for m in re.finditer(
+            r'vector a\s*=\s*\(([^)]+)\)[^?.]{0,40}?'
+            r'vector b\s*=\s*\(([^)]+)\)', text):
+        try:
+            _va = [float(v) for v in m.group(1).split(',')]
+            _vb = [float(v) for v in m.group(2).split(',')]
+        except ValueError:
+            continue
+        if len(_va) != len(_vb) or len(_va) not in (2, 3):
+            continue
+        _dot = sum(x * y for x, y in zip(_va, _vb))
+        _ma = _math.sqrt(sum(x * x for x in _va))
+        _mb = _math.sqrt(sum(y * y for y in _vb))
+        if not _ma or not _mb:
+            continue
+        _cos = max(-1.0, min(1.0, _dot / (_ma * _mb)))
+        _pin('Vector maths',
+             f'vector a = ({", ".join(num(v) for v in _va)}) '
+             f'and vector b = '
+             f'({", ".join(num(v) for v in _vb)}) have '
+             f'dot product {num(_dot)}, magnitude of a '
+             f'{num(_ma)}, magnitude of b {num(_mb)}, and '
+             f'angle between them '
+             f'{num(_math.degrees(_math.acos(_cos)))} '
+             f'degrees')
+    _mat = (r'\[\[\s*(-?\d+(?:\.\d+)?)\s*,\s*'
+            r'(-?\d+(?:\.\d+)?)\s*\]\s*,\s*\[\s*'
+            r'(-?\d+(?:\.\d+)?)\s*,\s*'
+            r'(-?\d+(?:\.\d+)?)\s*\]\]')
+    for m in re.finditer(
+            r'matrix ' + _mat +
+            r'[^?.]{0,40}?(?:determinant|inverse)', text):
+        _a, _b, _c, _d = (float(m.group(i))
+                          for i in range(1, 5))
+        _det = _a * _d - _b * _c
+        _seg = (f'matrix [[{num(_a)}, {num(_b)}], '
+                f'[{num(_c)}, {num(_d)}]] has '
+                f'determinant {num(_det)}')
+        if _det:
+            _seg += (f' and inverse '
+                     f'[[{num(_d / _det)}, '
+                     f'{num(-_b / _det)}], '
+                     f'[{num(-_c / _det)}, '
+                     f'{num(_a / _det)}]]')
+        else:
+            _seg += ' and no inverse (singular)'
+        _pin('Matrix maths', _seg)
+    for m in re.finditer(
+            r'(?:matrix )?' + _mat +
+            r'\s*multiplied by (?:matrix )?' + _mat, text):
+        _v = [float(m.group(i)) for i in range(1, 9)]
+        _r = [_v[0] * _v[4] + _v[1] * _v[6],
+              _v[0] * _v[5] + _v[1] * _v[7],
+              _v[2] * _v[4] + _v[3] * _v[6],
+              _v[2] * _v[5] + _v[3] * _v[7]]
+        _pin('Matrix maths',
+             f'matrix [[{num(_v[0])}, {num(_v[1])}], '
+             f'[{num(_v[2])}, {num(_v[3])}]] multiplied '
+             f'by matrix [[{num(_v[4])}, {num(_v[5])}], '
+             f'[{num(_v[6])}, {num(_v[7])}]] is '
+             f'[[{num(_r[0])}, {num(_r[1])}], '
+             f'[{num(_r[2])}, {num(_r[3])}]]')
+
+    def _poly(expr):
+        _terms = {}
+        for _t in expr.replace('-', '+-').split('+'):
+            _t = _t.strip()
+            if not _t:
+                continue
+            _tm = re.fullmatch(
+                r'(-?\d*(?:\.\d+)?)(x(?:\^(\d+))?)?',
+                _t.replace(' ', ''))
+            if not _tm or (_tm.group(1) in ('', '-')
+                           and not _tm.group(2)):
+                return None
+            _coef = {'': 1.0, '-': -1.0}.get(
+                _tm.group(1),
+                float(_tm.group(1)) if _tm.group(1)
+                else 1.0)
+            _pow = (int(_tm.group(3) or 1)
+                    if _tm.group(2) else 0)
+            _terms[_pow] = _terms.get(_pow, 0.0) + _coef
+        return _terms or None
+
+    def _poly_str(_terms):
+        _parts = []
+        for _pow in sorted(_terms, reverse=True):
+            _coef = _terms[_pow]
+            if not _coef:
+                continue
+            _mag = abs(_coef)
+            if _pow == 0:
+                _body = num(_mag)
+            elif _pow == 1:
+                _body = ('' if _mag == 1 else num(_mag)) + 'x'
+            else:
+                _body = (( '' if _mag == 1 else num(_mag))
+                         + f'x^{_pow}')
+            _parts.append(('-' if _coef < 0 else '+', _body))
+        if not _parts:
+            return '0'
+        _out = ('-' if _parts[0][0] == '-' else '') \
+            + _parts[0][1]
+        for _sign, _body in _parts[1:]:
+            _out += f' {_sign} {_body}'
+        return _out
+
+    def _poly_at(_terms, _x):
+        return sum(c * _x ** pw
+                   for pw, c in _terms.items())
+
+    for m in re.finditer(
+            r'f\(x\)\s*=\s*([0-9x\^\+\-\s\.]+?)'
+            r'(?:\s*-\s*derivative|\s+derivative|\.)',
+            text):
+        _terms = _poly(m.group(1))
+        if not _terms or 'derivative' not in text:
+            continue
+        _deriv = {pw - 1: c * pw
+                  for pw, c in _terms.items() if pw}
+        _seg = (f'f(x) = {_poly_str(_terms)} has '
+                f'derivative f prime of x = '
+                f'{_poly_str(_deriv)}')
+        _at = re.search(
+            r"f prime of (-?\d+(?:\.\d+)?)"
+            r"|f'\((-?\d+(?:\.\d+)?)\)", text)
+        if _at:
+            _x = float(_at.group(1) or _at.group(2))
+            _seg += (f' and f prime of {num(_x)} is '
+                     f'{num(_poly_at(_deriv, _x))}')
+        _pin('Calculus maths', _seg)
+    for m in re.finditer(
+            r'integral of\s+(?:\(([^)]+)\)|'
+            r'([0-9x\^\+\-\s\.]+?))\s*dx from '
+            r'(?:x\s*=\s*)?(-?\d+(?:\.\d+)?) to '
+            r'(?:x\s*=\s*)?(-?\d+(?:\.\d+)?)', text):
+        _expr = m.group(1) or m.group(2)
+        _terms = _poly(_expr)
+        if not _terms:
+            continue
+        _lo, _hi = float(m.group(3)), float(m.group(4))
+        _anti = {pw + 1: c / (pw + 1)
+                 for pw, c in _terms.items()}
+        _val = _poly_at(_anti, _hi) - _poly_at(_anti, _lo)
+        _pin('Calculus maths',
+             f'integral of ({_poly_str(_terms)}) dx '
+             f'from x={num(_lo)} to x={num(_hi)} is '
+             f'{num(_val)}')
     seen, uniq = set(), []
     for ln in out:
         if ln not in seen:
