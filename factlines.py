@@ -386,16 +386,38 @@ def money_maths_lines(text):
             f'Money maths (computed live in code, use exactly, '
             f'do not recompute): ${a:.2f} to ${b:.2f} is a '
             f'{pct(abs(change))}% {word}.')
+    # Round 176 guest: 'A coat was $320 and is 25% off, GST
+    # already included' shipped pay $276 (GST added again)
+    # because only 'R% off $X' matched and guests got no
+    # computed maths evidence at all. $X ... R% off counts,
+    # and GST already included means final is the pay price.
     for m in re.finditer(
             r'(\d+(?:\.\d+)?)\s*(?:%|percent)\s+off\s+\$'
-            r'([\d,]+(?:\.\d+)?)', text):
-        rate, base = Decimal(m.group(1)), money(m.group(2))
+            r'([\d,]+(?:\.\d+)?)'
+            # Round 186 guard: the $X...R% off form must
+            # not cross another $ (it hijacked $84 in
+            # '$84 to $105 ... 12% off $105', dropping
+            # the real $92.40 line) nor fire when the
+            # R% off $Y form already covers it.
+            r'|\$([\d,]+(?:\.\d+)?)[^?.$]{0,40}?'
+            r'(\d+(?:\.\d+)?)\s*(?:%|percent)\s+off'
+            r'(?!\s*\$)', text):
+        if m.group(1):
+            rate, base = Decimal(m.group(1)), money(m.group(2))
+        else:
+            base, rate = money(m.group(3)), Decimal(m.group(4))
         saving = money(base * rate / 100)
+        _gst176 = (' GST is already included in these prices, '
+                   'so do not add GST again; the final price '
+                   'is what is paid.'
+                   if re.search(r'gst[^?.]{0,25}(already|included)'
+                                r'|already[^?.]{0,15}gst', text)
+                   else '')
         out.append(
             f'Money maths (computed live in code, use exactly, '
             f'do not recompute): {pct(rate)}% off ${base:.2f} '
             f'saves ${saving:.2f}, final '
-            f'${base - saving:.2f}.')
+            f'${base - saving:.2f}.' + _gst176)
     for m in re.finditer(
             r'simple interest on\s+' + amt +
             r'\s+at\s+(\d+(?:\.\d+)?)\s*(?:%|percent)'
@@ -1085,6 +1107,93 @@ def calc_lines(text):
         _ways('choose', int(m.group(1)), int(m.group(2)))
     for m in re.finditer(r'\b(\d+)p(\d+)\b', text):
         _ways('arrange', int(m.group(1)), int(m.group(2)))
+
+    # Round 186: weighted grade, mixture concentration,
+    # doubling/half-life, angle-of-elevation height. Owner
+    # compound timed out at 240s with no reply shipped and
+    # spawn count unstated; the summary file it wrote was
+    # right except tower 42.0 m (really 42.01 m).
+    # Fully-stated arithmetic is code work (rounds
+    # 134-179), pin it verified so the model copies it.
+    # Weighted means divide by the total weight, mixture
+    # concentration is total solute over total volume,
+    # doubling/half-life are powers of two, and elevation
+    # height is distance x tan(angle): classic traps.
+    _wpairs = [(float(a), float(b)) for a, b in re.findall(
+        r'(\d+(?:\.\d+)?)\s*(?:%|percent)\s+'
+        r'(?:worth|weighted)\s+(\d+(?:\.\d+)?)\s*'
+        r'(?:%|percent)', text)]
+    if len(_wpairs) >= 2 and 'weighted' in text:
+        _wtot = sum(w for _, w in _wpairs)
+        if _wtot > 0:
+            _wfinal = sum(sc * w for sc, w in _wpairs) / _wtot
+            _pin('Weighted-grade maths',
+                 'scores '
+                 + ', '.join(f'{num(sc)}% worth {num(w)}%'
+                             for sc, w in _wpairs)
+                 + f' give a weighted final grade of '
+                 f'{num(_wfinal)}%')
+    for m in re.finditer(
+            r'mix\s+(\d+(?:\.\d+)?)\s*litres?\s+of\s+'
+            r'(?:a\s+)?(\d+(?:\.\d+)?)\s*(?:%|percent)\s+'
+            r'solution\s+with\s+(\d+(?:\.\d+)?)\s*'
+            r'litres?\s+of\s+(?:a\s+)?'
+            r'(\d+(?:\.\d+)?)\s*(?:%|percent)\s+solution',
+            text):
+        v1, c1, v2, c2 = (float(m.group(i)) for i in range(1, 5))
+        if v1 + v2 > 0:
+            _solute = v1 * c1 / 100 + v2 * c2 / 100
+            _pin('Mixture maths',
+                 f'{num(v1)} litres of {num(c1)}% solution '
+                 f'mixed with {num(v2)} litres of {num(c2)}% '
+                 f'solution gives {num(_solute)} litres of '
+                 f'solute in {num(v1 + v2)} litres total, '
+                 f'final concentration '
+                 f'{num(_solute / (v1 + v2) * 100)}%')
+    for m in re.finditer(
+            r'([\d,]+(?:\.\d+)?)\s+(?:[a-z]+\s+){0,2}?'
+            r'doubles every\s+(\d+(?:\.\d+)?)\s*hours?'
+            r'[^?.]{0,70}?after\s+(\d+(?:\.\d+)?)\s*hours?',
+            text):
+        _start = float(m.group(1).replace(',', ''))
+        _period = float(m.group(2))
+        _span = float(m.group(3))
+        if _start > 0 and _period > 0:
+            _final = _start * 2 ** (_span / _period)
+            _pin('Doubling maths',
+                 f'{num(_start)} doubling every '
+                 f'{num(_period)} hours reaches '
+                 f'{num(_final)} after {num(_span)} hours, '
+                 f'a {num((_final - _start) / _start * 100)}% '
+                 f'increase')
+    for m in re.finditer(
+            r'([\d,]+(?:\.\d+)?)\s*(grams?|kg|mg)\b'
+            r'[^?.]{0,50}?half-life of\s+'
+            r'(\d+(?:\.\d+)?)\s*years?[^?.]{0,70}?'
+            r'after\s+(\d+(?:\.\d+)?)\s*years?', text):
+        _start = float(m.group(1).replace(',', ''))
+        _period = float(m.group(3))
+        _span = float(m.group(4))
+        if _start > 0 and _period > 0:
+            _left = _start * 0.5 ** (_span / _period)
+            _pin('Half-life maths',
+                 f'{num(_start)} {m.group(2)} with a '
+                 f'half-life of {num(_period)} years leaves '
+                 f'{num(_left)} {m.group(2)} after '
+                 f'{num(_span)} years')
+    for m in re.finditer(
+            r'angle of elevation[^?.]{0,60}?'
+            r'(\d+(?:\.\d+)?)\s*degrees?[^?.]{0,40}?'
+            r'from\s+(\d+(?:\.\d+)?)\s*metres? away',
+            text):
+        _ang, _dist = float(m.group(1)), float(m.group(2))
+        if 0 < _ang < 90 and _dist > 0:
+            _pin('Elevation maths',
+                 f'angle of elevation {num(_ang)} degrees '
+                 f'from {num(_dist)} metres away gives a '
+                 f'height of '
+                 f'{num(_dist * _math.tan(_math.radians(_ang)))}'
+                 f' metres (distance x tan(angle))')
     seen, uniq = set(), []
     for ln in out:
         if ln not in seen:

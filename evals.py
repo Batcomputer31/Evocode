@@ -385,6 +385,55 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'calc-179 smoke: {e}'))
     try:
+        import factlines as _f186
+        _c186 = ' '.join(_f186.calc_lines(
+            'a test scored 70% worth 30% of the grade, an '
+            'assignment scored 85% worth 50%, and an exam '
+            'scored 60% worth 20%: weighted final grade? '
+            'mix 3 litres of a 20% solution with 5 litres '
+            'of a 50% solution: solute and final '
+            'concentration? a culture of 800 bacteria '
+            'doubles every 3 hours: how many after 12 '
+            'hours and what percentage increase? 240 grams '
+            'of a substance has a half-life of 5 years: '
+            'how much remains after 15 years? the angle '
+            'of elevation to the top of a tower is 35 '
+            'degrees from 60 metres away: how tall?'))
+        _held186 = ' '.join(_f186.calc_lines(
+            'a quiz scored 80% worth 25% and a project '
+            'scored 64% worth 75%: weighted grade? mix 2 '
+            'litres of a 10% solution with 6 litres of a '
+            '40% solution. a population of 500 doubles '
+            'every 3 hours: how many after 9 hours? 160 '
+            'grams has a half-life of 4 years: how much '
+            'after 8 years? angle of elevation is 40 '
+            'degrees from 45 metres away, height?'))
+        checks.append((
+            all(x in _c186 for x in
+                ('weighted final grade of 75.5%',
+                 '3.1 litres of solute in 8 litres total',
+                 'final concentration 38.75%',
+                 'reaches 12800 after 12 hours',
+                 'a 1500% increase',
+                 'leaves 30 grams after 15 years',
+                 'height of 42.01 metres'))
+            and all(x in _held186 for x in
+                ('weighted final grade of 68%',
+                 '2.6 litres of solute in 8 litres total',
+                 'final concentration 32.5%',
+                 'reaches 4000 after 9 hours',
+                 'a 700% increase',
+                 'leaves 40 grams after 8 years',
+                 'height of 37.76 metres'))
+            and _f186.calc_lines('hello') == []
+            and _f186.calc_lines(
+                'the weighted blanket, mixture of opinions, '
+                'half-life of a trend') == [],
+            'weighted/mixture/doubling/half-life/elevation '
+            'maths in code'))
+    except Exception as e:
+        checks.append((False, f'calc-186 smoke: {e}'))
+    try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
         out=security.sandbox_run("print('sandbox-ok')")
