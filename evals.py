@@ -979,7 +979,8 @@ def gate_offline():
         checks.append((
             'exactly one web_search' in _c256
             and 'do NOT web_search' in _fake256
-            and 'Shop shredders NZ' in _fake256
+            and 'Shop shredders NZ' not in _fake256
+            and 'no result stated the claim' in _fake256
             and 'not verified' in _c256
             and 'never not banned' in _c256
             and '~/summary256.txt once' in _c256
@@ -995,6 +996,75 @@ def gate_offline():
             'compound ship plan bounds search/reply in code'))
     except Exception as e:
         checks.append((False, f'ship-256 smoke: {e}'))
+    try:
+        import factlines as _f263
+        _q263 = ('do all 4 parts yourself in order. '
+                 '1) calculate hypot(6, 8) * 4. '
+                 '2) calculate gcd(56, 98). '
+                 '3) calculate log2(1024). '
+                 '4) check online whether nz has banned '
+                 'petrol plate compactors, then write all '
+                 'four answers to ~/summary263.txt, read '
+                 'it back to verify, and reply plus how '
+                 'many task agents you spawned.')
+        _c263 = ' '.join(_f263.compound_ship_lines(
+            _q263, _search=lambda q: 'supplier listing, '
+            'no ban mentioned'))
+        _held263 = ' '.join(_f263.compound_ship_lines(
+            '1) total the invoice. 2) check online '
+            'whether the council approved the new pool. '
+            '3) write the answers to ~/notes/pool.md, '
+            'read it back, and reply in order.',
+            _search=lambda q: 'council page, no '
+            'approval mentioned'))
+        _noev263 = ' '.join(_f263.compound_ship_lines(
+            _q263))
+        checks.append((
+            'two tool calls in the same tool round' in _c263
+            and 'write_file then read_file' in _c263
+            and '~/summary263.txt' in _c263
+            and 'no process narration' in _c263
+            and 'supplier names' in _c263
+            and 'do NOT web_search' in _c263
+            and 'Task Agents spawned: 0' in _c263
+            and '~/notes/pool.md' in _held263
+            and 'same tool round' in _held263
+            and 'exactly one web_search' in _noev263
+            and 'same tool round' not in _noev263,
+            'ship-263 batched write/read, no narration'))
+    except Exception as e:
+        checks.append((False, f'ship-263 smoke: {e}'))
+    try:
+        import factlines as _f263b
+        _q263b = ('1) calculate hypot(6, 8). 2) calculate '
+                  'gcd(56, 98). 3) calculate log2(1024). '
+                  '4) check online whether nz has banned '
+                  'petrol plate compactors, then write the '
+                  'answers to ~/summary263.txt, read it '
+                  'back, and reply plus how many task '
+                  'agents you spawned.')
+        _f263b._SHIP_SEARCH_CACHE.clear()
+        _none263 = ' '.join(_f263b.compound_ship_lines(
+            _q263b, _search=lambda q:
+            'Web search for "nz has banned x" retrieved.\n'
+            '1. Plate Compactors for Sale - SupplierCo\n'
+            '   Petrol models in stock, buy now.'))
+        _f263b._SHIP_SEARCH_CACHE.clear()
+        _some263 = ' '.join(_f263b.compound_ship_lines(
+            _q263b, _search=lambda q:
+            'Web search for "nz has banned x" retrieved.\n'
+            '1. Council news\n'
+            '   Petrol plate compactors are banned from '
+            '1 January under the new bylaw.'))
+        checks.append((
+            'no result stated the claim' in _none263
+            and 'SupplierCo' not in _none263
+            and 'buy now' not in _none263
+            and 'are banned from' in _some263
+            and 'no result stated' not in _some263,
+            'verdict-263 snippets filtered to claim lines'))
+    except Exception as e:
+        checks.append((False, f'verdict-263 smoke: {e}'))
     try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
