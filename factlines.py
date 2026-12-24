@@ -1870,6 +1870,100 @@ def calc_lines(text):
              f'integral of ({_poly_str(_terms)}) dx '
              f'from x={num(_lo)} to x={num(_hi)} is '
              f'{num(_val)}')
+
+    # Round 228: electrical (Ohm/power, series/parallel),
+    # energy/momentum, pendulum/wave/density. Fully-stated
+    # arithmetic is code work (rounds 134-221), pin it
+    # verified so the model copies it. Traps: parallel
+    # resistance is reciprocal of summed reciprocals (not
+    # the sum), kinetic energy halves m*v^2 while momentum
+    # is plain m*v, pendulum period is 2*pi*sqrt(L/g)
+    # (not sqrt alone), wave speed is frequency times
+    # wavelength.
+    for m in re.finditer(
+            r'(\d+(?:\.\d+)?)\s*(?:volts?|v)\b[^?.]{0,40}?'
+            r'(\d+(?:\.\d+)?)\s*ohms?\s+resistor', text):
+        _v, _r = float(m.group(1)), float(m.group(2))
+        if _r > 0:
+            _i = _v / _r
+            _pin('Electrical maths',
+                 f'{num(_v)} volts across a {num(_r)} ohm '
+                 f'resistor gives current {num(_i)} amps '
+                 f'and power {num(_v * _i)} watts')
+    for m in re.finditer(
+            r'(\d+(?:\.\d+)?)\s*ohms? and '
+            r'(\d+(?:\.\d+)?)\s*ohms? in series', text):
+        _r1, _r2 = float(m.group(1)), float(m.group(2))
+        _pin('Electrical maths',
+             f'{num(_r1)} ohms and {num(_r2)} ohms in '
+             f'series give total resistance '
+             f'{num(_r1 + _r2)} ohms')
+    for m in re.finditer(
+            r'(\d+(?:\.\d+)?)\s*ohms? and '
+            r'(\d+(?:\.\d+)?)\s*ohms? in parallel', text):
+        _r1, _r2 = float(m.group(1)), float(m.group(2))
+        if _r1 > 0 and _r2 > 0:
+            _pin('Electrical maths',
+                 f'{num(_r1)} ohms and {num(_r2)} ohms in '
+                 f'parallel give total resistance '
+                 f'{num(1 / (1 / _r1 + 1 / _r2))} ohms')
+    for m in re.finditer(
+            r'(\d+(?:\.\d+)?)\s*kg mass moving at '
+            r'(\d+(?:\.\d+)?)\s*m/s', text):
+        _mass, _speed = float(m.group(1)), float(m.group(2))
+        _segs = []
+        if 'kinetic' in text:
+            _segs.append(
+                f'kinetic energy '
+                f'{num(0.5 * _mass * _speed ** 2)} joules')
+        if 'momentum' in text:
+            _segs.append(
+                f'momentum {num(_mass * _speed)} kg m/s')
+        if _segs:
+            _pin('Energy maths',
+                 f'a {num(_mass)} kg mass moving at '
+                 f'{num(_speed)} m/s has '
+                 + ' and '.join(_segs))
+    for m in re.finditer(
+            r'potential energy of a (\d+(?:\.\d+)?)\s*kg '
+            r'mass lifted (\d+(?:\.\d+)?)\s*m[^?.]{0,40}?'
+            r'g\s*=\s*(\d+(?:\.\d+)?)', text):
+        _mass = float(m.group(1))
+        _h, _g = float(m.group(2)), float(m.group(3))
+        _pin('Energy maths',
+             f'gravitational potential energy of a '
+             f'{num(_mass)} kg mass lifted {num(_h)} m '
+             f'with g = {num(_g)} m/s^2 is '
+             f'{num(_mass * _g * _h)} joules')
+    for m in re.finditer(
+            r'pendulum of length (\d+(?:\.\d+)?)\s*m'
+            r'[^?.]{0,40}?g\s*=\s*(\d+(?:\.\d+)?)', text):
+        _len, _g = float(m.group(1)), float(m.group(2))
+        if _len > 0 and _g > 0:
+            _pin('Pendulum maths',
+                 f'pendulum of length {num(_len)} m with '
+                 f'g = {num(_g)} m/s^2 has period '
+                 f'{num(2 * _math.pi * _math.sqrt(_len / _g))} '
+                 f'seconds')
+    for m in re.finditer(
+            r'frequency (\d+(?:\.\d+)?)\s*hz and '
+            r'wavelength (\d+(?:\.\d+)?)\s*m\b', text):
+        _f, _lam = float(m.group(1)), float(m.group(2))
+        _pin('Wave maths',
+             f'wave with frequency {num(_f)} Hz and '
+             f'wavelength {num(_lam)} m has speed '
+             f'{num(_f * _lam)} m/s')
+    for m in re.finditer(
+            r'density[^?.]{0,60}?mass (\d+(?:\.\d+)?)\s*'
+            r'(g|kg) and volume (\d+(?:\.\d+)?)\s*'
+            r'(cm\^3|m\^3)', text):
+        _mass, _vol = float(m.group(1)), float(m.group(3))
+        if _vol > 0:
+            _pin('Density maths',
+                 f'mass {num(_mass)} {m.group(2)} and '
+                 f'volume {num(_vol)} {m.group(4)} gives '
+                 f'density {num(_mass / _vol)} '
+                 f'{m.group(2)}/{m.group(4)}')
     seen, uniq = set(), []
     for ln in out:
         if ln not in seen:

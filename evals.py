@@ -722,6 +722,66 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'calc-221 smoke: {e}'))
     try:
+        import factlines as _f228
+        _c228 = ' '.join(_f228.calc_lines(
+            'electrical: a 12 volt supply across a 4 '
+            'ohm resistor - current and power? resistors '
+            'of 6 ohms and 3 ohms in series - total '
+            'resistance? the same 6 ohms and 3 ohms in '
+            'parallel - total resistance? kinetic energy '
+            'and momentum of a 2 kg mass moving at 9 '
+            'm/s? gravitational potential energy of a 5 '
+            'kg mass lifted 4 m, using g = 9.8 m/s^2? '
+            'period of a pendulum of length 2.5 m using '
+            'g = 9.8 m/s^2? speed of a wave with '
+            'frequency 50 hz and wavelength 6.8 m? '
+            'density of an object with mass 780 g and '
+            'volume 100 cm^3?'))
+        _held228 = ' '.join(_f228.calc_lines(
+            'a 9 volt supply across a 2 ohm resistor - '
+            'current and power? 10 ohms and 15 ohms in '
+            'series, 10 ohms and 15 ohms in parallel. '
+            'kinetic energy and momentum of a 3 kg mass '
+            'moving at 4 m/s? gravitational potential '
+            'energy of a 2 kg mass lifted 10 m, using '
+            'g = 9.8 m/s^2? period of a pendulum of '
+            'length 1 m using g = 9.8 m/s^2? speed of a '
+            'wave with frequency 440 hz and wavelength '
+            '0.78 m? density with mass 2 kg and volume '
+            '0.5 m^3?'))
+        checks.append((
+            all(x in _c228 for x in
+                ('current 3 amps',
+                 'power 36 watts',
+                 'in series give total resistance 9 ohms',
+                 'in parallel give total resistance 2 ohms',
+                 'kinetic energy 81 joules',
+                 'momentum 18 kg m/s',
+                 'is 196 joules',
+                 'has period 3.17 seconds',
+                 'has speed 340 m/s',
+                 'density 7.8 g/cm^3'))
+            and all(x in _held228 for x in
+                ('current 4.5 amps',
+                 'power 40.5 watts',
+                 'in series give total resistance 25 ohms',
+                 'in parallel give total resistance 6 ohms',
+                 'kinetic energy 24 joules',
+                 'momentum 12 kg m/s',
+                 'is 196 joules',
+                 'has period 2.01 seconds',
+                 'has speed 343.2 m/s',
+                 'density 4 kg/m^3'))
+            and _f228.calc_lines('hello') == []
+            and _f228.calc_lines(
+                'resistance to change, energy of the '
+                'room, wave of opinion, density of '
+                'feeling, pendulum swing of mood') == [],
+            'electrical/energy/pendulum/wave/density '
+            'maths in code'))
+    except Exception as e:
+        checks.append((False, f'calc-228 smoke: {e}'))
+    try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
         out=security.sandbox_run("print('sandbox-ok')")
