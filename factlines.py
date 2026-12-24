@@ -849,6 +849,8 @@ def calc_lines(text):
             r'circle[^?.]{0,40}?radius\s+'
             r'(\d+(?:\.\d+)?)\s*(cm|mm|metres?|m)?\b',
             text):
+        if 'm/s' in m.group(0):
+            continue  # round 242: circular motion, not geometry
         r = float(m.group(1))
         u = m.group(2) or ''
         _pin('Geometry maths',
@@ -2097,6 +2099,115 @@ def calc_lines(text):
                  f'{num(_vol)} m^3 with r = {_r:g} '
                  f'gives pressure {num(_p)} pascals '
                  f'({num(_p / 1000)} kilopascals)')
+
+    # Round 242: torque/spring, centripetal/friction,
+    # pressure/efficiency. Live compound maths exact and
+    # summary in ~/ in order, spawned 0, but reply shipped
+    # part 4 first and took 187s. Fully-stated arithmetic is code
+    # work (rounds 134-235): pin it verified so the model
+    # copies it. Traps: balancing force divides torque by
+    # the second distance (not the first), spring energy
+    # is half k x^2 (not k x), centripetal acceleration
+    # is v^2/r, friction is mu x mass x g, pressure is
+    # force/area, efficiency is useful/input and useful
+    # energy uses output power (not input).
+    for m in re.finditer(
+            r'force of (\d+(?:\.\d+)?)\s*newtons? acts '
+            r'perpendicular at (\d+(?:\.\d+)?)\s*m '
+            r'from a pivot', text):
+        _force = float(m.group(1))
+        _dist = float(m.group(2))
+        _torque = _force * _dist
+        _seg = (f'a force of {num(_force)} newtons '
+                f'perpendicular at {num(_dist)} m from '
+                f'a pivot gives torque {num(_torque)} '
+                f'newton-metres')
+        _bal = re.search(
+            r'perpendicular force at '
+            r'(\d+(?:\.\d+)?)\s*m', text)
+        if _bal and float(_bal.group(1)) > 0:
+            _seg += (f', balanced by a perpendicular '
+                     f'force of '
+                     f'{num(_torque / float(_bal.group(1)))} '
+                     f'newtons at {num(_bal.group(1))} m '
+                     f'on the other side')
+        _pin('Torque maths', _seg)
+    for m in re.finditer(
+            r'spring constant (\d+(?:\.\d+)?)\s*n/m '
+            r'is stretched (\d+(?:\.\d+)?)\s*m', text):
+        _k = float(m.group(1))
+        _x = float(m.group(2))
+        _pin('Spring maths',
+             f'a spring with spring constant {num(_k)} '
+             f'n/m stretched {num(_x)} m needs force '
+             f'{num(_k * _x)} newtons and stores '
+             f'elastic potential energy '
+             f'{num(0.5 * _k * _x ** 2)} joules')
+    for m in re.finditer(
+            r'(\d+(?:\.\d+)?)\s*kg mass moves in a '
+            r'circle at (\d+(?:\.\d+)?)\s*m/s with '
+            r'radius (\d+(?:\.\d+)?)\s*m', text):
+        _mass = float(m.group(1))
+        _speed = float(m.group(2))
+        _radius = float(m.group(3))
+        if _radius > 0:
+            _acc = _speed ** 2 / _radius
+            _pin('Centripetal maths',
+                 f'a {num(_mass)} kg mass moving in a '
+                 f'circle at {num(_speed)} m/s with '
+                 f'radius {num(_radius)} m has '
+                 f'centripetal acceleration '
+                 f'{num(_acc)} m/s^2 and centripetal '
+                 f'force {num(_mass * _acc)} newtons')
+    for m in re.finditer(
+            r'(\d+(?:\.\d+)?)\s*kg [^?.]{0,40}?'
+            r'coefficient of friction '
+            r'(\d+(?:\.\d+)?)[^?.]{0,40}?'
+            r'g\s*=\s*(\d+(?:\.\d+)?)', text):
+        _mass = float(m.group(1))
+        _mu = float(m.group(2))
+        _g = float(m.group(3))
+        _pin('Friction maths',
+             f'a {num(_mass)} kg object with '
+             f'coefficient of friction {num(_mu)} and '
+             f'g = {num(_g)} m/s^2 has maximum '
+             f'friction force '
+             f'{num(_mu * _mass * _g)} newtons')
+    for m in re.finditer(
+            r'force of (\d+(?:\.\d+)?)\s*newtons? '
+            r'acts on an area of '
+            r'(\d+(?:\.\d+)?)\s*m\^2', text):
+        _force = float(m.group(1))
+        _area = float(m.group(2))
+        if _area > 0:
+            _press = _force / _area
+            _pin('Pressure maths',
+                 f'a force of {num(_force)} newtons on '
+                 f'an area of {num(_area)} m^2 gives '
+                 f'pressure {num(_press)} pascals '
+                 f'({num(_press / 1000)} kilopascals)')
+    for m in re.finditer(
+            r'(\d+(?:\.\d+)?)\s*watts? input power '
+            r'and delivers (\d+(?:\.\d+)?)\s*watts? '
+            r'useful output power', text):
+        _pin_w = float(m.group(1))
+        _out_w = float(m.group(2))
+        if _pin_w > 0:
+            _seg = (f'a machine taking {num(_pin_w)} '
+                    f'watts input power and delivering '
+                    f'{num(_out_w)} watts useful output '
+                    f'power has efficiency '
+                    f'{num(_out_w / _pin_w * 100)}%')
+            _secs = re.search(
+                r'in (\d+(?:\.\d+)?)\s*seconds', text)
+            if _secs:
+                _energy = _out_w * float(_secs.group(1))
+                _seg += (f' and delivers useful energy '
+                         f'{num(_energy)} joules '
+                         f'({num(_energy / 1000)} '
+                         f'kilojoules) in '
+                         f'{num(_secs.group(1))} seconds')
+            _pin('Efficiency maths', _seg)
     seen, uniq = set(), []
     for ln in out:
         if ln not in seen:

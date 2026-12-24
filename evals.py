@@ -855,6 +855,71 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'calc-235 smoke: {e}'))
     try:
+        import factlines as _f242
+        _c242 = ' '.join(_f242.calc_lines(
+            'a force of 45 newtons acts perpendicular '
+            'at 0.8 m from a pivot. what perpendicular '
+            'force at 0.3 m balances it? a spring with '
+            'spring constant 250 n/m is stretched '
+            '0.12 m. a 2 kg mass moves in a circle at '
+            '6 m/s with radius 3 m. a 10 kg box with '
+            'coefficient of friction 0.4 and g = 9.8 '
+            'm/s^2. a force of 600 newtons acts on an '
+            'area of 0.02 m^2. a machine takes 500 '
+            'watts input power and delivers 375 watts '
+            'useful output power, useful energy in '
+            '120 seconds?'))
+        _held242 = ' '.join(_f242.calc_lines(
+            'a force of 60 newtons acts perpendicular '
+            'at 0.5 m from a pivot. what perpendicular '
+            'force at 0.25 m balances it? a spring '
+            'with spring constant 400 n/m is stretched '
+            '0.05 m. a 3 kg mass moves in a circle at '
+            '10 m/s with radius 5 m. a 5 kg crate '
+            'with coefficient of friction 0.3 and '
+            'g = 9.8 m/s^2. a force of 800 newtons '
+            'acts on an area of 0.04 m^2. a machine '
+            'takes 800 watts input power and delivers '
+            '640 watts useful output power, useful '
+            'energy in 60 seconds?'))
+        checks.append((
+            all(x in _c242 for x in
+                ('torque 36 newton-metres',
+                 'force of 120 newtons at 0.3 m',
+                 'needs force 30 newtons',
+                 'energy 1.8 joules',
+                 'centripetal acceleration 12 m/s^2',
+                 'centripetal force 24 newtons',
+                 'maximum friction force 39.2 newtons',
+                 'pressure 30000 pascals',
+                 '(30 kilopascals)',
+                 'efficiency 75%',
+                 'useful energy 45000 joules',
+                 '(45 kilojoules)'))
+            and all(x in _held242 for x in
+                ('torque 30 newton-metres',
+                 'force of 120 newtons at 0.25 m',
+                 'needs force 20 newtons',
+                 'energy 0.5 joules',
+                 'centripetal acceleration 20 m/s^2',
+                 'centripetal force 60 newtons',
+                 'maximum friction force 14.7 newtons',
+                 'pressure 20000 pascals',
+                 '(20 kilopascals)',
+                 'efficiency 80%',
+                 'useful energy 38400 joules',
+                 '(38.4 kilojoules)'))
+            and 'Geometry maths' not in _c242
+            and _f242.calc_lines('hello') == []
+            and _f242.calc_lines(
+                'torque of the moment, spring in the '
+                'air, friction between people, pressure '
+                'of work, efficiency drive') == [],
+            'torque/spring/centripetal/friction/'
+            'pressure/efficiency maths in code'))
+    except Exception as e:
+        checks.append((False, f'calc-242 smoke: {e}'))
+    try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
         out=security.sandbox_run("print('sandbox-ok')")
