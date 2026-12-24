@@ -540,6 +540,64 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'calc-200 smoke: {e}'))
     try:
+        import factlines as _f207
+        _c207 = ' '.join(_f207.calc_lines(
+            'i deposit $200 at the end of each month '
+            'for 3 years into an account paying 6% per '
+            'year compounded monthly: future value, '
+            'total deposited and interest earned? a '
+            'nominal rate of 12% per year compounded '
+            'monthly: effective annual rate? solve the '
+            'quadratic x^2 - 5x + 6 = 0 and the '
+            'quadratic 2x^2 + 3x - 2 = 0. solve the '
+            'simultaneous equations 2x + 3y = 13 and '
+            'x - y = 1. test scores follow a normal '
+            'distribution with mean 70 and standard '
+            'deviation 8: z-score and percentile for '
+            'a score of 86, and for a score of 54?'))
+        _held207 = ' '.join(_f207.calc_lines(
+            'deposit $150 at the start of each month '
+            'for 2 years at 12% per year compounded '
+            'monthly? a nominal rate of 8% per year '
+            'compounded quarterly: effective annual '
+            'rate? solve 3x^2 - 12x + 12 = 0 and '
+            'x^2 + 2x + 5 = 0. simultaneous equations '
+            '3x + 2y = 16 and x + y = 6. a normal '
+            'distribution with mean 100 and standard '
+            'deviation 15: score of 130, score of 85?'))
+        checks.append((
+            all(x in _c207 for x in
+                ('future value of $7,867.22',
+                 'total deposited $7,200.00',
+                 'interest earned $667.22',
+                 'effective annual rate of 12.68%',
+                 'x = 2 or x = 3',
+                 'x = -2 or x = 0.5',
+                 'x = 3.2 and y = 2.2',
+                 'score 86 has z-score 2',
+                 '97.72th percentile',
+                 'score 54 has z-score -2',
+                 '2.28th percentile'))
+            and all(x in _held207 for x in
+                ('future value of $4,086.48',
+                 'total deposited $3,600.00',
+                 'interest earned $486.48',
+                 'effective annual rate of 8.24%',
+                 '3x^2 - 12x + 12 = 0 gives x = 2.',
+                 'no real roots',
+                 'x = 4 and y = 2',
+                 'score 130 has z-score 2',
+                 'score 85 has z-score -1',
+                 '15.87th percentile'))
+            and _f207.calc_lines('hello') == []
+            and _f207.calc_lines(
+                'annuity vibes, quadratic of opinion, '
+                'normal distribution of feelings') == [],
+            'annuity/ear/quadratic/simultaneous/'
+            'normal maths in code'))
+    except Exception as e:
+        checks.append((False, f'calc-207 smoke: {e}'))
+    try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
         out=security.sandbox_run("print('sandbox-ok')")

@@ -1396,6 +1396,173 @@ def calc_lines(text):
                      f'probability of {_kind} {_k} heads '
                      f'is {_ways}/{2 ** _n} = '
                      f'{num(_ways / 2 ** _n * 100)}%')
+    # Round 207: regular-deposit annuity + effective
+    # annual rate, quadratics + simultaneous equations,
+    # normal-distribution z-scores/percentiles. Owner
+    # compound got the maths right in summary207.txt
+    # (written to evocode/, not ~/ as asked) but no reply
+    # shipped: model endpoint 503 loading mid-run, spawn
+    # count unstated. Fully-stated arithmetic is code
+    # work (rounds 134-200), pin it verified. Traps:
+    # annuity deposits at period end vs start, nominal
+    # vs effective rate, quadratic root order/signs,
+    # simultaneous decimal solutions, and percentile is
+    # Phi(z), not the 68/95/99.7 rule (z=2 is 97.72nd
+    # percentile, z=-2 is 2.28th, not 95/5).
+    _freq = {'daily': 365, 'weekly': 52,
+             'fortnightly': 26, 'monthly': 12,
+             'quarterly': 4, 'annually': 1, 'yearly': 1}
+    _each = {'day': 365, 'week': 52, 'fortnight': 26,
+             'month': 12, 'quarter': 4, 'year': 1}
+    for m in re.finditer(
+            r'(?:deposit|save|pay)\s+\$([\d,]+(?:\.\d+)?)'
+            r'[^?.]{0,60}?(end|start|beginning)?\s*of each\s+'
+            r'(day|week|fortnight|month|quarter|year)'
+            r'[^?.]{0,40}?for\s+(\d+(?:\.\d+)?)\s*'
+            r'(years?|months?)'
+            r'[^?.]{0,70}?(\d+(?:\.\d+)?)\s*'
+            r'(?:%|percent)(?:\s+per year|\s+p\.a\.)?'
+            r'[^?.]{0,40}?compounded\s+'
+            r'(daily|weekly|fortnightly|monthly|quarterly|'
+            r'annually|yearly)', text):
+        _dep = float(m.group(1).replace(',', ''))
+        _k = _each[m.group(3)]
+        _span = float(m.group(4))
+        _n = int(round(_span * _k
+                       if m.group(5).startswith('year')
+                       else _span * _k / 12))
+        _nom = float(m.group(6)) / 100
+        _m = _freq[m.group(7)]
+        if _dep <= 0 or _n <= 0 or _nom < 0:
+            continue
+        _r = (1 + _nom / _m) ** (_m / _k) - 1
+        _fv = (_dep * _n if _r == 0 else
+               _dep * ((1 + _r) ** _n - 1) / _r)
+        if m.group(2) in ('start', 'beginning'):
+            _fv *= 1 + _r
+        _when = m.group(2) or 'end'
+        _pin('Annuity maths',
+             f'depositing ${money(_dep):,.2f} at the '
+             f'{_when} of each {m.group(3)} for '
+             f'{num(_span)} {m.group(5)} ({_n} deposits) '
+             f'at {num(m.group(6))}% per year compounded '
+             f'{m.group(7)} gives a future value of '
+             f'${money(_fv):,.2f}, total deposited '
+             f'${money(_dep * _n):,.2f}, interest earned '
+             f'${money(_fv - _dep * _n):,.2f}')
+    _ear_seen = set()
+    for _pat in (
+            r'nominal[^?.]{0,50}?(\d+(?:\.\d+)?)\s*'
+            r'(?:%|percent)[^?.]{0,60}?compounded\s+'
+            r'(daily|weekly|fortnightly|monthly|quarterly|'
+            r'annually|yearly)',
+            r'(\d+(?:\.\d+)?)\s*(?:%|percent)'
+            r'[^?.]{0,60}?compounded\s+'
+            r'(daily|weekly|fortnightly|monthly|quarterly|'
+            r'annually|yearly)[^?.]{0,60}?effective annual'):
+        for m in re.finditer(_pat, text):
+            _key = (m.group(1), m.group(2))
+            if _key in _ear_seen:
+                continue
+            _ear_seen.add(_key)
+            _nom = float(m.group(1)) / 100
+            _m = _freq[m.group(2)]
+            _ear = (1 + _nom / _m) ** _m - 1
+            _pin('Effective rate maths',
+                 f'a nominal rate of {num(m.group(1))}% '
+                 f'per year compounded {m.group(2)} is an '
+                 f'effective annual rate of '
+                 f'{num(_ear * 100)}%')
+    def _coef(s, sign=1):
+        if s in ('', None):
+            return float(sign)
+        if s == '-':
+            return -float(sign)
+        return sign * float(s)
+    for m in re.finditer(
+            r'(-?\d*(?:\.\d+)?)x\s*\^\s*2\s*'
+            r'([+-])\s*(\d*(?:\.\d+)?)x\s*'
+            r'([+-])\s*(\d+(?:\.\d+)?)\s*=\s*0', text):
+        _a = _coef(m.group(1))
+        _b = _coef(m.group(3),
+                   1 if m.group(2) == '+' else -1)
+        _c = _coef(m.group(5),
+                   1 if m.group(4) == '+' else -1)
+        if _a == 0:
+            continue
+        _disc = _b * _b - 4 * _a * _c
+        _eq = (f'{num(_a)}x^2 {m.group(2)} '
+               f'{num(abs(_b))}x {m.group(4)} '
+               f'{num(abs(_c))} = 0')
+        if _disc >= 0:
+            _roots = sorted(
+                ((-_b - _math.sqrt(_disc)) / (2 * _a),
+                 (-_b + _math.sqrt(_disc)) / (2 * _a)))
+            _sol = (f'x = {num(_roots[0])}'
+                    if _roots[0] == _roots[1] else
+                    f'x = {num(_roots[0])} or '
+                    f'x = {num(_roots[1])}')
+        else:
+            _re = -_b / (2 * _a)
+            _im = abs(_math.sqrt(-_disc) / (2 * _a))
+            _sol = (f'x = {num(_re)} + {num(_im)}i or '
+                    f'x = {num(_re)} - {num(_im)}i '
+                    f'(no real roots)')
+        _pin('Quadratic maths', f'{_eq} gives {_sol}')
+    for m in re.finditer(
+            r'(-?\d*(?:\.\d+)?)x\s*([+-])\s*'
+            r'(\d*(?:\.\d+)?)y\s*=\s*(-?\d+(?:\.\d+)?)'
+            r'\s+and\s+'
+            r'(-?\d*(?:\.\d+)?)x\s*([+-])\s*'
+            r'(\d*(?:\.\d+)?)y\s*=\s*(-?\d+(?:\.\d+)?)',
+            text):
+        _a1 = _coef(m.group(1))
+        _b1 = _coef(m.group(3),
+                    1 if m.group(2) == '+' else -1)
+        _c1 = float(m.group(4))
+        _a2 = _coef(m.group(5))
+        _b2 = _coef(m.group(7),
+                    1 if m.group(6) == '+' else -1)
+        _c2 = float(m.group(8))
+        _det = _a1 * _b2 - _a2 * _b1
+        if _det == 0:
+            continue
+        _x = (_c1 * _b2 - _c2 * _b1) / _det
+        _y = (_a1 * _c2 - _a2 * _c1) / _det
+        _pin('Simultaneous maths',
+             f'simultaneous equations {num(_a1)}x '
+             f'{m.group(2)} {num(abs(_b1))}y = '
+             f'{num(_c1)} and {num(_a2)}x {m.group(6)} '
+             f'{num(abs(_b2))}y = {num(_c2)} give '
+             f'x = {num(_x)} and y = {num(_y)}')
+    _nm = re.search(
+            r'normal distribution[^?.]{0,80}?mean\s*'
+            r'(?:of\s+|is\s+|=\s*)?(-?\d+(?:\.\d+)?)'
+            r'[^?.]{0,60}?standard deviation\s*'
+            r'(?:of\s+|is\s+|=\s*)?(\d+(?:\.\d+)?)',
+            text)
+    if _nm:
+        _mean = float(_nm.group(1))
+        _sd = float(_nm.group(2))
+        _scores = []
+        for _sm in re.finditer(
+                r'(?:score|value)\s+(?:of\s+)?'
+                r'(-?\d+(?:\.\d+)?)', text):
+            _v = float(_sm.group(1))
+            if _v not in _scores:
+                _scores.append(_v)
+        if _sd > 0:
+            for _v in _scores:
+                _z = (_v - _mean) / _sd
+                _pct = (0.5 * (1 + _math.erf(
+                    _z / _math.sqrt(2))) * 100)
+                _pin('Normal distribution maths',
+                     f'normal distribution mean '
+                     f'{num(_mean)}, standard deviation '
+                     f'{num(_sd)}: score {num(_v)} has '
+                     f'z-score {num(_z)} and is at '
+                     f'approximately the {num(_pct)}th '
+                     f'percentile')
     seen, uniq = set(), []
     for ln in out:
         if ln not in seen:
