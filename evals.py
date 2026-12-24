@@ -782,6 +782,79 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'calc-228 smoke: {e}'))
     try:
+        import factlines as _f235
+        _c235 = ' '.join(_f235.calc_lines(
+            'a car accelerates uniformly from 5 m/s to '
+            '25 m/s in 8 seconds - acceleration and '
+            'distance? a ball is launched at 20 m/s at '
+            '30 degrees above horizontal, using g = 9.8 '
+            'm/s^2 - maximum height, range and flight '
+            'time? heat 2 kg of water with specific heat '
+            'capacity 4186 j/kg per degree c from 20 '
+            'degrees c to 70 degrees c, and how long '
+            'would a 2000 watt heater take? melt 0.5 kg '
+            'of ice with latent heat 334000 j/kg? how '
+            'many moles are in 58.5 g of sodium chloride '
+            'with molar mass 58.5 g/mol, dissolved in '
+            '500 ml of solution? if 50 ml of a 2 mol/l '
+            'solution is diluted to 250 ml, new '
+            'concentration? pressure of 2 moles of '
+            'ideal gas at 300 k in a volume of 0.05 m^3, '
+            'using r = 8.314?'))
+        _held235 = ' '.join(_f235.calc_lines(
+            'a train accelerates uniformly from 10 m/s '
+            'to 30 m/s in 5 seconds. a ball is launched '
+            'at 30 m/s at 45 degrees above horizontal, '
+            'using g = 9.8 m/s^2. heat 1 kg of water '
+            'with specific heat capacity 4200 j/kg per '
+            'degree c from 10 degrees c to 60 degrees '
+            'c, with a 1000 watt heater. melt 2 kg of '
+            'ice with latent heat 334000 j/kg. 36.5 g '
+            'of hydrogen chloride with molar mass 36.5 '
+            'g/mol, dissolved in 250 ml. 25 ml of a 4 '
+            'mol/l solution is diluted to 500 ml. '
+            'pressure of 1 moles of ideal gas at 273 k '
+            'in a volume of 0.0224 m^3, using r = '
+            '8.314?'))
+        checks.append((
+            all(x in _c235 for x in
+                ('acceleration 2.5 m/s^2',
+                 'distance travelled 120 m',
+                 'maximum height 5.1 m',
+                 'range 35.35 m',
+                 'flight time 2.04 seconds',
+                 'heat energy 418600 joules',
+                 '(418.6 kilojoules)',
+                 'heater takes 209.3 seconds',
+                 'needs energy 167000 joules',
+                 'is 1 mol',
+                 'molarity 2 mol/l',
+                 'new concentration 0.4 mol/l',
+                 'pressure 99768 pascals',
+                 '(99.77 kilopascals)'))
+            and all(x in _held235 for x in
+                ('acceleration 4 m/s^2',
+                 'distance travelled 100 m',
+                 'maximum height 22.96 m',
+                 'range 91.84 m',
+                 'flight time 4.33 seconds',
+                 'heat energy 210000 joules',
+                 'heater takes 210 seconds',
+                 'needs energy 668000 joules',
+                 'molarity 4 mol/l',
+                 'new concentration 0.2 mol/l',
+                 'pressure 101326.88 pascals'))
+            and _f235.calc_lines('hello') == []
+            and _f235.calc_lines(
+                'acceleration of plans, heat of the '
+                'moment, chemistry between people, '
+                'pressure of work, launched a product')
+            == [],
+            'kinematics/projectile/heat/chemistry '
+            'maths in code'))
+    except Exception as e:
+        checks.append((False, f'calc-235 smoke: {e}'))
+    try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
         out=security.sandbox_run("print('sandbox-ok')")

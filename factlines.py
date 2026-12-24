@@ -1964,6 +1964,139 @@ def calc_lines(text):
                  f'volume {num(_vol)} {m.group(4)} gives '
                  f'density {num(_mass / _vol)} '
                  f'{m.group(2)}/{m.group(4)}')
+
+    # Round 235: kinematics/projectile, heat, chemistry.
+    # Owner compound maths was exact in the summary file but
+    # took 232s, landed in evocode/ not ~/ and the reply
+    # claimed the file missing, spawn count unstated.
+    # Fully-stated arithmetic is code work (rounds 134-228):
+    # pin it verified so the model copies it. Traps: uniform
+    # acceleration distance uses average speed (not final),
+    # projectile range uses sin(2*angle) while height/time
+    # use the vertical component only, molarity/dilution
+    # need mL converted to litres, ideal-gas pressure is
+    # nRT/V in pascals.
+    for m in re.finditer(
+            r'accelerates uniformly from '
+            r'(\d+(?:\.\d+)?)\s*m/s to '
+            r'(\d+(?:\.\d+)?)\s*m/s in '
+            r'(\d+(?:\.\d+)?)\s*seconds?', text):
+        _u, _v = float(m.group(1)), float(m.group(2))
+        _t = float(m.group(3))
+        if _t > 0:
+            _pin('Kinematics maths',
+                 f'accelerating uniformly from {num(_u)} '
+                 f'm/s to {num(_v)} m/s in {num(_t)} '
+                 f'seconds gives acceleration '
+                 f'{num((_v - _u) / _t)} m/s^2 and '
+                 f'distance travelled '
+                 f'{num((_u + _v) / 2 * _t)} m')
+    for m in re.finditer(
+            r'launched at (\d+(?:\.\d+)?)\s*m/s at '
+            r'(\d+(?:\.\d+)?)\s*degrees above '
+            r'horizontal[^?.]{0,40}?g\s*=\s*'
+            r'(\d+(?:\.\d+)?)', text):
+        _v = float(m.group(1))
+        _ang = float(m.group(2))
+        _g = float(m.group(3))
+        if _g > 0:
+            _rad = _math.radians(_ang)
+            _vy = _v * _math.sin(_rad)
+            _pin('Projectile maths',
+                 f'launched at {num(_v)} m/s at '
+                 f'{num(_ang)} degrees above horizontal '
+                 f'with g = {num(_g)} m/s^2 gives '
+                 f'maximum height '
+                 f'{num(_vy ** 2 / (2 * _g))} m, range '
+                 f'{num(_v ** 2 * _math.sin(2 * _rad) / _g)} '
+                 f'm and flight time '
+                 f'{num(2 * _vy / _g)} seconds')
+    for m in re.finditer(
+            r'heat (\d+(?:\.\d+)?)\s*kg of [^?.]{0,40}?'
+            r'specific heat capacity '
+            r'(\d+(?:\.\d+)?)\s*j/kg[^?.]{0,40}?from '
+            r'(\d+(?:\.\d+)?)\s*degrees c to '
+            r'(\d+(?:\.\d+)?)\s*degrees c', text):
+        _mass = float(m.group(1))
+        _c = float(m.group(2))
+        _t1, _t2 = float(m.group(3)), float(m.group(4))
+        _q = _mass * _c * (_t2 - _t1)
+        _seg = (f'heating {num(_mass)} kg with specific '
+                f'heat capacity {num(_c)} j/kg per degree '
+                f'c from {num(_t1)} degrees c to '
+                f'{num(_t2)} degrees c needs heat energy '
+                f'{num(_q)} joules '
+                f'({num(_q / 1000)} kilojoules)')
+        _heat = re.search(
+            r'(\d+(?:\.\d+)?)\s*watt heater', text)
+        if _heat and float(_heat.group(1)) > 0:
+            _seg += (f', and a {num(_heat.group(1))} watt '
+                     f'heater takes '
+                     f'{num(_q / float(_heat.group(1)))} '
+                     f'seconds to supply it')
+        _pin('Heat maths', _seg)
+    for m in re.finditer(
+            r'melt (\d+(?:\.\d+)?)\s*kg of [^?.]{0,40}?'
+            r'latent heat (\d+(?:\.\d+)?)\s*j/kg', text):
+        _mass, _lat = float(m.group(1)), float(m.group(2))
+        _pin('Heat maths',
+             f'melting {num(_mass)} kg with latent heat '
+             f'{num(_lat)} j/kg needs energy '
+             f'{num(_mass * _lat)} joules '
+             f'({num(_mass * _lat / 1000)} kilojoules)')
+    for m in re.finditer(
+            r'(\d+(?:\.\d+)?)\s*g of [^?.]{0,40}?molar '
+            r'mass (\d+(?:\.\d+)?)\s*g/mol', text):
+        _grams, _mm = float(m.group(1)), float(m.group(2))
+        if _mm > 0:
+            _moles = _grams / _mm
+            _seg = (f'{num(_grams)} g with molar mass '
+                    f'{num(_mm)} g/mol is {num(_moles)} mol')
+            _diss = re.search(
+                r'dissolved in (\d+(?:\.\d+)?)\s*'
+                r'(ml|litres?|l)\b', text)
+            if _diss:
+                _vol = float(_diss.group(1))
+                _litres = (_vol / 1000
+                           if _diss.group(2) == 'ml'
+                           else _vol)
+                if _litres > 0:
+                    _seg += (f', dissolved in '
+                             f'{num(_vol)} {_diss.group(2)} '
+                             f'gives molarity '
+                             f'{num(_moles / _litres)} mol/l')
+            _pin('Chemistry maths', _seg)
+    for m in re.finditer(
+            r'(\d+(?:\.\d+)?)\s*ml of a '
+            r'(\d+(?:\.\d+)?)\s*mol/l solution is '
+            r'diluted to (\d+(?:\.\d+)?)\s*ml', text):
+        _v1 = float(m.group(1))
+        _c1 = float(m.group(2))
+        _v2 = float(m.group(3))
+        if _v2 > 0:
+            _pin('Chemistry maths',
+                 f'{num(_v1)} ml of a {num(_c1)} mol/l '
+                 f'solution diluted to {num(_v2)} ml '
+                 f'gives new concentration '
+                 f'{num(_c1 * _v1 / _v2)} mol/l')
+    for m in re.finditer(
+            r'pressure of (\d+(?:\.\d+)?)\s*moles? of '
+            r'ideal gas at (\d+(?:\.\d+)?)\s*k in a '
+            r'volume of (\d+(?:\.\d+)?)\s*m\^3'
+            r'[^?.]{0,40}?r\s*=\s*(\d+(?:\.\d+)?)',
+            text):
+        _n = float(m.group(1))
+        _temp = float(m.group(2))
+        _vol = float(m.group(3))
+        _r = float(m.group(4))
+        if _vol > 0:
+            _p = _n * _r * _temp / _vol
+            _pin('Ideal gas maths',
+                 f'{num(_n)} moles of ideal gas at '
+                 f'{num(_temp)} k in a volume of '
+                 f'{num(_vol)} m^3 with r = {_r:g} '
+                 f'gives pressure {num(_p)} pascals '
+                 f'({num(_p / 1000)} kilopascals)')
     seen, uniq = set(), []
     for ln in out:
         if ln not in seen:
