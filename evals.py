@@ -956,6 +956,46 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'calc-249 smoke: {e}'))
     try:
+        import factlines as _f256
+        _c256 = ' '.join(_f256.compound_ship_lines(
+            'do all 4 parts yourself in order. 1) calculate '
+            'hypot(9, 12) * 3. 2) calculate gcd(84, 126). '
+            '3) calculate log2(512). 4) check online whether '
+            'nz banned petrol garden shredders, then write '
+            'all four answers to ~/summary256.txt, read it '
+            'back to verify, and reply plus how many task '
+            'agents you spawned.'))
+        _held256 = ' '.join(_f256.compound_ship_lines(
+            '1) total the invoice. 2) check online whether '
+            'the council approved the new pool. 3) write the '
+            'answers to ~/notes/pool-check.md, read it back, '
+            'and reply in order.'))
+        _fake256 = ' '.join(_f256.compound_ship_lines(
+            '1) a. 2) b. 3) check online whether nz banned '
+            'petrol garden shredders, then write answers to '
+            '~/summary256.txt, read it back, reply plus task '
+            'agents spawned.',
+            _search=lambda q: 'Shop shredders NZ example'))
+        checks.append((
+            'exactly one web_search' in _c256
+            and 'do NOT web_search' in _fake256
+            and 'Shop shredders NZ' in _fake256
+            and 'not verified' in _c256
+            and 'never not banned' in _c256
+            and '~/summary256.txt once' in _c256
+            and 'Task Agents spawned: 0' in _c256
+            and '~/notes/pool-check.md once' in _held256
+            and 'exactly one web_search' in _held256
+            and _f256.compound_ship_lines('hello') == []
+            and _f256.compound_ship_lines(
+                'check online whether nz banned x') == []
+            and _f256.compound_ship_lines(
+                '1) a. 2) b. 3) write it to ~/x.txt, '
+                'read it back') == [],
+            'compound ship plan bounds search/reply in code'))
+    except Exception as e:
+        checks.append((False, f'ship-256 smoke: {e}'))
+    try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
         out=security.sandbox_run("print('sandbox-ok')")
