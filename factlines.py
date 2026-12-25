@@ -5473,7 +5473,13 @@ def generic_calc_lines(text):
     # ending '?') is the same ask; the AST walker still
     # rejects names/dates, and an operator is still
     # required below, so plain numbers never compute.
-    _starts = (r'(?:\d|\(|sqrt|sin|cos|tan|log|ln|exp|'
+    # Round 340: a leading minus ('-7*6+50 = ?') and
+    # percent-of ('15% of 240 = ?') computed nothing, so
+    # no exact draft fired and the model did the maths
+    # itself (correct, but 30s). Both are fully stated
+    # expressions; percent-of rewrites to (n/100)* below,
+    # plain modulo ('17%5') is untouched.
+    _starts = (r'(?:-?\d|\(|sqrt|sin|cos|tan|log|ln|exp|'
                r'abs|factorial|hypot|gcd|min|max|floor|'
                r'ceil|round)')
     _matches = list(re.finditer(
@@ -5499,13 +5505,18 @@ def generic_calc_lines(text):
         expr = m.group(1).strip().rstrip('.,').lower()
         if (not expr or len(expr) > 120 or expr in seen
                 or not re.search(r'\d', expr)
-                or not re.search(r'[+\-*/^%]|\(', expr)
-                or re.fullmatch(r'\d{4}-\d{2}-\d{2}', expr)):
+                or not re.search(r'[+\-*/^%]|\(',
+                                 expr.lstrip('-+'))
+                or re.fullmatch(r'-?\d{4}-\d{2}-\d{2}',
+                                expr)):
             continue
         seen.add(expr)
         try:
+            _parse340 = re.sub(
+                r'(\d+(?:\.\d+)?)%\s+of\s+',
+                r'(\1/100)*', expr)
             value = _eval(ast.parse(
-                re.sub(r'(?<=\d),(?=\d)', '', expr)
+                re.sub(r'(?<=\d),(?=\d)', '', _parse340)
                 .replace('^', '**'), mode='eval'))
         except Exception:
             continue
@@ -5686,8 +5697,33 @@ def compound_ship_lines(text, _search=None, _computed=None):
                  and not any(w.startswith(st)
                              for st in _stems)]
         _need = min(2, len(_subj))
+        # Round 340: a Zurich vote to ban petrol leaf
+        # vacuums matched subject+verb for a claim scoped
+        # 'in New Zealand', killing the exact draft; the
+        # model then shipped 32 for -7*6+50. A place scope
+        # in the claim must appear in the result line
+        # (zealand also matches nz / .nz) for the line to
+        # state this claim, not some other place's.
+        _scm = re.search(r'\bin\s+([a-z ]+)$', query)
+        _scope = ([w for w in re.findall(
+            r'[a-z]+', _scm.group(1))
+            if w not in ('the', 'a', 'an')] if _scm else [])
+        def _scoped340(ln):
+            if not _scope:
+                return True
+            # A .nz news domain reporting another place
+            # (NZ Herald on Zurich) is not scope evidence;
+            # URLs never count toward scope.
+            low = re.sub(r'https?://\S+', ' ', ln.lower())
+            if 'zealand' in _scope and (
+                    'zealand' in low
+                    or re.search(r'\bnz\b|\.nz\b', low)):
+                return True
+            return any(w in low for w in _scope
+                       if len(w) > 2)
         _hits = [ln for ln in _lines if _stems and any(
             st in ln.lower() for st in _stems)
+            and _scoped340(ln)
             and sum(1 for w in _subj
                     if w.rstrip('s') in ln.lower()) >= _need]
         if _hits:

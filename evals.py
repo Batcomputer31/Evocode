@@ -1358,6 +1358,59 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'calc-312 smoke: {e}'))
     try:
+        import factlines as _f340
+        _q340 = ('1) -7*6+50 = ? 2) 15% of 240 = ? '
+                 '3) 2.5*4+3 = ? 4) Check online whether '
+                 'petrol leaf vacuums are banned in New '
+                 'Zealand, then write all four answers in '
+                 'order to ~/summary340.txt and read it '
+                 'back.')
+        _calc340 = _f340.generic_calc_lines(_q340)
+        _f340._SHIP_SEARCH_CACHE.clear()
+        _ship340 = ' '.join(_f340.compound_ship_lines(
+            _q340.lower(),
+            _search=lambda q: 'leaf vacuums for sale',
+            _computed=_calc340))
+        _held340 = _f340.generic_calc_lines(
+            '1) -9*4+40 = ? 2) 20% of 150 = ? '
+            '3) 17%5 = ?')
+        _guard340 = _f340.generic_calc_lines(
+            '1) -2026-12-26 = ? 2) -42 = ?')
+        _f340._SHIP_SEARCH_CACHE.clear()
+        _zurich340 = ' '.join(_f340.compound_ship_lines(
+            _q340.lower(),
+            _search=lambda q: (
+                'Zurich residents vote to ban petrol '
+                'leaf vacuums'),
+            _computed=_calc340))
+        _f340._SHIP_SEARCH_CACHE.clear()
+        _nz340 = ' '.join(_f340.compound_ship_lines(
+            _q340.lower(),
+            _search=lambda q: (
+                'New Zealand bans petrol leaf vacuums'),
+            _computed=_calc340))
+        checks.append((
+            len(_calc340) == 3
+            and '= 8.' in _calc340[0]
+            and '= 36.' in _calc340[1]
+            and '= 13.' in _calc340[2]
+            and 'content exactly:\n1) 8\n2) 36\n'
+                '3) 13\n4) No evidence found, '
+                'not verified' in _ship340
+            and len(_held340) == 3
+            and '= 4.' in _held340[0]
+            and '= 30.' in _held340[1]
+            and '= 2.' in _held340[2]
+            and _guard340 == []
+            and 'content exactly:\n1) 8' in _zurich340
+            and 'content exactly:' not in _nz340
+            and 'New Zealand bans' in _nz340,
+            'calc-340 leading minus + percent-of compute, '
+            'exact draft fires, modulo/date/plain guards, '
+            'place-scoped evidence'))
+    except Exception as e:
+        checks.append((False, f'calc-340 smoke: {e}'))
+    try:
         import brain as _b319
         _ctx319 = {'role': 'user', 'content':
                    '[EVO context \u2014 resume state]\n'
