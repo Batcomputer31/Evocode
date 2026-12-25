@@ -1426,6 +1426,70 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'ship-326 smoke: {e}'))
     try:
+        import brain as _b333
+        _ask333 = '1) 19*7-31 = ? write ~/summary333.txt'
+        _pay333 = [
+            {'role': 'system', 'content': 'lean333'},
+            {'role': 'user', 'content': 'old ask ' + 'x' * 5000},
+            {'role': 'assistant', 'content': 'old reply ' + 'y' * 5000},
+            {'role': 'user', 'content':
+             '[EVO context — resume state]\nShip plan '
+             'OVERRIDE: write_file /home/x/summary333.txt'},
+            {'role': 'user', 'content': _ask333},
+            {'role': 'assistant', 'content': '',
+             'tool_calls': [{'id': 'c1'}]},
+            {'role': 'tool', 'tool_call_id': 'c1',
+             'content': 'read back exact'}]
+        _trim333 = _b333._ship_payload333(_pay333, _ask333)
+        _blob333 = ' '.join(str(m.get('content') or '')
+                            for m in _trim333)
+        checks.append((
+            len(_trim333) == 5
+            and 'old ask' not in _blob333
+            and 'old reply' not in _blob333
+            and 'lean333' in _blob333
+            and 'Ship plan OVERRIDE' in _blob333
+            and _ask333 in _blob333
+            and 'read back exact' in _blob333
+            and _b333._ship_payload333(
+                _pay333, 'not the ask') == _pay333
+            and _b333._ship_payload333(
+                [{'role': 'user', 'content': _ask333}],
+                _ask333) == [{'role': 'user',
+                              'content': _ask333}],
+            'ship-333 payload drops prior history, keeps '
+            'system/plan/ask/tool proof, guards hold'))
+        _pin333 = _b333._ship_final333(
+            'Ship plan OVERRIDE: write_file x then '
+            'read_file x. After the read-back your next '
+            'message is the final reply, exactly:\n'
+            '1) 102\n2) 31\nTask Agents spawned: 0\n'
+            'Nothing else, no more tool calls.')
+        checks.append((
+            _pin333 == '1) 102\n2) 31\n'
+            'Task Agents spawned: 0'
+            and _b333._ship_final333('no plan') == '',
+            'ship-333 pinned final reply extracted for '
+            'markup/empty retry, guard holds'))
+        _ctx333 = ('final reply, exactly:\n1) 102\n'
+                   'Task Agents spawned: 0\nNothing else')
+        checks.append((
+            _b333._ship_strip333(
+                '1) 102\nTask Agents spawned: 0'
+                '<tool_call><function=web_search>'
+                '</function></tool_call>', _ctx333)
+            == '1) 102\nTask Agents spawned: 0'
+            and _b333._ship_strip333(
+                '1) 102\nTask Agents spawned: 0 and more',
+                _ctx333) == ''
+            and _b333._ship_strip333(
+                'wrong<tool_call>x</tool_call>',
+                _ctx333) == '',
+            'ship-333 exact reply plus markup tail '
+            'strips, prose/wrong guards hold'))
+    except Exception as e:
+        checks.append((False, f'ship-333 smoke: {e}'))
+    try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
         out=security.sandbox_run("print('sandbox-ok')")

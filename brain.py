@@ -366,6 +366,79 @@ def _ship_lean326(ctx):
     return system, block
 
 
+def _ship_payload333(payload, prompt):
+    """Round 333: round 326 made the ship-turn system lean,
+    but a long API chat history still rode along in every
+    payload round (flag left open), so the model
+    reprocessed old turns to copy a code-composed draft.
+    The draft already holds every answer for this turn;
+    prior history cannot change it. Keep only system, the
+    ship-plan context message and this turn onward (ask,
+    tool calls/results, gate retries). Stored messages are
+    untouched and the model still generates the reply
+    (round 117). No ship context or ask not found: payload
+    returned unchanged."""
+    try:
+        msgs = list(payload or [])
+        ctx_i = [i for i, m in enumerate(msgs)
+                 if str(m.get('content') or '').startswith(
+                     '[EVO context')
+                 and ('Ship plan OVERRIDE' in str(
+                     m.get('content') or '')
+                      or 'Compound ship plan OVERRIDE' in str(
+                     m.get('content') or ''))]
+        ask_i = [i for i, m in enumerate(msgs)
+                 if m.get('role') == 'user'
+                 and str(m.get('content') or '') == str(prompt)]
+        if not ctx_i or not ask_i:
+            return payload
+        head = [m for m in msgs[:ask_i[-1]]
+                if m.get('role') == 'system']
+        return (head + [msgs[ctx_i[-1]]]
+                + [m for j, m in enumerate(msgs)
+                   if j >= ask_i[-1] and j != ctx_i[-1]])
+    except Exception:
+        return payload
+
+
+def _ship_final333(ctx):
+    """Round 333: a ship turn whose file landed exact still
+    shipped the generic could-not-verify fallback when the
+    no-tools final round emitted tool markup twice. The
+    pinned final reply is already in the ship plan; hand
+    those exact lines back as the retry instruction so the
+    model generates them (round 117), instead of a generic
+    answer-every-part retry that invites markup again.
+    Returns the pinned reply or '' when not extractable."""
+    m = re.search(
+        r'final reply, exactly:\n(.+?)\nNothing else',
+        str(ctx or ''), re.S)
+    return m.group(1).strip() if m else ''
+
+
+def _ship_strip333(text, ctx):
+    """Round 333: live ship final was the exact pinned
+    reply with a web_search tool_call markup block appended
+    after it; the markup gate retried twice, got the same,
+    then shipped the generic could-not-verify fallback and
+    discarded an exact reply with the file already read
+    back. When the model-generated text starts with the
+    pinned reply and everything after it is tool markup
+    only, strip the markup tail (reply cleaning, model
+    still generated the reply). Any other tail: ''."""
+    pinned = _ship_final333(ctx)
+    body = str(text or '').strip()
+    if not pinned or not body.startswith(pinned):
+        return ''
+    tail = body[len(pinned):].strip()
+    if not tail:
+        return pinned
+    if tail.startswith('<tool_call>') and re.fullmatch(
+            r'(<tool_call>.*?</tool_call>\s*)+', tail, re.S):
+        return pinned
+    return ''
+
+
 def _routed_tools(messages, guest=False):
     """Send only core + task-relevant tool schemas. Every registered
     schema each round would cost several times the routed core set;
@@ -3334,6 +3407,37 @@ class Agent(MemoryMixin, SpawnMixin):
                            or (_terms77 and not any(
                                t in str(result).lower()
                                for t in _terms77)))
+                # Round 151: OCR search returned old/overseas
+                # junk with query words present, so weak check
+                # passed and no Evo Browser fallback ran.
+                # Round 206: roast-chicken search returned
+                # salmon/lamb/pork junk with query words
+                # present, weak check passed, no browser
+                # fallback, reply honestly unverified.
+                _food206 = re.search(
+                    r'\b(chicken|pork|lamb|beef|turkey|fish|'
+                    r'salmon)\b', args['query'], re.I)
+                if _food206 and re.search(
+                        r'temperature|oven|roast|cook|recipe',
+                        args['query'], re.I):
+                    _blocks206 = re.findall(
+                        r'^\d+\. .*?(?=^\d+\. |\Z)',
+                        str(result), re.M | re.S)
+                    _good206 = [b for b in _blocks206
+                                if _food206.group(1).lower()
+                                in b.lower() and re.search(
+                                    r'temperature|oven|roast',
+                                    b, re.I)]
+                    if len(_good206) < 2:
+                        _weak77 = True
+                if re.search(r'\b(ocr|cpi)\b', args['query'], re.I):
+                    _res151 = str(result).lower()
+                    if not re.search(
+                            r'stats\.govt\.nz|rbnz\.govt\.nz|'
+                            r'rnz\.co\.nz|1news\.co\.nz|'
+                            r'reuters\.com|interest\.co\.nz',
+                            _res151):
+                        _weak77 = True
             if name == 'web_search' and _weak77:
                 _brows, _bnotes = self._browser_search_rows(
                     args['query'])
@@ -4730,6 +4834,16 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             + str(prompt)[:500]})
                 payload, est, capacity = self._payload(system, plain=_plain)
                 payload = self._with_context(payload, _ctx)
+                if _ship319:
+                    # Round 333: drop prior chat history
+                    # from ship payloads (see
+                    # _ship_payload333); est follows the
+                    # trimmed payload so a long history
+                    # cannot trigger a handoff either.
+                    payload = _ship_payload333(payload, prompt)
+                    est = min(est, 500 + sum(
+                        len(str(m.get('content') or ''))
+                        for m in payload) // 4)
                 if len(self.messages) < start:
                     start = 0  # history was compacted in place
                 try:
@@ -4745,6 +4859,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         return
                     payload, est, capacity = self._payload(system, budget_scale=0.8, plain=_plain)
                     payload = self._with_context(payload, _ctx)
+                    if _ship319:
+                        payload = _ship_payload333(
+                            payload, prompt)  # round 333
                 self.emit('status', 'Thinking locally…')
                 _ctx_tries = 0
                 for attempt in range(12):
@@ -4779,6 +4896,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             payload, est, capacity = self._payload(
                                 system, budget_scale=_scale)
                             payload = self._with_context(payload, _ctx)
+                            if _ship319:
+                                payload = _ship_payload333(
+                                    payload, prompt)  # round 333
                             continue
                         if not isinstance(e, OSError) or attempt >= 3:
                             raise
@@ -4793,6 +4913,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     self.emit('notice', f'Model returned an empty response; retrying ({empty_tries}/2) with trimmed context…')
                     smaller, _, _ = self._payload(system, budget_scale=0.75 if empty_tries == 1 else 0.55)
                     smaller = self._with_context(smaller, _ctx)
+                    if _ship319:
+                        smaller = _ship_payload333(
+                            smaller, prompt)  # round 333
                     message = self.chat(smaller + [{'role': 'user', 'content': 'Your last response was empty. Continue from the tool results already provided. Give a useful answer or call the next needed tool; do not repeat completed actions.'}])
                 if not message.get('content') and not message.get('tool_calls'):
                     evidence = [m['content'] for m in self.messages[start:] if m['role'] == 'tool']
@@ -4812,8 +4935,36 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     # research reply: send the model back to read sources
                     # and finish. Bounded so it cannot loop forever.
                     _text = str(message.get('content') or '').strip()
+                    if _ship319 and '<tool_call>' in _text:
+                        # Round 333: exact pinned reply plus
+                        # markup tail ships cleaned, never
+                        # the generic fallback (see
+                        # _ship_strip333).
+                        _clean333 = _ship_strip333(_text, _ctx)
+                        if _clean333:
+                            _text = _clean333
+                            message = {**message,
+                                       'content': _clean333}
+                            self.messages[-1] = message
+                    if (_ship319 and _ship_wrote319
+                            and _force_final
+                            and _text
+                            and _text == _ship_final333(_ctx)):
+                        # Round 333: exact pinned reply after
+                        # write+read-back is proof-complete;
+                        # downstream gates (no-tool, missing
+                        # part) looped it through six model
+                        # rounds and shipped the generic
+                        # could-not-verify fallback instead.
+                        # Ship the model-generated exact reply
+                        # now; gates exist for unproven work.
+                        message = {**message, 'content': _text}
+                        self.messages[-1] = message
+                        self.emit('final', _text)
+                        return
                     if _force_final and ('<tool_call>' in _text
-                                         or not _text) and _force_retries128 < 1:
+                                         or not _text) and _force_retries128 < (
+                            2 if _ship319 else 1):
                         # Round 128: model emitted tool markup
                         # instead of a final. One clean retry
                         # answering every part beats a source
@@ -4821,8 +4972,13 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         _force_retries128 += 1
                         if self.messages and self.messages[-1] is message:
                             self.messages.pop()
-                        self.messages.append({'role': 'user',
-                            'content':
+                        _pinned333 = (_ship_final333(_ctx)
+                                      if _ship319 else '')
+                        _retry333 = (
+                            'Do not call tools and do not emit '
+                            'tool markup. Your final reply is '
+                            'exactly these lines, nothing else:\n'
+                            + _pinned333 if _pinned333 else
                             'Do not call tools and do not emit '
                             'tool markup. Answer now in one '
                             'complete natural reply, every part '
@@ -4831,7 +4987,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             'gathered and the guest profile '
                             'facts. Any part without proof: '
                             'say unverified plainly. Latest '
-                            'request: ' + str(prompt)[:500]})
+                            'request: ' + str(prompt)[:500])
+                        self.messages.append({'role': 'user',
+                            'content': _retry333})
                         continue
                     if _force_final and ('<tool_call>' in _text
                                          or not _text):
