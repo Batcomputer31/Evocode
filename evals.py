@@ -1269,6 +1269,58 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'ship-291 smoke: {e}'))
     try:
+        import factlines as _f298
+        def _boom298(q):
+            raise AssertionError('searched a no-online ask')
+        _q298 = ('Do all 4 parts yourself in order, do not '
+                 'spawn a Task Agent per part. '
+                 '1) Calculate (18 + 6) * 3 - 10. '
+                 '2) Calculate 180 / (5 + 1) + 4. '
+                 '3) Calculate sqrt(121) + (5 - 2)^2. '
+                 '4) Write all three answers in order to '
+                 '~/summary298.txt, read it back to '
+                 'verify, and reply with all three '
+                 'answers in order plus how many Task '
+                 'Agents you spawned.')
+        _draft298 = ' '.join(_f298.compound_ship_lines(
+            _q298.lower(), _search=_boom298,
+            _computed=_f298.generic_calc_lines(_q298)))
+        _held298 = ('1) Calculate (9 + 3) * 4 - 7. '
+                    '2) Calculate 96 / (2 + 2) + 5. '
+                    '3) Calculate sqrt(81) + (3 - 1)^2. '
+                    'Write all three answers in order to '
+                    '~/summary298.txt, read it back to '
+                    'verify, and reply with all three '
+                    'answers plus how many Task Agents '
+                    'you spawned.')
+        _hdraft298 = ' '.join(_f298.compound_ship_lines(
+            _held298.lower(), _search=_boom298,
+            _computed=_f298.generic_calc_lines(_held298)))
+        _guard298 = _f298.compound_ship_lines(
+            _q298.lower().replace(
+                'write all three',
+                'explain the method, then write all '
+                'three'),
+            _search=_boom298,
+            _computed=_f298.generic_calc_lines(_q298))
+        _host298 = _f298.host_fact_lines(_q298.lower())
+        checks.append((
+            'content exactly:\n1) 62\n2) 34\n3) 20'
+                in _draft298
+            and 'final reply, exactly:\n1) 62\n'
+                '2) 34\n3) 20\n'
+                'Task Agents spawned: 0' in _draft298
+            and 'content exactly:\n1) 41\n2) 29\n'
+                '3) 13' in _hdraft298
+            and _guard298 == []
+            and len(_host298) == 1
+            and 'content exactly:' in _host298[0]
+            and '= 62' not in _host298[0],
+            'ship-298 no-online exact draft, held-out, '
+            'explain guard, ship plan alone'))
+    except Exception as e:
+        checks.append((False, f'ship-298 smoke: {e}'))
+    try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
         out=security.sandbox_run("print('sandbox-ok')")
@@ -2317,6 +2369,26 @@ def gate_offline():
                        'natural flow: no saved/prompt answers, model generates (round 117)'))
     except Exception as _e117:
         checks.append((False, f'natural flow smoke: {_e117}'))
+    try:
+        # Round 305: brain.py was truncated at exactly
+        # 491520 bytes by a capped write and the CLI was
+        # dead for a full round while services stayed up
+        # on prior in-memory code. Every module must
+        # compile, named in the failure, so a truncated
+        # file fails the gate loudly instead of silently.
+        _bad305 = []
+        for _f305 in sorted(BASE.glob('*.py')):
+            try:
+                compile(_f305.read_text(encoding='utf-8'),
+                        _f305.name, 'exec')
+            except SyntaxError:
+                _bad305.append(_f305.name)
+        checks.append((not _bad305,
+                       'round305: every module compiles'
+                       + ('' if not _bad305 else
+                          ' BAD: ' + ','.join(_bad305))))
+    except Exception as _e305:
+        checks.append((False, f'round305 compile: {_e305}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

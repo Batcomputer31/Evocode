@@ -5549,9 +5549,9 @@ def compound_ship_lines(text, _search=None, _computed=None):
             _part_at[int(_m.group(1))] = _m.start()
     if len(parts) < 3:
         return []
-    if not re.search(r'check online|search online|'
-                     r'look (?:it )?up online|web_search', t):
-        return []
+    _online = bool(re.search(
+        r'check online|search online|'
+        r'look (?:it )?up online|web_search', t))
     m = re.search(r'write\b[^.]*?\bto\s+(~/[\w./-]+|'
                   r'[\w./-]+\.\w+)', t)
     if not m or 'read it back' not in t:
@@ -5559,6 +5559,56 @@ def compound_ship_lines(text, _search=None, _computed=None):
     path = m.group(1)
     spawn = (' plus Task Agents spawned: 0 if you spawned '
              'none' if 'task agent' in t else '')
+    if not _online:
+        # Round 298: the exact-draft ship plan only fired
+        # when an online check was present, so a plain
+        # computed compound plus write/read-back got no
+        # plan at all - live baseline was exact, spawned
+        # 0, file correct, but took 90s of model rounds
+        # for three trivial sums. Same generic bound
+        # without the search: when code holds one value
+        # per answer part (write as the last numbered
+        # part, or unnumbered after them), pre-compose
+        # file and final reply. Any ask code cannot
+        # answer (explain, compare, send, delete...)
+        # keeps the normal route - a draft must never
+        # silently drop a part.
+        if not _computed or re.search(
+                r'\b(explain|describe|compare|discuss|'
+                r'essay|poem|story|email|send|delete|'
+                r'search|check)\b', t):
+            return []
+        _nums = sorted(int(x) for x in parts)
+        _vals = []
+        for _ln in _computed:
+            _vm = re.search(r'=\s*([^=]+?)\.\s*$', _ln)
+            _vals.append(_vm.group(1).strip() if _vm else '')
+        _last = t[_part_at.get(_nums[-1], 0):]
+        if (_nums != list(range(1, len(_nums) + 1))
+                or not all(_vals)
+                or 'write' not in _last
+                or len(_vals) not in (len(_nums),
+                                      len(_nums) - 1)):
+            return []
+        _draft = '\n'.join(
+            f'{i + 1}) {v}' for i, v in enumerate(_vals))
+        _reply = _draft + (
+            '\nTask Agents spawned: 0'
+            if 'task agent' in t else '')
+        return [
+            'Ship plan OVERRIDE (every part already '
+            'computed in code; no recompute, no '
+            'web_search, no read_webpage, no run_python, '
+            'no Task Agent): FIRST response is exactly '
+            'two tool calls in the same tool round, real '
+            'calls through the tool interface (tool name '
+            f'as text runs nothing): write_file {path} '
+            'with content exactly:\n' + _draft
+            + f'\nthen read_file {path}. No text '
+            'before the tool calls. After the read-back '
+            'your next message is the final reply, '
+            'exactly:\n' + _reply
+            + '\nNothing else, no more tool calls.']
     # Code does the one search itself (owner-only caller,
     # cached per query) and pins the evidence, so the model
     # spends no round searching or opening pages chasing a
