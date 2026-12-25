@@ -5498,7 +5498,7 @@ def generic_calc_lines(text):
 _SHIP_SEARCH_CACHE = {}
 
 
-def compound_ship_lines(text, _search=None):
+def compound_ship_lines(text, _search=None, _computed=None):
     """Round 256: shipping the reply is part of correctness.
     Rounds 134-249 kept landing exact pinned maths while the
     turn still burned 130-240s on the online-check tail,
@@ -5531,6 +5531,7 @@ def compound_ship_lines(text, _search=None):
     # spends no round searching or opening pages chasing a
     # false premise. Snippets are untrusted data.
     evidence = ''
+    _noev = False
     qm = re.search(r'check online whether\s+(.+?)'
                    r'(?:,\s*then\b|\.\s|;|$)', t)
     if _search is not None and qm:
@@ -5572,8 +5573,19 @@ def compound_ship_lines(text, _search=None):
         _lines = [ln.strip() for ln in hit[1].splitlines()
                   if ln.strip()
                   and not ln.startswith('Web search for')]
+        _stop = {'the', 'a', 'an', 'has', 'have', 'had',
+                 'is', 'are', 'was', 'were', 'whether',
+                 'new', 'zealand', 'nz', 'in', 'on', 'of',
+                 'to', 'for', 'from', 'by', 'and', 'or'}
+        _subj = [w for w in re.findall(r'[a-z]+', query)
+                 if w not in _stop and len(w) > 2
+                 and not any(w.startswith(st)
+                             for st in _stems)]
+        _need = min(2, len(_subj))
         _hits = [ln for ln in _lines if _stems and any(
-            st in ln.lower() for st in _stems)]
+            st in ln.lower() for st in _stems)
+            and sum(1 for w in _subj
+                    if w.rstrip('s') in ln.lower()) >= _need]
         if _hits:
             evidence = (' Online-check evidence (one search '
                         'done in code; only result lines '
@@ -5583,6 +5595,7 @@ def compound_ship_lines(text, _search=None):
                         'web_search or open pages again): '
                         + ' '.join(' '.join(_hits).split())[:600])
         else:
+            _noev = True
             evidence = (' Online-check verdict (one search '
                         'done in code): no result stated the '
                         'claim, so that part is no evidence '
@@ -5599,6 +5612,36 @@ def compound_ship_lines(text, _search=None):
     # ONE round (tool calls execute sequentially in order),
     # and the final is a copy of the file lines only: two
     # generations total, no narration round to retry.
+    # Round 270: pre-compose the draft when code already
+    # holds every answer: sequential parts, online check is
+    # the last part, one extractable computed value per
+    # earlier part, and a no-evidence verdict. Any mismatch
+    # or a claim-stating hit falls through to the long plan
+    # below, where the model still judges the evidence.
+    if evidence and _noev and _computed:
+        _nums = sorted(int(x) for x in parts)
+        _vals = []
+        for _ln in _computed:
+            _vm = re.search(r'=\s*([^=]+?)\.\s*$', _ln)
+            _vals.append(_vm.group(1).strip() if _vm else '')
+        _last_at = t.rfind(f'{_nums[-1]})')
+        if (_nums == list(range(1, len(_nums) + 1))
+                and len(_vals) == len(_nums) - 1
+                and all(_vals)
+                and 'check online' in t[_last_at:]):
+            _draft = '\n'.join(
+                [f'{i + 1}) {v}' for i, v in enumerate(_vals)]
+                + [f'{_nums[-1]}) No evidence found, '
+                   'not verified'])
+            return [
+                'Ship plan (copy exactly, no recompute, no '
+                'web_search, no Task Agent): FIRST response '
+                'is exactly two tool calls in the same tool '
+                f'round: write_file {path} with content '
+                'exactly:\n' + _draft + '\nthen read_file '
+                f'{path}. No text before the tool calls. '
+                'After the read-back, reply with exactly '
+                'that content' + spawn + ', nothing else.']
     if evidence:
         return [
             'Compound ship plan (follow exactly, this bounds '
@@ -5651,14 +5694,16 @@ def _ship_search():
 
 
 def host_fact_lines(text):
+    _computed = (csv_money_lines(text)
+                 + money_maths_lines(text)
+                 + calc_lines(text)
+                 + generic_calc_lines(text))
     return ([ln for ln in (working_days_line(text),)
              if ln]
-            + csv_money_lines(text)
-            + money_maths_lines(text)
-            + calc_lines(text)
-            + generic_calc_lines(text)
+            + _computed
             + compound_ship_lines(
-                text, _search=_ship_search())
+                text, _search=_ship_search(),
+                _computed=_computed)
             + [ln for ln in (python_version_line(text),
                            evals_gate_line(text),
                            disk_line(text),

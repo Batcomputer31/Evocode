@@ -1066,6 +1066,50 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'verdict-263 smoke: {e}'))
     try:
+        import factlines as _f270
+        _q270 = ('1) calculate hypot(5, 12). '
+                 '2) calculate factorial(5) / 10. '
+                 '3) calculate sqrt(81) + 1. '
+                 '4) check online whether nz has banned '
+                 'petrol post rammers, then write the '
+                 'answers to ~/summary270.txt, read it '
+                 'back, and reply plus how many task '
+                 'agents you spawned.')
+        _comp270 = _f270.generic_calc_lines(_q270)
+        _f270._SHIP_SEARCH_CACHE.clear()
+        _draft270 = ' '.join(_f270.compound_ship_lines(
+            _q270, _search=lambda q: 'rammers for sale, '
+            'buy now', _computed=_comp270))
+        _f270._SHIP_SEARCH_CACHE.clear()
+        _short270 = ' '.join(_f270.compound_ship_lines(
+            _q270, _search=lambda q: 'rammers for sale',
+            _computed=_comp270[:2]))
+        _f270._SHIP_SEARCH_CACHE.clear()
+        _hit270 = ' '.join(_f270.compound_ship_lines(
+            _q270, _search=lambda q: 'Petrol post rammers '
+            'are banned from 1 January.',
+            _computed=_comp270))
+        _f270._SHIP_SEARCH_CACHE.clear()
+        _irr270 = ' '.join(_f270.compound_ship_lines(
+            _q270, _search=lambda q: 'Other country banned '
+            'petrol cars in January.', _computed=_comp270))
+        checks.append((
+            'content exactly:\n1) 13\n2) 12\n3) 10\n'
+            '4) No evidence found, not verified' in _irr270
+            and 'content exactly:\n1) 13\n2) 12\n3) 10\n'
+            '4) No evidence found, not verified'
+            in _draft270
+            and 'two tool calls in the same tool round'
+            in _draft270
+            and 'Task Agents spawned: 0' in _draft270
+            and len(_draft270) < 700
+            and 'content exactly' not in _short270
+            and 'content exactly' not in _hit270
+            and 'are banned from' in _hit270,
+            'ship-270 code pre-composes exact draft'))
+    except Exception as e:
+        checks.append((False, f'ship-270 smoke: {e}'))
+    try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
         out=security.sandbox_run("print('sandbox-ok')")
