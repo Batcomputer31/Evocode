@@ -1321,6 +1321,43 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'ship-298 smoke: {e}'))
     try:
+        import factlines as _f312
+        _q312 = ('Do these parts in order, spawn a Task '
+                 'Agent for each part if that helps: '
+                 '1) sqrt(144) + 3^3 = ? '
+                 '2) (18 - 6) * 4 - 7 = ? '
+                 '3) 100 / (5 + 5) + 19 = ? '
+                 '4) Check online whether New Zealand has '
+                 'banned petrol hedge trimmers, then write '
+                 'all answers in order to ~/summary312.txt '
+                 'and read it back. State how many Task '
+                 'Agents you spawned.')
+        _calc312 = _f312.generic_calc_lines(_q312)
+        _f312._SHIP_SEARCH_CACHE.clear()
+        _ship312 = ' '.join(_f312.compound_ship_lines(
+            _q312.lower(),
+            _search=lambda q: 'hedge trimmers for sale',
+            _computed=_calc312))
+        _held312 = _f312.generic_calc_lines(
+            '1) 7 * 8 = ? 2) hypot(3, 4) + 1 ? '
+            '3) 2026-12-26 = ? 4) 42 = ?')
+        checks.append((
+            len(_calc312) == 3
+            and '= 39.' in _calc312[0]
+            and '= 41.' in _calc312[1]
+            and '= 29.' in _calc312[2]
+            and 'content exactly:\n1) 39\n2) 41\n'
+                '3) 29\n4) No evidence found, '
+                'not verified' in _ship312
+            and 'Task Agents spawned: 0' in _ship312
+            and len(_held312) == 2
+            and '= 56.' in _held312[0]
+            and '= 6.' in _held312[1],
+            'calc-312 expr = ? computes, exact draft '
+            'fires, date/plain guards'))
+    except Exception as e:
+        checks.append((False, f'calc-312 smoke: {e}'))
+    try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
         out=security.sandbox_run("print('sandbox-ok')")

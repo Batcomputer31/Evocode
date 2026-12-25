@@ -5464,14 +5464,35 @@ def generic_calc_lines(text):
         raise ValueError('not arithmetic')
 
     out, seen = [], set()
-    for m in re.finditer(
+    # Round 312: the trigger only fired on a verb
+    # (calculate/what is), so a natural numbered ask
+    # ending 'expr = ?' computed nothing, the exact-draft
+    # ship plan never fired, and the model wrote a partial
+    # file then searched past 240s with no reply. A fully
+    # stated expression ending '= ?' (or a numbered part
+    # ending '?') is the same ask; the AST walker still
+    # rejects names/dates, and an operator is still
+    # required below, so plain numbers never compute.
+    _starts = (r'(?:\d|\(|sqrt|sin|cos|tan|log|ln|exp|'
+               r'abs|factorial|hypot|gcd|min|max|floor|'
+               r'ceil|round)')
+    _matches = list(re.finditer(
             r'\b(?:calculate|compute|evaluate|work out|'
             r'what is|what\'s)\s+'
-            r'((?:\d|\(|sqrt|sin|cos|tan|log|ln|exp|abs|'
-            r'factorial|hypot|gcd|min|max|floor|ceil|round)'
+            r'(' + _starts +
             r'[0-9a-z_+\-*/^%()., ]*?)'
-            r'(?=,?\s+rounded\b|\.\s|\.$|;|$)', text,
-            flags=re.I):
+            r'(?=,?\s+rounded\b|\.\s|\.$|;|\?|$)', text,
+            flags=re.I))
+    _matches += list(re.finditer(
+            r'(?:^|[\s:;])(?:[1-9]\)\s*)?(' + _starts +
+            r'[0-9a-z_+\-*/^%()., ]*?)\s*=\s*\?',
+            text, flags=re.I))
+    _matches += list(re.finditer(
+            r'(?:^|\s)[1-9]\)\s*(' + _starts +
+            r'[0-9a-z_+\-*/^%()., ]*?)\s*\?',
+            text, flags=re.I))
+    _matches.sort(key=lambda m: m.start(1))
+    for m in _matches:
         # Round 277: brain lowercases before calling, but
         # the calculator must not silently depend on that;
         # a capitalised Calculate/SQRT ask computed nothing.
