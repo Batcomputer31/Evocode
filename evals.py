@@ -1110,6 +1110,45 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'ship-270 smoke: {e}'))
     try:
+        import factlines as _f277
+        _q277 = ('Do all 4 parts yourself in order, do not '
+                 'spawn a Task Agent per part. '
+                 '1) Calculate sqrt(225) * 4 - 3^3. '
+                 '2) Calculate hypot(6, 8) * 3 + '
+                 'factorial(4). '
+                 '3) Calculate log2(1024) + cos_deg(60) '
+                 '* 30. '
+                 '4) Check online whether New Zealand has '
+                 'banned petrol plate compactors, then '
+                 'write all four answers in order to '
+                 '~/summary277.txt, read it back to '
+                 'verify, and reply with all four answers '
+                 'in order plus how many Task Agents you '
+                 'spawned.')
+        _comp277 = _f277.generic_calc_lines(_q277)
+        _f277._SHIP_SEARCH_CACHE.clear()
+        _draft277 = ' '.join(_f277.compound_ship_lines(
+            _q277.lower(),
+            _search=lambda q: 'plate compactors for sale',
+            _computed=_comp277))
+        _f277._SHIP_SEARCH_CACHE.clear()
+        _held277 = ' '.join(_f277.generic_calc_lines(
+            'Calculate SQRT(81) + GCD(12, 8).'))
+        checks.append((
+            len(_comp277) == 3
+            and '= 33.' in _comp277[0]
+            and '= 54.' in _comp277[1]
+            and '= 25.' in _comp277[2]
+            and '= 13.' in _held277
+            and 'content exactly:\n1) 33\n2) 54\n'
+                '3) 25\n4) No evidence found, '
+                'not verified' in _draft277
+            and 'Task Agents spawned: 0' in _draft277,
+            'ship-277 function args are not parts, '
+            'calculator case-insensitive'))
+    except Exception as e:
+        checks.append((False, f'ship-277 smoke: {e}'))
+    try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
         out=security.sandbox_run("print('sandbox-ok')")

@@ -5470,8 +5470,12 @@ def generic_calc_lines(text):
             r'((?:\d|\(|sqrt|sin|cos|tan|log|ln|exp|abs|'
             r'factorial|hypot|gcd|min|max|floor|ceil|round)'
             r'[0-9a-z_+\-*/^%()., ]*?)'
-            r'(?=,?\s+rounded\b|\.\s|\.$|;|$)', text):
-        expr = m.group(1).strip().rstrip('.,')
+            r'(?=,?\s+rounded\b|\.\s|\.$|;|$)', text,
+            flags=re.I):
+        # Round 277: brain lowercases before calling, but
+        # the calculator must not silently depend on that;
+        # a capitalised Calculate/SQRT ask computed nothing.
+        expr = m.group(1).strip().rstrip('.,').lower()
         if (not expr or len(expr) > 120 or expr in seen
                 or not re.search(r'\d', expr)
                 or not re.search(r'[+\-*/^%]|\(', expr)
@@ -5513,7 +5517,22 @@ def compound_ship_lines(text, _search=None, _computed=None):
     write the exact path once, read back once, ship every
     part in order plus the spawn count, no extra rounds."""
     t = str(text or '').lower()
-    parts = set(re.findall(r'(?:^|\s)([1-9])\)', t))
+    # Round 277: hypot(6, 8) put a phantom part 8 in the
+    # set, so the round-270 exact draft never fired and
+    # the model recomputed part 1 wrong (30, really 33)
+    # and shipped no reply in 240s. A digit-paren after
+    # '(' or after a digit-comma is a function argument,
+    # never a numbered part. Positions kept so the last
+    # part lookup cannot land on an argument either.
+    parts, _part_at = set(), {}
+    for _m in re.finditer(r'(?:^|\s)([1-9])\)', t):
+        _pre = t[:_m.start()].rstrip()
+        if _pre.endswith('(') or (
+                _pre.endswith(',') and len(_pre) > 1
+                and _pre[-2].isdigit()):
+            continue
+        parts.add(_m.group(1))
+        _part_at[int(_m.group(1))] = _m.start()
     if len(parts) < 3:
         return []
     if not re.search(r'check online|search online|'
@@ -5624,7 +5643,7 @@ def compound_ship_lines(text, _search=None, _computed=None):
         for _ln in _computed:
             _vm = re.search(r'=\s*([^=]+?)\.\s*$', _ln)
             _vals.append(_vm.group(1).strip() if _vm else '')
-        _last_at = t.rfind(f'{_nums[-1]})')
+        _last_at = _part_at.get(_nums[-1], 0)
         if (_nums == list(range(1, len(_nums) + 1))
                 and len(_vals) == len(_nums) - 1
                 and all(_vals)
