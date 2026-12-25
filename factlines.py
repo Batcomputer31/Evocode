@@ -5463,7 +5463,7 @@ def generic_calc_lines(text):
             return float(_funcs[node.func.id](*args))
         raise ValueError('not arithmetic')
 
-    out, seen = [], set()
+    _pos_out, seen = [], set()
     # Round 312: the trigger only fired on a verb
     # (calculate/what is), so a natural numbered ask
     # ending 'expr = ?' computed nothing, the exact-draft
@@ -5524,10 +5524,77 @@ def generic_calc_lines(text):
             continue
         shown = (str(int(value)) if value == int(value)
                  else f'{value:.10f}'.rstrip('0').rstrip('.'))
-        out.append(
+        _pos_out.append((m.start(1),
             f'Calculator (computed live in code, use '
-            f'exactly, do not recompute): {expr} = {shown}.')
-    return out
+            f'exactly, do not recompute): {expr} = {shown}.'))
+    # Round 347: 'price rises from 80 dollars to 92
+    # dollars, percentage increase?' and '72 km/h in
+    # m/s = ?' computed nothing in code (money maths
+    # needed rose/$ and no speed conversion existed),
+    # so no exact draft fired and the model shipped
+    # 3/4 + 5/6 as 13/12 despite the pinned decimal.
+    # Percent change and km/h <-> m/s are fully stated
+    # arithmetic too; compute them here, in ask order
+    # with the expressions, ending '= value.' so the
+    # exact draft can copy them. A bare verb change
+    # needs money or a percentage phrase nearby, so
+    # 'changed from 2020 to 2024' never computes.
+    def _shown347(v):
+        return (str(int(v)) if v == int(v)
+                else f'{v:.10f}'.rstrip('0').rstrip('.'))
+    _amt347 = r'\$?([\d,]+(?:\.\d+)?)(?:\s*dollars?)?'
+    _pct347 = []
+    for _pat347 in (
+            r'\b(?:rises?|rose|increases?|increased|falls?|'
+            r'fell|drops?|dropped|decreases?|decreased|'
+            r'changes?|changed)\s+from\s+' + _amt347 +
+            r'\s+to\s+' + _amt347,
+            r'\b(?:percentage|percent)\s+'
+            r'(?:increase|decrease|change)\b[^?.]{0,30}?'
+            r'\bfrom\s+' + _amt347 + r'\s+to\s+' + _amt347,
+            r'\bfrom\s+' + _amt347 + r'\s+to\s+' + _amt347 +
+            r'[^?.]{0,40}?\b(?:percentage|percent)\s+'
+            r'(?:increase|decrease|change)\b'):
+        for m in re.finditer(_pat347, text, flags=re.I):
+            _pct347.append(m)
+    _done347 = set()
+    for m in sorted(_pct347, key=lambda x: x.start()):
+        _a347 = float(m.group(1).replace(',', ''))
+        _b347 = float(m.group(2).replace(',', ''))
+        if not _a347 or (_a347, _b347) in _done347:
+            continue
+        if ('$' not in m.group(0)
+                and 'dollar' not in m.group(0).lower()
+                and not re.search(
+                    r'percent', text[m.start():m.end() + 60],
+                    flags=re.I)):
+            continue
+        _done347.add((_a347, _b347))
+        _chg347 = (_b347 - _a347) / _a347 * 100
+        _word347 = ('increase' if _chg347 > 0 else
+                    'decrease' if _chg347 < 0 else 'change')
+        _pos_out.append((m.start(),
+            f'Calculator (computed live in code, use '
+            f'exactly, do not recompute): percent change '
+            f'from {_shown347(_a347)} to '
+            f'{_shown347(_b347)} = '
+            f'{_shown347(abs(_chg347))}% {_word347}.'))
+    for m in re.finditer(
+            r'(\d+(?:\.\d+)?)\s*(km/h|m/s)\s+'
+            r'(?:in|to|as)\s+(m/s|km/h)\b',
+            text, flags=re.I):
+        if m.group(2).lower() == m.group(3).lower():
+            continue
+        _v347 = float(m.group(1))
+        _r347 = (_v347 / 3.6
+                 if m.group(2).lower() == 'km/h'
+                 else _v347 * 3.6)
+        _pos_out.append((m.start(),
+            f'Calculator (computed live in code, use '
+            f'exactly, do not recompute): '
+            f'{_shown347(_v347)} {m.group(2).lower()} = '
+            f'{_shown347(_r347)} {m.group(3).lower()}.'))
+    return [ln for _pos, ln in sorted(_pos_out)]
 
 
 
@@ -5856,10 +5923,20 @@ def _ship_search():
 
 
 def host_fact_lines(text):
+    # Round 347: percent change now also computes in
+    # generic_calc_lines (in ask order); drop the money
+    # maths copy of the same change or the exact draft
+    # sees one value too many and never fires.
+    _gen347 = generic_calc_lines(text)
+    _gen_pct347 = set(re.findall(
+        r'=\s*([\d.]+%\s+(?:increase|decrease))',
+        ' '.join(_gen347)))
     _computed = (csv_money_lines(text)
-                 + money_maths_lines(text)
+                 + [ln for ln in money_maths_lines(text)
+                    if not any(_p347 in ln
+                               for _p347 in _gen_pct347)]
                  + calc_lines(text)
-                 + generic_calc_lines(text))
+                 + _gen347)
     _ship = compound_ship_lines(
         text, _search=_ship_search(),
         _computed=_computed)

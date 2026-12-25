@@ -1411,6 +1411,66 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'calc-340 smoke: {e}'))
     try:
+        # Round 347: rises-from-dollars percent change
+        # and km/h in m/s computed nothing, no exact
+        # draft fired, model shipped 3/4 + 5/6 as 13/12.
+        import factlines as _f347
+        _q347 = ('1) 3/4 + 5/6 = ? 2) A price rises from '
+                 '80 dollars to 92 dollars, what is the '
+                 'percentage increase? 3) 72 km/h in m/s '
+                 '= ? 4) Check online whether petrol '
+                 'water blasters are banned in New '
+                 'Zealand, then write all four answers '
+                 'in order to ~/summary347.txt and read '
+                 'it back.')
+        _calc347 = _f347.generic_calc_lines(_q347)
+        _f347._SHIP_SEARCH_CACHE.clear()
+        _ship347 = ' '.join(_f347.compound_ship_lines(
+            _q347.lower(),
+            _search=lambda q: 'water blasters for sale',
+            _computed=_calc347))
+        _held347 = _f347.generic_calc_lines(
+            '1) 1/2 + 1/3 = ? 2) A price falls from '
+            '$200 to $150, percentage decrease? '
+            '3) 25 m/s in km/h = ?')
+        _guard347 = _f347.generic_calc_lines(
+            'it changed from 2020 to 2024, driving at '
+            '72 km/h for 2 hours')
+        _f347._SHIP_SEARCH_CACHE.clear()
+        _real347 = _f347._ship_search
+        _f347._ship_search = lambda: (
+            lambda q: 'water blasters for sale')
+        try:
+            _host347 = _f347.host_fact_lines(
+                _q347.lower().replace(
+                    'rises from 80 dollars to 92 dollars',
+                    'rose from $80 to $92'))
+        finally:
+            _f347._ship_search = _real347
+            _f347._SHIP_SEARCH_CACHE.clear()
+        checks.append((
+            len(_calc347) == 3
+            and '= 1.5833333333.' in _calc347[0]
+            and '= 15% increase.' in _calc347[1]
+            and '= 20 m/s.' in _calc347[2]
+            and 'content exactly:\n1) 1.5833333333\n'
+                '2) 15% increase\n3) 20 m/s\n'
+                '4) No evidence found, not verified'
+                in _ship347
+            and len(_held347) == 3
+            and '= 0.8333333333.' in _held347[0]
+            and '= 25% decrease.' in _held347[1]
+            and '= 90 km/h.' in _held347[2]
+            and _guard347 == []
+            and len(_host347) == 1
+            and 'content exactly:' in _host347[0]
+            and '2) 15% increase' in _host347[0],
+            'calc-347 percent change + speed conversion '
+            'compute in ask order, exact draft fires, '
+            'money dedupe, year/distance guards'))
+    except Exception as e:
+        checks.append((False, f'calc-347 smoke: {e}'))
+    try:
         import brain as _b319
         _ctx319 = {'role': 'user', 'content':
                    '[EVO context \u2014 resume state]\n'
