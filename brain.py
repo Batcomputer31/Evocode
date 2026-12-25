@@ -322,6 +322,25 @@ def _routed_tools(messages, guest=False):
     routing cuts prompt processing per round.
     Tools already used this turn stay available. Unknown intent gets
     core+file/code set, never an empty toolbox."""
+    # Round 319: exact-draft ship plan was a prompt pin only;
+    # rounds 284/291/312/319 the model still ran web/run
+    # tools after read-back and shipped no reply in 240s.
+    # Enforce in code: on an owner exact-draft turn (ship
+    # plan rides in the EVO context message, never a user
+    # quote) offer only write_file + read_file schemas, so
+    # no web/run/spawn tool exists to call and each round
+    # carries two schemas instead of the routed set.
+    if not guest and any(
+            str(m.get('content') or '').startswith(
+                '[EVO context')
+            and ('Ship plan OVERRIDE' in str(
+                    m.get('content') or '')
+                 or 'Compound ship plan OVERRIDE' in str(
+                    m.get('content') or ''))
+            for m in messages if m.get('role') == 'user'):
+        return [t for t in _wire_tools()
+                if t['function']['name'] in (
+                    'write_file', 'read_file')]
     # Latest user message only: old keywords in history kept flipping
     # the tool set and busting the prompt cache every turn.
     _users = [str(m.get('content') or '') for m in messages
@@ -4586,6 +4605,21 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         else:
             system = self._system_message(prompt)
             _ctx = self._volatile_context(prompt)
+        # Round 319: exact-draft enforcement state (see
+        # _routed_tools). Owner-only: guests never get a
+        # ship plan in context.
+        _ship319 = bool(
+            not getattr(self, 'guest', False) and _ctx
+            and ('Ship plan OVERRIDE' in _ctx
+                 or 'Compound ship plan OVERRIDE' in _ctx))
+        _ship_m319 = re.search(
+            r'write_file (\S+) with content exactly:'
+            r'|both for (\S+) \(exact path',
+            _ctx or '')
+        _ship_path319 = ((_ship_m319.group(1)
+                          or _ship_m319.group(2))
+                         if _ship_m319 else '')
+        _ship_wrote319 = False
         start = len(self.messages)
         _call_counts = {}
         _research_calls = 0
@@ -4817,7 +4851,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         r'\b(research|compare|look up|find out)\b',
                         prompt, re.I))
                     _no_citation = _research_q and 'http' not in _text
-                    if _continue_retries < 4 and not _past_deadline120() and (
+                    if _continue_retries < 4 and not _ship319 \
+                            and not _past_deadline120() and (
                             _truncated or _no_citation
                             or (_searched and not _fetched)):
                         _continue_retries += 1
@@ -5338,7 +5373,15 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                 'browser_reader'):
                         _read_calls += 1
                     try:
-                        if (name in ('read_webpage', 'browser_open')
+                        if (_ship319 and name not in
+                                ('write_file', 'read_file')):
+                            result = ('Blocked: exact-draft '
+                                      'ship plan turn; only '
+                                      'write_file then read_file '
+                                      'run. Do those now, then '
+                                      'ship the final reply '
+                                      'exactly as pinned.')
+                        elif (name in ('read_webpage', 'browser_open')
                                 and _invented_url127(
                                     args.get('url'), _seen_urls127)):
                             # Invented-path blocks guide the
@@ -5446,6 +5489,25 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             _norm_url127(u) for u in re.findall(
                                 r'https?://[^\s)\]]+', result))
                     self.emit('result', result)
+                    if (_ship319 and isinstance(result, str)
+                            and not isinstance(
+                                result, ApprovalDenied)
+                            and not result.startswith(
+                                ('Error:', 'Blocked:'))):
+                        _p319 = (str(args.get('path') or '')
+                                 if isinstance(args, dict)
+                                 else '')
+                        if name == 'write_file' and (
+                                not _ship_path319
+                                or _p319.endswith(
+                                    _ship_path319.lstrip('~/'))):
+                            _ship_wrote319 = True
+                        elif (name == 'read_file'
+                                and _ship_wrote319):
+                            # Round 319: read-back done, the
+                            # next round has no tools and
+                            # must ship the pinned reply.
+                            _force_final = True
                     if isinstance(result, ApprovalDenied) and _research_q_turn \
                             and name.startswith('browser_'):
                         # Research must not dead-end on a browser approval

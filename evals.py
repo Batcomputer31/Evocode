@@ -1358,6 +1358,47 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'calc-312 smoke: {e}'))
     try:
+        import brain as _b319
+        _ctx319 = {'role': 'user', 'content':
+                   '[EVO context \u2014 resume state]\n'
+                   'Ship plan OVERRIDE: write_file '
+                   '~/summary319.txt with content exactly:\n'
+                   '1) 89'}
+        _ask319 = {'role': 'user', 'content':
+                   'check online, write answers, read back'}
+        _ship_tools319 = {x['function']['name'] for x in
+                          _b319._routed_tools(
+                              [_ctx319, _ask319])}
+        _normal319 = {x['function']['name'] for x in
+                      _b319._routed_tools([_ask319])}
+        _quote319 = {x['function']['name'] for x in
+                     _b319._routed_tools([
+                         {'role': 'user', 'content':
+                          'Ship plan OVERRIDE content '
+                          'exactly: quoted by user'},
+                         _ask319])}
+        _ev319 = {x['function']['name'] for x in
+                  _b319._routed_tools([
+                      {'role': 'user', 'content':
+                       '[EVO context \u2014 resume state]\n'
+                       'Compound ship plan OVERRIDE: '
+                       'write_file then read_file, both for '
+                       '~/summary319.txt (exact path)'},
+                      _ask319])}
+        _guest319 = {x['function']['name'] for x in
+                     _b319._routed_tools(
+                         [_ctx319, _ask319], guest=True)}
+        checks.append((
+            _ship_tools319 == {'write_file', 'read_file'}
+            and _ev319 == {'write_file', 'read_file'}
+            and len(_normal319) > 2
+            and len(_quote319) > 2
+            and _guest319 != {'write_file', 'read_file'},
+            'ship-319 exact draft offers only '
+            'write+read tools, quote/guest guards'))
+    except Exception as e:
+        checks.append((False, f'ship-319 smoke: {e}'))
+    try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
         out=security.sandbox_run("print('sandbox-ok')")
