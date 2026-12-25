@@ -1149,6 +1149,59 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'ship-277 smoke: {e}'))
     try:
+        import factlines as _f284
+        _q284 = ('Do all 4 parts yourself in order, do not '
+                 'spawn a Task Agent per part. '
+                 '1) Calculate (12 + 8) * 3 - 5. '
+                 '2) Calculate 100 / (4 + 1) + 7. '
+                 '3) Calculate sqrt(81) + (2 + 3)^2. '
+                 '4) Check online whether New Zealand has '
+                 'banned petrol concrete screeds, then '
+                 'write all four answers in order to '
+                 '~/summary284.txt, read it back to '
+                 'verify, and reply with all four answers '
+                 'in order plus how many Task Agents you '
+                 'spawned.')
+        _comp284 = _f284.generic_calc_lines(_q284)
+        _f284._SHIP_SEARCH_CACHE.clear()
+        _draft284 = ' '.join(_f284.compound_ship_lines(
+            _q284.lower(),
+            _search=lambda q: 'concrete screeds for sale',
+            _computed=_comp284))
+        _f284._SHIP_SEARCH_CACHE.clear()
+        _held284 = ('1) Calculate (9 + 6) * 2 - 4. '
+                    '2) Calculate 90 / (3 + 2) + 2. '
+                    '3) Calculate sqrt(64) + (1 + 4)^2. '
+                    '4) Check online whether New Zealand '
+                    'has banned petrol post drivers, then '
+                    'write all four answers in order to '
+                    '~/summary284.txt, read it back to '
+                    'verify, and reply with all four '
+                    'answers in order plus how many Task '
+                    'Agents you spawned.')
+        _hcomp284 = _f284.generic_calc_lines(_held284)
+        _hdraft284 = ' '.join(_f284.compound_ship_lines(
+            _held284.lower(),
+            _search=lambda q: 'post drivers for sale',
+            _computed=_hcomp284))
+        _f284._SHIP_SEARCH_CACHE.clear()
+        checks.append((
+            len(_comp284) == 3
+            and '= 55.' in _comp284[0]
+            and '= 27.' in _comp284[1]
+            and '= 34.' in _comp284[2]
+            and 'content exactly:\n1) 55\n2) 27\n'
+                '3) 34\n4) No evidence found, '
+                'not verified' in _draft284
+            and 'content exactly:\n1) 26\n2) 20\n'
+                '3) 33\n4) No evidence found, '
+                'not verified' in _hdraft284
+            and 'Task Agents spawned: 0' in _draft284,
+            'ship-284 parenthesised arithmetic is not '
+            'numbered parts'))
+    except Exception as e:
+        checks.append((False, f'ship-284 smoke: {e}'))
+    try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
         out=security.sandbox_run("print('sandbox-ok')")

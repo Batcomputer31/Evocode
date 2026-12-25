@@ -5531,8 +5531,22 @@ def compound_ship_lines(text, _search=None, _computed=None):
                 _pre.endswith(',') and len(_pre) > 1
                 and _pre[-2].isdigit()):
             continue
-        parts.add(_m.group(1))
-        _part_at[int(_m.group(1))] = _m.start()
+        # Round 284: parenthesised arithmetic put phantom
+        # parts in the set ((12 + 8) -> part 8, (4 + 1) ->
+        # part 1 again overwriting its position), so the
+        # exact draft never fired; file exact, no reply in
+        # 240s. A digit-paren inside open parentheses is
+        # expression, never a part. Depth is counted with
+        # earlier part markers removed, since their own
+        # closing paren would cancel the expression's.
+        _clean = re.sub(
+            r'(?:^|\s)[1-9]\)(?=\s+[a-z0-9(])', ' ',
+            t[:_m.start()])
+        if _clean.count('(') > _clean.count(')'):
+            continue
+        if _m.group(1) not in parts:
+            parts.add(_m.group(1))
+            _part_at[int(_m.group(1))] = _m.start()
     if len(parts) < 3:
         return []
     if not re.search(r'check online|search online|'
