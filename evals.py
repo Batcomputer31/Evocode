@@ -1399,6 +1399,33 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'ship-319 smoke: {e}'))
     try:
+        import brain as _b326
+        _ctx326 = ('NZ date/time now: x\nNewest saved '
+                   'memory: ' + 'm' * 3000 + '\nLive facts: '
+                   'Ship plan OVERRIDE: write_file '
+                   '~/summary326.txt with content exactly:\n'
+                   '1) 77\nthen read_file ~/summary326.txt. '
+                   'Final reply exactly:\n1) 77\n'
+                   'Task Agents spawned: 0'
+                   '\nGap grounding (live): blah')
+        _lean326 = _b326._ship_lean326(_ctx326)
+        checks.append((
+            _lean326 is not None
+            and len(_lean326[0]['content']) < 600
+            and _lean326[1].startswith('Ship plan OVERRIDE')
+            and 'content exactly:' in _lean326[1]
+            and 'mmmm' not in _lean326[1]
+            and 'Gap grounding' not in _lean326[1]
+            and '~/' not in _lean326[1]
+            and '/summary326.txt' in _lean326[1]
+            and _b326._ship_lean326('no plan here') is None
+            and _b326._ship_lean326(
+                'Ship plan OVERRIDE but no tool') is None,
+            'ship-326 lean prompt keeps only ship plan, '
+            'drops memory/gap bulk'))
+    except Exception as e:
+        checks.append((False, f'ship-326 smoke: {e}'))
+    try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
         out=security.sandbox_run("print('sandbox-ok')")

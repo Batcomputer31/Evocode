@@ -316,6 +316,56 @@ _GUEST_ALLOWED_TOOLS = {
     'quarantine_save'}
 
 
+def _ship_lean326(ctx):
+    """Round 326: exact-draft ship turns were correct and
+    spawned 0, but still took 137s live (write landed at
+    ~120s, final fast once cached). The model was
+    reprocessing the full 26,515-char owner system prompt
+    plus 4,110 chars of volatile context (memory, goals,
+    routines, caretaker) to copy a draft code had already
+    composed. Model still generates every reply (round
+    117); code only shrinks this turn's prompt to a lean
+    stable system plus the ship-plan block itself, which
+    carries every answer/evidence line the turn needs.
+    Returns (system, ctx) or None when no ship plan."""
+    ctx = str(ctx or '')
+    starts = [i for i in (ctx.find('Ship plan OVERRIDE'),
+                          ctx.find(
+                              'Compound ship plan OVERRIDE'))
+              if i >= 0]
+    if not starts:
+        return None
+    block = ctx[min(starts):]
+    block = block.split('\nGap grounding')[0].strip()
+    if 'write_file' not in block:
+        return None
+    # Round 326 retest 2: lean prompt lost the home-path
+    # grounding the full context carried, so the model
+    # expanded ~/summary326.txt to /home/user/... and
+    # both tool calls errored. Expand ~/ in code to the
+    # real home; the pinned reply carries no path.
+    block = block.replace('~/', str(Path.home()) + '/')
+    system = {'role': 'system', 'content': (
+        'You are Evo, a personal agent built by Bat on '
+        'Linux and Python. Plain, precise, short. Follow '
+        'the ship plan in the context block exactly: it '
+        'already holds every verified answer for this '
+        'turn. Make only the tool calls it names, then '
+        'ship the final reply it pins, nothing else. '
+        # Round 326 retest: 37s and file exact, but the
+        # final echoed the ship instruction itself
+        # (write_file ... content exactly: ... Nothing
+        # else) instead of the pinned reply alone. The
+        # full system prompt carried that discipline;
+        # the lean one must state it outright.
+        'Your final message is ONLY the pinned final '
+        'reply lines: never repeat the ship plan, tool '
+        'names, paths, content-exactly wording or '
+        'instructions in it. '
+        'Never invent facts, files or sources.')}
+    return system, block
+
+
 def _routed_tools(messages, guest=False):
     """Send only core + task-relevant tool schemas. Every registered
     schema each round would cost several times the routed core set;
@@ -4620,6 +4670,14 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                           or _ship_m319.group(2))
                          if _ship_m319 else '')
         _ship_wrote319 = False
+        # Round 326: lean prompt for ship turns (see
+        # _ship_lean326); full owner system/context is
+        # reprocessed by the model every round and was
+        # the ~120s first round on an exact-draft turn.
+        if _ship319:
+            _lean326 = _ship_lean326(_ctx)
+            if _lean326:
+                system, _ctx = _lean326
         start = len(self.messages)
         _call_counts = {}
         _research_calls = 0
