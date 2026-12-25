@@ -1202,6 +1202,73 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'ship-284 smoke: {e}'))
     try:
+        import factlines as _f291
+        _q291 = ('Do all 4 parts yourself in order, do not '
+                 'spawn a Task Agent per part. '
+                 '1) Calculate (15 + 9) * 2 - 6. '
+                 '2) Calculate 144 / (3 + 3) + 8. '
+                 '3) Calculate sqrt(64) + (4 - 1)^2. '
+                 '4) Check online whether New Zealand has '
+                 'banned petrol tile cutters, then write '
+                 'all four answers in order to '
+                 '~/summary291.txt, read it back to '
+                 'verify, and reply with all four answers '
+                 'in order plus how many Task Agents you '
+                 'spawned.')
+        _comp291 = _f291.generic_calc_lines(_q291)
+        _f291._SHIP_SEARCH_CACHE.clear()
+        _draft291 = ' '.join(_f291.compound_ship_lines(
+            _q291.lower(),
+            _search=lambda q: 'tile cutters for sale',
+            _computed=_comp291))
+        _held291 = ('1) Calculate (7 + 5) * 4 - 9. '
+                    '2) Calculate 81 / (2 + 1) + 3. '
+                    '3) Calculate sqrt(49) + (6 - 2)^2. '
+                    '4) Check online whether New Zealand '
+                    'has banned petrol stump augers, then '
+                    'write all four answers in order to '
+                    '~/summary291.txt, read it back to '
+                    'verify, and reply with all four '
+                    'answers in order plus how many Task '
+                    'Agents you spawned.')
+        _hcomp291 = _f291.generic_calc_lines(_held291)
+        _f291._SHIP_SEARCH_CACHE.clear()
+        _hdraft291 = ' '.join(_f291.compound_ship_lines(
+            _held291.lower(),
+            _search=lambda q: 'stump augers for sale',
+            _computed=_hcomp291))
+        _f291._SHIP_SEARCH_CACHE.clear()
+        _real291 = _f291._ship_search
+        _f291._ship_search = lambda: (
+            lambda q: 'tile cutters for sale')
+        try:
+            _host291 = _f291.host_fact_lines(_q291.lower())
+        finally:
+            _f291._ship_search = _real291
+            _f291._SHIP_SEARCH_CACHE.clear()
+        checks.append((
+            'Ship plan OVERRIDE' in _draft291
+            and 'citation rules do not apply' in _draft291
+            and 'content exactly:\n1) 42\n2) 32\n'
+                '3) 17\n4) No evidence found, '
+                'not verified' in _draft291
+            and 'final reply, exactly:\n1) 42\n2) 32\n'
+                '3) 17\n4) No evidence found, '
+                'not verified\nTask Agents spawned: 0'
+                in _draft291
+            and 'content exactly:\n1) 39\n2) 30\n'
+                '3) 23\n4) No evidence found, '
+                'not verified' in _hdraft291
+            and 'real calls through' in _draft291
+            and 'runs nothing' in _draft291
+            and len(_host291) == 1
+            and 'content exactly:' in _host291[0]
+            and '= 42' not in _host291[0],
+            'ship-291 override, pre-composed final, '
+            'ship plan alone'))
+    except Exception as e:
+        checks.append((False, f'ship-291 smoke: {e}'))
+    try:
         import security
         checks.append((security._hard_stopped('run_command',{'command':'rm -rf /'}),'hard-stop blocks rm -rf'))
         out=security.sandbox_run("print('sandbox-ok')")
