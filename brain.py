@@ -542,98 +542,32 @@ def registry_audit(read_only=None, core=None):
                                                for n in known)})}
 
 
-# Fact lines live in factlines.py; re-exported for existing callers.
-from factlines import (
-    apk_version as apk_version, now_nz as now_nz, newest_lesson as newest_lesson,
-    largest_module as largest_module, module_sizes as module_sizes,
-    module_size_line as module_size_line, _MONTHS as _MONTHS, days_until as days_until,
-    private_email_asked as private_email_asked, git_state as git_state,
-    _EVALS_RUNNING as _EVALS_RUNNING, _EVALS_CACHE as _EVALS_CACHE,
-    python_version_line as python_version_line, evals_gate_line as evals_gate_line,
-    disk_line as disk_line, routines_line as routines_line, _data_items as _data_items,
-    tracker_line as tracker_line, goals_schedules_line as goals_schedules_line,
-    memory_entries_line as memory_entries_line, watchlist_line as watchlist_line,
-    agent_tasks_line as agent_tasks_line, machine_line as machine_line,
-    apk_file_line as apk_file_line, data_folder_line as data_folder_line,
-    git_history_line as git_history_line, gpu_line as gpu_line,
-    notes_folder_line as notes_folder_line, python_modules_line as python_modules_line,
-    website_folder_line as website_folder_line, log_lines_line as log_lines_line,
-    git_tracked_line as git_tracked_line, uptime_line as uptime_line,
-    services_line as services_line, requirements_line as requirements_line,
-    workspace_folders_line as workspace_folders_line, checkpoint_line as checkpoint_line,
-    model_fact_line as model_fact_line, _VPN_LINE_CACHE as _VPN_LINE_CACHE,
-    vpn_line as vpn_line, plugins_line as plugins_line, cache_line as cache_line,
-    spawn_caps_line as spawn_caps_line, _BT_WIFI_CACHE as _BT_WIFI_CACHE,
-    bluetooth_line as bluetooth_line, wifi_line as wifi_line, voice_line as voice_line,
-    browser_line as browser_line, pressure_line as pressure_line,
-    selfmaintain_line as selfmaintain_line, codemap_line as codemap_line,
-    markets_line as markets_line, background_queue_line as background_queue_line,
-    skills_line as skills_line, memory_archive_line as memory_archive_line,
-    learn_record_line as learn_record_line, sandbox_line as sandbox_line,
-    semantic_memory_line as semantic_memory_line,
-    hard_stops_line as hard_stops_line,
-    backups_folder_line as backups_folder_line,
-    guest_browse_line as guest_browse_line,
-    onboarding_line as onboarding_line,
-    context_limits_line as context_limits_line,
-    vault_line as vault_line,
-    web_jobs_line as web_jobs_line,
-    media_folders_line as media_folders_line,
-    page_watches_line as page_watches_line,
-    api_routes_line as api_routes_line,
-    slash_commands_line as slash_commands_line,
-    guest_invites_line as guest_invites_line,
-    search_cache_line as search_cache_line,
-    settings_line as settings_line,
-    caretaker_seen_line as caretaker_seen_line,
-    schedules_detail_line as schedules_detail_line,
-    guest_workspaces_line as guest_workspaces_line,
-    voice_settings_line as voice_settings_line,
-    dream_file_line as dream_file_line,
-    audit_log_line as audit_log_line,
-    traces_line as traces_line,
-    quarantine_line as quarantine_line,
-    installed_packages_line as installed_packages_line,
-    background_log_line as background_log_line,
-    schedule_log_line as schedule_log_line,
-    caretaker_note_line as caretaker_note_line,
-    caretaker_status_file_line as caretaker_status_file_line,
-    caretaker_state_file_line as caretaker_state_file_line,
-    daemon_lock_file_line as daemon_lock_file_line,
-    license_file_line as license_file_line,
-    pyproject_file_line as pyproject_file_line,
-    model_call_lock_file_line as model_call_lock_file_line,
-    routines_lock_file_line as routines_lock_file_line,
-    gitignore_file_line as gitignore_file_line,
-    requirements_file_line as requirements_file_line,
-    creator_example_file_line as creator_example_file_line,
-    evocode_launcher_file_line as evocode_launcher_file_line,
-    manifest_file_line as manifest_file_line,
-    download_html_file_line as download_html_file_line,
-    status_html_file_line as status_html_file_line,
-    app_package_file_line as app_package_file_line,
-    face_html_file_line as face_html_file_line,
-    deploy_sh_file_line as deploy_sh_file_line,
-    capacitor_config_file_line as capacitor_config_file_line,
-    app_readme_file_line as app_readme_file_line,
-    browser_profile_line as browser_profile_line,
-    chat_sessions_line as chat_sessions_line,
-    agent_live_line as agent_live_line,
-    browser_live_line as browser_live_line,
-    website_index_line as website_index_line,
-    readme_file_line as readme_file_line,
-    named_file_lines as named_file_lines,
-    folder_total_lines as folder_total_lines,
-    newest_python_line as newest_python_line,
-    git_recent_commits_line as git_recent_commits_line,
-    latest_commit_diff_line as latest_commit_diff_line,
-    tracked_extension_line as tracked_extension_line,
-    git_branch_line as git_branch_line,
-    code_structure_lines as code_structure_lines,
-    owner_fact_lines as owner_fact_lines,
-    connector_lines as connector_lines, safe_shell_answer as safe_shell_answer,
-    host_fact_lines as host_fact_lines,
-    money_maths_lines as money_maths_lines,)
+def now_nz():
+    """Current NZ date/time, live from the clock."""
+    try:
+        from zoneinfo import ZoneInfo
+        tz = ZoneInfo(os.environ.get('EVO_TIMEZONE', 'Pacific/Auckland'))
+        now = datetime.datetime.now(tz)
+    except Exception:
+        now = datetime.datetime.now()
+    return now.strftime('%A %d %B %Y, %I:%M %p')
+
+
+def apk_version(root=None):
+    """Live Android APK version from the build file that ships."""
+    base = Path(root) if root else Path(__file__).resolve().parent
+    for rel, pat in (('app/android/app/build.gradle',
+                      r'versionName\s+"([0-9][^"]*)"'),
+                     ('website/download.html',
+                      r'<p>([0-9]+\.[0-9]+\.[0-9]+)')):
+        try:
+            m = re.search(pat, (base / rel).read_text(encoding='utf-8'))
+        except OSError:
+            continue
+        if m:
+            return m.group(1)
+    return None
+
 
 
 
@@ -2824,21 +2758,6 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                   }.get(k, k.replace('_', ' '))
                                  + ' is ' + str(v)
                                  for k, v in _gf120.items()) + '.')
-            # Round 176: guest discount/GST maths shipped wrong
-            # ($320 25% off GST-included -> pay $276) because
-            # computed money maths was owner-only evidence.
-            # Arithmetic from the ask itself is safe guest
-            # evidence; model still composes the reply.
-            try:
-                _mm176 = money_maths_lines(
-                    str(prompt or '').lower())
-                if _mm176:
-                    parts.append(
-                        'Computed maths evidence (use exactly, '
-                        'answer parts in asked order): '
-                        + ' '.join(_mm176))
-            except Exception:
-                pass
             # Round 177 (Bat): browser page may stay visible in
             # its panel and chat stays usable, but no live
             # narration or tool/shell data flood in chat. Work
