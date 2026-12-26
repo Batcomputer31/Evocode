@@ -1564,12 +1564,12 @@ def guest_browser_open(invite, workspace, url):
     def f(page):
         page.set_viewport_size({'width': 1280, 'height': 800})
         page.goto(url, wait_until='domcontentloaded',
-                  timeout=20000)
-        page.wait_for_timeout(1200)
+                  timeout=12000)
+        page.wait_for_timeout(400)
         return page.title()
     gb.activity = time.time()
     try:
-        gb.call(f, timeout=30)
+        gb.call(f, timeout=18)
     finally:
         gb.activity = time.time()
         gb.expires = time.time() + 240

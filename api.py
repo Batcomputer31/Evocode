@@ -167,8 +167,17 @@ def _save_jobs():
     # Persist finished replies so a restart/deploy never loses a job
     # the phone is still polling for.
     try:
-        data = {k: {f: v.get(f) for f in ('status', 'reply', 'error', 'ts', 'role', 'invite', 'owner')}
-                for k, v in _jobs.items()}
+        data = {}
+        for k, v in _jobs.items():
+            row = {f: v.get(f) for f in ('status', 'reply', 'error', 'ts', 'role', 'invite', 'owner')}
+            # Bat 2026-12-24: restart mid-reply must auto-recover,
+            # never tell the user to send it again. Keep the ask
+            # only while working (0600 file); clear it on finish.
+            if v.get('status') in ('working', 'approval'):
+                row.update(prompt=v.get('prompt') or '',
+                           history=v.get('history') or [],
+                           resume=int(v.get('resume') or 0))
+            data[k] = row
         JOBS_FILE.parent.mkdir(parents=True, exist_ok=True)
         tmp = JOBS_FILE.with_suffix('.tmp')
         tmp.write_text(json.dumps(data), encoding='utf-8')
@@ -190,10 +199,18 @@ def _load_jobs():
                'reply': v.get('reply') or '', 'error': v.get('error') or '',
                'approval': None, 'always': set(), 'ts': v.get('ts') or 0,
                'role': v.get('role') or 'owner', 'invite': v.get('invite') or '',
-               'owner': v.get('owner') or ''}
+               'owner': v.get('owner') or '',
+               'prompt': v.get('prompt') or '',
+               'history': v.get('history') or [],
+               'resume': int(v.get('resume') or 0)}
         if job['status'] in ('working', 'approval'):
-            job['status'] = 'error'
-            job['error'] = 'EVO restarted mid-reply — send it again.'
+            if job['prompt'] and job['resume'] < 2:
+                # Resumed by serve() under the same job id, so the
+                # phone polling this reply simply keeps waiting.
+                job['status'] = 'working'; job['error'] = ''
+            else:
+                job['status'] = 'error'
+                job['error'] = 'EVO could not recover that reply.'
         _jobs[k] = job
 
 
@@ -615,11 +632,12 @@ def _clean_history(raw):
     return out
 
 
-def _start_job(agent_factory, prompt, history=None, role='owner', invite='', owner_key=''):
-    job_id = secrets.token_hex(8)
+def _start_job(agent_factory, prompt, history=None, role='owner', invite='', owner_key='', job_id=None, resume=0):
+    job_id = job_id or secrets.token_hex(8)
     job = {'status': 'working', 'reply': '', 'error': '', 'approval': None,
            'always': set(), 'ts': time.time(), 'role': role,
-           'invite': invite, 'owner': owner_key}
+           'invite': invite, 'owner': owner_key, 'prompt': prompt,
+           'history': history or [], 'resume': int(resume or 0)}
     with _lock:
         _jobs[job_id] = job
         for old in [k for k, v in _jobs.items() if time.time() - v['ts'] > 86400]:
@@ -670,6 +688,8 @@ def _start_job(agent_factory, prompt, history=None, role='owner', invite='', own
                     import onboarding as _onb
                     agent.agent_name, agent.call_them = _onb.identity(
                         guest_workspace(invite))
+                    _onb.update_stated_facts(
+                        guest_workspace(invite), prompt)
                     _onb.update_budget_correction(
                         guest_workspace(invite), prompt)
                     _prof109 = _onb.load_profile(
@@ -685,7 +705,8 @@ def _start_job(agent_factory, prompt, history=None, role='owner', invite='', own
                     # model, so natural recall said not recorded.
                     agent.guest_facts = {
                         k: _prof109.get(k, '') for k in
-                        ('budget', 'product', 'equipment')
+                        ('budget', 'product', 'equipment',
+                         'person', 'worry')
                         if _prof109.get(k)}
                 except Exception:
                     pass
@@ -700,6 +721,23 @@ def _start_job(agent_factory, prompt, history=None, role='owner', invite='', own
                     ln for ln in reply.splitlines()
                     if not ln.strip().startswith(
                         ('Handoff:', 'Proof:')))
+                # Round 195: quiet job end proof shipped an
+                # unasked profile dump after brain cleaning;
+                # strip labelled profile lines at ship point
+                # when proof-only was asked, no recall.
+                if re.search(r'quietly|only tell me|'
+                             r'final reply only', prompt, re.I) \
+                        and not re.search(
+                            r'remind me|my name|my colou?r|'
+                            r'my budget|who it is for',
+                            prompt, re.I):
+                    reply = '\n'.join(
+                        ln for ln in reply.splitlines()
+                        if not re.match(
+                            r'\s*(full name|user name|call them|'
+                            r'call name|agent name|product|'
+                            r'person|colour|budget|equipment)'
+                            r'\s*:', ln, re.I)).strip()
                 # Nor host paths (Library note leaked the full
                 # guest-workspaces path, round 77).
                 try:
@@ -712,6 +750,24 @@ def _start_job(agent_factory, prompt, history=None, role='owner', invite='', own
                     r'/home/[^\s]+/evocode/data/'
                     r'guest-workspaces/[^/\s]+/?',
                     '', reply)
+            # Round 231: figure reply shipped OCR/CPI
+            # source-article lines after the budget line,
+            # the last asked part. Ship-point strip, same
+            # discipline as brain cleaning.
+            if role == 'guest' and re.search(
+                    r'latest|official cash|\bcpi\b', prompt,
+                    re.I) and 'budget' in prompt.lower():
+                _ln231 = reply.splitlines()
+                _bd231 = [i for i, ln in enumerate(_ln231)
+                          if re.search(r'\bbudget\b', ln, re.I)]
+                if _bd231:
+                    reply = '\n'.join(
+                        _ln231[:_bd231[-1] + 1]
+                        + [ln for ln in _ln231[_bd231[-1] + 1:]
+                           if not re.search(
+                               r'\bcpi\b|official cash|\bocr\b|'
+                               r'stats nz|reserve bank|source|'
+                               r'article', ln, re.I)]).strip()
             try:
                 import problem_solving as _ps
                 reply = _ps.clean_reply(reply, prompt=prompt)
@@ -719,6 +775,7 @@ def _start_job(agent_factory, prompt, history=None, role='owner', invite='', own
                 pass
             job['reply'] = reply
             job['status'] = 'done'
+            job['prompt'] = ''; job['history'] = []
             _save_jobs()
         except Exception as e:
             import traceback as _tb
@@ -726,6 +783,7 @@ def _start_job(agent_factory, prompt, history=None, role='owner', invite='', own
                   flush=True)
             job['error'] = f'{type(e).__name__}: internal error'[:300]
             job['status'] = 'error'
+            job['prompt'] = ''; job['history'] = []
             _save_jobs()
 
     threading.Thread(target=work, daemon=True, name='evo-api-' + job_id).start()
@@ -2500,6 +2558,16 @@ def serve(agent_factory, port=8765, workspace=None):
         except Exception:
             pass
     threading.Thread(target=_warm, daemon=True, name='evo-warm').start()
+    # Auto-recover replies interrupted by a restart/deploy.
+    for _jid, _job in list(_jobs.items()):
+        if _job.get('status') == 'working' and _job.get('prompt'):
+            _start_job(agent_factory, _job['prompt'],
+                       _job.get('history') or [],
+                       role=_job.get('role') or 'owner',
+                       invite=_job.get('invite') or '',
+                       owner_key=_job.get('owner') or '',
+                       job_id=_jid,
+                       resume=int(_job.get('resume') or 0) + 1)
     server = ThreadingHTTPServer((host, int(port)), Handler)
     print(f'EVO web chat + API on http://{host}:{port} (login/token auth, Ctrl+C stops)', flush=True)
     print('Open that address (or evonation.net via nginx) and log in.', flush=True)

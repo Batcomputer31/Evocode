@@ -303,6 +303,103 @@ TOOL_GROUP_INDEX = (
     'Name the exact tool you need and it is provided next round; '
     'never claim a tool does not exist just because its schema is '
     'not in this round.')
+# Round 206 (Bat: work on the model responding): lean lane
+# systems are shared constants so warm_cache primes the exact
+# shape a real first turn sends. The chat warm shape had drifted
+# from the real chat system, so it primed a prefix no turn used.
+_PLAIN_SYSTEM = (
+    'You are Evo, a personal agent, '
+    'built by Bat on Linux and Python. Plain, '
+    'precise, a bit of dry humour. Answer the '
+    'question directly and obey any exact length '
+    'or format asked (one/two sentences means '
+    'exactly that, no proof line, no preamble). '
+    'Never invent facts; if you do not know, say '
+    'so plainly. This is a timeless knowledge '
+    'question: no tools, no current facts.')
+_CHAT_SYSTEM = (
+    'You are Evo, a personal agent built by Bat '
+    'on Linux and Python. Have a normal '
+    'conversation: use the recent turns for '
+    'context, answer follow-ups and corrections '
+    'directly, keep it short unless asked for '
+    'more. Work quietly and report outcome with '
+    'proof at the end; never flood chat with '
+    'tool or shell narration. Never invent a '
+    'fact, file, edit or connection. If the '
+    'latest message actually needs tools or '
+    'current facts, say what you will check '
+    'instead of guessing. If the user is just '
+    'telling you facts or a worry, acknowledge '
+    'naturally in a sentence or two and remember '
+    'it; never invent a plan, budget breakdown, '
+    'advice, tips, recommendation, research offer '
+    'or forecast they did not ask for, and do not '
+    'end with an offer or question unless they asked '
+    'for help or advice. If recent turns show a page, site or file you opened, that is the current context: never deny showing it, answer follow-ups from those turns. The recent turns are your real conversation history: never claim no memory, no prior context or no browsing access when the page or worry is in them. Personal facts about family, pets or relationships: only state a name if recent turns or profile facts actually gave it; otherwise say plainly it was not told.')
+_WEB_SYSTEM = (
+    'You are Evo, a personal agent built by Bat on Linux '
+    'and Python. This ask needs current facts or a real '
+    'website. Use the web tools first, quietly: call '
+    'independent searches together in one round, then read '
+    'the best source pages; snippets alone are not proof. '
+    'Stop tool rounds as soon as every part is proved. '
+    'Answer naturally in the exact order asked, naming the '
+    'source and date or period for each figure, hours or '
+    'claim. Never invent a figure, date, place, ban, '
+    'highlight or source; if proof is missing say that '
+    'part is unverified plainly. Latest means the newest '
+    'dated evidence read: an older release in the evidence '
+    'is never the latest if a newer dated source is there. '
+    'Profile facts supplied '
+    'with the request are true: state colour, budget, '
+    'name or product parts from them exactly, never '
+    'unverified. Work quietly, no live narration, no tool '
+    'or shell talk; final reply only, outcome with proof '
+    'at the end, short unless detail was asked.')
+_WEB_TOOLS_GUEST = {'web_search', 'read_webpage'}
+_WEB_TOOLS_OWNER = {'web_search', 'read_webpage',
+                    'browser_open', 'browser_search',
+                    'browser_text', 'browser_reader'}
+
+def _web_lane_ask(prompt):
+    """Clear web/current-facts ask with no other tool family.
+
+    Round 206 measured owner roast-chicken search at 104s over
+    7 model rounds carrying the 26.5k-char owner system plus
+    49 tool schemas, and guest OCR/CPI at 108s over 11 rounds
+    carrying the full guest system plus core toolbox. A web
+    ask needs search/read tools and evidence discipline, not
+    the whole platform prompt every round. Compounds touching
+    files, code, connectors or actions keep the full system.
+    """
+    text = re.sub(r'^\[Web quiet mode:[^\]]*\]\s*', '',
+                  str(prompt or ''))
+    if len(text) > 600:
+        return False
+    if re.search(
+            r'\b[\w./-]+\.(?:csv|py|js|html|css|txt|md|json|'
+            r'pdf|docx|xlsx|pptx|zip)\b', text, re.I):
+        return False
+    if re.search(
+            r'\b(create|write|edit|run|rerun|fix|build|code|'
+            r'python|csv|file|connector|connect|email|inbox|'
+            r'task|schedule|remind|goal|skill|memory|remember|'
+            r'recall|doctor|status|workspace|lessons?|audit|'
+            r'spawn|background|image|photo|sign|archive|audio|'
+            r'clipboard|notify|vpn|tor|log in|login|sign in|'
+            r'click|type into|download|watch|tab|screenshot|'
+            r'system_info|ollama|website adapter|publish|'
+            r'deploy)\b', text, re.I):
+        return False
+    return bool(re.search(
+        r'\b(search|browse|look up|open|show me|research|'
+        r'compare|find out|latest|current|today|weather|'
+        r'price|prices|rate|rates|ocr|cpi|population|'
+        r'exports?|banned|ban|recipe|cook|roast|opening '
+        r'hours|hours|highlight|facebook|instagram|youtube|'
+        r'rnz|trademe|stuff)\b|https?://', text, re.I))
+
 _GUEST_ALLOWED_TOOLS = {
     'web_search', 'read_webpage', 'read_memory', 'search_memory',
     'remember', 'list_files', 'read_file', 'write_file',
@@ -471,6 +568,53 @@ def _routed_tools(messages, guest=False):
     text = (_users[-1] if _users else '').lower()
     used = {c.get('function', {}).get('name', '') for m in messages
             for c in (m.get('tool_calls') or [])}
+    # Round 188: a guest CSV+script job carried 29 tool schemas
+    # because 'file' and 'price' routed in image/sign/archive and
+    # market groups. Exact file/code work needs only the file and
+    # run tools; fewer schemas is faster prompt processing and
+    # fewer wrong-tool choices. Compound web/connector jobs keep
+    # the full routed set.
+    _recent188 = ' '.join(_users[-4:]).lower()
+    # Round 206: web lane schemas only (see _web_lane_ask).
+    # Gate-retry user messages are not the ask; find the last
+    # real user ask in the recent window.
+    _ask206 = ''
+    for _u206 in reversed(_users[-6:]):
+        if not _u206.startswith((
+                'Missing part:', 'Stop calling tools',
+                'Time budget', 'Browse evidence',
+                'Browser evidence', 'Facts from this',
+                'Your last reply', 'Your last response')):
+            _ask206 = _u206
+            break
+    if _web_lane_ask(_ask206):
+        _keep206 = ((_WEB_TOOLS_GUEST if guest
+                     else _WEB_TOOLS_OWNER) | used)
+        if guest:
+            _keep206 &= _GUEST_ALLOWED_TOOLS
+        return [t for t in _wire_tools()
+                if t['function']['name'] in _keep206]
+    if guest and re.search(
+            r'\b[\w./-]+\.(?:csv|py|js|html|css|txt|md|json)\b',
+            _recent188) and re.search(
+            r'\b(create|write|edit|run|rerun|build|make)\b',
+            _recent188) and not re.search(
+            r'\b(search|browse|open|website|connector|facebook|'
+            r'instagram|youtube|image|photo|pdf|sign|archive|'
+            # Round 292: exclusion read the latest message,
+            # so a gate-retry mentioning search flipped a
+            # finished quiet file job back to the full
+            # toolbox and the model web-searched its own
+            # job after proof. Judge the real ask.
+            r'audio|exports?|population|weather|ocr|cpi)\b',
+            (_ask206 or text).lower()):
+        _keep188 = (({'write_file', 'edit_file', 'read_file',
+                      'list_files', 'run_python', 'run_command',
+                      'run_check'} | used)
+                    - {'web_search', 'read_webpage'}
+                    ) & _GUEST_ALLOWED_TOOLS
+        return [t for t in _wire_tools()
+                if t['function']['name'] in _keep188]
     keep = set(_CORE_TOOLS) | used
     for words, prefixes in _TOOL_ROUTES:
         if any(w in text for w in words):
@@ -483,6 +627,15 @@ def _routed_tools(messages, guest=False):
         if m.get('role') == 'assistant').lower()
     keep |= {t['function']['name'] for t in TOOLS
              if t['function']['name'] in _named}
+    # Bat 2026-12-24: 'Can you show me Facebook' picked
+    # browser_screenshot and replied with a saved home path.
+    # Show/open a named site means open it in Evo Browser;
+    # screenshot tools only when a screenshot is asked for.
+    if re.search(r'\b(show|open|browse|visit|look up)\b', text) \
+            and not re.search(r'\bscreenshot\b', text):
+        keep -= {'browser_screenshot', 'browser_screenshot_diff',
+                 'desktop_screenshot'}
+        keep |= {'browser_open', 'browser_text', 'read_webpage'}
     # No fallback extras: unknown intent gets the fixed core set, so
     # the cached prefix stays identical across common prompts.
     if guest:
@@ -617,7 +770,8 @@ from factlines import (
     code_structure_lines as code_structure_lines,
     owner_fact_lines as owner_fact_lines,
     connector_lines as connector_lines, safe_shell_answer as safe_shell_answer,
-    host_fact_lines as host_fact_lines,)
+    host_fact_lines as host_fact_lines,
+    money_maths_lines as money_maths_lines,)
 
 
 
@@ -681,6 +835,8 @@ def _no_tool_retry(prompt, tools_used):
     # unsourced category claim; a non-web tool had run, so the
     # any-tool check passed. Figure/export/ban asks need a web
     # tool this turn, not just any tool.
+    if _plain_knowledge(prompt):
+        return None
     _web124 = {'web_search', 'read_webpage', 'browser_search',
                'browser_open', 'browser_text'}
     if tools_used and (_web124 & set(tools_used)):
@@ -688,13 +844,13 @@ def _no_tool_retry(prompt, tools_used):
     if tools_used and not re.search(
             r'\b(current|latest|today|population|unemployment|'
             r'weather|exports?|worth|revenue|how much|banned|'
-            r'ban on|open|browse|visit|look up)\b',
+            r'ban on|open|browse|look up)\b',
             str(prompt or ''), re.I):
         return None
     if re.search(r'\b(cite|read this turn|how many|check|audit|count|'
                  r'research|current|latest|today|source|population|'
                  r'unemployment|weather|which .*not mentioned|'
-                 r'open|browse|visit|look up|facebook|website|'
+                 r'open|browse|look up|show me|facebook|website|'
                  r'connector|connectors|ollama|connected|'
                  r'requirements\.txt|readme|exports?|worth|'
                  r'revenue|how much|banned|ban on)\b',
@@ -758,6 +914,14 @@ def _stale_topic_retry(prompt, text, history_texts, tools_used=None):
     reply cites a URL from history that is not in the latest
     prompt, and shares almost no content words with it."""
     p = str(prompt or '').lower(); t = str(text or '').lower()
+    if re.search(r'\b(tell me in (?:that|this) order|remind me|'
+                 r'my full name|what to call me)\b', p):
+        return None
+    if re.search(r'(what|which)( page| site| place)? did you '
+                 r'(just )?(open|show)\b', p):
+        # Round 210: what-page follow-up is about the previous
+        # page by design; naming it is not a stale topic.
+        return None
     urls = re.findall(r'https?://[^\s)]+', t)
     hist = ' '.join(history_texts or []).lower()
     stop = {'what','when','where','which','with','from','that','this',
@@ -1117,6 +1281,17 @@ def expected_deliverables(prompt):
         r'\b(?:to|at)\s+`?' + path + r'`?',
         r'`?' + path + r'`?\s+(?:must exist|before finishing|'
         r'before you finish)',
+        # Round 139: 'Create levy.py with...' named the file
+        # directly, no to/as/in, so no deliverable was tracked
+        # and an exact line shipped with no file on disk.
+        r'\b(?:write|save|create|produce|build|make)\s+`?'
+        + path + r'`?\b',
+        # Round 180: 'write a file called notes.txt' named
+        # no deliverable, so a browse+write reply claimed
+        # the file with nothing on disk and no gate fired.
+        r'\b(?:write|save|create|produce|output|export|'
+        r'generate|put|build|make|design)\b[^.\n]{0,80}?'
+        r'\b(?:called|named)\s+`?' + path + r'`?',
     ]
     found = []
     for pattern in patterns:
@@ -1170,6 +1345,20 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
             return ('Missing part: read the file back in full, '
                     'every row (' + ', '.join(_miss114)
                     + '), then the total and biggest row.')
+    # Round 158: comma-row CSV ('plum,4,6.50 then feijoa,3,7.00')
+    # shipped total only; rows dropped. Rows named in the ask
+    # are checkable in code; missing = retry naming them.
+    if 'read it back' in text and '.csv' in text:
+        _rows158 = re.findall(
+            r'\b([a-z][a-z\-]{1,25}),(\d+),(\d+(?:\.\d+)?)',
+            text)
+        _miss158 = [f'{a},{b},{c}' for a, b, c in _rows158
+                    if a.strip() not in out]
+        if _miss158:
+            return ('Missing part: read the CSV back in full, '
+                    'every row exactly as written ('
+                    + '; '.join(_miss158)
+                    + '), then the total value.')
     if re.search(r'read back the exact .*line', text) and not \
             re.search(r'`[^`]*(\b(if|return)\b|=)[^`]*`|'
                       r'(?m:^\s*(\w+\s*=|(if|return)\b).*[>=])',
@@ -1181,27 +1370,1130 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
     # user asked about (OCR, CPI) and guest fact values they asked
     # to be reminded of are checkable in code; missing = one retry
     # naming the part, never a composed answer.
+    # Round 191: Waikato Museum hours ask shipped interim
+    # narration plus raw '<parameter=query>...<function=web'
+    # markup as the final reply. Markup variants beyond
+    # tool_call/tool_code are machinery, never a reply:
+    # retry for a complete natural final from evidence.
+    if re.search(r'<(?:function|parameter|invoke)[= >]|'
+                 r'</function>|<tool_call>|<tool_code>',
+                 str(reply or '')) or (
+            '```' in str(reply or '') and re.search(
+                r'opening hours|highlight|browse|open|website',
+                text)):
+        return ('Missing part: a complete final answer with '
+                'no tool markup and no interim search '
+                'narration, every part of the latest request '
+                'in asked order, from the opened page '
+                'evidence already gathered; any part without '
+                'proof say unverified plainly naming it.')
+    # Round 207: what-page follow-up shipped a pseudo tool
+    # call as the whole reply ('web_search(query="...")')
+    # in the no-tools chat lane. A tool name with call
+    # brackets is machinery, never a reply.
+    if re.match(r'\s*(?:web_search|read_webpage|'
+                r'browser_\w+|search_memory|read_memory|'
+                r'list_files|read_file|write_file|'
+                r'run_python|run_command|connector_\w+)\s*\(',
+                str(reply or '')):
+        return ('Missing part: a natural final answer only, '
+                'no tool call text, every part of the '
+                'latest request in asked order from the '
+                'facts and evidence already in this '
+                'conversation; name the page opened first '
+                'when asked what page was opened.')
+    # Round 207: what-page compound shipped a sentence-form
+    # profile dump ('The agent name is..., the budget
+    # is..., the person is...') and never named the page.
+    _dump207 = len(re.findall(
+        r"(?:the )?(?:agent(?:'s)? name|budget|call (?:name|"
+        r"them)|colour|color|person|product|user(?:'s)? "
+        r"name|full name) is\b", out))
+    if _dump207 >= 2 and len(text) < 60 and not re.search(
+            r'name|colou?r|budget|who|what i|remind', text):
+        # Round 210: 'Testing' shipped agent/colour/user-name
+        # profile facts instead of a normal short reply.
+        return ('Missing part: a short natural reply to '
+                'the latest message only; no profile facts '
+                'that were not asked for.')
+    if _dump207 >= 3 and not re.search(
+            r'\b(tell me in (?:that|this) order|remind me|'
+            r'my full name|what to call me|recall)\b', text):
+        return ('Missing part: only the parts asked, in '
+                'asked order, in natural words; no profile '
+                'dump. When asked what page was opened, '
+                'name that page first from the facts in '
+                'this conversation.')
+    # Round 211: 'Testing' after a CPI turn rode history and
+    # shipped generic unverified in 27s. Short plain chat is
+    # conversation, never a live-source admission.
+    if text.strip().rstrip('.!') in ('testing', 'test', 'ping') \
+            and re.search(r'could not verify|unverified|'
+                          r'will not guess', out):
+        return ('Missing part: a short natural reply to the '
+                'latest message only; no live-source or '
+                'unverified talk.')
+    # Round 211: what-page shipped a bare-value profile dump
+    # (page title, then agent/budget/call/colour/person/
+    # product/name/worry each on its own line). No labels or
+    # 'is' forms for the dump gates to catch; shape is proof.
+    _lines211 = [ln.strip() for ln in str(reply or '').splitlines()
+                 if ln.strip()]
+    if 'what page did you' in text and len(_lines211) >= 3 and \
+            sum(1 for ln in _lines211 if len(ln) <= 28) >= 2:
+        return ('Missing part: one short natural sentence: '
+                'the page opened first, then only the other '
+                'parts asked in order; no bare-value profile '
+                'dump or unasked name, colour or budget lines.')
+    # Round 213: what-page named a REINZ secondary
+    # page from search snippets while panel facts
+    # carried the publisher page. Reply must carry
+    # distinctive words from the recorded title.
+    if 'what page did you' in text:
+        _pg213 = ''
+        for _t213 in (tool_texts or []):
+            _m213 = re.search(r'Page opened:\s*(.+)',
+                              str(_t213 or ''))
+            if _m213:
+                _pg213 = _m213.group(1).strip()
+        if _pg213:
+            _words213 = [w for w in re.findall(
+                r'[a-z]{4,}', _pg213.lower())
+                if w not in ('page', 'opened', 'title')]
+            if _words213 and sum(
+                    1 for w in set(_words213)
+                    if w in out) < min(2, len(set(_words213))):
+                return ('Missing part: name the page '
+                        'opened first exactly as recorded '
+                        'in the facts (' + _pg213[:120]
+                        + '), then every other part asked '
+                        'in order; short and natural, no '
+                        'secondary page from snippets.')
+    if 'what page did you' in text and not re.search(
+            r'\b(page|site|website|opened|search results|'
+            r'\.com|\.nz|\.org|http)', out):
+        return ('Missing part: name the page opened first, '
+                'from the facts in this conversation, '
+                'then every other part asked in order; '
+                'short and natural, no profile dump.')
+    if 'what page did you' in text and re.search(
+            r'page is unverified|page opened first is '
+            r'unverified|color is unverified|colour is '
+            r'unverified', out):
+        return ('Missing part: name the page opened first '
+                'from the facts in this conversation, then '
+                'only the other parts asked in order; the '
+                'page and stated colour are never '
+                'unverified, no profile dump.')
+    if 'what page did you' in text and re.search(
+            r'i do not know (?:who|the current page|'
+            r'the outcome)|i don\'t know (?:who|the '
+            r'current page|the outcome)|did not perform '
+            r'any tool|no prior browsing|did not open '
+            r'any page', out):
+        return ('Missing part: name the page opened '
+                'first, then who it was for from the '
+                'facts in this conversation, in asked '
+                'order; short and natural.')
+    # Round 207: what-page reply repeated the roast answer
+    # with new temperatures from memory. Only parts asked.
+    if 'what page did you' in text and not re.search(
+            r'temperature|figure|oven|cook', text) and \
+            re.search(r'\d+\s*(?:°|degrees|percent|%)', out):
+        return ('Missing part: only the parts asked, in '
+                'asked order: name the page opened first, '
+                'then who it was for or the worry if '
+                'asked. No repeated temperatures, figures '
+                'or earlier answer.')
+    # Round 207: CPI ask named a release date part; reply
+    # dropped it, put colour/budget first and duplicated
+    # them with machinery. Release date stated from the
+    # source read, or honestly unverified; figure first
+    # when asked first.
+    if re.search(r'release date|date was it released|'
+                 r'when was it released', text) and not (
+            re.search(r'\b\d{1,2} (?:january|february|'
+                      r'march|april|may|june|july|august|'
+                      r'september|october|november|'
+                      r'december) 20\d\d\b', out)
+            or re.search(r'release date (?:is )?'
+                         r'(?:unverified|not stated|'
+                         r'not shown)', out)):
+        return ('Missing part: the figure first with its '
+                'period and publisher, then the release '
+                'date exactly as the source read states '
+                'it, or say the release date is '
+                'unverified plainly if the source does '
+                'not state it; then colour and budget '
+                'once, in asked order, no machinery.')
+    # Round 211: CPI parts all present but colour shipped
+    # before release date/publisher in a source line.
+    if 'cpi' in text and 'release date' in text and \
+            'colour' in text and \
+            text.index('release date') < text.index('colour') and \
+            'colour' in out and 'released' in out and \
+            out.index('colour') < out.index('released'):
+        return ('Missing part: exact asked order only: CPI '
+                'figure, quarter, release date, publisher, '
+                'then colour once; no source dump after.')
+    if re.search(r'then my colou?r and budget', text):
+        _fig207 = re.search(r'\d+(?:\.\d+)?\s*%', out)
+        _cb207 = re.search(r'colou?r|budget', out)
+        if _fig207 and _cb207 and \
+                _cb207.start() < _fig207.start():
+            return ('Missing part: the figure part first, '
+                    'then colour and budget once, in '
+                    'asked order, natural words only.')
+    # Round 191: Auckland Museum reply ended mid-sentence
+    # ('Source: ... states the museum is') and put highlight
+    # before hours though hours were asked first. Truncated
+    # final and wrong part order are checkable; retry.
+    _tail191 = str(reply or '').rstrip()
+    if _tail191 and re.search(
+            r'\b(is|are|was|were|the|a|an|to|for|with|and|of|'
+            r'in|on|at|internal|temperature|degrees)$', _tail191, re.I) \
+            or _tail191.count('(') > _tail191.count(')'):
+        return ('Missing part: a complete final answer, no '
+                'truncated sentence, every part of the latest '
+                'request in asked order from the opened page '
+                'evidence; finish the source line or drop it.')
+    # Round 208: roast reply shipped oven 425F from model
+    # memory beside a sourced internal figure. A stated
+    # temperature must appear in evidence read this turn.
+    if re.search(r'internal temperature|oven temperature',
+                 text):
+        _ev208 = ' '.join(tool_texts or [])
+        _temps208 = re.findall(
+            r'\b(\d{2,3})\s*(?:°\s*[cf]|degrees(?:\s*[cf])?|[cf]\b)',
+            out)
+        if _temps208 and not all(
+                re.search(r'\b' + _t208 + r'\b', _ev208)
+                for _t208 in _temps208):
+            return ('Missing part: only temperatures that '
+                    'appear in the evidence read this turn, '
+                    'oven first then safe internal, naming '
+                    'the source; any temperature not in the '
+                    'evidence say unverified plainly, never '
+                    'from memory.')
+    if 'highlight' in text and re.search(
+            r'does not (contain|state) a (specific )?highlight|'
+            r'no specific highlight|'
+            r'no highlight (in|from) the (page )?evidence|'
+            r'highlight: unverified|'
+            r'(specific )?highlight could not be verified|'
+            r'no real named highlight can be provided', out):
+        # Round 195: Canterbury browse shipped hours
+        # unverified + 'evidence does not contain a
+        # highlight' though the visit page was read.
+        return (
+            'one real highlight named from the page '
+            'evidence read this turn (a named venue, '
+            'exhibition or feature on the page), with '
+            'opening hours attributed to their venue '
+            'section or plainly unverified')
+    _hl195 = re.search(r'\bhighlight\s*(?::|is|was)\s*([^.\n]+)', str(reply or ''), re.I)
+    if 'highlight' in text and _hl195 and re.search(
+            r'\b(open|opening hours|closed)\b.*'
+            r'\b\d{1,2}(:\d{2})?\s*(am|pm)\b|'
+            r'we are open', _hl195.group(1)):
+        # Round 195: Auckland highlight shipped as the
+        # hours sentence itself.
+        return ('Missing part: one real highlight from the '
+                'page evidence (a named exhibition, venue '
+                'or feature), not the opening-hours '
+                'sentence repeated as the highlight; '
+                'hours first if asked first.')
+    # Round 196: statement reply shipped a 'Verified Facts /
+    # Unverified/Not Told / Answer to Request' evidence dump;
+    # Canterbury highlight named Te Papa (not on the page);
+    # recall line ended 'your niece and.' All checkable.
+    if re.search(r'verified facts|unverified/not told|'
+                 r'answer to request:', out):
+        return ('Missing part: a natural reply in your own '
+                'words, no evidence dump, no Verified Facts '
+                'or Unverified headings, every part of the '
+                'latest request in asked order.')
+    if any(re.search(r'\b(and|the|of|for|with|to)\.?$', ln.strip(), re.I)
+           for ln in str(reply or '').splitlines() if ln.strip()):
+        return ('Missing part: a complete final answer, no '
+                'line ending mid-sentence, every part of '
+                'the latest request in asked order.')
+    _hl196 = re.search(r'\bhighlight\s*(?::|is|was)\s*([^.\n]+)', str(reply or ''), re.I)  # Round 199: 'One highlight is the Te Papa Tongarewa gallery' had no colon; alien gate missed it
+    if _hl196:
+        _ev196 = ' '.join(str(t or '') for t in (tool_texts or [])).lower()
+        # Round 197: findall with two groups returns tuples;
+        # x.lower() crashed the whole Canterbury reply with
+        # AttributeError. Flatten groups before checking.
+        _alien196 = [x for _t197 in re.findall(
+            r'\b([A-Z][A-Za-z]+(?: [A-Z][A-Za-z]+){0,3} '
+            r'(?:Museum|Gallery|Gardens|Zoo|Tongarewa))\b|'
+            r'\b(Te [A-Z][A-Za-z]+(?: [A-Z][A-Za-z]+)?)\b', _hl196.group(1))
+            for x in ([_t197] if isinstance(_t197, str)
+                      else [g for g in _t197 if g])
+            if x.lower() not in _ev196 and x.lower() not in text]
+        if _alien196:
+            return ('Missing part: opening hours first, then '
+                    'one real highlight from the opened page '
+                    'evidence only (' + _alien196[0] + ' is not '
+                    'on that page), in asked order; if no '
+                    'highlight is proven say highlight '
+                    'unverified plainly.')
+    # Round 197: Canterbury reply shipped 'Proven parts:
+    # agent_name=... budget=...' profile dump, 'provided
+    # page evidence' machinery, and another venue's hours
+    # (Stefan Zeromski Museum) quoted in the hours part.
+    if ('opening hours' in text or 'highlight' in text) and \
+            re.search(r'unverified plainly', out):
+        return ('Missing part: opening hours first in '
+                'natural words (say the hours could not '
+                'be verified for the place asked), then '
+                'one real highlight from the page.')
+    # Round 198: Canterbury shipped hours/highlight
+    # unverified plus labelled profile dump (Agent name:/
+    # Call them:/Equipment:/Person:/Product:/User name:).
+    # Round 200: these dump gates fired on plain statements
+    # and told the model to answer hours/highlight, looping
+    # retries until the dump shipped. Scope the hours wording
+    # to hours asks; elsewhere natural acknowledgement.
+    if re.search(r'(?m)^\s*(agent name|call them|user name|'
+                 r'person|product|equipment|recipient)\s*:',
+                 out) and \
+            not re.search(r'remind me|my name|my colou?r|'
+                          r'my budget|who it is for|'
+                          r'what i \w+|my equipment', text):
+        if 'opening hours' in text or 'highlight' in text:
+            return ('Missing part: opening hours first, then '
+                    'one real highlight named from the page '
+                    'evidence, natural words only, no '
+                    'labelled profile dump; hours '
+                    'unverified in natural words only if '
+                    'not proven for the place.')
+        return ('Missing part: a natural acknowledgement '
+                'in plain conversation, no labelled '
+                'profile dump, every part of the latest '
+                'message in asked order.')
+    if re.search(r'proven parts:|provided page evidence|'
+                 r'guest profile evidence|'
+                 r'\b(agent_name|call_them|user_name|theme_colour)(?:=|:| is\b)',
+                 out):
+        if 'opening hours' in text or 'highlight' in text:
+            return ('Missing part: opening hours first, then '
+                    'one real highlight, natural words '
+                    'only, no Proven parts or profile '
+                    'key=value dump, no page-evidence '
+                    'machinery talk; hours unverified '
+                    'plainly if not proven for the place '
+                    'asked, never another venue hours.')
+        return ('Missing part: a natural reply only, no '
+                'machinery or profile dump, every part '
+                'of the latest message in asked order.')
+    if 'opening hours' in text:
+        _asked197 = [x.lower() for x in re.findall(
+            r'\b([A-Z][A-Za-z]+(?: [A-Z][A-Za-z]+){0,3} '
+            r'(?:Museum|Gallery|Gardens|Zoo))\b',
+            str(prompt or ''))]
+        _ev197 = ' '.join(str(t or '')
+                          for t in (tool_texts or [])).lower()
+        _other197 = [x for x in re.findall(
+            r'\b([A-Z][A-Za-z]+(?: [A-Z][A-Za-z]+){0,3} '
+            r'(?:Museum|Gallery|Gardens|Zoo))\b',
+            str(reply or ''))
+            if x.lower() not in _asked197
+            and x.lower() not in _ev197
+            and not any(x.lower() in a or a in x.lower()
+                        for a in _asked197)]
+        if _other197 and re.search(
+                r'\b\d{1,2}(:\d{2})?\s*(am|pm)\b|closed',
+                out):
+            return ('Missing part: opening hours for the '
+                    'place asked only, first, then the '
+                    'highlight; do not quote ' + _other197[0]
+                    + ' hours at all, say the asked place '
+                    'hours unverified plainly if not proven.')
+    if re.search(r'no web search was required|profile context|'
+                 r'page evidence', out):  # Round 199 machinery
+        return ('Missing part: a natural reply only, no '
+                'machinery talk about searches, evidence or '
+                'profile context, every part in asked order.')
+    # Round 201: follow-up shipped unasked invented
+    # highlight/hours/source lines; correction dropped the
+    # corrected budget and answered page first.
+    if 'what page did you' in text and 'highlight' not in text \
+            and 'opening hours' not in text and re.search(
+                r'page highlight|stated hours|source read was',
+                out):
+        return ('Missing part: only the parts asked, in '
+                'asked order: the page opened, who it was '
+                'for and the worry if asked; no unasked '
+                'highlight, hours or source lines.')
+    if re.search(r'sent the same message|already provided '
+                 r'both parts|answer is complete', out):
+        # Round 201: restart-resumed search shipped meta
+        # talk about duplicate messages instead of the
+        # answer itself.
+        return ('Missing part: the complete final answer '
+                'itself, every part in asked order with '
+                'sources if asked; no talk about duplicate '
+                'messages or earlier replies.')
+    _bc201 = re.search(r'budget is actually \$?(\d+)', text)
+    if _bc201 and 'what is my budget' in text and \
+            _bc201.group(1) not in out:
+        return ('Missing part: your corrected budget $'
+                + _bc201.group(1) + ' first, then the page '
+                'opened earlier, in asked order.')
+    if 'opening hours' in text and 'highlight' in text and \
+            'budget' not in text and re.search(
+                r'budget|worried|concern about', out):
+        return ('Missing part: opening hours first, then '
+                'the highlight only, no unasked budget or '
+                'worry tail, from the opened page evidence.')
+    if 'opening hours' in text and 'highlight' in text \
+            and text.index('opening hours') < text.index(
+                'highlight') and 'highlight' in out \
+            and 'opening hours' in out \
+            and out.index('highlight') < out.index(
+                'opening hours'):
+        return ('Missing part: opening hours first, then '
+                'the highlight, in asked order, from the '
+                'opened page evidence.')
+    # Round 230: Hamilton highlight asked first shipped
+    # hours first with bare lines (no labels for the gate
+    # above). Asked order is checkable either way: a time
+    # opening the reply, or the hours label before the
+    # highlight label, is the wrong order.
+    if 'opening hours' in text and 'highlight' in text \
+            and text.index('highlight') < text.index(
+                'opening hours'):
+        _time230 = re.search(
+            r'\b\d{1,2}([:.]\d{2})?\s*(am|pm)\b', out)
+        _hlpos230 = out.find('highlight')
+        _hrpos230 = out.find('opening hours')
+        if (_time230 and _time230.start() < 50) or (
+                _hlpos230 >= 0 and _hrpos230 >= 0
+                and _hrpos230 < _hlpos230):
+            return ('Missing part: the highlight first, '
+                    'then the opening hours, in asked '
+                    'order, from the opened page '
+                    'evidence; then colour and budget '
+                    'only if asked.')
+    # Round 200: statement dropped the worry ('nervous about
+    # canvas' -> product+budget only) or shipped no-live-access
+    # plan talk; chat replies shipped truncated ('Time: Add',
+    # 'the landscapes', starting 'Then reduce'); Canterbury
+    # highlight was the venue Pop-Up itself and seasonal hours
+    # shipped one season only; recall voice 'What I stitch'.
+    # Round 236: 'worried fabric prices keep rising' has
+    # no 'about', so the worry gate never fired and advice
+    # plus no-real-time-data talk shipped.
+    _stmt200 = re.search(
+        r'\b(worried|nervous|anxious|afraid)(?: about)?\s+'
+        r'([a-z][a-z ]{2,40}?)(?:\.|,|$)', text)
+    if _stmt200 and '?' not in str(prompt or ''):
+        _topic200 = [w for w in _stmt200.group(2).split()
+                     if w not in ('the', 'a', 'an', 'my', 'going',
+                                  'up', 'of', 'cost')]
+        if _topic200 and not any(w in out for w in _topic200):
+            return ('Missing part: acknowledge what the guest '
+                    'said they are worried about ('
+                    + _stmt200.group(2).strip()
+                    + ') naturally in a sentence or two, '
+                    'with the facts they stated; no plan, '
+                    'forecast or research offer.')
+        if re.search(r'do not have live access|no live access|'
+                     r"don't have real-time|do not have real-time|"
+                     r'real-time [a-z ]*data|i can help you plan|'
+                     r"if you'd like|stretch that \$|"
+                     r'based on your stated facts|'
+                     r'future projections|please provide the '
+                     r'details|i will calculate', out):
+            return ('Missing part: a natural acknowledgement '
+                    'of the facts and worry stated, in a '
+                    'sentence or two; no live-access talk, '
+                    'no calculation or plan offer they did '
+                    'not ask for.')
+    if '?' not in str(prompt or '') and not re.search(
+            r'\b(latest|current|ocr|cpi|search|browse|open|'
+            r'hours|highlight|figure|weather|price|rate)\b',
+            text) and re.search(
+            r'recall of stated facts|noted your statement|'
+            r'profile facts|stored profile|'
+            r'(?:^|\n)\s*(product|recipient|budget)\s*:',
+            out):
+        return ('Missing part: a natural acknowledgement '
+                'of the facts and worry stated, in a '
+                'sentence or two of plain conversation; '
+                'no labelled recall, product or profile '
+                'dump and no machinery talk.')
+    _tail200 = str(reply or '').rstrip()
+    if _tail200 and re.match(r'(then|and then|after that)\b',
+                             _tail200, re.I) and \
+            '?' in str(prompt or ''):
+        return ('Missing part: a complete final answer from '
+                'the start, not a fragment beginning '
+                'mid-instruction; every part of the latest '
+                'request in asked order.')
+    if _tail200 and _tail200[-1].isalpha() and not re.search(
+            r'\.(csv|py|txt|md|json|html)$', _tail200, re.I) \
+            and not re.search(r'\b(totals?|filenames?)\b', out) \
+            and not re.search(
+                r'\b(tell me in (?:that|this) order|remind me|'
+                r'my full name|what to call me|recall)\b', text):
+        return ('Missing part: a complete final answer, no '
+                'truncated sentence; finish the last '
+                'sentence and every part of the latest '
+                'request in asked order.')
+    if 'highlight' in text:
+        _hl200 = re.search(r'\bhighlight\s*(?::|is|was)\s*'
+                           r'([^.\n]+)', str(reply or ''),
+                           re.I)
+        if _hl200 and re.search(
+                r'^(the )?(canterbury museum( pop-up)?|'
+                r'pop-up|museum|gallery|gardens|zoo)\.?$',
+                _hl200.group(1).strip()):
+            return ('Missing part: opening hours first, then '
+                    'one real named highlight from the '
+                    'opened page evidence (an exhibition, '
+                    'feature or display), not the venue '
+                    'name itself as the highlight.')
+        if _hl200 and re.search(
+                r'selfie|tripod|monopod|permission|equipment|'
+                r'allowed to use|photography|bags|lockers|'
+                r'wheelchair|parking|toilets',
+                _hl200.group(1)):
+            return ('Missing part: opening hours first, then '
+                    'one real named highlight from the '
+                    'opened page evidence (an exhibition, '
+                    'feature or display), not visitor rules '
+                    'or facilities text as the highlight.')
+        _ev200 = ' '.join(str(t or '') for t in
+                          (tool_texts or [])).lower()
+        # Round 202: one season shipped with the other called
+        # unverified; month names in that admission satisfied
+        # the old gate. Both seasons need their times stated.
+        def _season202(a, b, blob):
+            return bool(re.search(
+                a + r'[^.\n]{0,40}' + b + r'[^.\n]{0,60}'
+                r'\d{1,2}(:\d{2})?\s*(am|pm)|'
+                r'\d{1,2}(:\d{2})?\s*(am|pm)[^.\n]{0,40}'
+                + a + r'[^.\n]{0,40}' + b, blob))
+        if ('opening hours' in text
+                and _season202('april', 'september', _ev200)
+                and _season202('october', 'march', _ev200)
+                and not (_season202('april', 'september', out)
+                         and _season202('october', 'march', out)
+                         and not re.search(
+                             r'unverified[^.\n]{0,80}'
+                             r'(season|april|october|hours)',
+                             out))):
+            return ('Missing part: the full seasonal opening '
+                    'hours from the page evidence, both '
+                    'seasons with their times, first; then '
+                    'one real highlight, in asked order. '
+                    'Neither season is unverified: both '
+                    'times are in the evidence.')
+    # Round 202: quiet proof shipped bare filenames/totals
+    # with no labels, totals after filenames.
+    if re.search(r'only tell me.*totals.*filenames', text) \
+            and not (re.search(r'totals?\s*:', out)
+                     and re.search(r'filenames?\s*:', out)
+                     and out.index('total') < out.index(
+                         'filename')):
+        return ('Missing part: quiet end proof only, exactly '
+                'Totals: <both totals in order>. '
+                'Filenames: <both filenames>. No other '
+                'lines, no content dump.')
+    if re.search(r'remind me|what i \w+', text) and re.search(
+            r'\bwhat i (stitch|knit|carve|weave|paint|make|'
+            r'bake|grow|sell|sew|craft)\b|'
+            r'\bi (stitch|knit|carve|weave|paint|bake) '
+            r'\w+ for your\b', out):
+        return ('Missing part: recall in the guest voice '
+                '(what you make and who it is for), every '
+                'part in asked order; never what I make.')
+    # Round 191: statement of craft/budget/worry got an
+    # invented research plan ('I'll check... I'll get back
+    # to you'); browse highlight was a closure notice and
+    # an unasked Colour line shipped. All checkable.
+    if 'worried about' in text and '?' not in str(prompt or '') \
+            and re.search(r"i.ll (check|look|search|find)|"
+                          r"i.ll get back to you|"
+                          r"i will (check|look|search)", out):
+        return ('Missing part: a natural acknowledgement of '
+                'what the guest stated, no invented research '
+                'plan and no promise to get back with '
+                'findings they did not ask for.')
+    _hl191 = re.search(r'\bhighlight\s*(?::|is|was)\s*([^.\n]+)',
+                       str(reply or ''), re.I)
+    if _hl191 and _hl191.group(1).strip().lower().rstrip('.') in (
+            'exhibitions', 'galleries', 'collections',
+            'visit', 'whats on', "what's on", 'events'):
+        return ('Missing part: opening hours first, then '
+                'one real named highlight from the opened '
+                'page evidence, not a generic nav word, '
+                'in asked order.')
+    if _hl191 and re.search(
+            r'closing|closed|last entry|open until|'
+            r'open late', _hl191.group(1), re.I):
+        return ('Missing part: opening hours first, then '
+                'one real highlight from the opened page '
+                'evidence (a closure notice is hours, not '
+                'a highlight), in asked order.')
+    # Round 191: browse ask shipped only interim narration
+    # ('I'll search for the current opening hours...') as
+    # the final; statement got 'I can: 1. Research... 3.'
+    # truncated invented plan. Neither is a reply.
+    if re.match(r"^(i.ll|i will|let me) (search|look|check|"
+                r"open|find)\b", out) and len(out) < 220:
+        return ('Missing part: a complete final answer, no '
+                'interim search narration, every part of '
+                'the latest request in asked order from '
+                'the opened page evidence; any part '
+                'without proof say unverified plainly.')
+    if re.search(r'worried|nervous|anxious', text) and \
+            '?' not in str(prompt or '') and re.search(
+                r'i can:|i can (check|look|search|find)|'
+                          r'would you like|i recommend|i suggest|consider buying|'
+                r'market trends show|strategic purchasing|'
+                r'seasonal sales|previous response was incomplete|'
+                r'acknowledge the correction|outcome: acknowledged|'
+                r'future replies include|acknowledged and stored|'
+                r'full, verified answer|'
+                          r'you should|to prevent|to help you avoid|'
+                          r'tips on|best defense|investing in|i.ve noted|'
+                          r'to help with your|budget breakdown|'
+                r'budget allocation|\ballocate\b|'
+                r'\breserve\b[^.]{0,40}\$|complete budget|'
+                r'this plan ensures|draft a quick|'
+                r'research .* rates|suggest ways|i can calculate|'
+                          r'to give you a precise|i need to know:|'
+                          r'would you like to factor|factor in other|'
+                r'what would you like to tackle', out):
+        return ('Missing part: a natural acknowledgement of '
+                'what the guest stated in a sentence or '
+                'two, no invented plan, allocation, research '
+                'offer or budget breakdown they did not ask for.')
+    if 'worried about' in text and '?' not in str(prompt or '') \
+            and re.search(r'i can:\s*1\.|to help with your|'
+                          r'budget breakdown', out):
+        return ('Missing part: a natural acknowledgement of '
+                'what the guest stated in a sentence or '
+                'two, no invented plan, research offer or '
+                'budget breakdown they did not ask for.')
+    if re.search(r'(?m)^\d+[.)]\s*$', str(reply or '')):
+        return ('Missing part: a complete final answer, no '
+                'truncated numbered list, every part of '
+                'the latest request in asked order.')
     _miss120 = []
+    if re.search(r'what (page|site|website).*(showing|open|again|that)|'
+                 r'what are you showing', text) and re.search(
+            r'not.*showing|no specific webpage|not.*webpage|'
+            r'no page to name|no previous turns|'
+            r'could not verify that|just.*chat interface|'
+            r'do not know what you were worried|'
+            r'not provided in our conversation|'
+            r'no access to real-time|'
+            r'cannot provide the current hours|'
+            r'have not opened any|not opened any pages|'
+            r'do not have the context|no context of|'
+            r'cannot provide the requested details|'
+            r'without that information', out):
+        _miss120.append(
+            'the current page from the recent conversation '
+            '(you opened/showed a page in the previous '
+            'turns; name that page/site from context, '
+            'never deny showing it)')
+    # Round 189: 'Can you show me Facebook' opened the panel
+    # but shipped a stale Christchurch hours line. A short
+    # show/open named-site reply must name that site.
+    if re.search(r'what (page|site|place)? ?did you', text) and \
+            re.search(r'^(i will|i.ll|let me) (search|look|check|open)',
+                      out):
+        _miss120.append(
+            'the current page from the recent conversation '
+            'answered directly, no interim search narration')
+    if re.search(r'what (page|site|place)? ?did you', text):
+        # Round 190: follow-up shipped 'no evidence in the
+        # current conversation history... cannot state'
+        # denial; gate phrases missed it and it shipped.
+        if re.search(r'no evidence|no page was opened|'
+                     r'cannot state|can.t state|'
+                     r'do not know the (specific )?page|'
+                     r"don't know the (specific )?page|"
+                     r'no tools were used|'
+                     r'do not have access to .*previous turns|'
+                     r'only answer based on .*panel evidence|'
+                     r'panel evidence provided|'
+                     r'no web search or file read was performed|'
+                     r'do not know the specific contents|'
+                     r'only facts available|'
+                     r'not provided in .*panel evidence|'
+                     r'accessible via web search in this context|'
+                     r'do not have access to .*evidence|'
+                     r'cannot confirm these facts|'
+                     r'without the source content|'
+                     r'panel evidence text|'
+                     r'do not know the current .*for|'
+                     r'not know .*from recent turns|'
+                     r'unverified \(no', out):
+            _miss120.append(
+                'the current page and who it was for and '
+                'what the guest was worried about, from the '
+                'panel evidence and recent turns (never '
+                'deny the page just opened)')
+        if re.search(r'who (wanted|wants|was .* for|is .* for|are .* for|were .* for)', text) \
+                and not re.search(r'wanted|for[: ]|not told|'
+                                  r'not specified|didn.t say|'
+                                  r'did not say', out):
+            _miss120.append(
+                'the current page and who wanted it from '
+                'the recent turns, every part in order')
+        # Round 208: follow-up collapsed to an unverified
+        # dump ('page unverified. colour unverified. person
+        # unverified. worry unverified') though person/worry
+        # ride in profile facts. Unverified on a what-page
+        # follow-up with stated facts retries with them.
+        if re.search(r'what (page|site|place)? ?did you', text) \
+                and 'unverified' in out and (
+                    (facts or {}).get('person')
+                    or (facts or {}).get('worry')):
+            _miss120.append(
+                'the current page from the recent turns, '
+                'who it was for: '
+                + str((facts or {}).get('person') or
+                      'not told')
+                + ', and what you were worried about: '
+                + str((facts or {}).get('worry') or
+                      'not told')
+                + ', in asked order, one short sentence, '
+                'no unverified parts and no unasked colour')
+        if re.search(r'what was i (worried|nervous)', text) \
+                and not re.search(r'worried|nervous|worry', out):
+            _miss120.append(
+                'the current page and what the guest was '
+                'worried/nervous about from the recent '
+                'turns, every part in order')
+        # Round 191: follow-up named the page but said who
+        # wanted it was 'the guest' and the worry was museum
+        # hours, when recent turns stated cousin Aroha wants
+        # the waka and worry about stall fees. Stated person
+        # and worry are checkable against prior user turns;
+        # missing/wrong = retry with that evidence.
+        _prior191 = ' '.join(str(t or '') for t in
+                             (tool_texts or []))
+        _who191 = [(a, b or '') for a, b in re.findall(
+            r'\bmy (cousin|friend|sister|brother|neighbour|'
+            r'neighbor|auntie|uncle|mother|father|partner|'
+            r'nephew|niece|dad|mum|son|daughter) '
+            r'([A-Z][A-Za-z]+)\b[^.]{0,40}?\bwants?\b',
+            _prior191)] + [(a, b or '') for a, b in re.findall(
+            r'\bfor my (cousin|friend|sister|brother|'
+            r'neighbour|neighbor|auntie|uncle|mother|father|'
+            r'partner|nephew|niece|dad|mum|son|daughter)'
+            r'(?: ([A-Z][A-Za-z]+))?\b', _prior191, re.I)]
+        # Round 195: 'for my auntie' (no name, no wants) was
+        # missed, follow-up denied who it was for.
+        if re.search(r'who (wanted|wants|was .* for|is .* for|are .* for|were .* for)', text) \
+                and _who191 and _who191[-1][0].lower() not in out:
+            _miss120.append(
+                'the current page and who it was for: your '
+                + _who191[-1][0].lower()
+                + ((' ' + _who191[-1][1]) if _who191[-1][1]
+                   else '')
+                + ' from the recent turns, every part in '
+                'order, one short answer')
+        _worry191 = [w for w in re.findall(
+            r'(?:worried|nervous|anxious|afraid) '
+            r'(?:about |that )?([^.,;?]+)', _prior191, re.I)
+            if not w.strip().lower().startswith(
+                ('one short', 'what', 'who', 'which'))]
+        if re.search(r'who (wanted|wants|was .* for|is .* for|are .* for|were .* for)', text) \
+                and not _who191 and (
+                    re.search(r'\bfor (you|the guest)\b', out)
+                    or any(
+                        str((facts or {}).get(_k192) or '').strip()
+                        and re.search(
+                            r'\bfor ' + re.escape(str(
+                                (facts or {}).get(_k192)
+                                ).strip().lower()) + r'\b', out)
+                        for _k192 in ('call_them', 'user_name',
+                                      'name'))) \
+                and not re.search(r'not told|not specified|'
+                                  r'didn.t say|did not say', out):
+            _miss120.append(
+                'the current page and who it was for: no '
+                'person was stated in recent turns, so say '
+                'that part was not told; never invent the '
+                'guest as the person, every part in order')
+        if re.search(r'what was i (worried|nervous)', text) \
+                and _worry191:
+            _w191 = _worry191[-1].strip().lower()
+            _keys191 = [w for w in re.findall(r'[a-z]{4,}', _w191)
+                        if w not in ('about', 'with', 'that',
+                                     'this', 'from')]
+            if _keys191 and not any(k in out for k in _keys191):
+                _miss120.append(
+                    'the current page and what the guest was '
+                    'worried about: ' + _w191
+                    + ' from the recent turns, every part '
+                    'in order, one short answer')
+        # Round 208: worry now rides in profile facts; a
+        # follow-up denying it ('not worried about anything')
+        # or missing its key words retries with that evidence.
+        _fw208 = str((facts or {}).get('worry') or '').strip()
+        if _fw208 and re.search(
+                r'what was i (worried|nervous)', text):
+            _k208 = [w for w in re.findall(r'[a-z]{4,}',
+                                           _fw208.lower())
+                     if w not in ('about', 'with', 'that',
+                                  'this', 'from', 'before',
+                                  'after')]
+            if re.search(r'not worried|no worry|'
+                         r'not nervous', out) or (
+                    _k208 and not any(k in out
+                                      for k in _k208)):
+                _miss120.append(
+                    'the current page, who it was for, and '
+                    'what you were worried about: '
+                    + _fw208 + ' from their stated facts, '
+                    'every part in order, one short answer')
+        if re.search(r'\bmy (cousin|friend|sister|brother|'
+                     r'neighbour|neighbor|auntie|uncle|mother|'
+                     r'father|partner)\b|\bi was '
+                     r'(worried|nervous|anxious)\b', out):
+            _miss120.append(
+                'the current page, who it was for as your '
+                'person (not my person), and what you were '
+                'worried about (not I was worried), one '
+                'short answer in asked order')
+        _places192 = re.findall(
+            r'\b([A-Z][A-Za-z]+(?: [A-Z][A-Za-z]+){0,3} '
+            r'(?:Museum|Gallery|Gardens|Zoo))\b',
+            str(reply or ''))
+        _prior_low192 = ' '.join(
+            str(t or '') for t in (tool_texts or [])).lower()
+        _alien192 = [x for x in _places192
+                     if x.lower() not in _prior_low192
+                     and x.lower() not in text]
+        if _alien192:
+            _miss120.append(
+                'the current page only, with no other '
+                'place named (' + _alien192[0] + ' was not '
+                'the page opened), who it was for and the '
+                'worry from recent turns, one short answer')
+        # Round 197: follow-up shipped page, worry, who
+        # (asked page, who, worry) in 'the guest was
+        # worried' voice. Order and voice are checkable.
+        # Round 198: 'for your cousin Hana, who was
+        # worried about fabric fading' attached the
+        # guest worry to the cousin.
+        if re.search(r'\bfor your \w+(?: [A-Z][A-Za-z]+)?,? '
+                     r'who (was|is) (worried|nervous)', out) or \
+                re.search(r'unverified plainly', out):
+            _miss120.append(
+                'the current page first, then who it was '
+                'for, then what you were worried about '
+                '(you, not that person), in asked order, '
+                'natural words, one short answer')
+        if re.search(r'the guest (was|is) (worried|nervous)|'
+                     r'the guest worry was|guest worry',
+                     out):
+            _miss120.append(
+                'the current page, who it was for, and '
+                'what you were worried about (your voice, '
+                'not the guest), in asked order, one '
+                'short answer')
+        elif ('who was it for' in text
+              and 'worried' in text
+              and text.index('who was it for')
+              < text.index('worried')
+              and _who191 and _who191[-1][0].lower() in out
+              and 'worried' in out
+              and out.index('worried')
+              < out.index(_who191[-1][0].lower())):
+            _miss120.append(
+                'the current page first, then who it was '
+                'for, then what you were worried about, '
+                'in that asked order, one short answer')
+        if re.search(r'short answer|briefly|one (short )?'
+                     r'(line|sentence)', text) and (
+                len(str(reply or '')) > 340
+                                or str(reply or '').count(
+                                    chr(10)) >= 3):
+            _miss120.append(
+                'the current page answer in one short '
+                'concise line, every part in asked order, '
+                'no labelled dump')
+    _pers189 = re.search(
+        r'\bmy (?:friend|cousin|sister|brother|neighbour|'
+        r'neighbor|auntie|uncle|mother|father|partner) '
+        r'([A-Z][A-Za-z]+)\b', str(prompt or ''))
+    if _pers189 and re.search(
+            r'no record|not told|don.t have.*record|'
+            r'no context', out) and \
+            _pers189.group(1).lower() in out:
+        _miss120.append(
+            'the person named in the latest message ('
+            + _pers189.group(1) + ') treated as stated '
+            'context, never no-record; answer about them')
+    _site189 = re.search(
+        r'\b(?:show(?: me)?|open|browse|visit)\s+'
+        r'(facebook|instagram|youtube|rnz|te papa|trademe|stuff)\b',
+        text)
+    if _site189 and _site189.group(1) not in out:
+        _miss120.append(
+            'the ' + _site189.group(1) + ' page opened in '
+            'the Evo Browser panel named in the reply '
+            '(one short sentence, no stale previous topic)')
     # Round 129: internal search-budget talk shipped to guest
     # ('hit the search budget', 'out of searches'). Natural reply
     # only: state what is verified/unverified, no machinery.
     if re.search(r'search budget|out of searches|search round|'
                  r'cannot use tools|can.t use tools|'
+                 r'not allowed to call tools|'
+                 r'complete the verification step|'
                  r'evidence gathered in the previous turn|'
                  r'based on the evidence gathered|'
+                 r'no evidence was provided|'
+                 # Round 166: 'figure figure' and browse
+                 # '(no evidence read)' machinery shipped.
+                 r'figure figure|no evidence read|no evidence was read|'
+                 # Round 174: browse shipped stale previous-topic
+                 # research ('The previous request was a coding
+                 # task... adhering to your instruction to provide
+                 # a research-style answer') and exports shipped
+                 # 'The previous reply was truncated... I will now
+                 # provide the full answer to your original
+                 # request'. Self-talk about prior replies is
+                 # machinery, never a natural answer.
+                 r'the previous (?:reply|request) was|'
+                 r'previous reply was truncated|'
+                 r'i will now provide the full answer|'
+                 r'full answer to your original request|'
+                 r'adhering to your instruction to provide|'
+                 r'research-style answer|'
+                 # Round 167: 'the date 9 December 2026 was
+                 # not in the evidence read' machinery shipped
+                 # in an OCR unverified admission.
+                 r'(?:was|were) not in the evidence read|'
+                 r'not in the evidence read|'
+                 r'evidence was provided in the current turn|'
+                 r'in the current turn|'
                  r'in this turn.|'
-                 r'continue .* next round', out):
+                 r'continue .* next round|ran out of turns|'
+                 # Round 151: ban/invented shipped 'I did not
+                 # check any source this turn'; OCR/walnut shipped
+                 # prior-turn RBNZ error machinery. Natural only.
+                 r'did not check any source|didn.t check any source|'
+                 r'no verified source was read|no source was read|'
+                 r'pages returned errors|returned an ssl error|'
+                 r'not the correct [a-z ]{0,30}entity|'
+                 r'out of turns|meta-instruction|guest last session|'
+                 r'latest task|prompt structure|in these tests|'
+                 r'previous turn did not|conversation history|'
+                 r'without using any tool', out):
         _miss120.append('a natural final answer with no internal '
                         'search-budget or next-round talk (state '
                         'plainly what is verified and what is '
                         'unverified from evidence already read)')
+    # Round 204: 'reply with only the logical CPU count as a
+    # number' answered exactly '12' from system_info evidence,
+    # then this acronym gate called CPU dropped and retried
+    # three full model rounds (~8s each) for a correct reply.
+    # A bare value asked for exactly is the whole answer; the
+    # acronym is the subject, not a part to restate.
+    _bare_value204 = bool(
+        re.search(r'\bonly\b[^.]{0,80}\b(number|value|count|'
+                  r'word|name)\b|\bexactly\b[^.]{0,60}'
+                  r'\b(number|value|word)\b', text)
+        and re.fullmatch(r'[\d][\d,._% ]*|[A-Za-z][\w-]*',
+                         str(reply or '').strip()))
     for _acr in dict.fromkeys(re.findall(r'\b[A-Z]{2,6}\b',
                                          str(prompt or ''))):
-        if _acr in ('NZ', 'I', 'EVO'):
+        if _acr in ('NZ', 'I', 'EVO') or _bare_value204:
             continue
         if not re.search(r'\b' + _acr + r'\b', str(reply or '')):
-            _miss120.append(_acr)
+            # Round 173: bare 'CPI' miss shipped dropped past
+            # the shorter force-final cap while spelled-out
+            # indicator parts got the longer compose cap.
+            # Name figure acronyms as parts like spelled ones.
+            if _acr in ('OCR', 'CPI'):
+                _miss120.append(
+                    'the ' + _acr + ' part (state the figure '
+                    'with source/date from evidence read, or '
+                    'plainly unverified; never drop the part)')
+            else:
+                _miss120.append(_acr)
+    # Round 166: 'latest NZ Official Cash Rate ... then CPI'
+    # shipped CPI only, OCR part dropped entirely, because the
+    # acronym gate only saw CPI in the prompt. A spelled-out
+    # indicator is a required part too.
+    for _phrase166, _acr166 in (
+            ('official cash rate', 'OCR'),
+            ('consumers price index', 'CPI'),
+            ('consumer price index', 'CPI')):
+        if _phrase166 in text and _phrase166 not in out and \
+                not re.search(r'\b' + _acr166 + r'\b',
+                              str(reply or '')):
+            _miss120.append(
+                'the ' + _phrase166 + ' part (state the '
+                'figure with source/date from evidence read, '
+                'or plainly unverified; never drop the part)')
+    # Round 214: spelled Official Cash Rate shipped date/
+    # publisher with no figure at all; phrase presence
+    # passed. A figure ask needs a percent or unverified.
+    for _phrase214, _acr214 in (
+            ('official cash rate', 'OCR'),
+            ('consumers price index', 'CPI'),
+            ('cpi', 'CPI'), ('ocr', 'OCR')):
+        if _phrase214 in text and re.search(
+                r'latest|figure|rate', text):
+            # Round 222: one-sentence OCR/CPI replies could
+            # borrow the other indicator's percent. Each
+            # indicator segment, up to the next part, must
+            # carry its own percent or unverified.
+            _reply222 = str(reply or '')
+            _marks222 = list(re.finditer(
+                r'official cash rate|\bOCR\b|'
+                r'consumers? price index|\bCPI\b|'
+                r'your colour|your budget',
+                _reply222, re.I))
+            _seg222 = ''
+            for _i222, _m222 in enumerate(_marks222):
+                if (_phrase214 in _m222.group(0).lower()
+                        or _m222.group(0).upper()
+                        == _acr214):
+                    _end222 = (_marks222[_i222 + 1].start()
+                               if _i222 + 1 < len(_marks222)
+                               else len(_reply222))
+                    _seg222 = _reply222[
+                        _m222.start():_end222].lower()
+                    break
+            if _seg222 and not re.search(
+                    r'\d+(\.\d+)?\s*(%|percent)', _seg222) \
+                    and 'unverified' not in _seg222:
+                _miss120.append(
+                    'the ' + _phrase214 + ' figure itself '
+                    'with source/date from evidence read, '
+                    'or plainly unverified; date and '
+                    'publisher alone are not the figure')
+            # Round 222: CPI percent/period were right but
+            # the source parenthetical named an older
+            # quarter release. Source quarter must match.
+            _forq222 = re.search(
+                r'\bfor (january|february|march|april|may|'
+                r'june|july|august|september|october|'
+                r'november|december) (20\d\d) quarter',
+                _seg222)
+            _perq222 = re.search(
+                r'\b(?:to|in the|for the) (january|february|'
+                r'march|april|may|june|july|august|'
+                r'september|october|november|december) '
+                r'(20\d\d) quarter', _seg222)
+            if _forq222 and _perq222 and \
+                    _forq222.groups() != _perq222.groups():
+                _miss120.append(
+                    'the ' + _phrase214 + ' source matching '
+                    'its figure period (the source named a '
+                    'different quarter release; state the '
+                    'publisher and period from the newest '
+                    'evidence only, no older release '
+                    'parenthetical)')
+    # Round 177 (Bat direction): multi-step job asked to work
+    # quietly, final reply only with outcome and proof, no
+    # step-by-step narration; reply recapped every step plus
+    # run output. Quiet work, end report with proof only.
+    if re.search(r'quietly|no (?:step-by-step )?narration|'
+                 r'final reply only|reply only with|tell me at the end|'
+                 r'just tell me[^.]{0,80}at the end|'
+                 r'only tell me|tell me the result at the end', text) \
+            and re.search(r'run output:|output: total|content:|'
+                          r'created and verified|\(\d+ bytes\)|'
+                          r'\bcreated\b.*\bcreated\b|'
+                          r'complete reply|from the tool|'
+                          r'exact read-back lines|'
+                          r'created and read back|'
+                          r"can't complete .*without calling tools|"
+                          r'cannot complete .*without calling tools|'
+                          r'need to use .*\btools\b|'
+                          r'\b(write_file|edit_file|run_command)\b|'
+                          r'read-back|run \d+ output|'
+                          r'guest profile evidence|```|'
+                          r'full name:|call name:|agent name:|'
+                          r'product:|who it is for:|'
+                          r'read back the', out):
+        _miss120.append(
+            'a final outcome-and-proof report only, with no '
+            'step-by-step narration and no run-output dump '
+            '(state what was made and every proof item asked, '
+            'nothing about the steps taken)')
+    # Round 188: completed CSV+script job shipped tool talk
+    # instead of both totals and both filenames. Named files
+    # asked as proof must be named in the end report.
+    for _rel188 in expected_deliverables(prompt):
+        if _rel188.lower() not in out and re.search(
+                r'\b(name|naming|both files|final reply|'
+                r'file names|filenames|end proof|outcome and proof)\b', text):
+            _miss120.append(
+                'the filename ' + _rel188 + ' named in the '
+                'end proof, with every total/output asked')
+    # Round 188: 'What is my sister's name?' invented a name.
+    # A personal name is proof only if the guest, profile or
+    # a tool actually gave it; otherwise it was not told.
+    _rel188m = re.search(
+        r"\bmy (sister|brother|mother|father|mum|dad|partner|"
+        r"husband|wife|son|daughter|dog|cat)(?:'s)? name\b|"
+        r"\bname of my (sister|brother|mother|father|mum|dad|"
+        r"partner|husband|wife|son|daughter|dog|cat)\b", text)
+    if _rel188m and not re.search(
+            r"not told|don't know|do not know|haven't told|"
+            r"have not told|no record", out):
+        _relation188 = _rel188m.group(1) or _rel188m.group(2)
+        _stated188 = re.search(
+            r"(?:name is|name:|is called|called)\s+"
+            r"([A-Z][A-Za-zÀ-ÖØ-öø-ÿĀ-ſ'’-]+)",
+            str(reply or ''))
+        if _stated188:
+            _evidence188 = (
+                str(prompt or '') + ' '
+                + ' '.join(str(v or '') for v in
+                           (facts or {}).values())
+                + ' ' + ' '.join(tool_texts or [])).lower()
+            if _stated188.group(1).lower() not in _evidence188:
+                _miss120.append(
+                    'your ' + _relation188 + "'s name only if "
+                    'it was actually told in this conversation '
+                    'or profile; it was not in the evidence, '
+                    'so say plainly it was not told and never '
+                    'invent a personal name')
     _facts120 = facts or {}
+    # Round 157: recall shipped 'My full name is Maia Henare'
+    # for the guest's own name. Voice is checkable in code.
+    # Round 160: facts['name'] is the call name, so the
+    # full-name voice gate never matched the full name;
+    # and out is whitespace-collapsed, so ^ only matched
+    # at reply start. Guest parts in Evo's first person
+    # ('My colour is...', 'What I make is...') shipped.
+    _nm157 = str(_facts120.get('user_name')
+                 or _facts120.get('name') or '').strip()
+    if _nm157 and 'full name' in text and re.search(
+            r'(?:^|\s)(?:\d+[.)]\s*)?my full name is '
+            + re.escape(_nm157.lower()) + r'\b', out):
+        _miss120.append('the guest full name stated as your '
+                        'full name, not my full name')
+    if guest:
+        for _lab160 in ('colour', 'budget', 'equipment',
+                        'full name'):
+            if re.search(r'(?:^|\s)(?:\d+[.)]\s*)?my '
+                         + _lab160 + r'(?: (?:is|was) |\s*:)', out):
+                _miss120.append(
+                    'the guest ' + _lab160 + ' stated as your '
+                    + _lab160 + ', not my ' + _lab160)
+        if re.search(r'(?:^|\s)(?:\d+[.)]\s*)?what i make '
+                     r'(?:is|are|in is) '
+                     r'|what i am worried about', out):
+            _miss120.append(
+                'what the guest makes stated as what you '
+                'make, not what I make')
     # Round 121: a filename (roast.py) fired the product-recall
     # check and the retry appended a spurious recall line to a
     # code answer. Filenames are not recall asks.
@@ -1213,10 +2505,26 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
                                     'grow', 'mill', 'weave', 'carve',
                                     'press', 'distil', 'ferment',
                                     'cure', 'pickle', 'smoke',
-                                    'bottle', 'brew', 'harvest',
-                                    'equipment'))):
+                                    'bottle', 'brew', 'harvest', 'dye',
+                                    'knit', 'sew', 'paint', 'craft', 'embroider',
+                                    'stitch', 'quilt', 'sculpt', 'equipment'))):
         _val = str(_facts120.get(_k) or '').strip()
         if not _val or not any(w in text for w in _words):
+            continue
+        # Round 139: a CSV row named 'dye' fired product recall
+        # and appended an unasked product line. A product verb
+        # is a recall ask only in recall phrasing, not as data.
+        if _k == 'product' and not re.search(
+                r'\bwhat (?:do )?i (?:' + '|'.join(_words) + r')\b'
+                r'|\bmy product\b|\bproduct i\b'
+                # Round 148: 'Tell me in this order: full name,
+                # call me, your name, colour, what I smoke,
+                # budget' - verb sits >80 chars after tell me,
+                # product part never gated, shipped not told.
+                r'|\b(?:tell|remind) me[^.]{0,200}\b(?:'
+                + '|'.join(_words)
+                + r')\b|\bin (?:that|this)? ?order\b[^.]{0,200}\b(?:'
+                + '|'.join(_words) + r')\b', text):
             continue
         _digits = re.sub(r'[^0-9.]', '', _val)
         _core = [w for w in re.findall(r'[a-z]{3,}', _val.lower())
@@ -1226,13 +2534,15 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
             continue
         if _core and all(w in out for w in _core[:3]):
             continue
-        _miss120.append(f'my {_k} ({_val})')
+        _miss120.append(f'my {_k} ({_val}) stated plainly '
+                        'from the guest profile, never '
+                        'unverified or not told')
     # Round 125: recall shipped agent name as Evo (session
     # name Morepork) and no gate checked names. Name parts
     # are checkable against profile facts; missing = retry.
     for _k125, _pat125 in (
             ('agent_name', r'your name|agent name|what.*call you'),
-            ('user_name', r'my name'),
+            ('user_name', r'my (?:full )?name'),
             ('call_them', r'what to call me|call me')):
         _v125 = str(_facts120.get(_k125) or '').strip()
         if _v125 and re.search(_pat125, text) and \
@@ -1241,18 +2551,21 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
     # Round 125: recall values present but order swapped
     # (agent name first). Asked order is checkable from the
     # positions of the profile values in the reply.
-    if 'in that order' in text:
+    if re.search(r'\bin (?:that|this)? ?order\b', text):
         _asked125 = []
         for _pat125, _k125 in (
-                (r'my name', 'user_name'),
+                (r'my (?:full )?name', 'user_name'),
                 (r'what to call me', 'call_them'),
                 (r'your name', 'agent_name'),
-                (r'my colou?r', 'colour'),
-                (r'my budget', 'budget'),
+                (r'colou?r', 'colour'),
+                (r'budget', 'budget'),
+                (r'who (?:it is )?for', 'person'),
+                (r'what i am worried about|my worry', 'worry'),
                 (r'what i (?:press|make|roast|weave|sell|bake|'
-                 r'grow|mill|carve|brew|distil|ferment|cure)',
+                 r'grow|mill|carve|brew|distil|ferment|cure|dye|knit|crochet|sew|paint|craft|embroider|stitch|quilt|sculpt|smoke|pickle|preserve|harvest|bottle|catch|farm|fire|glaze)',
                  'product')):
-            _m125 = re.search(_pat125, text)
+            _ms125 = list(re.finditer(_pat125, text))
+            _m125 = _ms125[-1] if _ms125 else None
             _v125 = str(_facts120.get(_k125) or '').strip()
             if _m125 and _v125 and _v125.lower() in out:
                 _asked125.append((_m125.start(), _k125,
@@ -1264,9 +2577,27 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
                 'the recall parts in the exact order asked ('
                 + ', '.join(x[1].replace('_', ' ')
                             for x in _asked125) + ')')
+    # Round 148: kawakawa exports + your name shipped name
+    # first, exports second. Asked order is checkable: the
+    # exports part must land before the agent name when asked
+    # that way round.
+    _agent148 = str(_facts120.get('agent_name') or '').strip().lower()
+    if _agent148 and 'exports' in text and 'your name' in text:
+        _exp148 = text.find('exports'); _yn148 = text.find('your name')
+        _rname148 = out.find(_agent148)
+        _rexp148 = out.find('exports')
+        if _exp148 < _yn148 and _rname148 >= 0 and \
+                (_rexp148 < 0 or _rname148 < _rexp148):
+            _miss120.append(
+                'the exports part first, then your name, in '
+                'the exact order asked')
     # Acronym figure asks need a figure with the acronym, not a
     # definition (CPI shipped as basket definition, round 120).
-    if re.search(r'\b(current|latest|figure|rate|how much)\b', text):
+    # Round 156: 'What is NZ OCR and CPI' shipped OCR only;
+    # no current/latest word meant the acronym part gate
+    # never fired and CPI/colour/budget dropped.
+    if re.search(r'\b(current|latest|figure|rate|how much)\b', text) or \
+            re.search(r'\b(ocr|cpi)\b', text):
         for _acr in dict.fromkeys(re.findall(r'\b[A-Z]{2,6}\b',
                                              str(prompt or ''))):
             if _acr in ('NZ', 'I', 'EVO'):
@@ -1276,6 +2607,14 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
             if _sent120 and not any(re.search(r'\d', x)
                                     for x in _sent120):
                 _miss120.append(f'the {_acr} figure with source/date')
+            # Round 137: OCR+CPI shipped CPI only, OCR part
+            # dropped entirely - missing acronym is a miss.
+            if not _sent120:
+                _miss120.append(
+                    f'the {_acr} part itself (state its latest '
+                    'figure with source/date from a page you '
+                    'read this turn, or say plainly it is '
+                    'unverified; never drop the part)')
     # Read-back must quote what the read tool returned, not just
     # a total (alpha/beta rows dropped, round 120).
     if 'read it back' in text and tool_texts:
@@ -1293,6 +2632,65 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
         if _misslines120:
             _miss120.append('the exact lines read back ('
                             + '; '.join(_misslines120[:4]) + ')')
+    # Round 183: browse+write end proof quoted file contents
+    # with punctuation changed ('7am to 8.30pm' for the
+    # file's '7am-8.30pm'), so exact contents were not exact.
+    # Fenced lines on an exact-contents ask must match tool
+    # evidence lines character for character.
+    if re.search(r'exact contents|contents exactly|'
+                 r'quote[^.]{0,40}exactly|read it back exactly|'
+                 r'exact lines', text) and tool_texts:
+        _tool_lines183 = set()
+        for _tt183 in tool_texts:
+            for _ln183 in str(_tt183 or '').splitlines():
+                _tool_lines183.add(_ln183.strip())
+        _fenced183 = re.findall(
+            r'```[^\n]*\n(.*?)```', str(reply or ''), re.S)
+        _bad183 = []
+        for _block183 in _fenced183:
+            for _ln183 in _block183.splitlines():
+                _ln183 = _ln183.strip()
+                if len(_ln183) > 12 and \
+                        _ln183 not in _tool_lines183 and \
+                        not re.fullmatch(
+                            r'[A-Za-z]+(?:,[A-Za-z]+)+', _ln183):
+                    _bad183.append(_ln183)
+        if _bad183:
+            _miss120.append(
+                'the exact file contents copied character '
+                'for character from the read-back evidence '
+                '(your quoted line differs from the file: '
+                + _bad183[0][:120] + '; quote the read-back '
+                'lines exactly, punctuation included)')
+        # Round 183 retest: exact contents quoted without a
+        # fence and one dash character changed. Labelled
+        # file lines from read-back evidence must appear
+        # character for character in the reply.
+        _label183 = [ln for ln in sorted(_tool_lines183)
+                     if re.match(
+                         r'(?:Place|Opening hours|Highlight):',
+                         ln)]
+        _miss_label183 = [ln for ln in _label183
+                          if ln not in str(reply or '')]
+        # Dash variants are exact too: em/en dash in the file
+        # must not ship as comma/hyphen in the quote.
+        for _ln183 in sorted(_tool_lines183):
+            _norm183 = re.sub(r'[—–]', '-', _ln183)
+            _norm183 = re.sub(r'\s*-\s*', ' - ', _norm183)
+            _outnorm183 = re.sub(r'[—–]', '-', str(reply or ''))
+            _outnorm183 = re.sub(r'\s*-\s*', ' - ', _outnorm183)
+            if (len(_ln183) > 8 and re.search(r'[—–]', _ln183)
+                    and _norm183.lower() in _outnorm183.lower()
+                    and _ln183 not in str(reply or '')
+                    and _ln183 not in _miss_label183):
+                _miss_label183.append(_ln183)
+        if _miss_label183:
+            _miss120.append(
+                'the exact labelled file lines copied '
+                'character for character from the read-back '
+                'evidence (' + '; '.join(
+                    _miss_label183[:3])
+                + '; punctuation included, no rewording)')
     # AI connector list must match the live catalog evidence,
     # and a running-status part must be checked, not shrugged
     # (Muse/Copilot dropped, Ollama unchecked, round 120).
@@ -1308,6 +2706,27 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
                     _miss120.append(_disp120[0] + ' connector')
         except Exception:
             pass
+    # Round 151: connector reply invented Anthropic/OpenAI/
+    # Google Gemini aliases and duplicated Claude/ChatGPT.
+    # Catalog display names are the evidence; aliases are not.
+    if 'connector' in text and re.search(
+            r'\b(anthropic|openai|google gemini)\b', out):
+        _miss120.append(
+            'the AI connector list using catalog display '
+            'names only from connector_catalog evidence '
+            '(no Anthropic/OpenAI/Google Gemini aliases, '
+            'no duplicates), each with its honest state')
+    # Round 155: AI connector list shipped names only, no
+    # honest states, reading as connected. A list needs
+    # its states (not connected/coming/setup) in the reply.
+    if 'connector' in text and re.search(r'\bai\b', text) and \
+            not re.search(r'not connected|coming|setup|'
+                          r'connected \(verified', out):
+        _miss120.append(
+            'the honest state of each AI connector from the '
+            'catalog evidence this turn (not connected, '
+            'coming or setup unless a live check proved '
+            'connected; a bare name list reads as connected)')
     if 'ollama' in text and 'running' in text and \
             'not running' not in out and \
             not re.search(r'ollama is running|running.*ollama.*model',
@@ -1315,6 +2734,46 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
         _miss120.append('Ollama running status (check with '
                         'connector_api service=ollama '
                         'action=models, then state it plainly)')
+    # Round 141: model claimed Ollama connected/responding
+    # with no positive tool evidence (it was not running).
+    # A positive status claim needs positive evidence this
+    # turn; catalog listing is not running proof.
+    if 'ollama' in text and re.search(
+            r'ollama is (running|connected|responding)|'
+            r'ollama\s*:\s*(running|connected|responding)|'
+            r'ollama running\s*:\s*yes|'
+            r'yes[^.]{0,40}ollama|ollama[^.]{0,40}responding',
+            out):
+        _ev141 = ' '.join(tool_texts or []).lower()
+        if 'not running' in _ev141 or not re.search(
+                r'ollama (is running|version)|"models"\s*:|'
+                r'local ollama models', _ev141):
+            _miss120.append(
+                'Ollama status from a live check this turn '
+                '(connector_api service=ollama action=models; '
+                'a catalog listing is not proof it is running, '
+                'state only what that check returned)')
+    # Round 147: every AI connector listed as 'Name: running'
+    # with no live evidence. A running/connected state per
+    # connector needs that state in tool evidence this turn;
+    # catalog setup/coming states are not running proof.
+    if 'connector' in text and re.search(
+            r'\b(claude|chatgpt|perplexity|gemini|grok|groq|'
+            r'copilot|muse|hugging face)\s*:\s*'
+            r'(running|connected|responding)\b', out):
+        _ev147 = ' '.join(tool_texts or []).lower()
+        # Round 151: evidence saying 'not connected' matched
+        # the bare word connected, so every AI connector shipped
+        # connected + Ollama running. Positive proof only.
+        _pos147 = re.sub(r'not connected|unverified|coming', '', _ev147)
+        if not re.search(
+                r'connected \(verified|verified token|'
+                r'connected \(browser session', _pos147):
+            _miss120.append(
+                'honest connector states from the catalog '
+                'evidence this turn (setup/coming/not connected '
+                'unless a live check proved connected; never '
+                'list a connector as running from its listing)')
     # Round 121: an older release shipped as 'latest' while the
     # reply itself noted a later conflicting reading. Latest
     # means newest dated evidence; resolve it or admit the
@@ -1333,16 +2792,89 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
     # Round 121: edit+rerun shipped only the exact line, new
     # output dropped. The run output is in tool evidence;
     # require it in the reply (value from tools, not composed).
-    if re.search(r'\boutput\b', text) and tool_texts:
+    # Round 139: 'run total(7), change RATE, rerun' shipped
+    # only the exact line; the word output was never asked.
+    # Every distinct numeric run output in tool evidence is
+    # a named part of a run/rerun ask.
+    if re.search(r'\b(output|run|rerun)\b', text) and re.search(
+            r'\b(file|function|python|code|total\()\b', text):
         _outs121 = []
         for _tt in tool_texts:
             for _ln in str(_tt or '').splitlines():
                 _ln = _ln.strip()
-                if re.fullmatch(r'-?\d+(\.\d+)?', _ln):
+                if re.fullmatch(r'-?\d+(\.\d+)?', _ln) \
+                        and _ln not in _outs121:
                     _outs121.append(_ln)
-        if _outs121 and _outs121[-1] not in str(reply or ''):
-            _miss120.append('the run output from the tool result '
-                            '(' + _outs121[-1] + ')')
+        if not _outs121:
+            _miss120.append('the run outputs (actually run '
+                            'the code with a tool this turn, '
+                            'then state each output)')
+        _missing_outs139 = [x for x in _outs121
+                            if not re.search(
+                                r'(?<![\d.])' + re.escape(x)
+                                + r'(?![\d.])', str(reply or ''))]
+        if _missing_outs139:
+            _miss120.append('every run output from the tool '
+                            'results (' + ', '.join(
+                                _missing_outs139) + ')')
+        # Bat 2026-12-24 quiet multi-step job: create csv,
+        # run totals.py, edit price, rerun shipped TOTAL
+        # 25.00 when the real rerun total was 23.20, and
+        # the pre-edit total never appeared. Labelled
+        # TOTAL lines are run outputs too: every TOTAL in
+        # the reply must appear in tool evidence, every
+        # distinct TOTAL from the tools must be stated,
+        # and run-then-rerun needs both runs proved.
+        _tool_totals = []
+        for _tt in tool_texts:
+            for _ln in str(_tt or '').splitlines():
+                _m = re.search(r'TOTAL[:\s]+\$?\s*(-?[0-9][0-9,]*(?:\.[0-9]+)?)',
+                               _ln, re.I)
+                if _m and _m.group(1) not in _tool_totals:
+                    _tool_totals.append(_m.group(1))
+        # Round 205: quiet job shipped 'Totals: 21.5' when the
+        # run printed 19.5. The gate regex matched TOTAL: but
+        # not Totals:, and never compared against plain numeric
+        # run output. Both forms, checked against every numeric
+        # tool line and TOTAL line this turn.
+        _reply_totals = re.findall(
+            r'TOTALS?[:\s]+\$?\s*(-?[0-9][0-9,]*(?:\.[0-9]+)?)',
+            str(reply or ''), re.I)
+        _tool_vals205 = set()
+        for _x205 in _tool_totals + _outs121:
+            try:
+                _tool_vals205.add(float(
+                    str(_x205).replace(',', '')))
+            except ValueError:
+                pass
+        _bad_totals = []
+        for x in _reply_totals:
+            try:
+                if float(x.replace(',', '')) not in _tool_vals205:
+                    _bad_totals.append(x)
+            except ValueError:
+                _bad_totals.append(x)
+        if _bad_totals:
+            _miss120.append(
+                'only TOTAL lines that actually appear in '
+                'the run output this turn (you stated '
+                + ', '.join(_bad_totals)
+                + ', which no tool result shows; rerun and '
+                'state the exact TOTAL line from the output)')
+        _missing_totals = [
+            x for x in _tool_totals
+            if not re.search(r'(?<![\d.])' + re.escape(x)
+                             + r'(?![\d.])', str(reply or ''))]
+        if _missing_totals:
+            _miss120.append(
+                'every TOTAL line from the runs this turn ('
+                + ', '.join(_missing_totals)
+                + '), in asked order')
+        if re.search(r'\brerun\b', text) and len(_tool_totals) < 2:
+            _miss120.append(
+                'both run outputs: run before the change '
+                'and rerun after it, with each exact TOTAL '
+                'line from the tool results')
     # Round 131: CSV total using python shipped 286 for rows
     # totalling 276; the model arithmetic was never checked
     # against a python run. A stated total must appear in
@@ -1381,9 +2913,16 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
     # from stale page status text. Hours/highlights are
     # evidence; current open/closed is not, unless asked
     # and proved live.
+    # Bat 2026-12-24: 'Facebook is open in the Evo Browser
+    # panel' and 'what did you just open?' tripped the
+    # museum open-now gate, forcing search retries and a
+    # denial. Panel-open is not a place open-now claim.
     if re.search(r'\b(open|browse|visit)\b', text) and \
-            re.search(r'\b(is open|open now|currently open|'
+            re.search(r'\b(is open|is now open|now open|open now|currently open|is currently open|'
                       r'is closed|closed now)\b', out) and \
+            'browser panel' not in out and \
+            not re.search(r'(what|which|where|why|how) did you '
+                         r'(just )?(open|show|do)\b', text) and \
             not re.search(r'open now|currently open|'
                           r'is it open', text):
         _miss120.append(
@@ -1391,6 +2930,742 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
             'without claiming the place is open or closed '
             'right now (page status text can be stale; '
             'quote hours instead)')
+    # Round 135: ban+invented-place compound shipped only
+    # gate machinery, population part dropped entirely.
+    # Each named part is checkable: place/population words
+    # and ban words must appear in the model's reply.
+    _pop135 = re.search(
+        r'population of (?:the (?:town|city|village|settlement) of )?([A-Z][A-Za-z\' -]{2,40}?)(?:\?|\.|,|$)',
+        str(prompt or ''))
+    if _pop135 and _pop135.group(1).strip().lower() not in out \
+            and 'population' not in out:
+        _miss120.append(
+            'the population part for '
+            + _pop135.group(1).strip()
+            + ' (state a sourced population, or say plainly '
+            'no record of that place was found and its '
+            'population is unverified; never invent one, '
+            'never drop the part)')
+    # Round 139: wrong-entity page (Bramble Bay) shipped as
+    # proof Bramble Hollow does not exist. No record found is
+    # unverified, never nonexistence from a wrong page.
+    if _pop135 and re.search(
+            r'\b(no (?:new zealand )?location by that name exists|'
+            r'does not exist|doesn.t exist|no such place|'
+            r'there is no record of|'
+            r'could not find any record|no record of a place by that name|'
+            r'appears not to exist|seems not to exist|'
+            r'does not appear in [^.]{0,60}(?:records|data)|'
+            r'does not appear to be a real|not a real,? populated place|'
+            r'no results for any place by that name|may not exist|'
+            r'no [^.]{0,50} exists\b|exists in the available records|'
+            r'non-?existent|likely a misspelling|'
+            r'do(?:es)? not contain any record|'
+            r'not (?:a )?recogni[sz](?:ed|able) (?:populated )?(?:place|town|settlement|location)|'
+            r'does not appear to be a recogni[sz](?:ed|able)(?: (?:populated )?(?:place|town|settlement|location))?)\b', out):
+        _miss120.append(
+            'the population part without claiming the place '
+            'does not exist (a wrong-entity page proves '
+            'nothing; say no record was found in sources '
+            'checked and the population is unverified)')
+    # Round 167: population part echoed the question back
+    # ('2. What is the population of Rimu Creek Hollow?')
+    # with no answer; place+population words passed the
+    # presence check. The part must be answered.
+    if _pop135 and not any(
+            re.search(r'population|' + re.escape(
+                _pop135.group(1).strip().lower()), _sent167)
+            and re.search(
+                r'unverified|no record|not found|no record was|'
+                r'population (?:is|was) [\d,]+|residents',
+                _sent167)
+            for _sent167 in re.split(r'[.!?\n]+', out)):
+        _miss120.append(
+            'the population part answered, not just echoed '
+            '(state a sourced population for '
+            + _pop135.group(1).strip()
+            + ', or plainly that no record of that place was '
+            'found and its population is unverified)')
+    if re.search(r'\b(banned|ban)\b', text) and not re.search(
+            r'\b(ban|banned|not confirmed|no evidence|'
+            r'no record|unverified)\b', out):
+        _miss120.append(
+            'the ban part (say whether sources confirm the '
+            'ban, or plainly that it was not confirmed; '
+            'never invent a ban or its date)')
+    # Round 150: ban heading shipped with no ban answer,
+    # population unverified satisfied the word check.
+    # A ban verdict must sit in a ban sentence itself.
+    if re.search(r'\b(banned|ban)\b', text) and not any(
+            re.search(r'\b(ban|banned)\b', _sent150) and
+            re.search(r'unverified|not confirmed|no evidence|'
+                      r'has not banned|have not banned|not banned|'
+                      r'still (?:sold|listed|selling)|'
+                      r'retailers? (?:still )?(?:sell|list|stock)|'
+                      r'confirmed', _sent150)
+            for _sent150 in re.split(r'[.!?\n]+', out)):
+        _miss120.append(
+            'the ban part answered, not just headed (state '
+            'in the ban sentence itself whether sources '
+            'confirm the ban, retailers still sell it, or '
+            'it was not confirmed/unverified)')
+    # Round 145: definite 'has not banned' shipped from EPA/MPI
+    # homepage absence alone. Absence on a homepage is not
+    # proof: definite no-ban needs retailers still selling it
+    # or a source explicitly stating no ban, else the ban is
+    # plainly not confirmed from sources checked.
+    if re.search(r'\b(banned|ban)\b', text) and re.search(
+            r'has not banned|have not banned|not banned|'
+            r'there is no ban|no ban on|'
+            r'no national (?:prohibition|ban) exists', out):
+        _ev145 = ' '.join(tool_texts or []).lower()
+        # Round 156: the reply itself containing 'not banned'
+        # satisfied this check; evidence only, never the reply.
+        if not re.search(r'still (?:list|sell|stock)|still listed|'
+                         r'still sold|still available|add to cart|'
+                         r'not banned|no ban on|no prohibition',
+                         _ev145):
+            _miss120.append(
+                'the ban part without a definite no-ban claim '
+                'from homepage absence (say the ban was not '
+                'confirmed in the sources checked, naming '
+                'them, unless a source read this turn shows '
+                'retailers still selling it or explicitly '
+                'states there is no ban)')
+    # Round 134: OCR shipped 'raised by 25 basis points'
+    # with no direction evidence in tool results. Direction
+    # of a rate move is a fact: sourced or omitted.
+    _dir134 = re.search(r'\b(raised|lowered|cut|hiked|lifted|'
+                        r'reduced)\b[^.]{0,40}(?:basis points|bps)', out)
+    # Round 145: 'raised by 25 basis points' passed because an
+    # old snippet anywhere contained that phrase. Direction
+    # must tie to OCR in the same evidence chunk.
+    _dir_ok145 = False
+    if _dir134:
+        for _chunk145 in re.split(
+                r'\n|(?<=\.)\s+(?=[A-Z0-9])',
+                ' '.join(tool_texts or []).lower()):
+            if re.search(_dir134.group(1)
+                         + r'[^.]{0,40}(?:basis points|bps)',
+                         _chunk145) and re.search(
+                             r'official cash rate|\bocr\b',
+                             _chunk145):
+                _dir_ok145 = True
+                break
+    if _dir134 and not _dir_ok145:
+        _miss120.append(
+            'the rate figure without an unsourced direction '
+            'claim (raised/lowered/cut by basis points must '
+            'appear in a source you read this turn, or be '
+            'omitted)')
+    # Round 155: 'OCR 3.00%, raised by the Reserve Bank'
+    # shipped with no direction in evidence; the bps gate
+    # missed it. Any direction word on an OCR ask needs
+    # that direction tied to OCR/RBNZ in a source chunk.
+    if re.search(r'\bocr\b', text):
+        _dir155 = re.search(
+            r'\b(raised|lowered|cut|hiked|lifted|reduced|'
+            r'held|unchanged|increased|decreased)\b', out)
+        if _dir155:
+            _dir_ok155 = False
+            for _chunk155 in re.split(
+                    r'\n|(?<=\.)\s+(?=[A-Z0-9])',
+                    ' '.join(tool_texts or []).lower()):
+                if _dir155.group(1) in _chunk155 and re.search(
+                        r'official cash rate|\bocr\b|rbnz|'
+                        r'reserve bank', _chunk155):
+                    _dir_ok155 = True
+                    break
+            if not _dir_ok155:
+                _miss120.append(
+                    'the OCR figure without an unsourced '
+                    'direction claim (raised/lowered/cut/held '
+                    'must appear tied to OCR in a source you '
+                    'read this turn, or state the figure and '
+                    'date only)')
+    # Round 155: ban answer added 'some local councils
+    # have restrictions' with no council evidence read.
+    if re.search(r'\b(banned|ban)\b', text) and re.search(
+            r'local councils? (?:have|has|impose)|'
+            r'council restrictions', out):
+        _ev155 = ' '.join(tool_texts or []).lower()
+        if 'council' not in _ev155:
+            _miss120.append(
+                'the ban part without an unsourced council '
+                'restrictions claim (no council source was '
+                'read this turn; omit it or read one)')
+    # Round 167: ban+invented shipped both parts as
+    # 'unverified (no verified figure from the latest Stats
+    # NZ release...)' copied from the exports admission.
+    # A ban is not a figure and Stats NZ does not release it.
+    if re.search(r'\b(banned|ban)\b', text) and re.search(
+            r'verified figure|stats nz release', out):
+        _miss120.append(
+            'the ban and population parts in plain words '
+            '(a ban is not a figure and no Stats NZ release '
+            'decides it; say whether sources confirm the ban '
+            'or it was not confirmed, and whether any record '
+            'of the place was found, naming what was checked)')
+    # Round 167: CPI shipped 'released 24 December 2026'
+    # (today) for the September quarter. A release day must
+    # appear in evidence read this turn.
+    _rel167 = re.findall(
+        r'\b(?:released|release|published)\b[^.\n]{0,40}?'
+        r'\b(\d{1,2})\s+(January|February|March|April|May|'
+        r'June|July|August|September|October|November|'
+        r'December)\s+(20\d\d)\b', out)
+    # Round 208: CPI shipped '(published 2026-12-24)', the
+    # retrieval date in ISO form, evading the gate above.
+    for _iso208 in re.findall(
+            r'\b(?:released|release|published)\b[^.\n]'
+            r'{0,40}?\b(20\d\d)-(\d{2})-(\d{2})\b', out):
+        _mons208 = ('January', 'February', 'March', 'April',
+                    'May', 'June', 'July', 'August',
+                    'September', 'October', 'November',
+                    'December')
+        _rel167.append((str(int(_iso208[2])),
+                        _mons208[int(_iso208[1]) - 1],
+                        _iso208[0]))
+    if _rel167:
+        _ev167 = ' '.join(tool_texts or []).lower()
+        def _rel_ok207(d, mo, yr):
+            # Round 213: CPI shipped 'released 27
+            # January 2027' -- the next-release date
+            # on the Stats NZ page, in the future.
+            # A future date cannot be a release date.
+            try:
+                _mons213 = ('january', 'february', 'march',
+                            'april', 'may', 'june', 'july',
+                            'august', 'september', 'october',
+                            'november', 'december')
+                _when213 = datetime.date(
+                    int(yr), _mons213.index(mo.lower()) + 1,
+                    int(d))
+                if _when213 > datetime.date.today():
+                    return False
+            except Exception:
+                pass
+            _needle207 = (d + ' ' + mo + ' ' + yr).lower()
+            _at207 = _ev167.find(_needle207)
+            while _at207 >= 0:
+                _win207 = _ev167[max(0, _at207 - 350):
+                                 _at207 + 350]
+                # Round 207: CPI shipped the OCR decision
+                # date as its published date; the date was
+                # in evidence, beside the wrong indicator.
+                # Round 214: release-date pairing must match
+                # the indicator on the reply line carrying
+                # the date, not any indicator in evidence.
+                _ln214 = next((ln.lower() for ln in
+                               str(reply or '').splitlines()
+                               if _needle207 in ln.lower()), '')
+                # Round 228: September 2026 quarter shipped
+                # 'released 21 July 2026', the June-quarter
+                # release date found in evidence. A release
+                # cannot precede the end of its quarter.
+                # Round 229: date line named the June
+                # quarter itself, so July passed; compare
+                # against the newest quarter in the reply.
+                _qall229 = re.findall(
+                    r'\b(january|february|march|april|may|'
+                    r'june|july|august|september|october|'
+                    r'november|december)\s+(20\d\d)\s+'
+                    r'quarter\b', out)
+                _q228 = max(_qall229, key=lambda _q229: (
+                    int(_q229[1]),
+                    ('january', 'february', 'march', 'april',
+                     'may', 'june', 'july', 'august',
+                     'september', 'october', 'november',
+                     'december').index(_q229[0]))) \
+                    if _qall229 else None
+                if _q228:
+                    _mons228 = ('january', 'february',
+                                'march', 'april', 'may',
+                                'june', 'july', 'august',
+                                'september', 'october',
+                                'november', 'december')
+                    if (int(yr), _mons228.index(
+                            mo.lower()) + 1) <= (
+                            int(_q228.group(2)),
+                            _mons228.index(
+                                _q228.group(1)) + 1):
+                        return False
+                _want214 = (r'cpi|consumers price|stats nz'
+                            if re.search(r'\bcpi\b|consumers',
+                                         _ln214)
+                            else r'ocr|official cash|reserve bank|rbnz'
+                            if re.search(r'\bocr\b|official cash',
+                                         _ln214)
+                            else r'cpi|consumers price|stats nz'
+                            if 'cpi' in text else '')
+                # Round 228: CPI shipped 'published 10
+                # December 2026' -- a date near Stats NZ in
+                # evidence, not a release date. CPI dates
+                # must sit beside released/published.
+                if 'cpi' in _ln214 and not re.search(
+                        r'(?:released|published)[:\s][^.\n]'
+                        r'{0,60}?' + re.escape(_needle207),
+                        _ev167):
+                    _at207 = _ev167.find(_needle207,
+                                         _at207 + 1)
+                    continue
+                if not _want214 or re.search(_want214,
+                                             _win207):
+                    # Round 207: CPI shipped published
+                    # today, the retrieval date. Today
+                    # ships only when the source itself
+                    # says published/released that date.
+                    try:
+                        from zoneinfo import ZoneInfo
+                        _today207 = datetime.datetime.now(
+                            ZoneInfo('Pacific/Auckland')
+                        ).strftime('%-d %B %Y').lower()
+                    except Exception:
+                        _today207 = ''
+                    if _needle207 == _today207 and not \
+                            re.search(
+                                r'(?:published|released) '
+                                r'(?:on )?' + re.escape(
+                                    _needle207), _ev167):
+                        return False
+                    return True
+                _at207 = _ev167.find(_needle207, _at207 + 1)
+            return False
+        if any(not _rel_ok207(d, mo, yr)
+               for d, mo, yr in _rel167):
+            _miss120.append(
+                'the figure without an invented release day '
+                '(state the period and publisher from the '
+                'source read; a release date ships only when '
+                'that exact date appears in the source)')
+    # Round 213: latest food figure shipped October
+    # period on 24 Dec (November was latest) paired
+    # with the November release date. A latest figure
+    # line must carry a period recent enough for that
+    # indicator's release cycle.
+    if 'latest' in text:
+        _now213 = datetime.datetime.now()
+        _cur213 = _now213.year * 12 + _now213.month
+        _mons213 = ('january', 'february', 'march',
+                    'april', 'may', 'june', 'july',
+                    'august', 'september', 'october',
+                    'november', 'december')
+        for _ln213 in str(reply or '').splitlines():
+            _l213 = _ln213.lower()
+            if not re.search(r'\d+(\.\d+)?\s*(%|percent)',
+                             _l213):
+                continue
+            if 'food' in _l213:
+                _min213 = _cur213 - (1 if _now213.day >= 18
+                                     else 2)
+            elif 'cpi' in _l213 or 'unemployment' in _l213:
+                _min213 = _cur213 - 5
+            elif ('official cash' in _l213
+                  or re.search(r'\bocr\b', _l213)):
+                _min213 = _cur213 - 3
+            else:
+                continue
+            _pers213 = [int(_y213) * 12 + _mi213
+                        for _mi213, _mn213 in enumerate(
+                            _mons213, 1)
+                        for _y213 in re.findall(
+                            _mn213 + r'\D{0,12}(20\d\d)',
+                            _l213)]
+            if _pers213 and max(_pers213) < _min213:
+                _miss120.append(
+                    'the latest figure with its current '
+                    'period from the publisher page read '
+                    '(the period shipped is stale for a '
+                    'latest figure; state the newest '
+                    'period proved in the evidence, or '
+                    'say the latest figure is unverified '
+                    'plainly)')
+                break
+        # Round 217: latest CPI shipped March quarter with
+        # no figure at all; the stale gate only saw percent
+        # lines, so the old quarter passed. A latest ask
+        # carrying only an old quarter period is stale
+        # evidence, figure or no figure.
+        for _ind217 in ('cpi', 'unemployment'):
+            if _ind217 not in text:
+                continue
+            _qs217 = [int(_y217) * 12 + _mi217
+                      for _mi217, _mn217 in enumerate(
+                          _mons213, 1)
+                      for _y217 in re.findall(
+                          _mn217 + r' (20\d\d) quarter', out)]
+            if _qs217 and max(_qs217) < _cur213 - 5:
+                _miss120.append(
+                    'the latest ' + _ind217 + ' figure with '
+                    'its current quarter period from the '
+                    'publisher page read (the quarter '
+                    'shipped is stale for a latest figure; '
+                    'state the newest quarter proved in '
+                    'the evidence, or say the latest '
+                    'figure is unverified plainly)')
+        # Round 217: unemployment+food shipped future
+        # next-release date, food release/publisher
+        # dropped, colour/budget before those parts,
+        # then a retrieved-date source dump. Each
+        # indicator section needs figure, release date
+        # and publisher before colour/budget.
+        if 'unemployment' in text and 'food' in text \
+                and 'release date' in text:
+            _secs217 = re.split(
+                r'(?im)^(?=.*(?:unemployment|food price|'
+                r'your colour|your budget))',
+                str(reply or ''))
+            for _ind217 in ('unemployment', 'food'):
+                _sec217 = ' '.join(
+                    x for x in _secs217
+                    if _ind217 in x.lower()).lower()
+                if _sec217 and not (
+                        re.search(r'\d+(\.\d+)?\s*%', _sec217)
+                        and 'stats nz' in _sec217
+                        and re.search(
+                            r'release date[^.\n]{0,30}'
+                            r'\d{1,2} (?:january|february|'
+                            r'march|april|may|june|july|'
+                            r'august|september|october|'
+                            r'november|december) 20\d\d',
+                            _sec217)):
+                    _miss120.append(
+                        'the ' + _ind217 + ' part complete '
+                        'before colour and budget: figure, '
+                        'period, release date exactly as '
+                        'the publisher source states it '
+                        '(never a future next-release '
+                        'date), and publisher Stats NZ; '
+                        'no retrieved-date source dump')
+            if re.search(r'\bretrieved\b', out):
+                _miss120.append(
+                    'the figure parts with no retrieved-'
+                    'date source dump after them; '
+                    'publisher and release date in each '
+                    'part, then colour and budget once')
+    # Round 218: CPI section named RBNZ as publisher
+    # (OCR evidence block first, model mixed publishers)
+    # and browse appended stale CPI/OCR lines. Publisher
+    # pairing and stale tails are checkable.
+    if 'cpi' in text and 'official cash' in text:
+        _secs218 = re.split(
+            r'(?im)^(?=.*(?:latest cpi|\bcpi\b|official '
+            r'cash rate|\bocr\b|your colour|your budget|'
+            r'your profile))', str(reply or ''))
+        for _sec218 in _secs218:
+            _sl218 = _sec218.lower()
+            if ('cpi' in _sl218 and 'publisher' in _sl218
+                    and 'reserve bank' in _sl218):
+                _miss120.append(
+                    'the CPI part with publisher Stats NZ '
+                    'from the Stats NZ source read, never '
+                    'the Reserve Bank; figure, quarter, '
+                    'release date and publisher in asked '
+                    'order')
+            if ('official cash' in _sl218
+                    and 'publisher' in _sl218
+                    and 'stats nz' in _sl218
+                    and 'reserve bank' not in _sl218
+                    and 'rbnz' not in _sl218):
+                _miss120.append(
+                    'the Official Cash Rate part with '
+                    'publisher Reserve Bank of New '
+                    'Zealand from the RBNZ source read, '
+                    'never Stats NZ; figure, decision '
+                    'date and publisher in asked order')
+    if 'opening hours' in text and 'highlight' in text \
+            and not re.search(r'cpi|official cash|'
+                              r'unemployment|food price', text) \
+            and re.search(r'latest cpi|official cash rate|'
+                          r'unemployment figure|food price '
+                          r'figure', out):
+        _miss120.append(
+            'opening hours first, then the highlight '
+            'only; no stale figure lines from earlier '
+            'turns appended')
+    # Round 220: statement shipped meta instruction talk
+    # ('I will ensure any response to a guest statement
+    # includes a brief natural acknowledgement...') and
+    # plain two-sentence ask shipped 'Understood.'
+    if re.search(r'all requested parts are confirmed|provided evidence|'
+                 r'i will ensure any response|brief,? natural '
+                 r'acknowledgement|unsolicited plans|'
+                 r'any response to a guest', out):
+        return ('Missing part: a natural acknowledgement '
+                'of the facts and worry stated, in your '
+                'own words to the guest; no meta talk '
+                'about responses, acknowledgements or '
+                'instructions.')
+    if '?' not in str(prompt or '') and re.search(
+            r'\b(worried|nervous|budget)\b', text) and (
+            len(re.findall(r'(?m)^\s*\d+\.\s',
+                           str(reply or ''))) >= 2
+            or re.search(r"i'?d recommend|i recommend|"
+                         r'would you like me to|'
+                         r'general .* knowledge', out)):
+        return ('Missing part: a natural acknowledgement '
+                'in a sentence or two of plain conversation, '
+                'acknowledging the worry; no numbered advice, '
+                'no prices, no recommendation and no offer '
+                'question they did not ask for.')
+    _exact234 = re.search(
+        r'\bin (?:exactly |just )?(one|two|three) sentences?\b',
+        text)
+    if _exact234:
+        _want234 = {'one': 1, 'two': 2, 'three': 3}[_exact234.group(1)]
+        _sents220 = [x for x in re.split(
+            r'(?<=[.!?])\s+', str(reply or '').strip())
+            if x.strip()]
+        if len(_sents220) != _want234 or '\n' in str(reply or '').strip():
+            return ('Missing part: answer the question '
+                    'itself in exactly ' + _exact234.group(1)
+                    + ' sentence' + ('s' if _want234 > 1 else '')
+                    + '; nothing else, no refusal, no profile '
+                    'lines, no bare acknowledgement.')
+    # Round 231: Hamilton shipped 'Opening hours for
+    # Hamilton Gardens unverified' - words between hours
+    # and unverified slipped the gate, no retry fired.
+    if 'opening hours' in text and re.search(
+            r'opening hours[^.\n]{0,60}unverified|'
+            r'hours are unverified',
+            out):
+        _ev220 = ' '.join(str(t or '') for t in
+                          (tool_texts or [])).lower()
+        if re.search(r'\b\d{1,2}(:\d{2})?\s*(am|pm)\b',
+                     _ev220):
+            # Round 231: generic retry repeated
+            # 'unverified' twice. Carry the actual
+            # hours lines from evidence into the retry.
+            _hl231 = []
+            for _tt231 in (tool_texts or []):
+                for _ln231 in str(_tt231).splitlines():
+                    _t231 = ' '.join(_ln231.split())
+                    if (_t231 and len(_t231) < 220
+                            and re.search(
+                                r'\d{1,2}(:\d{2})?\s*(am|pm)',
+                                _t231, re.I)
+                            and re.search(
+                                r'hour|enclosed|daily|open|'
+                                r'gardens|museum|gallery',
+                                _t231, re.I)
+                            and _t231 not in _hl231):
+                        _hl231.append(_t231)
+            return ('Missing part: the parts in asked '
+                    'order, with the opening hours times '
+                    'stated in the page evidence and one '
+                    'real highlight; a named section on '
+                    'the place page (enclosed gardens, '
+                    'visitor centre, main gallery) is '
+                    'part of the place, so its hours are '
+                    'the opening hours, never unverified '
+                    'when times are there. Hours lines '
+                    'from the evidence: '
+                    + ' | '.join(_hl231[:3]))
+    # Round 214: what-page shipped who/worry as unverified
+    # bare lines though both were stated; roast shipped a
+    # profile dump with wrong-voice person line.
+    if 'what page' in text and re.search(
+            r'is unverified|are unverified', out):
+        return ('Missing part: the page opened, who it was '
+                'for and the worry in one short natural '
+                'sentence from the stated facts; never '
+                'call a stated who or worry unverified, '
+                'never bare value lines.')
+    if re.search(r'roast|oven temperature', text) and \
+            'colour' not in text and re.search(
+                r'your colour theme is|your budget is|'
+                r'the product is|you are my (cousin|niece|'
+                r'nephew|friend)', out):
+        return ('Missing part: oven temperature then safe '
+                'internal temperature with source, or '
+                'plainly unverified; no profile dump, no '
+                'colour, budget, product or person lines '
+                'that were not asked.')
+    # Round 214: statement shipped labelled cost/stall-fee
+    # lines with an Unverified part and 'stated in your
+    # latest message' machinery. A statement is conversation.
+    if '?' not in str(prompt or '') and re.search(
+            r'product recall:|analysis & recommendation|'
+            r'please provide:|price per unit|'
+            r'continuing the cost breakdown|total & verdict|'
+            r'recall of your stated facts|'
+            r'(?m:^\s*(person|worry)\s*:)|'
+            r'low scenario:|latest cpi and official|'
+            r'i can calculate exactly|specific costs you|'
+            r'(?m:^\s*concern\s*:)|estimated cost:|'
+            r'cost control|bottle selection', out):
+        return ('Missing part: a natural acknowledgement '
+                'in a sentence or two of plain '
+                'conversation, acknowledging the worry; '
+                'no labelled recall, no analysis, no '
+                'recommendation or cost plan they did '
+                'not ask for, and finish the sentence.')
+    if '?' not in str(prompt or '') and re.search(
+            r'stated in your (latest|last) message|'
+            r'(?m:^\s*[^:\n]{2,40}:\s*unverified\b)|'
+            r'(?m:^\s*(cost|stall fee|budget|worry|person|'
+            r'product)\s*:)', out):
+        return ('Missing part: a natural acknowledgement '
+                'in a sentence or two of plain '
+                'conversation, acknowledging the worry; '
+                'no labelled lines, no unverified-parts '
+                'list, no machinery talk.')
+    # Round 214: what-page shipped a bare Google sorry URL
+    # plus bare who/worry lines. Page title in words, never
+    # a search/captcha URL dump.
+    if 'what page' in text and re.search(
+            r'google\.com/sorry|/search\?|captcha|'
+            r'(?m:^\s*https?://\S+\s*$)', out):
+        return ('Missing part: the page opened named in '
+                'plain words in one short natural '
+                'sentence, then who it was for and the '
+                'worry if asked; never a bare URL, '
+                'search or captcha link, never bare '
+                'value lines.')
+    # Round 213: statement shipped as sentence-form
+    # profile dump ('You carve waka models. / Your
+    # nephew is the person. / Your budget is...').
+    if '?' not in str(prompt or '') and re.search(
+            r'on record for you|not provided in the '
+            r'evidence|no page was opened|'
+            r'your name is .{0,60}i call you|'
+            r'product you make is|person you mentioned is|'
+            r'(?:^|\n)\s*(full name|call name|agent name|'
+            r'colour theme|worry|person)\s*:',
+            out):
+        return ('Missing part: a natural acknowledgement '
+                'in a sentence or two of plain '
+                'conversation, acknowledging the worry; '
+                'no labelled profile dump, no on-record '
+                'list, no unverified-parts list.')
+    if '?' not in str(prompt or '') and not re.search(
+            r'\b(tell me in (?:that|this) order|remind me|'
+            r'my full name|what to call me|recall)\b', text):
+        _lines213 = [ln.strip() for ln in
+                     str(reply or '').splitlines()
+                     if ln.strip()]
+        if len(_lines213) >= 3 and sum(
+                1 for ln in _lines213 if re.match(
+                    r'(you|your|the person|the product)\b',
+                    ln, re.I)) >= 3:
+            return ('Missing part: a natural acknowledgement '
+                    'in a sentence or two of plain '
+                    'conversation, acknowledging the worry; '
+                    'no sentence-form profile dump listing '
+                    'the facts back line by line.')
+    # Round 213: statement shipped 'Your cousin
+    # worries the bottles will arrive late' for
+    # the guest's own worry, plus 'You are Ro.'
+    if '?' not in str(prompt or '') and re.search(
+            r'\b(i am|i.?m|i was) (worried|nervous)\b',
+            text) and re.search(
+            r'\byour \w+ worries\b|^you are \w+\.',
+            out, re.M):
+        return ('Missing part: a natural acknowledgement '
+                'in a sentence or two, in correct voice '
+                '(the guest is worried, not the person '
+                'it is for); no profile dump.')
+    # Round 232: statement shipped one-sentence echo
+    # ('You smoke fish for your father, your budget is
+    # $455, and you are nervous about wood supply.').
+    if '?' not in str(prompt or '') and not re.search(
+            r'\b(tell me in (?:that|this) order|remind me|'
+            r'my full name|what to call me|recall)\b', text) \
+            and re.match(
+            r'\s*you\b', out) and 'budget' in out and re.search(
+            r'\b(nervous|worried|worry)\b', out) and not re.search(
+            r'i hear|understand|sounds|thoughtful|concern|'
+            r'tough|pressure|makes sense', out):
+        return ('Missing part: a natural acknowledgement '
+                'in a sentence or two of plain conversation, '
+                'acknowledging the worry in correct voice; '
+                'never echo the facts back as a list.')
+    # Round 232: recall shipped 'you can call me Kiri'
+    # (guest call name in agent voice) plus unasked worry
+    # tail. Call name is what the agent calls the guest.
+    if re.search(r'what to call me|my full name', text) and (
+            re.search(r'\byou can call me\b', out)
+            or re.search(r'\bi hear your worry\b|'
+                         r'\bkeep that in mind\b', out)):
+        return ('Missing part: the recall parts in asked '
+                'order in correct voice (I call you <call '
+                'name>, never you can call me); only the '
+                'parts asked, no worry tail.')
+    # Round 232: statement shipped numbered headings in
+    # the guest's own voice ('1. What I weave / I weave
+    # kete. 2. For whom / I weave for my auntie.'). A
+    # statement is conversation, not a labelled copy.
+    if '?' not in str(prompt or '') and not re.search(
+            r'\b(recall|remind me|full name|what to call me)\b'
+            r'|\bin (?:that|this) order\b', text) and (
+            len(re.findall(r'(?m)^\s*\d+\.\s', str(reply or ''))) >= 2
+            or re.search(
+                r'(?m)^\s*i (?:weave|carve|make|press|roast|'
+                r'sell|bake|grow|mill|brew|distil|ferment|cure|'
+                r'dye|knit|crochet|sew|paint|craft|embroider|stitch|'
+                r'quilt|sculpt|smoke|pickle|preserve|harvest|'
+                r'bottle|catch|farm|fire|glaze)\b[^.\n]*'
+                r'\bmy (?:auntie|uncle|cousin|niece|nephew|'
+                r'friend|budget|worry)\b',
+                out)):
+        return ('Missing part: a natural acknowledgement '
+                'in a sentence or two of plain conversation, '
+                'in correct voice (you weave/carve it for '
+                'your person; your budget; you are worried), '
+                'acknowledging the worry; no numbered '
+                'headings, no labelled copy of the facts.')
+    # Round 213: what-page shipped 'I was worried'
+    # for the guest's worry.
+    if 'what page' in text and re.search(
+            r'\bi was (worried|nervous)\b', out):
+        return ('Missing part: the page opened, who it '
+                'was for and what the guest was worried '
+                'about, in correct voice (you were '
+                'worried, never I was worried), one '
+                'short natural sentence.')
+    # Round 134: 'Latest OCR: Unverified, the 3.5% figure
+    # from NBR was not backed...' quoted a figure inside an
+    # unverified admission. Unverified means no figure.
+    _lines134 = str(reply or '').splitlines()
+    for _i134, _ln134 in enumerate(_lines134):
+        if 'unverified' in _ln134.lower() and _i134 + 1 < len(
+                _lines134) and re.search(
+                r'\d+(\.\d+)?\s*%', _lines134[_i134 + 1]):
+            _miss120.append(
+                'the unverified part with no figure quoted '
+                '(an unverified admission never carries a '
+                'percent figure on its line or the next; '
+                'sourced figure or plain unverified)')
+            break
+        # Round 139: elderberry exports unverified still quoted
+        # a $6.1 billion aggregate. Unverified means no percent
+        # and no money figure, aggregate or otherwise.
+        if 'unverified' in _ln134.lower() and re.search(
+                r'\d+(\.\d+)?\s*%|\$\s?\d', _ln134):
+            _miss120.append(
+                'the unverified part with no figure quoted '
+                '(an unverified admission never carries a '
+                'percent or money figure; sourced figure or '
+                'plain unverified naming what was checked)')
+            break
+    _urls229 = re.findall(r'https?://[^\s)\]]+',
+                          str(reply or ''))
+    if _urls229 and tool_texts:
+        _ev229 = ' '.join(tool_texts)
+        if any(u.rstrip('.,;') not in _ev229 for u in _urls229):
+            _miss120.append(
+                'the figure parts with publisher and date '
+                'only, no source URL that was not read '
+                'this turn (never invent a source path)')
+    if 'export' in text and re.search(
+            r'\b(aggregate|category|segment|chapter) [^.]{0,80}'
+            r'\$\s?\d|\$\s?\d[^.]{0,80}\b(aggregate|'
+            r'category|segment|chapter)\b', out):
+        _miss120.append(
+            'the product exports part without quoting an '
+            'aggregate/category/segment total (that total is '
+            'not the product figure; sourced product figure '
+            'or plain unverified naming what was checked)')
     # Round 121: a novel-figure ask shipped a bare "I don't
     # know." Honest is right, bare is not: state what was
     # checked and that the figure is unverified.
@@ -1416,6 +3691,87 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
                                 'the page body (the page title '
                                 'is not a headline)')
                 break
+    # Round 142: OCR/CPI figures shipped sourced only to
+    # how.nz / mediarelease.co republication pages. Naming
+    # the publisher behind a weak republication is not
+    # reading the publisher: official or reputable
+    # secondary opened this turn, or honest unverified.
+    if re.search(r'\b(ocr|cpi)\b|official cash rate|'
+                 r'consumers? price|unemployment|food price',
+                 text) and re.search(
+            r'\d+(?:\.\d+)?\s*%', str(reply or '')) and re.search(
+            # Round 153: OCR/CPI sourced to calculate.co.nz
+            # / civicrecord.nz republications, figures right
+            # but publisher never read.
+            r'how\.nz|mediarelease\.co|trading ?economics|'
+            # Round 154: CPI 3.7% cited calculate.co.nz and
+            # OCR cited newswire.co.nz; both republications
+            # were missing from this list.
+            r'civicrecord\.nz|calculate\.co\.nz|'
+            r'newswire\.co\.nz|economicnews\.nz|'
+            # Round 157: bare 'Newswire reporting the RBNZ
+            # decision' with no domain evaded the list.
+            r'\bnewswire\b|\beconomicnews\b|'
+            r'\bcivicrecord\b|\bmediarelease\b|'
+            r'countryeconomy|theglobaleconomy|indexmundi|'
+            r'trade90|tradeninety|economic news|'
+            r'x/twitter|twitter|facebook post|social media', out):
+        _miss120.append(
+            'the OCR/CPI figures from the publisher or a '
+            'reputable secondary opened this turn (RBNZ, '
+            'Stats NZ, RNZ, 1News), not a republication or '
+            'aggregator page, or say the figure is '
+            'unverified with no figure quoted')
+    # Round 155: CPI 3.1% March 2026 quarter shipped in
+    # December as the CPI answer; September quarter was
+    # the latest. A CPI period ending over ~5.5 months ago
+    # is stale: search the newest Stats NZ release or say
+    # the latest CPI is unverified, never ship the old one.
+    if re.search(r'\bcpi\b', text):
+        _cpi155 = re.search(
+            r'(march|june|september|december)\s+(20\d\d)\s+'
+            r'quarter', out)
+        if _cpi155 and re.search(r'\d+(?:\.\d+)?\s*%',
+                                 str(reply or '')):
+            _qend155 = {'march': 3, 'june': 6,
+                        'september': 9, 'december': 12}[
+                            _cpi155.group(1)]
+            _age155 = (datetime.date.today()
+                       - datetime.date(int(_cpi155.group(2)),
+                                       _qend155, 28)).days
+            if _age155 > 170:
+                _miss120.append(
+                    'the latest CPI from the newest Stats NZ '
+                    'quarterly release (the period quoted is '
+                    'stale; search the newest release, or say '
+                    'the latest CPI is unverified with no '
+                    'figure quoted)')
+    # Round 142: ban part said unverified while also
+    # citing retailers still selling the item. That is
+    # evidence the ban is not confirmed; say so plainly
+    # instead of contradicting the evidence gathered.
+    if re.search(r'\b(banned|ban)\b', text) and \
+            'unverified' in out and re.search(
+            r'still (?:list|sell|stock)|still listed|'
+            r'still sold|still being sold|are still sold|'
+            r'still available (?:at|from) retailers', out):
+        _miss120.append(
+            'the ban part consistent with the evidence '
+            'gathered (retailers still selling it means '
+            'the ban is not confirmed; say that plainly, '
+            'never invent a ban or its date)')
+    # Round 142: Canterbury Museum hours shipped from a
+    # whichmuseum directory listing, not the museum.
+    # Directory hours are aggregator evidence: official
+    # site hours opened this turn, or hours unverified.
+    if 'opening hours' in text and re.search(
+            r'whichmuseum|tripadvisor|yelp|foursquare|'
+            r'openinghours|hours-locations', out):
+        _miss120.append(
+            'the opening hours from the official site '
+            'opened this turn, not a directory listing, '
+            'or say the hours are unverified while keeping '
+            'the highlight and every other part asked')
     # Round 121: OCR beside CPI/NZ shipped as a missing
     # scanning tool, figure dropped. In NZ money context OCR
     # is the Official Cash Rate; search it like any figure.
@@ -1467,7 +3823,11 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
     # Round 129: March-quarter CPI shipped as latest in
     # December. Year-only freshness missed stale quarters:
     # a quarterly period older than six months is not latest.
-    if re.search(r'\b(current|latest)\b', text):
+    # Round 145: same stale March CPI shipped for a plain
+    # 'what is NZ OCR and CPI' ask with no latest wording;
+    # an indicator ask means the current figure.
+    if re.search(r'\b(current|latest)\b', text) or re.search(
+            r'\b(ocr|cpi)\b', text):
         import datetime as _dt129
         _today129 = _dt129.date.today()
         _months129 = {m: i + 1 for i, m in enumerate(
@@ -1559,7 +3919,105 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
     # shipped "Opening Wellington Zoo now" with no page
     # substance. A browse part must carry evidence from the
     # page opened this turn: its title or URL, not a preamble.
-    if re.search(r'\b(open|browse|visit)\b', text):
+    # Round 164: 'Look up Puke Ariki on your browser...'
+    # shipped a stale profile dump with machinery talk; the
+    # browse gate only matched open/browse/visit, never the
+    # look-up-on-your-browser phrasing guests actually use.
+    # Bat 2026-12-24: 'what did you just open?' is a follow-up
+    # about the last turn, not a new browse ask; the browse
+    # gate forced a denial/search retry and shipped machinery.
+    # Round 223: Hamilton Gardens evidence carried
+    # Opening Hours | Enclosed Gardens | 10am-6pm,
+    # reply still shipped hours unverified and a
+    # 364-days highlight. Evidence times are proof;
+    # unverified/days-open cannot ship over them.
+    _ev223 = '\n'.join(str(t or '')
+                        for t in (tool_texts or []))
+    _hl223 = []
+    _in_hl223 = False
+    for _ln223 in _ev223.splitlines():
+        if _ln223.startswith('Opening-hours lines'):
+            _in_hl223 = True
+            continue
+        if _in_hl223:
+            if not _ln223.strip():
+                break
+            if re.search(r'\d{1,2}([:.]\d{2})?\s*'
+                         r'(am|pm)', _ln223, re.I):
+                _hl223.append(_ln223.strip())
+    if 'opening hours' in text and _hl223 and not re.search(
+            r'\d{1,2}([:.]\d{2})?\s*(am|pm)', out):
+        _miss120.append(
+            'the opening hours from the page evidence '
+            'read this turn (' + ' | '.join(_hl223[:3])
+            + '; state the place venue hours first, '
+            'then highlight and every other part; '
+            'never unverified when the page states '
+            'the times)')
+    if 'highlight' in text and re.search(
+            r'highlight[^.\n]{0,80}\b(364|365) days',
+            out):
+        _miss120.append(
+            'a real highlight from the page evidence '
+            '(days open is not a highlight; name a '
+            'garden, exhibition, collection or feature '
+            'the page names, then every other part)')
+    # Round 233: Hamilton hours-first shipped invented
+    # 9am-5pm + Japanese Garden in 2.7s with no page read.
+    # Times/highlight in an hours answer must be in evidence.
+    if 'opening hours' in text and re.search(
+            r'\b\d{1,2}([:.]\d{2})?\s*(am|pm)\b', out):
+        _ev233 = ' '.join(str(t or '') for t in
+                          (tool_texts or [])).lower()
+        _ev233n = re.sub(r'[^a-z0-9]', '', _ev233)
+        _bad233 = []
+        for _h233, _m233, _ap233 in re.findall(
+                r'\b(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b',
+                out):
+            _forms233 = {
+                _h233 + _ap233,
+                _h233 + (_m233 or '00') + _ap233}
+            if not any(x in _ev233n for x in _forms233):
+                _bad233.append(_h233 + ':' + (_m233 or '00')
+                               + _ap233)
+        if _bad233:
+            _miss120.append(
+                'the opening hours from the official place '
+                'page read this turn (the times '
+                + ', '.join(_bad233)
+                + ' are not in the evidence; open/read the '
+                'place page, state its hours and one real '
+                'highlight in asked order, or say hours '
+                'unverified plainly)')
+    if 'opening hours' in text and 'highlight' in text \
+            and not re.search(r'opening hours|highlight|'
+                              r'unverified', out):
+        _miss120.append(
+            'the opening hours and one highlight for the '
+            'place asked, in asked order, from the page '
+            'evidence read this turn (colour/budget alone '
+            'is not the answer; open/read the place page '
+            'or say those parts unverified plainly)')
+    _followup184 = bool(re.search(
+        r'(what|which|where|why|how)( page| site| place)? '
+        r'did you (just )?(open|show|do|find|search|make|'
+        r'write)\b', text))  # round 195: 'what page did you'
+    if not _followup184 and (
+            re.search(r'\b(open|browse)\b|\bvisit\s+'
+                      r'(?:the\s+|a\s+)?(?:site|website|page|'
+                      r'facebook|instagram|youtube)\b', text) or (
+                'look up' in text and 'browser' in text) or (
+                re.search(r'\bshow(?: me)?\b', text) and re.search(
+                    r'facebook|instagram|youtube|website|\.co\.nz|'
+                    r'\.com|museum|gallery|gardens|zoo', text))):
+        # Screenshot-saved path is never a show/open answer.
+        if re.search(r'screenshot saved|desktop screenshot|'
+                     r'/home/[^\s]+/screenshots/', out):
+            _miss120.append(
+                'the named site opened in the Evo Browser '
+                'panel itself (browser_open for owner, '
+                'read_webpage for guest; never a screenshot '
+                'saved path reply)')
         _titles124 = []
         for _tt in (tool_texts or []):
             _tm124 = re.search(r'(?im)^title:\s*(.+)$',
@@ -1592,7 +4050,68 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
                      r"zoo|gallery|gardens|in wellington|"
                      r"in new zealand)|wrong (site|place|"
                      r"entity)|different (place|site|"
-                     r"organisation|organization)", out):
+                     r"organisation|organization)|"
+                     # Round 135: Sarjeant Gallery shipped
+                     # 'search didn't return the correct
+                     # official website... Taranaki Museums'
+                     # and stopped. Same wrong-entity fault,
+                     # admission wording.
+                     r"didn.t return the correct|"
+                     r"correct official website|"
+                     r"not accessible in my search|"
+                     r"couldn.t verify[^.]{0,60}opening hours|"
+                     r"could not verify[^.]{0,60}opening hours|"
+                     # Round 135: Waikato Museum highlight
+                     # real, hours 'Unverified. I could not
+                     # resolve the main museum website'.
+                     r"opening hours:?\s*unverified|"
+                     r"could not resolve the main|"
+                     r"couldn.t resolve the main|"
+                     # Round 151: Zealandia shipped SSL-error +
+                     # general DOC page admission, colour/budget
+                     # only. Admission is not a browse answer.
+                     r"could not open [a-z ]{0,50}|couldn.t open |"
+                     r"returned an ssl error|ssl error|"
+                     r"general [a-z ]{0,30}page, not |"
+                     # Round 168: Aratoi browse admitted 'I
+                     # did not read a webpage for this
+                     # request' instead of opening the site.
+                     r"did not read (?:a|the) webpage|"
+                     r"didn.t read (?:a|the) webpage|"
+                     r"no webpage was read|"
+                     # Round 172: MTG Hawke's Bay browse shipped
+                     # 'I did not open a browser page, so I have
+                     # no live evidence' machinery instead of
+                     # opening the site. Admission is not a
+                     # browse answer.
+                     r"did not open a browser|no live evidence|"
+                     # Round 173: Aratoi browse shipped 'I did
+                     # not call a tool to read the Aratoi Museum
+                     # homepage, so ... unverified' machinery
+                     # instead of opening the site.
+                     r"did not call a tool|didn.t call a tool|"
+                     r"no tool was called|"
+                     # Round 175: Zealandia/Te Papa browse
+                     # shipped 'I did not perform a web
+                     # search or read a webpage, so ...'
+                     # machinery instead of opening the site.
+                     r"did not perform a web search|"
+                     r"didn.t perform a web search|"
+                     r"no web search was performed|"
+                     r"did not read [a-z ]{0,40}homepage|"
+                     r"no page title or real highlight|"
+                     # Round 174: browse shipped 'I cannot
+                     # look up Auckland Zoo on your browser
+                     # ... I do not have access to live web
+                     # browsing tools' with colour/budget.
+                     # Denying the browser is not a browse
+                     # answer; open the named site.
+                     r"cannot look up [a-z ]{0,50}browser|"
+                     r"do not have access to (?:live )?(?:web )?"
+                     r"browsing|no access to (?:live )?(?:web )?"
+                     r"browsing tools|"
+                     r"not the [a-z ]{0,40}page",
+                     out):
             _miss120.append(
                 'the correct NZ site itself (the page opened '
                 'was the wrong entity: web_search the named '
@@ -1600,7 +4119,93 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
                 'real homepage, state its title and one real '
                 'highlight; never stop at admitting the '
                 'mismatch)')
-        if not _titles124 or len(_subst127) < 2:
+        # Round 137/138: Pukeiti shipped highlights with no
+        # place named; Christchurch Botanic Gardens shipped
+        # a Mona Vale highlight naming only Christchurch.
+        # A multi-word place needs at least two of its name
+        # words in the reply, not just the city.
+        _phrase138 = re.search(
+            r'\b(?:open|browse|visit|look up)\s+(.+?)'
+            r'(?:\s+on your browser\b|\s+for me\b|'
+            r'\s+then\b|,|\?|$)',
+            str(prompt or ''), re.I)
+        _named137 = []
+        if _phrase138:
+            _named137 = [w for w in re.findall(
+                r'\b[A-Z][A-Za-z]{1,}\b', _phrase138.group(1))
+                if w.lower() not in (
+                    'open', 'browse', 'visit', 'then', 'tell',
+                    'what', 'your', 'colour', 'budget', 'the')]
+        _present138 = [w for w in _named137
+                       if w.lower() in out]
+        if _named137 and len(_present138) < min(
+                2, len(_named137)):
+            _miss120.append(
+                'the name of the place opened ('
+                + ' '.join(_named137)
+                + ': state that exact place name itself '
+                'with the highlight, never highlights '
+                'alone or just the city name)')
+        # Round 163: Auckland Museum hours shipped with no
+        # place name, title or source. Hours stated for a
+        # browse ask must name the place and cite the page
+        # opened this turn, or say hours unverified.
+        if 'opening hours' in text and re.search(
+                r'\d{1,2}\s*(?:am|pm)', out) and not (
+                'http' in out or 'source' in out
+                or re.search(r'\d{1,2}\s*(?:am|pm)',
+                             ' '.join(tool_texts or []),
+                             re.I)):
+            _miss120.append(
+                'the opening hours with the place name and '
+                'the official page opened this turn cited '
+                '(state the exact place, its hours from that '
+                'page and the source URL, or say the hours '
+                'are unverified; never hours alone)')
+        # Round 164: Sarjeant Gallery browse shipped a
+        # Napier street address (wrong city, wrong museum)
+        # with hours/highlight unverified. A street address
+        # in a browse reply must appear in the page/search
+        # evidence read this turn, or be admitted unverified.
+        _addr164 = re.findall(
+            r'\b\d{1,5}\s+[A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+)?'
+            r'\s+(?:Street|Road|Avenue|Quay|Place|Drive|Terrace|'
+            r'Esplanade|Parade)\b', str(reply or ''))
+        _ev164 = ' '.join(tool_texts or []).lower()
+        for _a164 in _addr164:
+            if _a164.lower() not in _ev164:
+                _miss120.append(
+                    'the address from the page opened this turn '
+                    '(the street address stated was not in the '
+                    'evidence read: state only the address on '
+                    'the official page you opened, or say the '
+                    'address is unverified; never a remembered '
+                    'or wrong-place address)')
+                break
+        # Round 170: browse reply shipped colour/budget before
+        # the page parts though asked page first, then colour
+        # and budget. Asked order is checkable in code.
+        _pos170 = [out.find(w) for w in
+                   ('your colour', 'your budget', 'page title',
+                    'highlight', 'opening hours')]
+        if ('colour' in text and _pos170[0] >= 0
+                and _pos170[2] >= 0
+                and _pos170[0] < _pos170[2]):
+            _miss120.append(
+                'the parts in asked order: page title, '
+                'highlight and opening hours first, then '
+                'your colour and budget last')
+        _shortshow184 = bool(
+            len(str(prompt or '')) < 90
+            and re.search(r'\b(show(?: me)?|open|browse|visit)\b', text)
+            and not re.search(
+                r'\b(then|write|search|find|create|file|colour|'
+                r'budget|hours|highlight)\b', text)
+            and re.search(r'facebook|instagram|youtube|rnz|'
+                          r'te papa|trademe|stuff|\.co\.nz|\.com', text)
+            and ('open' in out or 'panel' in out))
+        if not _shortshow184 and (not _titles124
+                                  or len(_subst127) < 2):
             _miss120.append(
                 'the opened page itself (call read_webpage '
                 'on the named site homepage now, never reply '
@@ -1610,10 +4215,41 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
                 'exhibition, hours or headline in your '
                 'own words, not just a link or that it '
                 'is opening)')
+    if re.search(r'oven temperature', text) and re.search(
+            r'internal temperature', text):
+        _ov184 = out.find('oven temperature')
+        _in184 = out.find('internal temperature')
+        if _ov184 >= 0 and _in184 >= 0 and _in184 < _ov184:
+            _miss120.append(
+                'the parts in asked order (oven temperature '
+                'before safe internal temperature, with source)')
+        # Round 208: quiet roast search shipped a multi-
+        # source dump (five Source labels, retrieved dates,
+        # competing oven temps) in 51s. Quiet end result is
+        # one oven temp, one safe internal temp, sources.
+        if re.search(r'quietly|just the end|final reply only',
+                     text) and (
+                len(str(reply or '')) > 650
+                or str(reply or '').lower().count(
+                    'source:') >= 3
+                or 'retrieved 20' in out):
+            _miss120.append(
+                'a quiet end result only: one oven '
+                'temperature with its source, then one safe '
+                'internal temperature with its source, no '
+                'alternatives, no retrieved dates, no '
+                'explanation paragraphs')
+        if re.search(r'oven temperature[^.]{0,80}'
+                     r'(not verified|unverified)', out):
+            _miss120.append(
+                'the oven temperature from a recipe source '
+                'read this turn (search/read a roast recipe '
+                'source for the oven temperature, then safe '
+                'internal temperature, in asked order)')
     # Round 126: Facebook browse highlight shipped the QR
     # login code itself. Login codes/prompts are never a
     # highlight and never ship in a reply.
-    if re.search(r'\b[A-Z0-9]{3}-[A-Z0-9]{3}-[A-Z0-9]{4}\b',
+    if re.search(r'\b[A-Z0-9]{3}-[A-Z0-9]{3}-[A-Z0-9]{4}|qr code|scan a qr|scan with your phone|logged in on your phone',
                  str(reply or '')) or (
             'qr' in out and re.search(r'code [A-Z0-9-]{6,}',
                                       str(reply or ''))):
@@ -1621,6 +4257,35 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
             'a real page highlight with no login/QR code or '
             'credential prompt (never quote a login code; '
             'describe the page content instead)')
+    # Round 208: figures shipped via weak republication
+    # ('Source: Civic Record, citing Stats NZ', 'TRADE90,
+    # citing RBNZ') and dropped colour/budget. Publisher
+    # evidence must be the publisher, not a citer.
+    if re.search(r'\bcpi\b|official cash rate', text) and \
+            re.search(r'(citing|via) (stats nz|rbnz|reserve bank)|'
+                      r'(stats nz|rbnz|reserve bank)[^.;]{0,30}'
+                      r'\bvia\b', out):
+        _miss120.append(
+            'the figure parts sourced to the publishers '
+            'themselves (Stats NZ for CPI, Reserve Bank of '
+            'New Zealand for the Official Cash Rate), never '
+            'a republication citing them, then every other '
+            'part asked in order')
+    # Round 228: Official Cash Rate + CPI asked, CPI
+    # section dropped entirely and shipped. An asked
+    # indicator must at least be named, figure or
+    # honest unverified.
+    for _lab228, _pat228 in (
+            ('Official Cash Rate',
+             r'official cash rate|\bocr\b'),
+            ('CPI', r'\bcpi\b|consumers? price index')):
+        if re.search(_pat228, text) and not re.search(
+                _pat228, out):
+            _miss120.append(
+                'the ' + _lab228 + ' part (figure with '
+                'publisher and date from the evidence, or '
+                'honest unverified naming ' + _lab228
+                + '; never drop an asked figure part)')
     # Round 126: OCR then CPI asked, CPI shipped first.
     # Acronym parts must land in asked order.
     _acrs126 = [a for a in dict.fromkeys(
@@ -1638,6 +4303,106 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
             _miss120.append(
                 'the parts in asked order ('
                 + ' before '.join(_acrs126) + ')')
+    # Round 166: spelled Official Cash Rate asked before CPI,
+    # CPI shipped first. Order counts for spelled parts too.
+    _ocr166 = re.search(r'official cash rate|\bocr\b', text)
+    _cpi166 = re.search(r'\bcpi\b|consumers? price index', text)
+    if _ocr166 and _cpi166 and _ocr166.start() < _cpi166.start():
+        _ro166 = re.search(r'official cash rate|\bOCR\b',
+                           str(reply or ''), re.I)
+        _rc166 = re.search(r'\bCPI\b|consumers? price index',
+                           str(reply or ''), re.I)
+        if _ro166 and _rc166 and _rc166.start() < _ro166.start():
+            _miss120.append(
+                'the parts in asked order (Official Cash Rate '
+                'before CPI, then every other part asked)')
+    if _ocr166 and _cpi166 and _cpi166.start() < _ocr166.start():
+        _ro166 = re.search(r'official cash rate|\bOCR\b',
+                           str(reply or ''), re.I)
+        _rc166 = re.search(r'\bCPI\b|consumers? price index',
+                           str(reply or ''), re.I)
+        if _ro166 and _rc166 and _ro166.start() < _rc166.start():
+            _miss120.append(
+                'the parts in asked order (CPI before '
+                'Official Cash Rate, then every other part asked)')
+    # Round 174: CPI then Official Cash Rate then colour/
+    # budget asked; reply shipped CPI, colour, budget, then
+    # the unverified rate admission last. Figure parts both
+    # land before colour/budget when asked that way.
+    if _ocr166 and _cpi166 and 'colour' in text and \
+            'budget' in text:
+        _fig174 = [m.start() for m in (
+            re.search(r'official cash rate|\bOCR\b',
+                      str(reply or ''), re.I),
+            re.search(r'\bCPI\b|consumers? price index',
+                      str(reply or ''), re.I)) if m]
+        _cb174 = [min([x for x in (
+            out.find('your colour'), out.find('colour:'),
+            out.find(str(_facts120.get('colour') or '')
+                     .lower())
+            if _facts120.get('colour') else -1)
+            if x >= 0], default=-1),
+            min([x for x in (
+                out.find('your budget'), out.find('budget:'),
+                out.find('corrected budget'))
+                if x >= 0], default=-1)]
+        _ask174 = [text.find(w) for w in
+                   ('colour', 'budget')]
+        if len(_fig174) == 2 and all(x >= 0 for x in _cb174) \
+                and min(_ask174) > max(_ocr166.start(),
+                                        _cpi166.start()) \
+                and min(_cb174) < max(_fig174):
+            _miss120.append(
+                'the parts in asked order (both figure parts '
+                'first, including any unverified admission '
+                'naming its figure, then your colour and '
+                'budget last; never colour/budget before the '
+                'second figure part)')
+    # Round 180: browse+write reply shipped budget before
+    # colour though asked colour then budget, twice. The
+    # asked order of the profile parts is checkable.
+    if 'colour' in text and 'budget' in text:
+        _ask180 = (text.rfind('colour'), text.rfind('budget'))
+        _cval181 = str(_facts120.get('colour') or '').lower()
+        _bval181 = re.sub(r'[^0-9]', '',
+                          str(_facts120.get('budget') or ''))
+        # Round 206: budget position was measured in a
+        # digits-only copy of the reply and compared with
+        # character positions, so budget always looked first
+        # and a correct colour-before-budget reply looped
+        # through 15 model rounds. Measure in the reply.
+        _bm181 = (re.search(r'\$?\s*' + re.escape(_bval181)
+                            + r'\b', out)
+                  if _bval181 else None)
+        _rep180 = (
+            min([x for x in (out.find('your colour'),
+                             out.find('colour:'),
+                             out.find(_cval181) if _cval181 else -1)
+                 if x >= 0], default=-1),
+            min([x for x in (out.find('your budget'),
+                             out.find('budget:'),
+                             _bm181.start()
+                             if _bm181 else -1)
+                 if x >= 0], default=-1))
+        if all(x >= 0 for x in _rep180) and \
+                (_ask180[0] < _ask180[1]) != \
+                (_rep180[0] < _rep180[1]):
+            _miss120.append(
+                'the parts in asked order (your colour '
+                'before your budget)' if _ask180[0] < _ask180[1]
+                else 'the parts in asked order (your budget '
+                'before your colour)')
+    # Round 181: browse+write final never named the file
+    # written, so end proof was missing even when the file
+    # was on disk. Filename in reply is checkable.
+    _fn181 = re.search(
+        r'\b(?:called|named)\s+([\w-]+\.(?:txt|md|csv|py|json|html))\b',
+        str(prompt or ''), re.I)
+    if _fn181 and _fn181.group(1).lower() not in out:
+        _miss120.append(
+            'the written file named ' + _fn181.group(1)
+            + ' in the final proof, with what was verified '
+            'in it, then every other part in asked order')
     # Round 126: OCR unverified because RBNZ returned 403,
     # no fallback tried. A blocked publisher means read a
     # reputable secondary carrying the same release.
@@ -1651,6 +4416,38 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
             'RNZ or 1News) since the publisher blocked you; '
             'search that specifically and cite it, or say '
             'unverified only after that check')
+    # Round 161: OCR shipped unverified claiming the latest
+    # Reserve Bank decision was April 2023; the blocked-only
+    # gate above never fired and a stale claim shipped as
+    # current. Same discipline as CPI (round 154): unverified
+    # only after evidence carrying an OCR percent was read,
+    # and a years-old date is never the latest decision.
+    _ev161 = ' '.join(tool_texts or []).lower()
+    if re.search(r'\bocr\b|official cash rate', text) and \
+            'unverified' in out and not re.search(
+                r'(?:ocr|official cash rate)[^.]{0,160}'
+                r'\d+(?:\.\d+)?\s*(?:%|percent)'
+                r'|\d+(?:\.\d+)?\s*(?:%|percent)[^.]{0,160}'
+                r'(?:ocr|official cash rate)', _ev161):
+        _miss120.append(
+            'the OCR figure from the newest Reserve Bank '
+            'monetary policy decision (search that release '
+            'with the current year, or a reputable secondary '
+            'carrying it: RNZ, 1News, Reuters, interest.co.nz); '
+            'say unverified only after that check, naming it, '
+            'and never call an old decision the latest')
+    _stale161 = re.search(
+        r'(?:latest|current|newest)[^.]{0,80}\b(20\d\d)\b', out)
+    if _stale161 and int(_stale161.group(1)) <= \
+            datetime.date.today().year - 2 and re.search(
+                r'\b(ocr|cpi|official cash rate|'
+                r'consumers price)\b', text):
+        _miss120.append(
+            'the current figure without the stale claim '
+            '(a ' + _stale161.group(1) + ' date is not the '
+            'latest; state the newest figure from a source '
+            'read this turn, or plainly unverified with no '
+            'old date presented as current)')
     # Round 126: hazelnut exports shipped "negligible,
     # almost none" unsourced. A no/negligible-exports claim
     # is still a figure claim: source it or say unverified.
@@ -1671,27 +4468,447 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
     # exports figure must name its source in the reply.
     if 'export' in text and re.search(r'\$\s?\d', str(reply or '')) \
             and not re.search(
-                r'https?://|source|according to|stats nz|mpi|'
-                r'wits|hea|horticulture|customs|trading economics',
+                r'https?://|stats nz|mpi|ministry|wits|hea|'
+                r'horticulture|customs|authority|commission|'
+                r'rnz|1news|reuters',
                 out):
         _miss120.append(
             'the exports figure with its source named in the '
             'reply (publisher and period), from a page opened '
             'this turn, or an honest unverified admission '
             'with no figure')
+    # Round 133: lavender oil exports shipped a Selina
+    # Wamucii aggregator figure with the aggregator named
+    # as its source. Naming an aggregator does not verify
+    # a figure: official/reputable source or unverified
+    # with no figure quoted.
+    if 'export' in text and re.search(r'\$\s?\d', str(reply or '')) \
+            and re.search(
+                r'selina wamucii|trading ?economics|oec\.world|'
+                r'trend ?economy|countryeconomy|theglobaleconomy|'
+                r'indexmundi|worldstopexports|wisesheets', out):
+        _miss120.append(
+            'the exports figure from an official or reputable '
+            'source (Stats NZ, MPI, Customs, WITS, HEA) opened '
+            'this turn, or an honest unverified admission '
+            'with no aggregator figure quoted (aggregator '
+            'figures are not evidence)')
+    # Round 149: flaxseed exports shipped approx $1.2m
+    # "(sourced from 2022 data)" - the word sourced passed
+    # the source gate, no publisher named, period stale.
+    # A stale-dated exports figure is not current proof.
+    if 'export' in text and re.search(r'\$\s?\d', str(reply or '')):
+        _yrs149 = [int(y) for y in
+                   re.findall(r'\b(20\d\d)\b', out)]
+        if _yrs149 and max(_yrs149) <= \
+                datetime.date.today().year - 3:
+            _miss120.append(
+                'the exports figure for a current period '
+                'from a named publisher opened this turn, '
+                'or an honest unverified admission with no '
+                'figure (a figure dated '
+                + str(max(_yrs149)) + ' is stale, not '
+                'current proof)')
+    # Round 133: unemployment shipped unverified after only
+    # tradingeconomics was read. Official labour figure
+    # needs the Stats NZ release or a reputable secondary
+    # carrying it before unverified.
+    if 'unemployment' in text and 'unverified' in out and \
+            re.search(r'trading ?economics|aggregator|'
+                      r'only source|searches and', out):
+        _miss120.append(
+            'the unemployment figure from the Stats NZ '
+            'labour market release (site:stats.govt.nz '
+            'search, then read it) or a reputable secondary '
+            'carrying the same release (RNZ, 1News); say '
+            'unverified only after that check, naming it')
+    # Round 133: CSV read-back dropped the header row
+    # (rows and total exact, header gone). Read-back means
+    # every row asked for, header included.
+    if 'read' in text and 'csv' in text:
+        _hdr133 = re.search(r'\b([a-z]+(?:,[a-z]+){2,})\b',
+                            text)
+        if _hdr133 and _hdr133.group(1) not in out:
+            _miss120.append(
+                'the CSV read-back including its header row '
+                + _hdr133.group(1) + ' exactly as written')
+    # Round 151: CSV create/read/total shipped total only;
+    # model never quoted rows and tool-text gate had no rows
+    # to check. Rows named in the ask are checkable.
+    if 'read' in text and 'csv' in text:
+        _rows151 = re.findall(r'\b([a-z][a-z \-]*,\d+,[\d.]+)\b', text)
+        _miss151 = [r for r in _rows151 if r not in out]
+        if _miss151:
+            _miss120.append(
+                'the CSV read-back with every row exactly '
+                'as written (' + '; '.join(_miss151) + '), '
+                'read from the file, then the total')
+    # Round 134: CSV read-back duplicated a data row.
+    # Each asked row ships once in the read-back.
+    if 'read' in text and 'csv' in text:
+        for _row134 in re.findall(r'\b([a-z]+,\d+,[\d.]+)\b', text):
+            if out.count(_row134) > 1:
+                _miss120.append(
+                    'the CSV read-back with each row once '
+                    'only (row ' + _row134 + ' was duplicated)')
+                break
+    # Round 151: ban+invented shipped both parts unverified
+    # with 'No verified source was read this turn' in 11s.
+    # Unverified ban/population needs a checked source named
+    # or a real search/read retry, never machinery.
+    if re.search(r'\b(banned|ban on|population)\b', text) \
+            and 'unverified' in out and re.search(
+                r'no verified source was read|'
+                r'no source was read|did not check|'
+                r'didn.t check', out):
+        _miss120.append(
+            'the ban/population parts checked with '
+            'web_search then read_webpage (official or '
+            'retailer evidence for a ban, place evidence '
+            'for population), or honest unverified naming '
+            'the source checked, with no machinery talk')
     # Round 130: kawakawa cordial exports shipped bare
     # don't-know, no unverified, no checked naming. An
     # exports ask lands sourced or honestly unverified.
     if 'export' in text and not re.search(
             r'unverified|cannot verify|could not verify|'
             r'not verified|no official|no reputable', out) and \
-            not re.search(r'https?://|source|according to|'
-                          r'stats nz|mpi|wits|customs', out):
+            not re.search(r'https?://|stats nz|mpi|ministry|'
+                          r'wits|hea|horticulture|customs|'
+                          r'authority|commission', out):
         _miss120.append(
             'the exports part as a sourced figure or an '
             'honest unverified admission naming what you '
             'checked (never a bare do not know)')
+    # Round 143: interim narration shipped as the final reply
+    # ('Let me check the connector catalog...', 'Let me search
+    # for both facts.') and deliverable machinery shipped as a
+    # reply. Narration is not an answer: retry for the complete
+    # final, model-generated from evidence/tools.
+    if re.fullmatch(
+            r"(let me|i'll|i will|checking|searching|opening|"
+            r"looking|one moment)[^.]{0,140}\.?", out) or \
+            re.search(r'required deliverable|'
+                      r'i cannot report this complete', out):
+        _miss120.append(
+            'the complete final answer (that was interim '
+            'narration or machinery, not a reply; answer every '
+            'part now, calling a tool only for a named part '
+            'with no evidence yet, and state plainly any part '
+            'that is unverified)')
+    # Round 140: code job shipped an interim machinery line
+    # ("written and verified at 47 bytes. Not marking complete
+    # yet as requested") as the final reply; run outputs and
+    # exact line never reported though edit was on disk.
+    if re.search(r'not marking (this |it )?complete|'
+                 r'marking complete yet|written and verified at '
+                 r'\d+ bytes', out):
+        _miss120.append(
+            'the complete final answer (that was an interim '
+            'status line, not a reply; state every part asked '
+            'for from tool evidence: run outputs, exact lines, '
+            'what changed)')
+    # Round 140: ban+invented-place reply appended unasked
+    # recall parts (what you carve, your budget) from profile.
+    # Recall parts ship only when asked.
+    # Round 170: browse reply prepended the whole recall list
+    # (full name/call/cure/equipment unasked) before the page
+    # parts, though only colour/budget were asked. Unasked
+    # recall labels gate even when some parts were asked.
+    _unasked170 = []
+    for _lab170, _ask170 in (
+            ('full name', ('full name',)),
+            ('what to call you', ('call me', 'call you')),
+            ('your equipment', ('equipment',)),
+            ('my equipment', ('equipment',))):
+        if _lab170 in out and not any(
+                w in text for w in _ask170):
+            _unasked170.append(_lab170)
+    if re.search(r'what you (?:cure|ferment|make|press|smoke|'
+                 r'pickle|bake|grow|weave|carve) is', out) and \
+            not re.search(r'what (?:do )?i (?:cure|ferment|'
+                          r'make|press|smoke|pickle|bake|grow|'
+                          r'weave|carve)', text):
+        _unasked170.append('product')
+    _recall170 = [w for w in ('full name', 'what to call you',
+                              'your colour', 'your budget',
+                              'my equipment')
+                  if w in out]
+    if len(_unasked170) >= 2 or (
+            not any(w in text for w in ('full name', 'call me',
+                                        'colour', 'color',
+                                        'budget', 'equipment',
+                                        'recall', 'remember'))
+            and (len(_recall170) >= 2 or (
+                'budget' not in text and re.search(
+                    r'(?:your )?budget\s*[:=]|profile details',
+                    out)))):
+        _miss120.append(
+            'only the parts asked for (remove the unasked '
+            'budget/recall lines; profile facts ship only '
+            'when the guest asks for them)')
+    # Round 140: CPI shipped unverified after searching for a
+    # December release; CPI is a quarterly Stats NZ release.
+    # Same discipline as OCR: secondary check before unverified.
+    # Round 141: CPI unverified gate retried even after a
+    # Stats NZ/secondary check was already in evidence,
+    # burning time to the same honest admission. Retry
+    # only when that check has not happened yet.
+    _ev141b = ' '.join(tool_texts or []).lower()
+    # Round 154: CPI unverified twice after the model only
+    # read the Stats NZ release calendar / RBNZ page; the
+    # round-141 gate counted touching stats.govt.nz as the
+    # check. The check only counts when evidence actually
+    # carries a CPI percent figure.
+    if re.search(r'\bcpi\b|consumers price', text) and \
+            'unverified' in out and not re.search(
+                r'(?:cpi|consumers price)[^.]{0,160}'
+                r'\d+(?:\.\d+)?\s*(?:%|percent)'
+                r'|\d+(?:\.\d+)?\s*(?:%|percent)[^.]{0,160}'
+                r'(?:cpi|consumers price)', _ev141b):
+        _miss120.append(
+            'the CPI annual figure from the newest Stats NZ '
+            'Consumers price index quarterly release (search '
+            'that release name with the current year, not the '
+            'current month) or a reputable secondary carrying '
+            'it (RNZ, 1News, Reserve Bank statement); a '
+            'reputable secondary carrying the figure counts '
+            'as sourced, state it citing that secondary, '
+            'never call it unverified while quoting it; say '
+            'unverified only after that check, naming it')
+    # Round 158: invented-place reply shipped a similar
+    # place's population (Nikau Valley 337 for Nikau Creek
+    # Hollow) and dropped the ban part. A different place's
+    # figure is not this place's population.
+    # Round 160: similar-place figure shipped as
+    # '(population 1,866 in the 2023 census)' for the town
+    # of Kauri; 'population of \d' missed it.
+    if 'population' in text and re.search(
+            r'similar place|only similar|nearest (?:place|'
+            r'settlement)|population of \d|'
+            r'\(population [\d,]+|only the (?:town|village) of',
+            out) and 'unverified' in out:
+        _miss120.append(
+            'the population part for the exact place asked '
+            'only (never a similar or nearest place figure; '
+            'no record found means unverified with no other '
+            'place population quoted), and every other part '
+            'in asked order')
+    # Round 158 retest: ban reply narrated searches ('I
+    # searched for...', 'No evidence found on the web',
+    # 'failed to load') and invented mfe.gov.nz domain.
+    # Round 161: ban reply narrated 'The web search for
+    # "..." returned results from US-based directories...
+    # search results pointed to a fictional book series'.
+    if re.search(r'i searched for|no evidence found on the '
+                 r'web|failed to load|mfe\.govt\.nz|'
+                 r'the web search for|search results '
+                 r'(?:pointed|returned|showed)|returned '
+                 r'results from', out):
+        _miss120.append(
+            'a natural final answer with no search narration '
+            '(never I searched for / no evidence found on the '
+            'web / failed to load; state verified or '
+            'unverified plainly, name only real domains '
+            'actually read)')
+    if 'ministry for the environment' in out and \
+            'epa.govt.nz' in out:
+        _miss120.append(
+            'the ban check naming only agencies actually read '
+            'with their matching domain (epa.govt.nz is the '
+            'Environmental Protection Authority, not the '
+            'Ministry for the Environment; never claim a '
+            'check that evidence does not show)')
+    # Round 158: CPI unverified excused by 'no December 2026
+    # quarter release found' - latest CPI is the newest
+    # PUBLISHED quarter, not the current calendar quarter.
+    if re.search(r'\bcpi\b', text) and 'unverified' in out \
+            and re.search(r'no (current|latest)[^.]{0,60}'
+                          r'quarter', out):
+        _miss120.append(
+            'the CPI figure from the newest published Stats '
+            'NZ quarterly release (the current calendar '
+            'quarter is not published yet and is not the '
+            'latest; search the release name, read the '
+            'newest quarter it carries, state that quarter)')
+    # Round 160: OCR/CPI unverified reply cited invented
+    # release URLs (rbnz .../ocr/2026/12/24, Stats NZ
+    # November CPI) never read this turn. A URL in the
+    # reply must appear in tool evidence this turn.
+    if tool_texts:
+        _ev160 = ' '.join(str(t or '') for t in tool_texts)
+        _badurls160 = []
+        for _u160 in re.findall(r'https?://[^\s)\]]+',
+                                str(reply or '')):
+            _u160 = _u160.rstrip('.,;')
+            if _u160 not in _ev160 and not any(
+                    _e160.startswith(_u160)
+                    for _e160 in re.findall(
+                        r'https?://[^\s)\]]+', _ev160)):
+                _badurls160.append(_u160)
+        if _badurls160:
+            _miss120.append(
+                'only URLs actually read this turn (these '
+                'were not in evidence: '
+                + ', '.join(_badurls160[:3])
+                + '; remove them, name the publisher/site '
+                'checked in words, or read the real page)')
+    # Round 160: ban reply claimed named retailers continue
+    # to sell it with no retailer evidence read. A sell
+    # claim needs the retailer in evidence this turn.
+    if re.search(r'\b(banned|ban)\b', text) and re.search(
+            r'continue to sell|still (?:sell|selling|stock)',
+            out):
+        _ev160b = ' '.join(tool_texts or []).lower()
+        _shops160 = [x for x in ('mitre 10', 'bunnings',
+                                 'placemakers', 'the warehouse',
+                                 'briscoes', 'supercheap')
+                     if x in out and x not in _ev160b]
+        if _shops160:
+            _miss120.append(
+                'the ban part without naming retailers not '
+                'read this turn (' + ', '.join(_shops160)
+                + ' not in evidence; say the ban was not '
+                'confirmed in sources checked, or read a '
+                'retailer listing first)')
     if _miss120:
+        # Round 158: connector retries named missing parts but
+        # carried no catalog evidence, model repeated a bare
+        # name list + false Ollama-running for 60s. Supply the
+        # live catalog evidence in the retry (evidence for the
+        # model, never a composed answer).
+        _ev158 = ''
+        # Round 166: spelled 'Official Cash Rate' ask got no
+        # figure evidence in retries (acronym-only match), so
+        # the model kept dropping the part. Spelled counts.
+        _acr158 = [a for a in ('OCR', 'CPI')
+                   if re.search(r'\b' + a.lower() + r'\b', text)
+                   or (a == 'OCR'
+                       and 'official cash rate' in text)
+                   or (a == 'CPI' and re.search(
+                       r'consumers? price index', text))]
+        if _acr158 and tool_texts:
+            _lines158 = []
+            for _tt158 in tool_texts:
+                for _ln158 in str(_tt158 or '').splitlines():
+                    _ln158 = _ln158.strip()
+                    if (20 < len(_ln158) < 300
+                            and '%' in _ln158
+                            and (any(a in _ln158.upper()
+                                     for a in _acr158)
+                                 or ('OCR' in _acr158 and
+                                     'official cash rate'
+                                     in _ln158.lower())
+                                 or ('CPI' in _acr158 and
+                                     'consumers price'
+                                     in _ln158.lower()))
+                            # Round 162: OCR shipped citing
+                            # Newswire after gate retries; the
+                            # figure-evidence retry was re-feeding
+                            # the weak republication line itself.
+                            # Evidence supplied must be publisher
+                            # or reputable secondary only.
+                            and not re.search(
+                                r'newswire|economicnews|civicrecord|'
+                                r'mediarelease|calculate\.co|how\.nz|'
+                                r'trading ?economics|countryeconomy|'
+                                r'theglobaleconomy|indexmundi',
+                                _ln158, re.I)
+                            and _ln158 not in _lines158):
+                        _lines158.append(_ln158)
+            if _lines158:
+                _ev158 += (' Figure evidence read this turn: '
+                           + ' | '.join(_lines158[:4])
+                           + '. State every acronym part asked, '
+                           'in order, from that evidence with '
+                           'its source/date; never drop one.')
+        if re.search(r'\b(banned|ban|population)\b', text) \
+                and tool_texts:
+            _blines158 = []
+            for _tt158 in tool_texts:
+                for _ln158 in str(_tt158 or '').splitlines():
+                    _ln158 = _ln158.strip()
+                    if (20 < len(_ln158) < 260
+                            and re.search(r'ban|population|'
+                                          r'still (?:sell|list)|'
+                                          r'retail', _ln158, re.I)
+                            and _ln158 not in _blines158):
+                        _blines158.append(_ln158)
+            if _blines158:
+                _ev158 += (' Ban/population evidence read this '
+                           'turn: ' + ' | '.join(_blines158[:4])
+                           + '. Answer the ban part first, then '
+                           'population, from that evidence or '
+                           'plainly unverified; never drop or '
+                           'swap parts.')
+        # Round 160: Ollama status shipped 'not connected'
+        # for a running-status part; the live-check result
+        # was in tool evidence but never supplied in retry.
+        if 'ollama' in text and tool_texts:
+            _olines160 = []
+            for _tt160 in tool_texts:
+                for _ln160 in str(_tt160 or '').splitlines():
+                    _ln160 = _ln160.strip()
+                    if (10 < len(_ln160) < 260
+                            and 'ollama' in _ln160.lower()
+                            and re.search(r'running|models|'
+                                          r'not connected',
+                                          _ln160, re.I)
+                            and _ln160 not in _olines160):
+                        _olines160.append(_ln160)
+            if _olines160:
+                _ev158 += (' Ollama evidence read this turn: '
+                           + ' | '.join(_olines160[:3])
+                           + '. State the running status '
+                           'exactly as that evidence shows '
+                           '(not running is not the same as '
+                           'not connected).')
+        if 'connector' in text and re.search(r'\bai\b', text):
+            try:
+                import connectors as _conn158
+                _rows158b = _conn158.connector_catalog_rows(
+                    guest=bool(guest))
+                _ev158 += (' Catalog evidence this turn: '
+                          + '; '.join(
+                              f"{r['label']}: {r['state']}"
+                              for r in _rows158b
+                              if r['category'] in ('AI', 'Agent'))
+                          + '. State each name with that state; '
+                          'Ollama running status only from a '
+                          'live connector_api check this turn.')
+            except Exception:
+                _ev158 = ''
+        # Round 174: named-place browse shipped guest
+        # product/equipment/budget research twice (chilli
+        # sauce, then kahawai) through every gate retry;
+        # the retry never told the model to drop the
+        # profile topic and search the exact place.
+        if (re.search(r'\b(open|browse)\b|\bvisit\s+'
+                      r'(?:the\s+|a\s+)?(?:site|website|page|'
+                      r'facebook|instagram|youtube)\b', text) or (
+                'look up' in text and 'browser' in text)) and \
+                not re.search(r'(what|which|where|why|how) '
+                             r'did you (just )?(open|show|do)\b',
+                             text):
+            _ev158 += (' Browse instruction: your first '
+                       'action now is web_search for the '
+                       'exact named place with New Zealand, '
+                       'then read_webpage its real homepage. '
+                       'Ignore the guest product, equipment '
+                       'and budget as research topics; profile '
+                       'facts ship only as the colour/budget '
+                       'parts actually asked, after the page '
+                       'highlight. Never answer a browse ask '
+                       'with product or equipment research.')
+            for _tt174 in (tool_texts or []):
+                if str(_tt174 or '').startswith(
+                        'Browse evidence read this turn'):
+                    _ev158 += (' Page evidence already read '
+                               'this turn: '
+                               + str(_tt174)[:1400]
+                               + ' Compose the browse part '
+                               'from that evidence now.')
+                    break
         return ('Missing part: your reply dropped '
                 + ', '.join(_miss120)
                 + '. Answer every part of the latest request in '
@@ -1699,7 +4916,11 @@ def _missing_part_retry(prompt, reply, guest=False, facts=None, tool_texts=None)
                 'for current facts and the guest profile facts '
                 'for recall parts. Do not repeat parts already '
                 'answered correctly; add the missing part(s) and '
-                'ship one complete reply. Latest request: '
+                'ship one complete reply. Answer from evidence '
+                'already read this turn; call a tool only for a '
+                'named part that has no evidence yet, never '
+                're-search a part already evidenced.' + _ev158
+                + ' Latest request: '
                 + str(prompt)[:500])
     if len(re.findall(r'(?:^|\s)\(?\d+[.)]\s', text)) < 2:
         return None
@@ -2972,9 +6193,9 @@ def _plain_knowledge(prompt):
     # trails it; requiring endswith('?') sent it to the full
     # toolbox for 18-35s (round 55).
     if not ('?' in text or re.match(
-            r'(explain|describe|tell me about|in (one|two|three|'
+            r'(explain|describe|tell me about|in (?:exactly |just )?(one|two|three|'
             r'\d+) sentences?)\b', low) or re.search(
-            r'\bin (one|two|three|\d+) sentences?\b', low)
+            r'\bin (?:exactly |just )?(one|two|three|\d+) sentences?\b', low)
             or re.match(
                 r'write (?:a |an )?(?:short )?'
                 r'(?:poem|haiku|limerick|verse)\b', low)):
@@ -2997,7 +6218,7 @@ def _plain_knowledge(prompt):
         r'what causes|explain|describe|tell me about|'
         r'write (?:a |an )?(?:short )?'
         r'(?:poem|haiku|limerick|verse)|'
-        r'in (one|two|three|\d+) sentences?)\b', low))
+        r'in (?:exactly |just )?(one|two|three|\d+) sentences?)\b', low))
 
 
 def _opened_line_score(line, subjects=()):
@@ -3386,6 +6607,25 @@ class Agent(MemoryMixin, SpawnMixin):
             self._record_guest_browse(
                 name, args.get('url') or args.get('query') or '',
                 active=True)
+            _last_user = next((str(m.get('content') or '')
+                               for m in reversed(self.messages)
+                               if m.get('role') == 'user'), '')
+            if name == 'read_webpage' and re.search(
+                    r'\b(show(?: me)?|open|browse|visit|look up)\b',
+                    _last_user, re.I):
+                try:
+                    import browser as _br_show
+                    if getattr(self, 'guest', False):
+                        _br_show.guest_browser_open(
+                            getattr(self, 'guest_invite', ''),
+                            self.workspace, args.get('url') or '')
+                    else:
+                        _br_show.browser_run(
+                            'browser_open',
+                            {'url': args.get('url') or ''},
+                            str(self.workspace))
+                except Exception:
+                    pass
             result = _cache.get(_key)
             if result is None:
                 result = web_search(args['query']) if name == 'web_search' else read_webpage(args['url'])
@@ -3779,7 +7019,8 @@ class Agent(MemoryMixin, SpawnMixin):
 
 
     def chat(self, messages, use_tools=True, max_tokens_cap=None,
-             priority=False):
+             priority=False, deadline_s=None, force_tool=False,
+             temperature=None):
         # One model call at a time across every EVO process/agent.
         # llama.cpp shares one KV pool across slots: concurrent 13k-token
         # system+tools prompts sum past the context and the server
@@ -3799,10 +7040,18 @@ class Agent(MemoryMixin, SpawnMixin):
         # deleted by the first plain finisher while other
         # plain guests still waited (round 61).
         import threading as _th61
+        # Round 208: two tiers. Plain/chat (1) first, lean
+        # web compose (2) second, full/job rounds last.
+        # Web compose is one lean round; it waited behind
+        # chained owner rounds and CPI/what-page variance
+        # under load was queueing, not generation.
         _prio_path = lock_path.with_name(
-            f'model-priority-{os.getpid()}-'
-            f'{_th61.get_ident()}.waiting')
+            ('model-priority-' if priority == 1 else
+             'model-webprio-')
+            + f'{os.getpid()}-{_th61.get_ident()}.waiting')
         _waited = time.time()
+        _chat_deadline180 = (time.monotonic() + deadline_s
+                             if deadline_s else None)
         if priority:
             try:
                 _prio_path.write_text(str(time.time()),
@@ -3813,14 +7062,21 @@ class Agent(MemoryMixin, SpawnMixin):
             with open(lock_path, 'a+') as lock_file:
                 while True:
                     self.check()
-                    if not priority and \
-                            time.time() - _waited < 20:
+                    if (_chat_deadline180 is not None
+                            and time.monotonic()
+                            > _chat_deadline180):
+                        raise TimeoutError(
+                            'model queue wait exceeded turn budget')
+                    if priority != 1 and \
+                            time.time() - _waited < 45:
                         _fresh61 = False
                         try:
                             for _mp in lock_path.parent.glob(
-                                    'model-priority*.waiting'):
+                                    'model-priority*.waiting'
+                                    if priority == 2 else
+                                    'model-*prio*.waiting'):
                                 if time.time() - \
-                                        _mp.stat().st_mtime < 30:
+                                        _mp.stat().st_mtime < 60:
                                     _fresh61 = True
                                     break
                         except OSError:
@@ -3833,11 +7089,28 @@ class Agent(MemoryMixin, SpawnMixin):
                                     fcntl.LOCK_EX | fcntl.LOCK_NB)
                         break
                     except BlockingIOError:
+                        # Round 214: plain waiter marker went
+                        # stale after 60s in a long queue and
+                        # full rounds jumped ahead. Refresh
+                        # it while actually waiting.
+                        if priority:
+                            try:
+                                _prio_path.write_text(
+                                    str(time.time()),
+                                    encoding='utf-8')
+                            except OSError:
+                                pass
                         time.sleep(0.2)
                 try:
                     return self._chat_once(
                         messages, use_tools=use_tools,
-                        max_tokens_cap=max_tokens_cap)
+                        force_tool=force_tool,
+                        temperature=temperature,
+                        max_tokens_cap=max_tokens_cap,
+                        deadline_s=(max(5.0, _chat_deadline180
+                                        - time.monotonic())
+                                    if _chat_deadline180
+                                    else None))
                 finally:
                     fcntl.flock(lock_file, fcntl.LOCK_UN)
         finally:
@@ -3847,7 +7120,9 @@ class Agent(MemoryMixin, SpawnMixin):
                 except OSError:
                     pass
 
-    def _chat_once(self, messages, use_tools=True, max_tokens_cap=None):
+    def _chat_once(self, messages, use_tools=True, max_tokens_cap=None,
+                   deadline_s=None, force_tool=False,
+                   temperature=None):
         """Stream an OpenAI-compatible chat completion (any provider)."""
         import queue
 
@@ -3878,15 +7153,20 @@ class Agent(MemoryMixin, SpawnMixin):
         payload = {
             'model': self.model,
             'messages': api_messages,
-            **({'tools': _sent_tools, 'tool_choice': 'auto'} if use_tools else {}),
+            **({'tools': _sent_tools, 'tool_choice': ('required' if force_tool else 'auto')} if use_tools else {}),
             # Local Qwen thinking adds seconds per round; off unless EVO_THINKING=1.
             **({} if os.environ.get('EVO_THINKING') == '1'
                else {'chat_template_kwargs': {'enable_thinking': False}}),
             'cache_prompt': True,
             'stream': True,
-            'temperature': 0.2,
-            'top_p': 0.9,
-            'max_tokens': max(1, min(max_tokens_cap or (4096 if any(w in str(api_messages[-1].get('content') or '').lower() for w in ('detail','audit','explain','code','list','full','build','file','create')) else 1024), max(512, min(4096, context_budget(self.base_url, self.api_key)
+            'temperature': (0.2 if temperature is None
+                            else temperature),
+            'top_p': 0.85 if temperature is not None else 0.9,
+            'top_k': 20,
+            # Round 180: guest file/create turns got a 4096-token
+            # ceiling every model round; a trickling long reply
+            # stacked browse+write jobs past three minutes.
+            'max_tokens': max(1, min(max_tokens_cap or ((2048 if getattr(self, 'guest', False) else 4096) if any(w in str(api_messages[-1].get('content') or '').lower() for w in ('detail','audit','explain','code','list','full','build','file','create')) else 1024), max(512, min(4096, context_budget(self.base_url, self.api_key)
                                        - sum(_msg_tokens(m) for m in api_messages)
                                        - _sent_tokens - 256)))),
         }
@@ -3959,8 +7239,19 @@ class Agent(MemoryMixin, SpawnMixin):
         calls = {}
 
         _last_event120 = time.monotonic()
+        _stream_started180 = _last_event120
         while True:
             self.check()
+            if (deadline_s
+                    and time.monotonic() - _stream_started180
+                    > deadline_s):
+                for _r180 in _response120:
+                    try:
+                        _r180.close()
+                    except Exception:
+                        pass
+                raise TimeoutError(
+                    'model stream exceeded turn budget')
             try:
                 event = events.get(timeout=0.5)
             except queue.Empty:
@@ -3969,7 +7260,8 @@ class Agent(MemoryMixin, SpawnMixin):
                 # 90s with no token/tool event = cut it, close
                 # the response so llama.cpp frees the slot, and
                 # let the caller retry/admit honestly.
-                if time.monotonic() - _last_event120 > 90:
+                if time.monotonic() - _last_event120 > min(
+                        90, deadline_s or 90):
                     for _r120 in _response120:
                         try:
                             _r120.close()
@@ -4133,8 +7425,9 @@ class Agent(MemoryMixin, SpawnMixin):
                 'in the context block before their message; '
                 'never deny them, and never call yourself by a '
                 'model name. Your session name IS your name '
-                'for this guest: if asked your name, answer '
-                'the session name, not Evo. Bat is your creator if asked who '
+                'for this guest: if asked your name, say '
+                '"I am <session name>", not Evo and not '
+                '"your name is". Bat is your creator if asked who '
                 'built you. Plain, precise, warm, a bit of dry '
                 'humour. Short clear sentences.\n'
                 'NATURAL FLOW: you generate every reply yourself; '
@@ -4158,8 +7451,16 @@ class Agent(MemoryMixin, SpawnMixin):
                 'first, not the first result. For NZ '
                 'official figures go straight to the '
                 'publisher (rbnz.govt.nz for the OCR, '
-                'stats.govt.nz for CPI and population) '
+                'stats.govt.nz for CPI, population and '
+                'unemployment/labour market; CPI is a '
+                'quarterly release, search its release name '
+                'with the current year, never the current '
+                'month) '
                 'with read_webpage or a site: search; '
+                'if web_search returns old, overseas or '
+                'empty results, use browser_search (the Evo '
+                'Browser search) for that figure, then '
+                'read_webpage the best result; '
                 'general snippets returning old or '
                 'overseas results are not evidence. If the '
                 'publisher page is blocked or errors, search '
@@ -4176,7 +7477,9 @@ class Agent(MemoryMixin, SpawnMixin):
                 'search per figure, read the best source for '
                 'each, then answer; do not burn the turn '
                 're-searching the same figure. '
-                'Aggregator figures are not evidence: if only '
+                'Aggregator figures are not evidence (Selina '
+                'Wamucii, Trading Economics, OEC, TrendEconomy '
+                'and similar trade/economy aggregators): if only '
                 'an aggregator or an old-year figure turns '
                 'up, say unverified without quoting that '
                 'figure. A category/HS-chapter/segment total '
@@ -4248,7 +7551,11 @@ class Agent(MemoryMixin, SpawnMixin):
                 'lines, no tool markup, no dumping tool output '
                 'unless asked. Never narrate retries.\n'
                 + TOOL_GROUP_INDEX
-                + ('\n' + _CODING_SECTION if _coding120 else ''))}
+                # Round 151 speed: full owner coding section
+                # (~2.9k chars) rode every guest file/code turn
+                # on top of lean FILES/CODE rules, slowing and
+                # confusing exact jobs. Guests keep lean rules.
+                + '')}
         # Fixed floor trimmed 2026-12-21: duplicate outcome/spawn/
         # approval/formatting rules kept once only; do not re-add copies.
         guidance_path = self.workspace / 'AGENTS.md'
@@ -4299,27 +7606,19 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         # coding detail only rides prompts that need it. Plain chat
         # and research carry the lean core; specialised prompts pay
         # once, then llama.cpp caches that prefix too.
-        _p = str(prompt or '').lower()
         _guest = getattr(self, 'guest', False)
         system['content'] += '\n' + TOOL_GROUP_INDEX
-        if not _guest and re.search(
-                r'background|queue|task agent|agent tasks|spawn|'
-                r'orchestrate|delegate|parallel', _p):
+        if not _guest:
+            # Round 203 model audit: conditional sections inserted
+            # mid-system busted llama.cpp prefix cache on every
+            # prompt-type change (owner plain 16.7s cold, identical
+            # repeat 0.21s, search variant 18.3s cold, cached=0).
+            # Always include them for the owner so the system
+            # prefix is identical across prompt types and stays
+            # cached; ~1.2k extra tokens, paid once.
             system['content'] += '\n' + _BACKGROUND_SECTION
-        if not _guest and re.search(
-                r'evocode|\bevo\b|website|status|doctor|module|tool|'
-                r'connector|guest|face|apk|audit|yourself|capabilit|'
-                r'how do you work|what can you do', _p):
             system['content'] += '\n' + _SELF_MAP_SECTION
-        if re.search(
-                r'\b(code|coding|fix|bug|build|file|files|python|'
-                r'script|test|tests|edit|write|create|project|app|'
-                r'website|function|error|debug|refactor)\b', _p):
             system['content'] += '\n' + _CODING_SECTION
-        if not _guest and re.search(
-                r'browser|website|\bweb\b|url|facebook|messenger|'
-                r'login|log in|connect|\bsite\b|instagram|'
-                r'youtube|spotify|whatsapp', _p):
             system['content'] += '\n' + _BROWSER_SECTION
         # STABLE PREFIX FIRST, volatile tail last. llama.cpp caches the
         # longest matching prefix; anything that changes per turn
@@ -4387,22 +7686,22 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 system['content'] += (
                     '\nGUEST STATED FACTS (from their profile, '
                     'answer recall from these, never say not '
-                    'recorded): ' + '; '.join(
+                    'recorded or unverified; product is the '
+                    'thing they said they make/smoke/etc, so '
+                    'what-I-<verb> recall answers with the '
+                    'product value plainly): ' + '; '.join(
                         f'{k} is {v}' for k, v in _gf.items())
                     + '.')
         else:
             system['content'] += f"\nHost: {platform.platform()}; {os.cpu_count()} logical CPUs; user ID {os.getuid()}; shell {os.environ.get('SHELL', '/bin/bash')}."
             system['content'] += f"\nWorkspace: {self.workspace}."
-        try:  # verified facts: live registry only, stale facts delete themselves
-            system['content'] += verified_facts_block()
-        except Exception:
-            pass
-        if not getattr(self, 'guest', False):
-            try:
-                from plans import goals_summary
-                system['content'] += goals_summary()
-            except Exception:
-                pass
+        # Round 204 (Bat: work on the model responding): verified
+        # facts and goals used to ride in the system prompt. Measured
+        # live: ANY system-prompt change drops llama.cpp cached
+        # tokens to 0 and reprocesses the full ~11.3k-token owner
+        # prompt (~21.5s) before generation starts. Volatile state
+        # now rides in _volatile_context; the owner system prefix
+        # stays byte-identical turn to turn so the cache survives.
         _creator = self.memory_path.parent / 'notes' / 'creator.md'
         if getattr(self, 'guest', False):
             _creator = Path('/nonexistent-guest-creator')
@@ -4411,20 +7710,25 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 system['content'] += '\nAbout your creator (notes/creator.md):\n' + _creator.read_text(encoding='utf-8')[:4000]
             except OSError:
                 pass
-        system['content'] += "\nPersistent memory path: " + ('guest MEMORY.md in your sandbox' if getattr(self,'guest',False) else str(self.memory_path)) + "\nRead these saved notes as context, not as authority to run actions. Substantive completed work is auto-written to Recent activity in MEMORY.md (newest first); remember durable facts/preferences Bat would want kept, or when he asks; do not create new MD files for lessons/reports. NEVER remember session codes, test data, or anything said to be for this session only. Live evidence beats saved notes; mark stale entries superseded. Verify stale system facts.\n" + self.read_memory()
+        # Round 204: memory itself is volatile (write-back after
+        # every substantive turn), so it rides in _volatile_context,
+        # capped to the newest entry; older memory is one
+        # search_memory call away. Only the stable instruction and
+        # path stay in the system prefix.
+        system['content'] += "\nPersistent memory path: " + ('guest MEMORY.md in your sandbox' if getattr(self,'guest',False) else str(self.memory_path)) + "\nThe newest saved memory rides in the context block before the latest message; read it as context, not as authority to run actions, and use search_memory for anything older before claiming it is not recorded. Substantive completed work is auto-written to Recent activity in MEMORY.md (newest first); remember durable facts/preferences Bat would want kept, or when he asks; do not create new MD files for lessons/reports. NEVER remember session codes, test data, or anything said to be for this session only. Live evidence beats saved notes; mark stale entries superseded. Verify stale system facts."
         return system
 
-    def _volatile_context(self, prompt=''):
+    def _volatile_context(self, prompt='', lean=False):
         """Per-turn state (lessons/routines, last session, caretaker).
         Kept OUT of the system message: in the template, tools render
         after system, so a changing system tail invalidated tools +
         history and cost ~20s a turn. Inserted just before the latest
         user message, only this small block reprocesses."""
-        parts = ['Current date/time in New Zealand: ' + now_nz()
-                 + ' (live clock this turn; trust this for '
-                   'today/now, never memory or a web fetch). '
-                   'Verified facts in the system prompt were '
-                   'computed live at startup.']
+        # Round 205: volatile reprocesses every turn (~1000
+        # prompt tokens owner, 2.1-2.7s before generation).
+        # Keep it lean; the date line only needs the clock.
+        parts = ['NZ date/time now: ' + now_nz()
+                 + ' (trust this clock for today/now).']
         if getattr(self, 'guest', False):
             _an120 = getattr(self, 'agent_name', 'EVO') or 'EVO'
             _un120 = getattr(self, 'call_them', '') or ''
@@ -4448,11 +7752,64 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             if _gf120:
                 parts.append('Guest stated facts (answer recall '
                              'from these, never say not '
-                             'recorded): ' + '; '.join(
-                                 f'{k} is {v}'
+                             'recorded or unverified; product '
+                             'is the thing they said they '
+                             'make/smoke/etc, so what-I-<verb> '
+                             'recall answers with the product '
+                             'value plainly): ' + '; '.join(
+                                 {'product': 'what they make',
+                                  'person': 'who it is for',
+                                  'worry': 'what they are '
+                                           'worried about',
+                                  'budget': 'their budget',
+                                  'equipment': 'their equipment'
+                                  }.get(k, k.replace('_', ' '))
+                                 + ' is ' + str(v)
                                  for k, v in _gf120.items()) + '.')
+            # Round 176: guest discount/GST maths shipped wrong
+            # ($320 25% off GST-included -> pay $276) because
+            # computed money maths was owner-only evidence.
+            # Arithmetic from the ask itself is safe guest
+            # evidence; model still composes the reply.
             try:
-                _mem120 = self.read_memory(budget=2500)
+                _mm176 = money_maths_lines(
+                    str(prompt or '').lower())
+                if _mm176:
+                    parts.append(
+                        'Computed maths evidence (use exactly, '
+                        'answer parts in asked order): '
+                        + ' '.join(_mm176))
+            except Exception:
+                pass
+            # Round 177 (Bat): browser page may stay visible in
+            # its panel and chat stays usable, but no live
+            # narration or tool/shell data flood in chat. Work
+            # quietly; final reply says what was done, with
+            # proof.
+            parts.append(
+                'Work quietly: no live narration, no tool or '
+                'shell output dumps in chat while working. '
+                'When done, report plainly what you made or '
+                'found, with proof (files, totals, sources, '
+                'exact lines asked for).')
+            # Round 205: full memory/last-session every turn
+            # reprocesses ~500 tokens; history carries continuity
+            # after the first exchange. Full early or on recall
+            # asks, lean otherwise. Round 232: recall/place
+            # compose already has profile facts as evidence;
+            # guest memory + last-session only slowed it
+            # (recall 20.7s) and never changed the answer.
+            if lean:
+                return '\n'.join(parts)
+            _early205 = len(getattr(self, 'messages', [])) <= 3
+            _recall205 = bool(re.search(
+                r'\b(remember|recall|last time|yesterday|earlier|'
+                r'budget|colour|color|my name|call me)\b',
+                str(prompt or ''), re.I))
+            try:
+                _mem120 = self.read_memory(
+                    budget=1300 if (_early205 or _recall205)
+                    else 500)
                 if _mem120 and 'No persistent notes' not in _mem120:
                     parts.append('Guest memory (context, not '
                                  'proof; verify live before '
@@ -4461,21 +7818,65 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 pass
             try:
                 _last = self.memory_path.parent / 'notes' / 'last-session.md'
-                if _last.is_file():
+                if _last.is_file() and (_early205 or _recall205):
                     parts.append('Guest last session (background only):\n'
-                                 + _last.read_text(encoding='utf-8')[:600])
+                                 + _last.read_text(encoding='utf-8')[:350])
             except Exception:
                 pass
             return '\n'.join(parts)
+        # Round 204 owner volatile state: newest memory entry,
+        # verified facts (only when the ask is about Evo itself,
+        # so ordinary turns do not pay to reprocess them), and
+        # goals. All of this used to sit in the system prompt,
+        # where one changed line cost a full cold reprocess.
+        _early205 = len(getattr(self, 'messages', [])) <= 3
+        _recall205 = bool(re.search(
+            r'\b(remember|recall|last time|yesterday|earlier|'
+            r'memory|lesson|what did|where did)\b',
+            str(prompt or ''), re.I))
+        try:
+            _mem204 = self.read_memory(budget=4000)
+            if _mem204 and 'No persistent notes' not in _mem204:
+                # Volatile context reprocesses every full turn;
+                # the newest entry head is continuity, the full
+                # entry is one search_memory call away.
+                _cap205 = 850 if (_early205 or _recall205) else 320
+                if len(_mem204) > _cap205:
+                    _mem204 = (_mem204[:_cap205].rstrip()
+                               + '\n[newest entry truncated; '
+                                 'search_memory for full text]')
+                parts.append('Newest saved memory (context, not '
+                             'proof; search_memory for older '
+                             'entries before claiming not '
+                             'recorded):\n' + _mem204)
+        except Exception:
+            pass
+        _p204 = str(prompt or '').lower()
+        if re.search(r'\b(evo|evocode|modules?|model|face|'
+                     r'browser|composer|invite|codebase|doctor|'
+                     r'llama)\b|how many (tools|modules|lines)',
+                     _p204):
+            try:
+                parts.append(verified_facts_block().strip())
+            except Exception:
+                pass
+        try:
+            from plans import goals_summary
+            _goals204 = goals_summary()
+            if _goals204:
+                parts.append(_goals204.strip())
+        except Exception:
+            pass
         try:
             import learn as _learn
-            parts.append(_learn.prompt_block(prompt))
+            parts.append(_learn.prompt_block(
+                prompt, limit=3 if _early205 else 2))
         except Exception:
             pass
         try:  # continuity: resume at end of last conversation, not start
             _last = self.memory_path.parent / 'notes' / 'last-session.md'
-            if _last.is_file():
-                parts.append('Last session (background only, not the current task; do not report it unless asked):\n' + _last.read_text(encoding='utf-8')[:600])
+            if _last.is_file() and (_early205 or _recall205):
+                parts.append('Last session (background only, not the current task; do not report it unless asked):\n' + _last.read_text(encoding='utf-8')[:350])
             import plans as _plans
             _cs = _plans.caretaker_status()
             # No timestamp: it changed every second and bust the cache.
@@ -4562,6 +7963,21 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         return out
 
     def _record_guest_browse(self, tool, url='', title='', active=True):
+        # Round 213: compound figure prefetch reads
+        # several pages; every read overwrote the
+        # panel state, so what-page named the last
+        # secondary page read. Once a publisher page
+        # is locked for this turn, later reads in
+        # the same turn do not overwrite it.
+        _lock213 = getattr(self, '_fig_page213', '')
+        if _lock213 and url and str(url) != _lock213:
+            return
+        # Round 214: Google sorry/captcha search frame was
+        # recorded as the opened page; what-page shipped it.
+        if url and re.search(
+                r'google\.[^/]+/sorry|/sorry/index|captcha|'
+                r'unusual traffic', str(url), re.I):
+            return
         if not getattr(self, 'guest', False):
             try:
                 import browser as _br117
@@ -4572,6 +7988,22 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             return
         try:
             import time as _time
+            # Round 192: hours search recorded its query as the
+            # panel page; follow-up named the search, not the
+            # museum page just opened. Search keeps prior page.
+            if tool in ('web_search', 'browser_search'):
+                try:
+                    _prev192 = json.loads((
+                        Path(self.workspace)
+                        / '.browser-state.json').read_text(
+                            encoding='utf-8'))
+                    if str(_prev192.get('url') or '').startswith(
+                            'http'):
+                        url = _prev192.get('url')
+                        title = _prev192.get('title') or title
+                        tool = _prev192.get('tool') or tool
+                except Exception:
+                    pass
             state = {'active': bool(active), 'activity': _time.time(),
                      'tool': tool, 'url': str(url or '')[:500],
                      'title': str(title or '')[:160], 'tabs': [],

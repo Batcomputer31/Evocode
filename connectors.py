@@ -1227,6 +1227,7 @@ class _Page(HTMLParser):
         self.heading, self.in_h1 = '', False
         self._h1_buf = ''
         self.meta_description = ''
+        self.meta_date = ''
         self.embedded = []
         self.embedded_title = ''
     def _embedded(self, value):
@@ -1267,6 +1268,18 @@ class _Page(HTMLParser):
             elif isinstance(x, list):
                 for v in x[:60]:
                     walk(v, key, path, depth + 1)
+            elif isinstance(x, str) and key in (
+                    'publicationdate', 'pagedate', 'datestring',
+                    'releasedate', 'datepublished') and \
+                    not self.meta_date and re.search(
+                        r'\d{1,2} (January|February|March|April|'
+                        r'May|June|July|August|September|October|'
+                        r'November|December) 20\d\d|'
+                        r'20\d\d-\d{2}-\d{2}', x):
+                # Round 229: Stats NZ release date lives in
+                # embedded PublicationDate, never in page text;
+                # without it the model invented a release day.
+                self.meta_date = x.strip()[:40]
             elif isinstance(x, str) and key in wanted:
                 t = clean(x)
                 if len(t) >= 40:
@@ -1274,6 +1287,11 @@ class _Page(HTMLParser):
         walk(data)
     def handle_starttag(self, tag, attrs):
         ad = {str(k).lower(): (v or '') for k, v in attrs}
+        if tag == 'meta' and not self.meta_date and (
+                ad.get('name') or ad.get('property') or '') in (
+                'article:published_time', 'date', 'pubdate',
+                'publishdate', 'dc.date'):
+            self.meta_date = ad.get('content', '').strip()[:40]
         if tag == 'meta' and not self.meta_description:
             if (ad.get('name') or ad.get('property') or '') in (
                     'description', 'og:description',
@@ -1605,6 +1623,51 @@ def _api_search(q):
 
 def web_search(query, _depth=0, _fast=False):
     q = query.strip()
+    # Round 151: one combined OCR+CPI query normalised into a
+    # bloated string and providers returned junk/no results for
+    # both. Split evidence retrieval per indicator in parallel;
+    # model still reads sources and composes the reply.
+    if not _depth and re.search(r'\bocr\b|official cash rate', q, re.I) \
+            and re.search(r'\b(cpi|consumers price)\b', q, re.I):
+        _yr151 = datetime.date.today().year
+        _parts151 = {}
+        def _one151(label, qq):
+            try:
+                _parts151[label] = web_search(qq, _depth=1)
+            except Exception as e:
+                _parts151[label] = 'ERROR: %s' % type(e).__name__
+        _ts151 = [threading.Thread(
+            target=_one151, args=(label, qq), daemon=True)
+            for label, qq in (
+                ('OCR', f'New Zealand OCR latest Reserve Bank decision {_yr151}'),
+                ('CPI', f'Stats NZ consumers price index latest quarter annual {_yr151}'))]
+        for _t151 in _ts151:
+            _t151.start()
+        for _t151 in _ts151:
+            _t151.join(timeout=25)
+        return ('Web search split by indicator (snippets are '
+                'not verified; read_webpage the sources).\n'
+                'OCR results:\n' + _parts151.get('OCR', 'ERROR: timeout')
+                + '\nCPI results:\n'
+                + _parts151.get('CPI', 'ERROR: timeout'))
+    # Round 140: model searched "Stats NZ CPI release December
+    # 2026" and found nothing; CPI is a quarterly release.
+    # Normalise the search query at the tool layer (evidence
+    # retrieval only; the model still reads and composes).
+    if re.search(r'\b(cpi|consumers price)\b', q, re.I):
+        import datetime as _dt140
+        _cur140 = _dt140.date.today().strftime('%B')
+        q = re.sub(r'\b' + _cur140 + r'\b', '', q, flags=re.I)
+        q = ' '.join(q.split())
+        if 'stats nz' not in q.lower():
+            q += ' Stats NZ'
+        q += ' Consumers price index quarterly release annual'
+    # Round 148: elif meant a combined OCR+CPI query was
+    # normalised to CPI-only; OCR evidence never retrieved,
+    # reply shipped CPI alone. Both indicators normalise.
+    if re.search(r'\bocr\b|official cash rate', q, re.I):
+        if 'reserve bank' not in q.lower():
+            q += ' Reserve Bank official cash rate decision'
     if not q or len(q) > 300:
         raise ValueError('Query must be 1 to 300 characters.')
     items, errors = [], []
@@ -1760,6 +1823,30 @@ def web_search(query, _depth=0, _fast=False):
             return sum(1 for w in set(_kw) if w in txt)
         _need = 1 if len(set(_kw)) <= 2 else 2
         items = [r for r in items if _rel(r) >= _need]
+    # Round 161: OCR split search returned Reserve Bank of
+    # India / Norges Bank / Reserve Bank of Australia rows -
+    # 'reserve bank decision' keywords pass relevance while
+    # the acronym itself (3 letters) was never checked.
+    # An acronym query needs the acronym or its expansion
+    # in the result, and an NZ query drops other countries'
+    # central banks outright.
+    _acr161 = []
+    if re.search(r'\bocr\b|official cash rate', q, re.I):
+        _acr161.append(r'\bocr\b|official cash rate')
+    if re.search(r'\bcpi\b|consumers price', q, re.I):
+        _acr161.append(r'\bcpi\b|consumers price|inflation')
+    if _acr161:
+        items = [r for r in items
+                 if any(re.search(p, (r[0] + ' ' + r[1] + ' '
+                                       + r[2]).lower())
+                        for p in _acr161)]
+    if re.search(r'new zealand|\bnz\b|stats nz|rbnz', q, re.I):
+        items = [r for r in items if not re.search(
+            r'reserve bank of india|reserve bank of australia|'
+            r'federal reserve|bank of england|norges bank|'
+            r'european central bank|bank of canada|'
+            r'bank of japan',
+            (r[0] + ' ' + r[1] + ' ' + r[2]).lower())]
     # Homepage junk: rate-limited providers return site homepages
     # for specific queries; they carry no answer and invite
     # hallucination. Drop them for specific queries.
@@ -1775,7 +1862,11 @@ def web_search(query, _depth=0, _fast=False):
             return (_cached + '\nNote: search provider degraded '
                     'just now; serving the cached result set '
                     'above with its original retrieval stamp.')
-    if not items and not _depth and not _fast:
+    if not items and _depth < 2 and not _fast:
+        # Round 161: OCR/CPI split subcalls run at _depth=1,
+        # so the simplified retry never fired for either
+        # indicator and both shipped unverified. Depth 2 is
+        # the hard stop; still one simplified retry, no loop.
         # Providers return junk homepages for long natural
         # queries but answer short distinctive ones (round 57:
         # 'New Zealand GDP growth latest quarter Stats NZ' junk,
@@ -1794,7 +1885,7 @@ def web_search(query, _depth=0, _fast=False):
         _simple = ' '.join(_words[:7])
         if _simple and _simple.lower() != q.lower() \
                 and len(_words) >= 2:
-            _retry = web_search(_simple, _depth=1)
+            _retry = web_search(_simple, _depth=_depth + 1)
             if not _retry.startswith('ERROR'):
                 return _retry
     if not items:
@@ -1881,8 +1972,24 @@ def read_webpage(url, timeout=20):
         raise ValueError('Unsupported content type: ' + (ctype or 'unknown'))
     more = '\n[page text truncated]' if len(text) > 12000 else ''
     final = getattr(_FETCH_FINAL, 'url', '') or url.strip()
-    return ('URL: %s\nTitle: %s\nHeading: %s\nRetrieved: %s\n\n%s%s'
-            % (final, title, heading, _stamp(), text[:12000], more))
+    _pub229 = ''
+    try:
+        _md229 = str(getattr(p, 'meta_date', '') or '')
+        _iso229 = re.match(r'(20\d\d)-(\d{2})-(\d{2})', _md229)
+        if _iso229:
+            _md229 = datetime.date(
+                int(_iso229.group(1)), int(_iso229.group(2)),
+                int(_iso229.group(3))).strftime('%-d %B %Y')
+        if re.fullmatch(
+                r'\d{1,2} (January|February|March|April|May|'
+                r'June|July|August|September|October|November|'
+                r'December) 20\d\d', _md229):
+            _pub229 = 'Published: %s\n' % _md229
+    except Exception:
+        _pub229 = ''
+    return ('URL: %s\nTitle: %s\nHeading: %s\n%sRetrieved: %s\n\n%s%s'
+            % (final, title, heading, _pub229, _stamp(),
+               text[:12000], more))
 
 def page_links(url):
     """Same-host links on a public page: [(text, url)].

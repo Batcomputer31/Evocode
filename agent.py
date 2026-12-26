@@ -38,7 +38,7 @@ def _msg_tokens(m) -> int:
 
 _TOOLS_TOKENS = {}
 
-def tools_tokens(messages=None) -> int:
+def tools_tokens(messages=None, guest=False) -> int:
     """Tokens for the tool schemas actually sent to the model.
 
     Round 13: budget math counted every registered schema while
@@ -49,8 +49,8 @@ def tools_tokens(messages=None) -> int:
     messages are given (conservative floor for unknown endpoints).
     """
     import brain as _brain
-    tools = (_brain._routed_tools(messages) if messages
-             else _brain._wire_tools())
+    tools = (_brain._routed_tools(messages, guest=guest)
+             if messages else _brain._wire_tools())
     key = tuple(t['function']['name'] for t in tools)
     if key not in _TOOLS_TOKENS:
         _TOOLS_TOKENS[key] = estimate_tokens(json.dumps(tools))
@@ -473,13 +473,201 @@ class SpawnMixin:
         full guest history made 'why is the sky blue' take 34.7s
         (round 55); history cannot change a timeless answer."""
         if plain:
-            last = [dict(m) for m in self.messages
-                    if m.get('role') == 'user'][-1:]
+            if plain == 'job':
+                # Round 188: exact guest file/code job carried the
+                # whole onboarding/chat history every model round.
+                # Send the job turn onward (tool calls/results and
+                # gate retries included) plus two prior turns for
+                # context. Model still does the job itself.
+                import re as _re188
+                _start188 = 0
+                for _i188 in range(len(self.messages) - 1, -1, -1):
+                    _m188 = self.messages[_i188]
+                    _c188 = str(_m188.get('content') or '')
+                    if _m188.get('role') == 'user' and _re188.search(
+                            r'\b[\w./-]+\.(?:csv|py|js|html|css|txt|md|json)\b',
+                            _c188) and _re188.search(
+                            r'\b(create|write|edit|run|rerun|build|make)\b',
+                            _c188, _re188.I):
+                        _start188 = _i188
+                        break
+                _prior188 = [dict(m) for m in
+                             self.messages[max(0, _start188 - 2):_start188]
+                             if m.get('role') in ('user', 'assistant')
+                             and m.get('content')]
+                for _m188 in _prior188:
+                    _m188['content'] = str(
+                        _m188.get('content') or '')[:500]
+                last = _prior188 + [dict(m) for m in
+                                    self.messages[_start188:]]
+            elif plain == 'web':
+                # Round 206: web lane carries two prior turns
+                # plus this turn onward (tool calls/results and
+                # gate retries), not the whole history every
+                # model round.
+                _start206 = getattr(self, '_turn_start206', None)
+                if not isinstance(_start206, int) or not (
+                        0 <= _start206 < len(self.messages)):
+                    _start206 = max(
+                        (i for i, m in enumerate(self.messages)
+                         if m.get('role') == 'user'),
+                        default=0)
+                _prior206 = [dict(m) for m in
+                             self.messages[max(0, _start206 - 2):
+                                           _start206]
+                             if m.get('role') in ('user',
+                                                  'assistant')
+                             and m.get('content')]
+                for _m206 in _prior206:
+                    _m206['content'] = str(
+                        _m206.get('content') or '')[:500]
+                _turn206 = [dict(m) for m in
+                            self.messages[_start206:]]
+                # Round 206: gate retries appended a full
+                # assistant reply plus retry instruction each
+                # round; payload grew past 25k chars and every
+                # retry reprocessed all of it. Keep the ask,
+                # evidence, tool calls/results and only the
+                # latest retry instruction.
+                _retry_idx206 = [i for i, m in
+                                 enumerate(_turn206)
+                                 if m.get('role') == 'user'
+                                 and i > 0 and str(
+                                     m.get('content') or ''
+                                 ).startswith((
+                                     'Missing part:',
+                                     'Stop calling tools',
+                                     'Time budget',
+                                     'Your last reply',
+                                     'Your last response',
+                                     'That reply stopped',
+                                     'You answered the latest'))]
+                _keep_retry206 = (_retry_idx206[-1]
+                                  if _retry_idx206 else -1)
+                _turn206 = [m for i, m in enumerate(_turn206)
+                            if i == 0
+                            or m.get('role') == 'tool'
+                            or m.get('tool_calls')
+                            or i == _keep_retry206
+                            or str(m.get('content') or '')
+                            .startswith((
+                                'Browse evidence read ',
+                                'Browser evidence read ',
+                                'Facts from this '))]
+                last = _prior206 + _turn206
+            elif plain == 'place':
+                # Round 232: Hamilton highlight-first took
+                # 36.9s and shipped hours unverified: chat
+                # payload carried last-10 history plus every
+                # failed retry reply, so each compose
+                # reprocessed onboarding/profile talk and
+                # copied the bad reply. Place compose needs
+                # the page evidence, profile facts in the
+                # volatile context, and only the latest
+                # retry instruction. Model still writes it.
+                _ev232 = [i for i, m in enumerate(self.messages)
+                          if str(m.get('content') or '').startswith(
+                              'Browse evidence read ')]
+                if _ev232:
+                    _src232 = self.messages[_ev232[-1]:]
+                    _ret232 = [i for i, m in enumerate(_src232)
+                               if str(m.get('content') or '').startswith(
+                                   ('Missing part:', 'Stop calling tools',
+                                    'That reply stopped'))]
+                    last = [dict(m) for i, m in enumerate(_src232)
+                            if i == 0 or (_ret232
+                                          and i == _ret232[-1])]
+                else:
+                    last = [dict(m) for m in self.messages[-6:]
+                            if m.get('role') in ('user', 'assistant')
+                            and m.get('content')]
+                for _m232 in last:
+                    _m232['content'] = str(
+                        _m232.get('content') or '')[:6000]
+            elif plain == 'chat':
+                # Ordinary conversation needs recent context:
+                # plain timeless payload dropped history and
+                # follow-ups denied the page just opened.
+                # Round 188: last-8 dropped the worried-about
+                # turn once onboarding+job+browse+panel evidence
+                # filled the window; follow-up denied context.
+                _src189 = self.messages
+                # Round 190: follow-up took 50s reprocessing
+                # last-10 history plus panel evidence that
+                # already carries the recent turns and the
+                # latest request. Send evidence onward only
+                # (gate retries after it still included).
+                _ev190 = [i for i, m in enumerate(_src189)
+                          if str(m.get('content') or '').startswith(
+                              ('Evo Browser panel evidence',
+                               'Facts from this conversation:'))]
+                if _ev190:
+                    _src189 = _src189[_ev190[-1]:]
+                    # Round 215: what-page retries kept every bad
+                    # bare/unverified assistant reply in payload;
+                    # model copied them through the gate. Facts +
+                    # latest retry only, no failed replies.
+                    _ret215=[i for i,m in enumerate(_src189)
+                             if str(m.get('content') or '').startswith(
+                                 ('Missing part:','Stop calling tools'))]
+                    _src189=[m for i,m in enumerate(_src189)
+                             if i==0 or ( _ret215 and i==_ret215[-1])]
+                last = [dict(m) for m in _src189[-10:]
+                        if m.get('role') in ('user', 'assistant')
+                        and m.get('content')]
+                for _m in last:
+                    # Round 189: panel-evidence user message
+                    # (title/URL + recent turns + latest ask)
+                    # was truncated at 800 chars, cutting the
+                    # attribution turns and latest request;
+                    # follow-up denied/searched instead.
+                    # Round 224: browse evidence was cut
+                    # at 800 chars in the chat lane, so
+                    # Hamilton hours excerpt/highlight
+                    # evidence never reached the model
+                    # whole and retries repeated unverified.
+                    _cap188 = (6000 if str(_m.get('content')
+                                           or '').startswith(
+                                   ('Evo Browser panel evidence',
+                                    'Facts from this conversation:',
+                                    'Browse evidence read ',
+                                    'Missing part: the current page',
+                                    'Missing part: the opening hours',
+                                    'Missing part: a real highlight',
+                                    'Stop calling tools. Missing part: '
+                                    'the current page'))
+                               else 800 if _m.get('role') == 'user'
+                               else 500)
+                    _m['content'] = str(
+                        _m.get('content') or '')[:_cap188]
+            else:
+                # Round 232: plain/recall/statement retry
+                # payload sent only the retry instruction,
+                # dropping the original ask; the model then
+                # answered the gate instead of the guest
+                # (recall shipped a worry acknowledgement,
+                # statement shipped a profile dump). Keep
+                # the original ask plus the latest retry.
+                _users232 = [dict(m) for m in self.messages
+                             if m.get('role') == 'user'
+                             and m.get('content')]
+                if len(_users232) >= 2 and str(
+                        _users232[-1].get('content') or ''
+                ).startswith(('Missing part:', 'Stop calling tools',
+                              'That reply stopped',
+                              'Your last reply',
+                              'You answered the latest')):
+                    last = _users232[-2:]
+                else:
+                    last = _users232[-1:]
             if last:
                 import re as _re61
-                last[0]['content'] = _re61.sub(
+                _li = max((i for i, m in enumerate(last)
+                           if m.get('role') == 'user'),
+                          default=len(last) - 1)
+                last[_li]['content'] = _re61.sub(
                     r'^\[Web quiet mode:[^\]]*\]\s*', '',
-                    str(last[0].get('content') or ''))
+                    str(last[_li].get('content') or ''))
             payload = [system] + last
             est = sum(_msg_tokens(m) for m in payload)
             capacity = max(1024, int(context_budget(
@@ -490,9 +678,23 @@ class SpawnMixin:
         budget = int(context_budget(self.base_url, self.api_key) * budget_scale)
         reserve = min(4096, max(512, budget // 8))
         capacity = max(1024, budget - reserve)
-        sent = tools_tokens(self.messages)  # routed set, as sent
+        sent = tools_tokens(self.messages,
+                            guest=bool(getattr(
+                                self, 'guest', False)))
         usable = max(512, capacity - sent - 256)
-        payload, summary, kept = _fit([system] + self.messages, usable)
+        # Round 205: old tool results (2.6-6k chars each) ride
+        # in history and reprocess on every later turn's cache
+        # divergence. Payload copy only: keep the last two tool
+        # results whole (current work), trim older ones to a
+        # head/tail stub. Stored messages are untouched.
+        _msgs205 = [dict(m) for m in self.messages]
+        _tool_idx205 = [i for i, m in enumerate(_msgs205)
+                        if m.get('role') == 'tool']
+        for _i205 in _tool_idx205[:-2]:
+            _c205 = str(_msgs205[_i205].get('content') or '')
+            if len(_c205) > 900:
+                _msgs205[_i205]['content'] = _cap(_c205, 900)
+        payload, summary, kept = _fit([system] + _msgs205, usable)
         if summary is not None and budget_scale == 1.0:
             # compact in place so the session itself stops growing
             self.messages = [summary] + kept
