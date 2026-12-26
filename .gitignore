@@ -7,6 +7,8 @@ __pycache__/
 data/
 notes/*
 !notes/creator.example.md
+!notes/skills/
+!notes/skills/coding.md
 MEMORY.md
 workspace/
 quarantine/

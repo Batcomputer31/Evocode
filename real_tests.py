@@ -7,7 +7,6 @@ Slow by design (model rounds) — run when it matters, not on a timer.
 Usage: python3 real_tests.py [--only NAME] [--list]
 """
 import re
-import shutil
 import subprocess
 import sys
 import tempfile

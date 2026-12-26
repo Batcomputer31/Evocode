@@ -1,7 +1,6 @@
 """EVO evals: benchmark tasks, score history. Proof, not vibes."""
 import datetime
 import json
-import re
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent

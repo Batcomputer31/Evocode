@@ -33,7 +33,6 @@ def _svc_state(unit):
 
 
 def run(write=True, restart=True):
-    import brain
     import codemap
     import memory as mem
     now = datetime.datetime.now().astimezone()
