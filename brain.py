@@ -2624,23 +2624,23 @@ Output: outcome first, proof second, short. No code/file/tool dumps unless asked
             r'\b(remember|recall|last time|yesterday|earlier|'
             r'memory|lesson|what did|where did)\b',
             str(prompt or ''), re.I))
-        try:
-            _mem204 = self.read_memory(budget=4000)
-            if _mem204 and 'No persistent notes' not in _mem204:
-                # Volatile context reprocesses every full turn;
-                # the newest entry head is continuity, the full
-                # entry is one search_memory call away.
-                _cap205 = 850 if (_early205 or _recall205) else 320
-                if len(_mem204) > _cap205:
-                    _mem204 = (_mem204[:_cap205].rstrip()
-                               + '\n[newest entry truncated; '
-                                 'search_memory for full text]')
-                parts.append('Newest saved memory (context, not '
-                             'proof; search_memory for older '
-                             'entries before claiming not '
-                             'recorded):\n' + _mem204)
-        except Exception:
-            pass
+        # Newest saved memory only on recall asks. Riding into
+        # every fresh job made Evo answer a previous session's
+        # task (real-test wrong-test failure, 2026-12-27).
+        if _recall205:
+            try:
+                _mem204 = self.read_memory(budget=4000)
+                if _mem204 and 'No persistent notes' not in _mem204:
+                    if len(_mem204) > 850:
+                        _mem204 = (_mem204[:850].rstrip()
+                                   + '\n[newest entry truncated; '
+                                     'search_memory for full text]')
+                    parts.append('Newest saved memory (context, not '
+                                 'proof; search_memory for older '
+                                 'entries before claiming not '
+                                 'recorded):\n' + _mem204)
+            except Exception:
+                pass
         _p204 = str(prompt or '').lower()
         if re.search(r'\b(evo|evocode|modules?|model|face|'
                      r'browser|composer|invite|codebase|doctor|'
@@ -2667,14 +2667,6 @@ Output: outcome first, proof second, short. No code/file/tool dumps unless asked
             _last = self.memory_path.parent / 'notes' / 'last-session.md'
             if _last.is_file() and _recall205:
                 parts.append('Last session (background only, not the current task; do not report it unless asked):\n' + _last.read_text(encoding='utf-8')[:350])
-            import plans as _plans
-            _cs = _plans.caretaker_status()
-            # No timestamp: it changed every second and bust the cache.
-            parts.append('Agent Tasks state: Now: ' + str(_cs.get('now'))
-                                  + ' Next: ' + str(_cs.get('next'))
-                                  + f" Queued {_cs.get('queued')}, running "
-                                  f"{_cs.get('running')}, unfinished "
-                                  f"{_cs.get('unfinished')}, failed {_cs.get('failed')}.")
         except Exception:
             pass
         return '\n'.join(x for x in parts if x and x.strip())

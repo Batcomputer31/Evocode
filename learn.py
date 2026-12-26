@@ -248,11 +248,15 @@ def prompt_block(query='', limit=5):
             return text[:cut + 1] if cut > 80 else text[:cap].rstrip() + '...'
         parts.append('\nLessons from past work (apply them):\n' + '\n'.join(
             f"- [{i['outcome']}] {_whole(i['lesson'])}" for i in items))
-    found = find_routines(query, 3) if query else []
+    # Trusted routines only, steps only. Injecting candidate
+    # routines with their old proof text made Evo copy a previous
+    # run's answer instead of doing the job (2026-12-27).
+    found = [r for r in (find_routines(query, 3) if query else [])
+             if r.get('trusted')]
     if found:
         parts.append(
-            '\nRoutines first: check these saved routines before improvising. '
-            'Follow a trusted routine, still verify with proof, and record '
-            'the outcome (routine tool). Candidates are unproven — verify '
-            'harder.\n' + routines_text(query, 3))
+            '\nProven routine steps for similar work (follow the '
+            'steps, verify live, never copy old results):\n'
+            + '\n'.join(' > '.join(r.get('steps', [])[:10])
+                        for r in found))
     return ''.join(parts)
