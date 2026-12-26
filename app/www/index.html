@@ -188,7 +188,7 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
   background:color-mix(in srgb,var(--bg) 72%,transparent);backdrop-filter:blur(16px);z-index:10;
 }
 .icon-btn{
-  width:40px;height:40px;flex:0 0 auto;display:grid;place-items:center;border-radius:11px;
+  width:36px;height:36px;flex:0 0 auto;display:grid;place-items:center;border-radius:11px;
   background:transparent;border:1px solid var(--line);color:var(--muted);transition:all .16s;
 }
 .icon-btn:hover{color:var(--text);border-color:var(--gold);background:var(--panel2)}
@@ -399,7 +399,7 @@ body.guest .side-tools{grid-template-columns:1fr}
 @keyframes rot{to{transform:rotate(360deg)}}
 .working-dots:after{content:"";animation:dots 1.2s steps(4) infinite}
 @keyframes dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
-.composer-wrap{padding:10px max(18px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
+.composer-wrap{padding:10px max(26px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(26px,env(safe-area-inset-left))}
 .composer{
   max-width:860px;margin:0 auto;display:flex;align-items:flex-end;
   gap:8px;padding:10px 12px 10px 16px;
@@ -415,19 +415,19 @@ body.guest .side-tools{grid-template-columns:1fr}
 .composer .icon-btn{width:44px;height:44px;border-radius:13px}
 .side-tools{display:grid;grid-template-columns:1fr 1fr;gap:7px}
 .side-tools .action-btn{justify-content:flex-start;padding:10px 11px}
-@media(max-width:560px){.composer .mic-btn{width:40px;height:40px}}
-.mic-btn{width:40px;height:40px;flex:0 0 auto;display:grid;place-items:center;
+@media(max-width:560px){.composer .mic-btn{width:36px;height:36px}}
+.mic-btn{width:36px;height:36px;flex:0 0 auto;display:grid;place-items:center;
   border:0;border-radius:12px;background:transparent;padding:0;cursor:pointer;
   -webkit-tap-highlight-color:transparent;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 .mic-btn svg{width:16px;height:25px;display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.65))}
 .mic-btn:hover{filter:brightness(1.14)} .mic-btn:active{transform:scale(.94)}
 .mic-btn:disabled{opacity:.45;cursor:wait}
 .mic-btn:focus-visible{outline:1px solid var(--gold);outline-offset:2px}
-.plus-btn{width:40px;height:40px;flex:0 0 auto;display:grid;place-items:center;
+.plus-btn{width:36px;height:36px;flex:0 0 auto;display:grid;place-items:center;
   border:1px solid var(--gold);border-radius:12px;background:transparent;color:#ffc440;
   font-size:24px;font-weight:300;line-height:1;padding:0 0 3px;cursor:pointer;
   -webkit-tap-highlight-color:transparent;touch-action:manipulation}
-@media(max-width:560px){.composer .plus-btn{width:40px;height:40px}}
+@media(max-width:560px){.composer .plus-btn{width:36px;height:36px}}
 .plus-btn:hover{filter:brightness(1.2)} .plus-btn:active{transform:scale(.94)}
 .plus-btn:focus-visible{outline:1px solid var(--gold);outline-offset:2px}
 .voice-send,.voice-cancel{display:none;flex:0 0 auto;height:42px;border-radius:12px;
@@ -692,7 +692,7 @@ body.voice-open .welcome{visibility:hidden}
 .list-item .grow{flex:1;min-width:0}
 .list-item strong{display:block;overflow-wrap:anywhere}
 .list-item small{display:block;color:var(--muted);overflow-wrap:anywhere}
-.file-icon{width:40px;height:40px;flex:0 0 auto;display:grid;place-items:center;border-radius:12px;
+.file-icon{width:36px;height:36px;flex:0 0 auto;display:grid;place-items:center;border-radius:12px;
   background:var(--raise);border:1px solid var(--line);color:var(--gold)}
 .breadcrumbs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;color:var(--muted);margin-bottom:12px}
 .breadcrumbs button{border:0;background:transparent;color:var(--muted);font-weight:750;padding:4px}
@@ -890,7 +890,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
   #menu-btn{display:grid}
   .topbar{min-height:38px;padding:calc(3px + env(safe-area-inset-top)) 8px 3px} #menu-btn{width:30px;height:30px;border-radius:8px}
   #log{padding:18px 12px 12px}
-  .composer-wrap{padding:8px max(12px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+  .composer-wrap{padding:8px max(20px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
   .composer{padding:10px 11px 11px;border-radius:20px}
   .composer textarea{min-height:52px;padding:10px 5px 6px}
   #attach-tray{margin-bottom:8px}
@@ -3777,18 +3777,18 @@ if ('serviceWorker' in navigator &&
 body{color:var(--text);transition:background-color .6s ease}
 #app{animation:appin .45s cubic-bezier(.2,.8,.25,1) both}
 @keyframes appin{from{opacity:0}to{opacity:1}}
-.msg{background:color-mix(in srgb,var(--panel) 88%,black)!important;
+.msg{background:#062213!important;
   backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
   box-shadow:0 10px 30px rgba(0,0,0,.45)!important;color:var(--text)!important}
 .msg.evo{border:1px solid var(--gold)!important}
-.msg.me{background:color-mix(in srgb,var(--me) 82%,black)!important;border:1px solid var(--line2)!important}
+.msg.me{background:#062213!important;border:1px solid var(--line2)!important}
 .msg-row{justify-content:flex-start}.msg-row.me{justify-content:flex-end}
 .thread{padding-top:6px}
 .msg h1,.msg h2,.msg h3,.msg h4{font-size:15.5px;color:var(--text);font-weight:600}
 .msg strong{color:var(--text);font-weight:600}.msg em{color:var(--text)}
 .msg li::marker{color:var(--gold)}.msg a{color:var(--gold2)}.msg a:hover{color:var(--gold)}
 .msg th{background:color-mix(in srgb,var(--panel) 70%,black);color:var(--text)}
-.mic-btn{background:#082214!important;border:1px solid var(--gold)!important;border-radius:12px!important}
+.mic-btn{background:#062213!important;border:1px solid var(--gold)!important;border-radius:12px!important}
 .brand-mark{border-color:var(--gold)!important;color:var(--gold)!important;
   background:color-mix(in srgb,var(--panel) 85%,black)!important}
 .nav-btn.active{border-color:var(--gold)!important}
@@ -3798,9 +3798,9 @@ body{color:var(--text);transition:background-color .6s ease}
   border-color:var(--gold)!important;color:var(--text)!important}
 .plus-item{color:var(--text)!important}.plus-item:hover{color:var(--text)!important}.plus-item .ico{color:var(--gold)}
 .composer textarea{order:1}.composer .voice-cancel{order:2}.composer .voice-send{order:3}.composer .plus-btn{order:4}.composer .mic-btn{order:5}
-.composer{flex-direction:row!important;background:#082214!important;
+.composer{flex-direction:row!important;background:#062213!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
   border:1px solid var(--gold)!important}
-.composer{padding:8px!important;border-radius:18px!important;align-items:center!important;gap:6px!important}.composer textarea{min-height:46px!important;padding:8px 5px 4px!important}.composer .plus-btn,.composer .mic-btn{width:40px!important;height:40px!important}
+.composer{padding:8px!important;border-radius:18px!important;align-items:center!important;gap:6px!important}.composer textarea{min-height:46px!important;padding:8px 5px 4px!important}.composer .plus-btn,.composer .mic-btn{width:36px!important;height:36px!important}
 .card,.list-item,.modal-card,.attach-chip{background:color-mix(in srgb,var(--panel) 82%,black)!important;
   border-color:color-mix(in srgb,var(--gold) 45%,transparent)!important}
 aside{background:color-mix(in srgb,var(--bg) 82%,transparent)!important}
@@ -3822,7 +3822,7 @@ main{position:relative}
 #log{padding-top:58px}
 .composer{padding:8px!important;border-radius:18px!important;gap:6px!important;align-items:center!important}
 .composer textarea{min-height:52px!important;padding:10px 5px 6px!important;font-size:16px!important;line-height:1.45!important}
-.composer .plus-btn,.composer .mic-btn{width:40px!important;height:40px!important;border-radius:11px!important}
+.composer .plus-btn,.composer .mic-btn{width:36px!important;height:36px!important;border-radius:11px!important}
 .composer .plus-btn{font-size:22px!important;padding:0 0 2px!important}
 .composer .mic-btn svg{width:14px!important;height:22px!important}
 .composer .voice-send,.composer .voice-cancel{height:40px!important;border-radius:11px!important}
