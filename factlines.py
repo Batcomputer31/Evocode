@@ -5763,6 +5763,103 @@ def generic_calc_lines(text):
             'Calculator (computed live in code, use '
             'exactly, do not recompute): '
             f'{_n361}/{_d361} simplified = {_s361}.'))
+    # Round 368: '$660 a week over 13 weeks', 'days from
+    # 26 December 2026 to 17 March 2027' and 'what day of
+    # the week is 17 March 2027' computed nothing in code
+    # (old date pin needs 'days ... between'), so no exact
+    # draft fired and the model shipped Friday for a
+    # Wednesday, spawned 0, 28s. Fully-stated rate totals
+    # and date questions are code work: compute here in
+    # ask order ending '= value.' A $ rate with a stated
+    # count of the same unit, a days from/between pair,
+    # or an explicit weekday ask is required, so plain
+    # chat mentioning a date never computes.
+    _unit368 = r'(day|week|fortnight|month|year)'
+    _rate368 = []
+    for _pat368 in (
+            r'\$([\d,]+(?:\.\d+)?)\s+(?:a|per)\s+'
+            + _unit368
+            + r'\b[^?.]{0,40}?\b(?:over|for)\s+'
+              r'(\d+(?:\.\d+)?)\s+\2s?\b',
+            r'\b(\d+(?:\.\d+)?)\s+'
+            + _unit368
+            + r's?\s+at\s+\$([\d,]+(?:\.\d+)?)'
+              r'\s+(?:a|per)\s+\2\b'):
+        for m in re.finditer(_pat368, text, flags=re.I):
+            _rate368.append(m)
+    for m in sorted(_rate368, key=lambda x: x.start()):
+        if m.group(1) and '$' in m.group(0)[:1]:
+            _amt368, _n368 = m.group(1), m.group(3)
+        else:
+            _amt368, _n368 = m.group(3), m.group(1)
+        _tot368 = (float(_amt368.replace(',', ''))
+                   * float(_n368))
+        _shown368 = (f'${_tot368:,.0f}'
+                     if _tot368 == int(_tot368)
+                     else f'${_tot368:,.2f}')
+        _pos_out.append((m.start(),
+            'Calculator (computed live in code, use '
+            'exactly, do not recompute): '
+            f'${_amt368} a {m.group(2).lower()} over '
+            f'{_shown347(float(_n368))} '
+            f'{m.group(2).lower()}s = {_shown368}.'))
+    _months368 = '|'.join(_MONTHS)
+    _dates368 = []
+    for m in re.finditer(
+            r'\b(?:(\d{1,2})\s+(' + _months368
+            + r')\s+(\d{4})|(' + _months368
+            + r')\s+(\d{1,2}),?\s+(\d{4})'
+              r'|(\d{4})-(\d{2})-(\d{2}))\b',
+            text, flags=re.I):
+        try:
+            if m.group(1):
+                _d368 = datetime.date(
+                    int(m.group(3)),
+                    _MONTHS[m.group(2).lower()],
+                    int(m.group(1)))
+            elif m.group(4):
+                _d368 = datetime.date(
+                    int(m.group(6)),
+                    _MONTHS[m.group(4).lower()],
+                    int(m.group(5)))
+            else:
+                _d368 = datetime.date(
+                    int(m.group(7)), int(m.group(8)),
+                    int(m.group(9)))
+        except ValueError:
+            continue
+        _dates368.append((m.start(), m.end(), _d368))
+    _fmt368 = '%-d %B %Y'
+    for _i368 in range(len(_dates368) - 1):
+        _s1, _e1, _d1 = _dates368[_i368]
+        _s2, _e2, _d2 = _dates368[_i368 + 1]
+        _before368 = text[max(0, _s1 - 50):_s1].lower()
+        _between368 = text[_e1:_s2].lower()
+        if (re.search(r'\bdays?\b[^?.]*$',
+                      _before368)
+                and re.fullmatch(
+                    r'\s+(?:to|and|until)\s+',
+                    _between368)):
+            _pos_out.append((_s1,
+                'Date check (computed live in code, '
+                'use exactly, do not recompute): '
+                f'{_d1.strftime(_fmt368)} to '
+                f'{_d2.strftime(_fmt368)} = '
+                f'{abs((_d2 - _d1).days)} days.'))
+    for _s368, _e368, _d368 in _dates368:
+        _before368 = text[max(0, _s368 - 50):_s368].lower()
+        _after368 = text[_e368:_e368 + 40].lower()
+        if (re.search(
+                r'(?:day of the week|what day|which day)'
+                r'[^?.]*$', _before368)
+                or re.match(
+                    r'\s+(?:falls on|is) what day\b',
+                    _after368)):
+            _pos_out.append((_s368,
+                'Date check (computed live in code, '
+                'use exactly, do not recompute): '
+                f'{_d368.strftime(_fmt368)} = '
+                f"{_d368.strftime('%A')}."))
     return [ln for _pos, ln in sorted(_pos_out)]
 
 
@@ -6116,7 +6213,15 @@ def host_fact_lines(text):
                     if not (ln.startswith(
                         'Conversion maths')
                         and any(u in ln
-                                for u in _gen_units361))]
+                                for u in _gen_units361))
+                    # Round 368: days-from/to and weekday
+                    # now compute in generic_calc_lines
+                    # ending '= value.'; drop the old
+                    # calc_lines date copy (no extractable
+                    # value) or it blocks the exact draft.
+                    and not (ln.startswith('Date maths')
+                             and any('Date check' in g
+                                     for g in _gen347))]
                  + _gen347)
     _ship = compound_ship_lines(
         text, _search=_ship_search(),

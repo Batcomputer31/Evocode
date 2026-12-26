@@ -1590,6 +1590,82 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'calc-361 smoke: {e}'))
     try:
+        # Round 368: weekly-rate total, days-from/to and
+        # weekday-of-date computed nothing, no exact
+        # draft, model shipped Friday for Wednesday
+        # 17 March 2027.
+        import factlines as _f368
+        _q368 = ('1) If a payment is $660 a week, how '
+                 'much is that over 13 weeks in total? '
+                 '2) How many days are there from '
+                 '26 December 2026 to 17 March 2027? '
+                 '3) What day of the week is '
+                 '17 March 2027? 4) Check online '
+                 'whether petrol lawn edgers are '
+                 'banned in New Zealand, then write '
+                 'all four answers in order to '
+                 '~/summary368.txt and read it back.')
+        _calc368 = _f368.generic_calc_lines(_q368)
+        _f368._SHIP_SEARCH_CACHE.clear()
+        _ship368 = ' '.join(_f368.compound_ship_lines(
+            _q368.lower(),
+            _search=lambda q: 'lawn edgers for sale',
+            _computed=_calc368))
+        _held368 = _f368.generic_calc_lines(
+            '1) $551.38 a week over 4 weeks is how '
+            'much? 2) How many days between '
+            '1 January 2027 and 1 February 2027? '
+            '3) What day of the week is '
+            '1 February 2027?')
+        _guard368 = _f368.generic_calc_lines(
+            'meeting on 17 March 2027, bring the '
+            'notes from 26 December 2026')
+        _f368._SHIP_SEARCH_CACHE.clear()
+        _real368 = _f368._ship_search
+        _f368._ship_search = lambda: (
+            lambda q: 'lawn edgers for sale')
+        try:
+            _host368 = _f368.host_fact_lines(_q368.lower())
+            _hostheld368 = _f368.host_fact_lines(
+                '1) $551.38 a week over 4 weeks is '
+                'how much? 2) How many days between '
+                '1 January 2027 and 1 February 2027? '
+                '3) What day of the week is '
+                '1 February 2027? 4) Check online '
+                'whether petrol lawn edgers are '
+                'banned in New Zealand, then write '
+                'all four answers in order to '
+                '~/summary368.txt and read it back.')
+        finally:
+            _f368._ship_search = _real368
+            _f368._SHIP_SEARCH_CACHE.clear()
+        checks.append((
+            len(_calc368) == 3
+            and '= $8,580.' in _calc368[0]
+            and '= 81 days.' in _calc368[1]
+            and '= Wednesday.' in _calc368[2]
+            and 'content exactly:\n1) $8,580\n'
+                '2) 81 days\n3) Wednesday\n'
+                '4) No evidence found, '
+                'not verified' in _ship368
+            and len(_held368) == 3
+            and '= $2,205.52.' in _held368[0]
+            and '= 31 days.' in _held368[1]
+            and '= Monday.' in _held368[2]
+            and _guard368 == []
+            and len(_host368) == 1
+            and 'content exactly:' in _host368[0]
+            and '3) Wednesday' in _host368[0]
+            and len(_hostheld368) == 1
+            and '2) 31 days' in _hostheld368[0]
+            and '3) Monday' in _hostheld368[0],
+            'calc-368 weekly-rate total, days-from/to '
+            '+ weekday-of-date compute in ask order, '
+            'exact draft fires, date dedupe, '
+            'plain-chat guard'))
+    except Exception as e:
+        checks.append((False, f'calc-368 smoke: {e}'))
+    try:
         import brain as _b319
         _ctx319 = {'role': 'user', 'content':
                    '[EVO context \u2014 resume state]\n'
