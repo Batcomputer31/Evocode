@@ -1471,6 +1471,61 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'calc-347 smoke: {e}'))
     try:
+        # Round 354: exact text work computed nothing,
+        # no exact draft, model counted 13 words
+        # (really 14) and letter e 4 times (really 7).
+        import factlines as _f354
+        _q354 = ('1) How many words are in this '
+                 'sentence: "the quick brown fox jumps '
+                 'over the lazy dog near the river bank '
+                 'today"? 2) Sort these into '
+                 'alphabetical order and remove '
+                 'duplicates: banana, apple, cherry, '
+                 'apple, date, banana 3) How many '
+                 'times does the letter e appear, '
+                 'counting upper and lower case, in '
+                 '"EVO keeps every lesson safe"? '
+                 '4) Check online whether petrol '
+                 'hedge shears are banned in New '
+                 'Zealand, then write all four answers '
+                 'in order to ~/summary354.txt and '
+                 'read it back.')
+        _calc354 = _f354.generic_calc_lines(_q354)
+        _f354._SHIP_SEARCH_CACHE.clear()
+        _ship354 = ' '.join(_f354.compound_ship_lines(
+            _q354.lower(),
+            _search=lambda q: 'hedge shears for sale',
+            _computed=_calc354))
+        _held354 = _f354.generic_calc_lines(
+            '1) How many words in "one two three"? '
+            '2) Sort and remove duplicates: pear, '
+            'fig, pear, kiwi 3) How many times does '
+            'the word cat appear in "Cat cat dog '
+            'cat"?')
+        _guard354 = _f354.generic_calc_lines(
+            'sort out my words and count the letters '
+            'in this chat please')
+        checks.append((
+            len(_calc354) == 3
+            and '= 14.' in _calc354[0]
+            and '= apple, banana, cherry, date.'
+                in _calc354[1]
+            and '= 7.' in _calc354[2]
+            and 'content exactly:\n1) 14\n'
+                '2) apple, banana, cherry, date\n'
+                '3) 7\n4) No evidence found, '
+                'not verified' in _ship354
+            and len(_held354) == 3
+            and '= 3.' in _held354[0]
+            and '= fig, kiwi, pear.' in _held354[1]
+            and '= 3.' in _held354[2]
+            and _guard354 == [],
+            'text-354 word/letter counts + sort-dedupe '
+            'compute in ask order, exact draft fires, '
+            'plain-chat guard'))
+    except Exception as e:
+        checks.append((False, f'text-354 smoke: {e}'))
+    try:
         import brain as _b319
         _ctx319 = {'role': 'user', 'content':
                    '[EVO context \u2014 resume state]\n'

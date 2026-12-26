@@ -5594,6 +5594,96 @@ def generic_calc_lines(text):
             f'exactly, do not recompute): '
             f'{_shown347(_v347)} {m.group(2).lower()} = '
             f'{_shown347(_r347)} {m.group(3).lower()}.'))
+    # Round 354: exact text work computed nothing in
+    # code, so no exact draft fired and the model
+    # counted by eye: 13 words (really 14) and the
+    # letter e 4 times (really 7), spawned 0, 24s.
+    # Counting/sorting fully stated text is the same
+    # class as fully stated arithmetic: compute it
+    # here, in ask order, ending '= value.' so the
+    # exact draft can copy it. Quoted text only for
+    # counts, a colon list only for sorting, so
+    # ordinary chat mentioning words never computes.
+    _q354 = r'["\u201c]([^"\u201d]{1,500})["\u201d]'
+    for m in re.finditer(
+            r'how many words\b[^?"]{0,60}?' + _q354,
+            text, flags=re.I):
+        _n354 = len([w for w in m.group(1).split()
+                     if any(c.isalnum() for c in w)])
+        _pos_out.append((m.start(),
+            'Text check (computed live in code, use '
+            'exactly, do not recount): word count '
+            f'= {_n354}.'))
+    for m in re.finditer(
+            r'how many characters\b[^?"]{0,60}?' + _q354,
+            text, flags=re.I):
+        _pos_out.append((m.start(),
+            'Text check (computed live in code, use '
+            'exactly, do not recount): character count '
+            f'= {len(m.group(1))}.'))
+    for m in re.finditer(
+            r'(?:how many times does (?:the )?'
+            r'(?:letter|character) ([a-z])\b|'
+            r'how many ([a-z])s\b)'
+            r'[^?"]{0,80}?' + _q354,
+            text, flags=re.I):
+        _ch354 = (m.group(1) or m.group(2))
+        _seg354 = text[m.start():m.end()].lower()
+        if 'lower case only' in _seg354 or \
+                'lowercase only' in _seg354:
+            _n354 = m.group(3).count(_ch354.lower())
+        elif 'upper case only' in _seg354 or \
+                'uppercase only' in _seg354:
+            _n354 = m.group(3).count(_ch354.upper())
+        else:
+            _n354 = m.group(3).lower().count(
+                _ch354.lower())
+        _pos_out.append((m.start(),
+            'Text check (computed live in code, use '
+            f'exactly, do not recount): letter '
+            f'{_ch354.lower()} count = {_n354}.'))
+    for m in re.finditer(
+            r'how many times does (?:the )?word '
+            r'([a-z][a-z\'-]*)\b[^?"]{0,80}?' + _q354,
+            text, flags=re.I):
+        _n354 = len(re.findall(
+            r'\b' + re.escape(m.group(1)) + r'\b',
+            m.group(2), flags=re.I))
+        _pos_out.append((m.start(),
+            'Text check (computed live in code, use '
+            f'exactly, do not recount): word '
+            f'{m.group(1).lower()} count = {_n354}.'))
+    for m in re.finditer(
+            r'\bsort\b([^?:]{0,80}?):\s*'
+            r'([a-z0-9][a-z0-9 \'-]*'
+            r'(?:,\s*[a-z0-9][a-z0-9 \'-]*){2,})'
+            r'(?=\s+\d\)|\?|\.|$)',
+            text, flags=re.I):
+        _items354 = [x.strip() for x in
+                     m.group(2).split(',') if x.strip()]
+        if not 3 <= len(_items354) <= 50:
+            continue
+        _ask354 = m.group(1).lower()
+        if 'duplicate' in _ask354 or 'unique' in _ask354:
+            _seen354, _uniq354 = set(), []
+            for _x354 in _items354:
+                if _x354.lower() not in _seen354:
+                    _seen354.add(_x354.lower())
+                    _uniq354.append(_x354)
+            _items354 = _uniq354
+        _rev354 = bool(re.search(
+            r'reverse|descending|z to a|largest|'
+            r'biggest|highest', _ask354))
+        if all(re.fullmatch(r'-?\d+(?:\.\d+)?', x)
+               for x in _items354):
+            _items354.sort(key=float, reverse=_rev354)
+        else:
+            _items354.sort(key=str.lower,
+                           reverse=_rev354)
+        _pos_out.append((m.start(),
+            'Text check (computed live in code, use '
+            'exactly, do not re-sort): sorted list = '
+            + ', '.join(_items354) + '.'))
     return [ln for _pos, ln in sorted(_pos_out)]
 
 
