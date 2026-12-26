@@ -417,154 +417,12 @@ _GUEST_ALLOWED_TOOLS = {
     'quarantine_save'}
 
 
-def _ship_lean326(ctx):
-    """Round 326: exact-draft ship turns were correct and
-    spawned 0, but still took 137s live (write landed at
-    ~120s, final fast once cached). The model was
-    reprocessing the full 26,515-char owner system prompt
-    plus 4,110 chars of volatile context (memory, goals,
-    routines, caretaker) to copy a draft code had already
-    composed. Model still generates every reply (round
-    117); code only shrinks this turn's prompt to a lean
-    stable system plus the ship-plan block itself, which
-    carries every answer/evidence line the turn needs.
-    Returns (system, ctx) or None when no ship plan."""
-    ctx = str(ctx or '')
-    starts = [i for i in (ctx.find('Ship plan OVERRIDE'),
-                          ctx.find(
-                              'Compound ship plan OVERRIDE'))
-              if i >= 0]
-    if not starts:
-        return None
-    block = ctx[min(starts):]
-    block = block.split('\nGap grounding')[0].strip()
-    if 'write_file' not in block:
-        return None
-    # Round 326 retest 2: lean prompt lost the home-path
-    # grounding the full context carried, so the model
-    # expanded ~/summary326.txt to /home/user/... and
-    # both tool calls errored. Expand ~/ in code to the
-    # real home; the pinned reply carries no path.
-    block = block.replace('~/', str(Path.home()) + '/')
-    system = {'role': 'system', 'content': (
-        'You are Evo, a personal agent built by Bat on '
-        'Linux and Python. Plain, precise, short. Follow '
-        'the ship plan in the context block exactly: it '
-        'already holds every verified answer for this '
-        'turn. Make only the tool calls it names, then '
-        'ship the final reply it pins, nothing else. '
-        # Round 326 retest: 37s and file exact, but the
-        # final echoed the ship instruction itself
-        # (write_file ... content exactly: ... Nothing
-        # else) instead of the pinned reply alone. The
-        # full system prompt carried that discipline;
-        # the lean one must state it outright.
-        'Your final message is ONLY the pinned final '
-        'reply lines: never repeat the ship plan, tool '
-        'names, paths, content-exactly wording or '
-        'instructions in it. '
-        'Never invent facts, files or sources.')}
-    return system, block
-
-
-def _ship_payload333(payload, prompt):
-    """Round 333: round 326 made the ship-turn system lean,
-    but a long API chat history still rode along in every
-    payload round (flag left open), so the model
-    reprocessed old turns to copy a code-composed draft.
-    The draft already holds every answer for this turn;
-    prior history cannot change it. Keep only system, the
-    ship-plan context message and this turn onward (ask,
-    tool calls/results, gate retries). Stored messages are
-    untouched and the model still generates the reply
-    (round 117). No ship context or ask not found: payload
-    returned unchanged."""
-    try:
-        msgs = list(payload or [])
-        ctx_i = [i for i, m in enumerate(msgs)
-                 if str(m.get('content') or '').startswith(
-                     '[EVO context')
-                 and ('Ship plan OVERRIDE' in str(
-                     m.get('content') or '')
-                      or 'Compound ship plan OVERRIDE' in str(
-                     m.get('content') or ''))]
-        ask_i = [i for i, m in enumerate(msgs)
-                 if m.get('role') == 'user'
-                 and str(m.get('content') or '') == str(prompt)]
-        if not ctx_i or not ask_i:
-            return payload
-        head = [m for m in msgs[:ask_i[-1]]
-                if m.get('role') == 'system']
-        return (head + [msgs[ctx_i[-1]]]
-                + [m for j, m in enumerate(msgs)
-                   if j >= ask_i[-1] and j != ctx_i[-1]])
-    except Exception:
-        return payload
-
-
-def _ship_final333(ctx):
-    """Round 333: a ship turn whose file landed exact still
-    shipped the generic could-not-verify fallback when the
-    no-tools final round emitted tool markup twice. The
-    pinned final reply is already in the ship plan; hand
-    those exact lines back as the retry instruction so the
-    model generates them (round 117), instead of a generic
-    answer-every-part retry that invites markup again.
-    Returns the pinned reply or '' when not extractable."""
-    m = re.search(
-        r'final reply, exactly:\n(.+?)\nNothing else',
-        str(ctx or ''), re.S)
-    return m.group(1).strip() if m else ''
-
-
-def _ship_strip333(text, ctx):
-    """Round 333: live ship final was the exact pinned
-    reply with a web_search tool_call markup block appended
-    after it; the markup gate retried twice, got the same,
-    then shipped the generic could-not-verify fallback and
-    discarded an exact reply with the file already read
-    back. When the model-generated text starts with the
-    pinned reply and everything after it is tool markup
-    only, strip the markup tail (reply cleaning, model
-    still generated the reply). Any other tail: ''."""
-    pinned = _ship_final333(ctx)
-    body = str(text or '').strip()
-    if not pinned or not body.startswith(pinned):
-        return ''
-    tail = body[len(pinned):].strip()
-    if not tail:
-        return pinned
-    if tail.startswith('<tool_call>') and re.fullmatch(
-            r'(<tool_call>.*?</tool_call>\s*)+', tail, re.S):
-        return pinned
-    return ''
-
-
 def _routed_tools(messages, guest=False):
     """Send only core + task-relevant tool schemas. Every registered
     schema each round would cost several times the routed core set;
     routing cuts prompt processing per round.
     Tools already used this turn stay available. Unknown intent gets
     core+file/code set, never an empty toolbox."""
-    # Round 319: exact-draft ship plan was a prompt pin only;
-    # rounds 284/291/312/319 the model still ran web/run
-    # tools after read-back and shipped no reply in 240s.
-    # Enforce in code: on an owner exact-draft turn (ship
-    # plan rides in the EVO context message, never a user
-    # quote) offer only write_file + read_file schemas, so
-    # no web/run/spawn tool exists to call and each round
-    # carries two schemas instead of the routed set.
-    if not guest and any(
-            str(m.get('content') or '').startswith(
-                '[EVO context')
-            and ('Ship plan OVERRIDE' in str(
-                    m.get('content') or '')
-                 or 'Compound ship plan OVERRIDE' in str(
-                    m.get('content') or ''))
-            for m in messages if m.get('role') == 'user'):
-        return [t for t in _wire_tools()
-                if t['function']['name'] in (
-                    'write_file', 'read_file')]
     # Latest user message only: old keywords in history kept flipping
     # the tool set and busting the prompt cache every turn.
     _users = [str(m.get('content') or '') for m in messages
@@ -3330,29 +3188,6 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         else:
             system = self._system_message(prompt)
             _ctx = self._volatile_context(prompt)
-        # Round 319: exact-draft enforcement state (see
-        # _routed_tools). Owner-only: guests never get a
-        # ship plan in context.
-        _ship319 = bool(
-            not getattr(self, 'guest', False) and _ctx
-            and ('Ship plan OVERRIDE' in _ctx
-                 or 'Compound ship plan OVERRIDE' in _ctx))
-        _ship_m319 = re.search(
-            r'write_file (\S+) with content exactly:'
-            r'|both for (\S+) \(exact path',
-            _ctx or '')
-        _ship_path319 = ((_ship_m319.group(1)
-                          or _ship_m319.group(2))
-                         if _ship_m319 else '')
-        _ship_wrote319 = False
-        # Round 326: lean prompt for ship turns (see
-        # _ship_lean326); full owner system/context is
-        # reprocessed by the model every round and was
-        # the ~120s first round on an exact-draft turn.
-        if _ship319:
-            _lean326 = _ship_lean326(_ctx)
-            if _lean326:
-                system, _ctx = _lean326
         start = len(self.messages)
         _call_counts = {}
         _research_calls = 0
@@ -3405,16 +3240,6 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             + str(prompt)[:500]})
                 payload, est, capacity = self._payload(system, plain=_plain)
                 payload = self._with_context(payload, _ctx)
-                if _ship319:
-                    # Round 333: drop prior chat history
-                    # from ship payloads (see
-                    # _ship_payload333); est follows the
-                    # trimmed payload so a long history
-                    # cannot trigger a handoff either.
-                    payload = _ship_payload333(payload, prompt)
-                    est = min(est, 500 + sum(
-                        len(str(m.get('content') or ''))
-                        for m in payload) // 4)
                 if len(self.messages) < start:
                     start = 0  # history was compacted in place
                 try:
@@ -3430,9 +3255,6 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         return
                     payload, est, capacity = self._payload(system, budget_scale=0.8, plain=_plain)
                     payload = self._with_context(payload, _ctx)
-                    if _ship319:
-                        payload = _ship_payload333(
-                            payload, prompt)  # round 333
                 self.emit('status', 'Thinking locally…')
                 _ctx_tries = 0
                 for attempt in range(12):
@@ -3467,9 +3289,6 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             payload, est, capacity = self._payload(
                                 system, budget_scale=_scale)
                             payload = self._with_context(payload, _ctx)
-                            if _ship319:
-                                payload = _ship_payload333(
-                                    payload, prompt)  # round 333
                             continue
                         if not isinstance(e, OSError) or attempt >= 3:
                             raise
@@ -3484,9 +3303,6 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     self.emit('notice', f'Model returned an empty response; retrying ({empty_tries}/2) with trimmed context…')
                     smaller, _, _ = self._payload(system, budget_scale=0.75 if empty_tries == 1 else 0.55)
                     smaller = self._with_context(smaller, _ctx)
-                    if _ship319:
-                        smaller = _ship_payload333(
-                            smaller, prompt)  # round 333
                     message = self.chat(smaller + [{'role': 'user', 'content': 'Your last response was empty. Continue from the tool results already provided. Give a useful answer or call the next needed tool; do not repeat completed actions.'}])
                 if not message.get('content') and not message.get('tool_calls'):
                     evidence = [m['content'] for m in self.messages[start:] if m['role'] == 'tool']
@@ -3506,36 +3322,9 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                     # research reply: send the model back to read sources
                     # and finish. Bounded so it cannot loop forever.
                     _text = str(message.get('content') or '').strip()
-                    if _ship319 and '<tool_call>' in _text:
-                        # Round 333: exact pinned reply plus
-                        # markup tail ships cleaned, never
-                        # the generic fallback (see
-                        # _ship_strip333).
-                        _clean333 = _ship_strip333(_text, _ctx)
-                        if _clean333:
-                            _text = _clean333
-                            message = {**message,
-                                       'content': _clean333}
-                            self.messages[-1] = message
-                    if (_ship319 and _ship_wrote319
-                            and _force_final
-                            and _text
-                            and _text == _ship_final333(_ctx)):
-                        # Round 333: exact pinned reply after
-                        # write+read-back is proof-complete;
-                        # downstream gates (no-tool, missing
-                        # part) looped it through six model
-                        # rounds and shipped the generic
-                        # could-not-verify fallback instead.
-                        # Ship the model-generated exact reply
-                        # now; gates exist for unproven work.
-                        message = {**message, 'content': _text}
-                        self.messages[-1] = message
-                        self.emit('final', _text)
-                        return
                     if _force_final and ('<tool_call>' in _text
                                          or not _text) and _force_retries128 < (
-                            2 if _ship319 else 1):
+                            1):
                         # Round 128: model emitted tool markup
                         # instead of a final. One clean retry
                         # answering every part beats a source
@@ -3543,13 +3332,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         _force_retries128 += 1
                         if self.messages and self.messages[-1] is message:
                             self.messages.pop()
-                        _pinned333 = (_ship_final333(_ctx)
-                                      if _ship319 else '')
                         _retry333 = (
                             'Do not call tools and do not emit '
-                            'tool markup. Your final reply is '
-                            'exactly these lines, nothing else:\n'
-                            + _pinned333 if _pinned333 else
                             'Do not call tools and do not emit '
                             'tool markup. Answer now in one '
                             'complete natural reply, every part '
@@ -3638,7 +3422,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                         r'\b(research|compare|look up|find out)\b',
                         prompt, re.I))
                     _no_citation = _research_q and 'http' not in _text
-                    if _continue_retries < 4 and not _ship319 \
+                    if _continue_retries < 4 \
                             and not _past_deadline120() and (
                             _truncated or _no_citation
                             or (_searched and not _fetched)):
@@ -4084,15 +3868,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                 'browser_reader'):
                         _read_calls += 1
                     try:
-                        if (_ship319 and name not in
-                                ('write_file', 'read_file')):
-                            result = ('Blocked: exact-draft '
-                                      'ship plan turn; only '
-                                      'write_file then read_file '
-                                      'run. Do those now, then '
-                                      'ship the final reply '
-                                      'exactly as pinned.')
-                        elif (name in ('read_webpage', 'browser_open')
+                        if (name in ('read_webpage', 'browser_open')
                                 and _invented_url127(
                                     args.get('url'), _seen_urls127)):
                             # Invented-path blocks guide the
@@ -4200,25 +3976,6 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                             _norm_url127(u) for u in re.findall(
                                 r'https?://[^\s)\]]+', result))
                     self.emit('result', result)
-                    if (_ship319 and isinstance(result, str)
-                            and not isinstance(
-                                result, ApprovalDenied)
-                            and not result.startswith(
-                                ('Error:', 'Blocked:'))):
-                        _p319 = (str(args.get('path') or '')
-                                 if isinstance(args, dict)
-                                 else '')
-                        if name == 'write_file' and (
-                                not _ship_path319
-                                or _p319.endswith(
-                                    _ship_path319.lstrip('~/'))):
-                            _ship_wrote319 = True
-                        elif (name == 'read_file'
-                                and _ship_wrote319):
-                            # Round 319: read-back done, the
-                            # next round has no tools and
-                            # must ship the pinned reply.
-                            _force_final = True
                     if isinstance(result, ApprovalDenied) and _research_q_turn \
                             and name.startswith('browser_'):
                         # Research must not dead-end on a browser approval
