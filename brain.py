@@ -7818,7 +7818,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                 pass
             try:
                 _last = self.memory_path.parent / 'notes' / 'last-session.md'
-                if _last.is_file() and (_early205 or _recall205):
+                if _last.is_file() and _recall205:
                     parts.append('Guest last session (background only):\n'
                                  + _last.read_text(encoding='utf-8')[:350])
             except Exception:
@@ -7875,7 +7875,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             pass
         try:  # continuity: resume at end of last conversation, not start
             _last = self.memory_path.parent / 'notes' / 'last-session.md'
-            if _last.is_file() and (_early205 or _recall205):
+            if _last.is_file() and _recall205:
                 parts.append('Last session (background only, not the current task; do not report it unless asked):\n' + _last.read_text(encoding='utf-8')[:350])
             import plans as _plans
             _cs = _plans.caretaker_status()
@@ -7958,7 +7958,7 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
         idx = max((i for i, m in enumerate(out)
                    if m.get('role') == 'user'), default=len(out) - 1)
         out.insert(idx, {'role': 'user', 'content':
-                         '[EVO context — resume state, not a new request]\n'
+                         '[EVO background context - the next message is the current request]\n'
                          + context})
         return out
 
