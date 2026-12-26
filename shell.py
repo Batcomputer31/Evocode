@@ -260,6 +260,8 @@ def main():
             elif sys.stdout.isatty():
                 _spin_start('Working')  # quiet: no narration/handoff lines
         elif kind == 'final':
+            if final_shown[0]:
+                return  # already printed this turn
             _spin_stop()
             final_shown[0] = True
             reply_text.clear(); flushed[0] = 0
