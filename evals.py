@@ -1526,6 +1526,70 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'text-354 smoke: {e}'))
     try:
+        # Round 361: median-of-list, Fahrenheit
+        # conversion and fraction-simplify computed
+        # nothing usable, no exact draft, model shipped
+        # median 16 (really 15.5).
+        import factlines as _f361
+        _q361 = ('1) What is the median of 4, 8, 15, '
+                 '16, 23, 42? 2) Convert 100 degrees '
+                 'Fahrenheit to Celsius. 3) Simplify '
+                 'the fraction 48/60 to lowest terms. '
+                 '4) Check online whether petrol '
+                 'concrete mixers are banned in New '
+                 'Zealand, then write all four answers '
+                 'in order to ~/summary361.txt and '
+                 'read it back.')
+        _calc361 = _f361.generic_calc_lines(_q361)
+        _f361._SHIP_SEARCH_CACHE.clear()
+        _ship361 = ' '.join(_f361.compound_ship_lines(
+            _q361.lower(),
+            _search=lambda q: 'concrete mixers for sale',
+            _computed=_calc361))
+        _held361 = _f361.generic_calc_lines(
+            '1) What is the mean of 3, 7, 10, 20? '
+            '2) Convert 25 degrees Celsius to '
+            'Fahrenheit. 3) Reduce 36/48 to lowest '
+            'terms.')
+        _guard361 = _f361.generic_calc_lines(
+            'the median house price in Tauranga, '
+            'simplify my life, it was 100 degrees '
+            'yesterday')
+        _f361._SHIP_SEARCH_CACHE.clear()
+        _real361 = _f361._ship_search
+        _f361._ship_search = lambda: (
+            lambda q: 'concrete mixers for sale')
+        try:
+            _host361 = _f361.host_fact_lines(_q361.lower())
+        finally:
+            _f361._ship_search = _real361
+            _f361._SHIP_SEARCH_CACHE.clear()
+        checks.append((
+            len(_calc361) == 3
+            and '= 15.5.' in _calc361[0]
+            and '= 37.7777777778 degrees Celsius.'
+                in _calc361[1]
+            and '= 4/5.' in _calc361[2]
+            and 'content exactly:\n1) 15.5\n'
+                '2) 37.7777777778 degrees Celsius\n'
+                '3) 4/5\n4) No evidence found, '
+                'not verified' in _ship361
+            and len(_held361) == 3
+            and '= 10.' in _held361[0]
+            and '= 77 degrees Fahrenheit.'
+                in _held361[1]
+            and '= 3/4.' in _held361[2]
+            and _guard361 == []
+            and len(_host361) == 1
+            and 'content exactly:' in _host361[0]
+            and '1) 15.5' in _host361[0],
+            'calc-361 median/mean list, temperature '
+            'conversion + fraction simplify compute in '
+            'ask order, exact draft fires, conversion '
+            'dedupe, plain-chat guard'))
+    except Exception as e:
+        checks.append((False, f'calc-361 smoke: {e}'))
+    try:
         import brain as _b319
         _ctx319 = {'role': 'user', 'content':
                    '[EVO context \u2014 resume state]\n'

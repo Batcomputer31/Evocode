@@ -5684,6 +5684,85 @@ def generic_calc_lines(text):
             'Text check (computed live in code, use '
             'exactly, do not re-sort): sorted list = '
             + ', '.join(_items354) + '.'))
+    # Round 361: 'median of 4, 8, 15, 16, 23, 42',
+    # 'convert 100 degrees Fahrenheit to Celsius' and
+    # 'simplify 48/60' shipped median 16 (really 15.5),
+    # spawned 0, 31s. The old statistics pin needed
+    # 'numbers ... give/find', fraction-simplify computed
+    # nowhere, and the old conversion pin ends 'is X'
+    # not '= value.', so it blocked the exact draft.
+    # All three are fully stated: compute here in ask
+    # order ending '= value.' A comma list is required
+    # for median/mean and a simplify/reduce phrase for
+    # fractions, so plain chat never computes.
+    for m in re.finditer(
+            r'\b(median|mean|average)\s+of\s+'
+            r'(?:the\s+)?(?:numbers?\s+)?'
+            r'(-?\d+(?:\.\d+)?'
+            r'(?:\s*,\s*-?\d+(?:\.\d+)?){1,50})',
+            text, flags=re.I):
+        _vals361 = [float(x) for x in
+                    re.findall(r'-?\d+(?:\.\d+)?',
+                               m.group(2))]
+        if len(_vals361) < 2:
+            continue
+        import statistics as _st361
+        _r361 = (_st361.median(_vals361)
+                 if m.group(1).lower() == 'median'
+                 else _st361.fmean(_vals361))
+        _pos_out.append((m.start(),
+            'Calculator (computed live in code, use '
+            'exactly, do not recompute): '
+            f'{m.group(1).lower()} of '
+            + ', '.join(_shown347(v) for v in _vals361)
+            + f' = {_shown347(_r361)}.'))
+    for m in re.finditer(
+            r'(-?\d+(?:\.\d+)?)\s*(?:degrees?\s+)?'
+            r'(fahrenheit|celsius)\s+(?:to|in|as)\s+'
+            r'(?:degrees?\s+)?(celsius|fahrenheit)\b',
+            text, flags=re.I):
+        _src361 = m.group(2).lower()
+        _dst361 = m.group(3).lower()
+        if _src361 == _dst361:
+            continue
+        _v361 = float(m.group(1))
+        _r361 = ((_v361 - 32) * 5 / 9
+                 if _src361 == 'fahrenheit'
+                 else _v361 * 9 / 5 + 32)
+        _pos_out.append((m.start(),
+            'Calculator (computed live in code, use '
+            'exactly, do not recompute): '
+            f'{_shown347(_v361)} degrees '
+            f'{_src361.capitalize()} = '
+            f'{_shown347(_r361)} degrees '
+            f'{_dst361.capitalize()}.'))
+    _frac361 = []
+    for _pat361 in (
+            r'\b(?:simplify|reduce)\b[^?.]{0,40}?'
+            r'(-?\d+)\s*/\s*(-?\d+)',
+            r'(-?\d+)\s*/\s*(-?\d+)'
+            r'[^?.]{0,40}?\b(?:lowest terms|'
+            r'simplif\w*|reduce)\b'):
+        for m in re.finditer(_pat361, text, flags=re.I):
+            _frac361.append(m)
+    _done361 = set()
+    for m in sorted(_frac361, key=lambda x: x.start()):
+        _n361, _d361 = int(m.group(1)), int(m.group(2))
+        if (not _d361 or (_n361, _d361) in _done361
+                or abs(_n361) > 10 ** 12
+                or abs(_d361) > 10 ** 12):
+            continue
+        _done361.add((_n361, _d361))
+        from fractions import Fraction as _Fr361
+        _f361 = _Fr361(_n361, _d361)
+        _s361 = (str(_f361.numerator)
+                 if _f361.denominator == 1
+                 else f'{_f361.numerator}/'
+                      f'{_f361.denominator}')
+        _pos_out.append((m.start(),
+            'Calculator (computed live in code, use '
+            'exactly, do not recompute): '
+            f'{_n361}/{_d361} simplified = {_s361}.'))
     return [ln for _pos, ln in sorted(_pos_out)]
 
 
@@ -6021,11 +6100,23 @@ def host_fact_lines(text):
     _gen_pct347 = set(re.findall(
         r'=\s*([\d.]+%\s+(?:increase|decrease))',
         ' '.join(_gen347)))
+    # Round 361: temperature conversion now also
+    # computes in generic_calc_lines ending '= value.';
+    # drop the old calc_lines conversion copy (ends
+    # 'is X', no extractable value) or it blocks the
+    # exact draft.
+    _gen_units361 = [u for u in ('degrees Celsius',
+                                 'degrees Fahrenheit')
+                     if any(u in ln for ln in _gen347)]
     _computed = (csv_money_lines(text)
                  + [ln for ln in money_maths_lines(text)
                     if not any(_p347 in ln
                                for _p347 in _gen_pct347)]
-                 + calc_lines(text)
+                 + [ln for ln in calc_lines(text)
+                    if not (ln.startswith(
+                        'Conversion maths')
+                        and any(u in ln
+                                for u in _gen_units361))]
                  + _gen347)
     _ship = compound_ship_lines(
         text, _search=_ship_search(),
