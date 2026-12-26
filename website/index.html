@@ -307,7 +307,7 @@ body:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
 .signin-banner .gold2{margin:8px auto 0}
 .signin-banner .gold3{margin:8px auto 0}
 .logo svg{filter:drop-shadow(0 0 22px rgba(18,92,52,.55)) drop-shadow(0 0 46px rgba(154,122,36,.22))}
-.welcome{min-height:58vh;align-content:start;padding-top:13vh}
+.welcome{align-content:start;padding-top:4vh}
 .welcome .mark .goldline{margin:6px auto 0}
 .welcome .mark .gold2{margin:8px auto 0}
 .welcome .mark .gold3{margin:8px auto 0}
@@ -349,7 +349,9 @@ body.guest .side-tools{grid-template-columns:1fr}
 <body data-theme="evo" data-mood="auto" data-state="idle">
 <style>
 /* ---------- chat ---------- */
-#log{flex:1;min-height:0;overflow:auto;padding:18px 18px 18px;overscroll-behavior:contain}
+#log{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:18px 18px 18px;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:rgba(154,122,36,.5) transparent}
+#log::-webkit-scrollbar{display:block;width:6px}
+#log::-webkit-scrollbar-thumb{background:rgba(154,122,36,.45);border-radius:3px}
 .thread{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
 .welcome{animation:fadein .35s ease both}
 @keyframes fadein{from{opacity:0}to{opacity:1}}

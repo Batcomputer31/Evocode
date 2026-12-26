@@ -808,9 +808,17 @@ def _fact_tools_modules():
     drift = registry_audit()
     bad = {k: drift[k] for k in ('duplicates', 'stale_read_only',
                                  'stale_core', 'stale_routes') if drift[k]}
+    conn = [x['function']['name'] for x in TOOLS
+            if x['function']['name'].startswith('connector_')]
     return (f"EVO has {len(TOOLS)} tools and {mods} Python modules "
             f"in evocode. Tool registry drift: "
-            f"{'none' if not bad else bad}.")
+            f"{'none' if not bad else bad}. The only connector "
+            f"tools are: {', '.join(conn)}. The connector catalog "
+            f"lists known services by name; a catalog name is NOT "
+            f"a tool (there is no connector_aws or similar) and "
+            f"not proof of connection. For tool lists, name real "
+            f"registry tools/groups only; for a service, say "
+            f"connected only if connector_status proves it.")
 
 
 
@@ -2644,7 +2652,8 @@ Output: outcome first, proof second, short. No code/file/tool dumps unless asked
         _p204 = str(prompt or '').lower()
         if re.search(r'\b(evo|evocode|modules?|model|face|'
                      r'browser|composer|invite|codebase|doctor|'
-                     r'llama)\b|how many (tools|modules|lines)',
+                     r'tools?|connectors?|llama)\b|'
+                     r'how many (tools|modules|lines)',
                      _p204):
             try:
                 parts.append(verified_facts_block().strip())
