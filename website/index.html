@@ -399,9 +399,9 @@ body.guest .side-tools{grid-template-columns:1fr}
 @keyframes rot{to{transform:rotate(360deg)}}
 .working-dots:after{content:"";animation:dots 1.2s steps(4) infinite}
 @keyframes dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
-.composer-wrap{padding:10px max(26px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(26px,env(safe-area-inset-left))}
+.composer-wrap{padding:10px max(14px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
 .composer{
-  max-width:860px;margin:0 auto;display:flex;align-items:flex-end;
+  max-width:940px;margin:0 auto;display:flex;align-items:flex-end;
   gap:8px;padding:10px 12px 10px 16px;
   background:#082214;border:1px solid var(--gold);border-radius:22px;box-shadow:var(--shadow);
   transition:border-color .18s,box-shadow .18s;
@@ -424,7 +424,7 @@ body.guest .side-tools{grid-template-columns:1fr}
 .mic-btn:disabled{opacity:.45;cursor:wait}
 .mic-btn:focus-visible{outline:1px solid var(--gold);outline-offset:2px}
 .plus-btn{width:36px;height:36px;flex:0 0 auto;display:grid;place-items:center;
-  border:1px solid var(--gold);border-radius:12px;background:transparent;color:#ffc440;
+  border:1px solid #d4af37;border-radius:12px;background:transparent;color:#d4af37;
   font-size:24px;font-weight:300;line-height:1;padding:0 0 3px;cursor:pointer;
   -webkit-tap-highlight-color:transparent;touch-action:manipulation}
 @media(max-width:560px){.composer .plus-btn{width:36px;height:36px}}
@@ -890,7 +890,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
   #menu-btn{display:grid}
   .topbar{min-height:38px;padding:calc(3px + env(safe-area-inset-top)) 8px 3px} #menu-btn{width:30px;height:30px;border-radius:8px}
   #log{padding:18px 12px 12px}
-  .composer-wrap{padding:8px max(20px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
+  .composer-wrap{padding:8px max(10px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
   .composer{padding:10px 11px 11px;border-radius:20px}
   .composer textarea{min-height:52px;padding:10px 5px 6px}
   #attach-tray{margin-bottom:8px}
@@ -3789,19 +3789,19 @@ body{color:var(--text);transition:background-color .6s ease}
 .msg strong{color:var(--text);font-weight:600}.msg em{color:var(--text)}
 .msg li::marker{color:var(--gold)}.msg a{color:var(--gold2)}.msg a:hover{color:var(--gold)}
 .msg th{background:color-mix(in srgb,var(--panel) 70%,black);color:var(--text)}
-.mic-btn{background:#062213!important;border:1px solid var(--gold)!important;border-radius:12px!important}
+.mic-btn{background:#062213!important;border:1px solid #d4af37!important;border-radius:12px!important}
 .brand-mark{border-color:var(--gold)!important;color:var(--gold)!important;
   background:color-mix(in srgb,var(--panel) 85%,black)!important}
 .nav-btn.active{border-color:var(--gold)!important}
-.composer:focus-within{border-color:var(--gold)!important;box-shadow:0 0 0 4px color-mix(in srgb,var(--gold) 22%,transparent)!important}
+.composer:focus-within{border-color:#d4af37!important;box-shadow:0 0 0 3px rgba(212,175,55,.20)!important}
 #working{color:var(--gold)!important}.spinner{border-top-color:var(--gold)!important}
 .primary,.btn.green{background:color-mix(in srgb,var(--green) 80%,black)!important;
   border-color:var(--gold)!important;color:var(--text)!important}
 .plus-item{color:var(--text)!important}.plus-item:hover{color:var(--text)!important}.plus-item .ico{color:var(--gold)}
 .composer textarea{order:1}.composer .voice-cancel{order:2}.composer .voice-send{order:3}.composer .plus-btn{order:4}.composer .mic-btn{order:5}
-.composer{flex-direction:row!important;background:#062213!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
-  border:1px solid var(--gold)!important}
-.composer{padding:6px!important;border-radius:16px!important;align-items:center!important;gap:5px!important}.composer textarea{min-height:42px!important;padding:6px 5px 3px!important}.composer .plus-btn,.composer .mic-btn{width:32px!important;height:32px!important}
+.composer{flex-direction:row!important;background:rgba(6,34,19,.85)!important;backdrop-filter:blur(8px)!important;-webkit-backdrop-filter:blur(8px)!important;
+  border:1px solid #d4af37!important}
+.composer{padding:5px!important;border-radius:15px!important;align-items:center!important;gap:5px!important}.composer textarea{min-height:38px!important;padding:5px 5px 2px!important}.composer .plus-btn,.composer .mic-btn{width:32px!important;height:32px!important}
 .card,.list-item,.modal-card,.attach-chip{background:color-mix(in srgb,var(--panel) 82%,black)!important;
   border-color:color-mix(in srgb,var(--gold) 45%,transparent)!important}
 aside{background:color-mix(in srgb,var(--bg) 82%,transparent)!important}
@@ -3821,8 +3821,8 @@ main{position:relative}
 .topbar{position:absolute;top:calc(6px + env(safe-area-inset-top));left:8px;right:8px;min-height:0;padding:0;background:transparent!important;border:0!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;z-index:20}
 #menu-btn{background:rgba(0,0,0,.35)!important}
 #log{padding-top:58px}
-.composer{padding:6px!important;border-radius:16px!important;gap:5px!important;align-items:center!important}
-.composer textarea{min-height:44px!important;padding:8px 5px 4px!important;font-size:16px!important;line-height:1.4!important}
+.composer{padding:5px!important;border-radius:15px!important;gap:5px!important;align-items:center!important}
+.composer textarea{min-height:40px!important;padding:6px 5px 3px!important;font-size:16px!important;line-height:1.4!important}
 .composer .plus-btn,.composer .mic-btn{width:32px!important;height:32px!important;border-radius:10px!important}
 .composer .plus-btn{font-size:20px!important;padding:0 0 2px!important}
 .composer .mic-btn svg{width:12px!important;height:19px!important}
