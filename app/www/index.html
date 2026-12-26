@@ -2139,15 +2139,15 @@ async function ask(text, opts={}) {
   const askChatId = activeId;
   if (!opts.skipAdd) addMessage('me', prompt, thumbs, askChatId);
   setWorking(true);
-  // Evo Browser pops up top-right while Evo browses/searches,
-  // so Bat can see the work happening (round 90).
+  // Browser panel opens only when Evo actually browses
+  // (poll sees fresh activity for this ask) or the user taps
+  // it. Guessing from prompt words popped an empty idle panel
+  // over chat (2026-12-27).
   if (/https?:\/\/|\b(browse|browser_search|web_search|search|research|look up|open .+\.(nz|com|org|net))\b/i.test(prompt)
       && typeof openBrowserPanel === 'function') {
     bpWorking = true;
     bpAskStartedAt = Date.now() / 1000;
     bpAskTopic = prompt.slice(0, 120);
-    openBrowserPanel();
-    $('browser-panel').classList.remove('idle');
     $('bp-live-label').textContent = 'WORKING';
     // Round 117: never show the previous topic's frame (RNZ
     // under a roast-chicken ask). Clear stale shot/title/url
@@ -3460,8 +3460,8 @@ async function bpPollState() {
     if (bpLastActivity === null) {
       bpLastActivity = act;           // baseline: old activity never pops it open
     } else if (act > bpLastActivity && act > bpClosedAt + 1 && !bpOpen &&
-               (st.active || Date.now() / 1000 - act < 25)) {
-      openBrowserPanel();             // EVO started browsing: watch it work
+               bpWorking && st.active) {
+      openBrowserPanel();  // Evo is actually browsing for this ask
     }
     if (act > (bpLastActivity || 0)) bpLastActivity = act;
     if (bpOpen && !bpPreview) bpApplyMeta(st);
