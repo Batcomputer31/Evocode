@@ -1,0 +1,201 @@
+"""Reply guards: detect replies that need a retry (menu, stale topic, invented URL, unverified date). Pure checks, no model calls."""
+import datetime
+import re
+from agent import ACTION_DENIED
+
+
+def _norm_url127(u):
+    return str(u or '').strip().rstrip('.,;').split('#')[0].rstrip('/')
+
+def _invented_url127(url, seen):
+    """Round 127: a deep source URL the model made up is not
+    evidence. It fetched invented RNZ/Stuff/EPA article paths
+    for a false ban premise and burned the whole turn (170s,
+    no reply, files already done). Only URLs from the user or
+    from tool results this turn may be read; a site homepage
+    stays allowed for named-site browsing."""
+    u = _norm_url127(url)
+    if not u or u in seen:
+        return False
+    try:
+        from urllib.parse import urlparse
+        _parsed127 = urlparse(u)
+        path = _parsed127.path
+        host = (_parsed127.hostname or '').lower()
+    except Exception:
+        return False
+    # unverified in 15s because the model went straight
+    # this gate blocked the deep path twice, forcing an
+    # empty final. An official .govt.nz page fetched
+    # live is evidence either way (real page or 404).
+    if host.endswith('.govt.nz'):
+        return False
+    return path not in ('', '/')
+
+def _unavailable_guidance(result, kind, name):
+    """Approval unavailable (non-terminal run, web timeout) is not Bat
+    declining. Convert that one denial into guidance so the turn keeps
+    going with read-only tools instead of abandoning the whole task.
+    A real decline, hard stop or secret block still ends the turn."""
+    if result is ACTION_DENIED and kind == 'unavailable':
+        return (f'Approval unavailable for {name}: nobody could approve it '
+                'in this run (not a refusal by Bat). Approval tools are '
+                'now blocked for the rest of this turn: do not call '
+                'run_command, run_python, write_file, edit_file or any '
+                'other approval tool again. Your next step must be a '
+                'read-only tool (read_file, list_files, search_in_files, '
+                'find_files, doctor, status tools) or your final reply. '
+                'Finish the current task with read-only evidence, reply '
+                'outcome + proof, and name the exact part left blocked. '
+                'Do not report previous sessions or Agent Tasks state '
+                'unless Bat asked about them.')
+    return None
+
+def _no_tool_retry(prompt, tools_used):
+    """Check/count/cite prompts must be answered from tools read this
+    turn. Training round 8: a 2-part audit got a 5-word identity
+    fragment with zero tool calls and shipped as the final reply."""
+    # unsourced category claim; a non-web tool had run, so the
+    # any-tool check passed. Figure/export/ban asks need a web
+    # tool this turn, not just any tool.
+    if _plain_knowledge(prompt):
+        return None
+    _web124 = {'web_search', 'read_webpage', 'browser_search',
+               'browser_open', 'browser_text'}
+    if tools_used and (_web124 & set(tools_used)):
+        return None
+    if tools_used and not re.search(
+            r'\b(current|latest|today|population|unemployment|'
+            r'weather|exports?|worth|revenue|how much|banned|'
+            r'ban on|open|browse|look up)\b',
+            str(prompt or ''), re.I):
+        return None
+    if re.search(r'\b(cite|read this turn|how many|check|audit|count|'
+                 r'research|current|latest|today|source|population|'
+                 r'unemployment|weather|which .*not mentioned|'
+                 r'open|browse|look up|show me|facebook|website|'
+                 r'connector|connectors|ollama|connected|'
+                 r'requirements\.txt|readme|exports?|worth|'
+                 r'revenue|how much|banned|ban on)\b',
+                 str(prompt or ''), re.I):
+        return ('You answered the latest message without using any '
+                'tool, so nothing was checked this turn. Previous '
+                'turns are not the question: do not defend or repeat '
+                'an earlier answer. Do the latest task now with tools '
+                '(web_search + read_webpage for current facts, '
+                'list_files/search_in_files/sliced read_file for files), '
+                'answer every part in order, cite exact sources read '
+                'this turn. If search finds nothing real, say plainly '
+                'you do not know / it appears not to exist; never '
+                'invent a figure. Do not spawn unless genuinely needed.')
+    return None
+
+
+def _unverified_date_retry(prompt, text, tool_texts):
+    """False-premise correction carrying a date/year that only a
+    search snippet (or memory) supplied. Snippets are not verified
+    content: the date must appear in a source page actually read
+    this turn (read_webpage/browser text), or be dropped/admitted
+    unverified (petrol-ban snippet date shipped, round 48/49)."""
+    p = str(prompt or '')
+    if not re.search(r'\b(i heard|is that true|is it true|banned|'
+                     r'ban on|will be banned|going to ban)\b',
+                     p, re.I):
+        return None
+    t = str(text or '')
+    _prompt_years = set(re.findall(r'20\d\d', p))
+    _reply_years = set(re.findall(r'20\d\d', t))
+    try:
+        from zoneinfo import ZoneInfo
+        _now_year = str(datetime.datetime.now(
+            ZoneInfo('Pacific/Auckland')).year)
+    except Exception:
+        _now_year = str(datetime.datetime.now().year)
+    _fetched = '\n'.join(
+        str(x or '') for x in (tool_texts or [])
+        if not str(x or '').startswith('Web search for'))
+    _unverified = sorted(
+        y for y in _reply_years
+        if y not in _prompt_years and y != _now_year
+        and y not in _fetched)
+    if not _unverified:
+        return None
+    return ('That correction states date(s) '
+            + ', '.join(_unverified)
+            + ' that no source page read this turn supports; a '
+            'search snippet does not verify a date. Read the '
+            'official/relevant source page with read_webpage and '
+            'quote the date from the page itself, or remove the '
+            'date and say plainly that detail is unverified. '
+            'Latest request: ' + p[:500])
+
+
+def _stale_topic_retry(prompt, text, history_texts, tools_used=None):
+    """Reply answering a previous turn instead of the latest
+    prompt (Te Papa browse answer repeated for population and
+    OCR/unemployment research, 21 Dec 2026). Deterministic:
+    reply cites a URL from history that is not in the latest
+    prompt, and shares almost no content words with it."""
+    p = str(prompt or '').lower(); t = str(text or '').lower()
+    if re.search(r'\b(tell me in (?:that|this) order|remind me|'
+                 r'my full name|what to call me)\b', p):
+        return None
+    if re.search(r'(what|which)( page| site| place)? did you '
+                 r'(just )?(open|show)\b', p):
+        # page by design; naming it is not a stale topic.
+        return None
+    urls = re.findall(r'https?://[^\s)]+', t)
+    hist = ' '.join(history_texts or []).lower()
+    stop = {'what','when','where','which','with','from','that','this',
+            'give','exact','source','date','current','latest','check',
+            'information','research','numbered','parts','please',
+            'only','give','detail','prove','true','false','heard',
+            'figure','period','year','available','zealand','month',
+            'quarter','people','many','much','there','their'}
+    kw = {w for w in re.findall(r'[a-z]{4,}', p) if w not in stop}
+    twords = set(re.findall(r'[a-z]{4,}', t))
+    overlap = len(kw & twords)
+    url_stale = bool(urls) and not any(u in p for u in urls) and \
+        any(u in hist for u in urls)
+    # Topic stale: reply is about the previous topic (population
+    # figure shipped for a petrol-ban question, 21 Dec 2026) —
+    # history-only content words present, latest prompt words
+    # almost entirely absent.
+    hist_kw = {w for w in re.findall(r'[a-z]{5,}', hist)
+               if w not in stop and w not in kw}
+    topic_stale = (len(hist_kw & twords) >= 3 and overlap < 2
+                   and len(t) > 120)
+    _norm = lambda x: ' '.join(str(x or '').lower().split())
+    if len(t) > 80 and _norm(text) in [_norm(h) for h in
+                                       (history_texts or [])]:
+        topic_stale = True  # verbatim repeat of a previous reply
+    # topic (NZD rate -> Auckland rent), and a long admission
+    # tail copied sentence-for-sentence onto a new topic
+    # (All Blacks -> passport fee). Any sentence of 40+ chars
+    # copied from a previous reply is stale, whatever the
+    # topic overlap, unless the user asked for a repeat/quote.
+    if not re.search(r'\b(repeat|quote|verbatim|what did you '
+                     r'say|say (?:that|it) again)\b', p):
+        _hist_norm = [_norm(h) for h in (history_texts or [])]
+        for _sent in re.split(r'(?<=[.!?])\s+|\n+', str(text or '')):
+            _sn = _norm(_sent).strip(' .')
+            if len(_sn) >= 40 and any(_sn in h for h in _hist_norm):
+                topic_stale = True
+                break
+    # Claimed process with no tools this turn is invented
+    # process (repeated All Blacks ask claimed a fresh search
+    if tools_used is not None and not (
+            {'web_search', 'browser_search', 'read_webpage',
+             'browser_text', 'browser_open'} & set(tools_used)):
+        if re.search(r"\b(i (?:searched|read|checked|looked)|"
+                     r"hit (?:a few )?dead ends|ran out of "
+                     r"source calls|sources checked)\b", t):
+            topic_stale = True
+    if not url_stale and not topic_stale:
+        return None
+    if url_stale and kw and overlap >= 2 and not topic_stale:
+        return None
+    return ('That reply answered a previous topic, not the latest '
+            'message. Answer only this latest request now, using '
+            'web_search then read_webpage for current facts, '
+            'citing sources you read this turn: ' + str(prompt)[:600])
