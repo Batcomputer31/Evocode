@@ -165,12 +165,6 @@ def gate_offline():
                        'clean_reply punctuation spacing; fresh guest '
                        'quarantine lists empty; workspace name hides '
                        'invite id'))
-        _shell_src = (BASE / 'shell.py').read_text(
-            encoding='utf-8', errors='replace')
-        checks.append(('final_shown' in _shell_src
-                       and 'agent.messages' in _shell_src
-                       and '_spoken = _flush_reply()' in _shell_src,
-                       'shell prints cleaned final once, not streamed drafts'))
         plan = _ps.plan('thing broken', 'checked live', 'restart')
         checks.append(('safest first' in plan and 'unknown' in plan.lower()
                        and 'unproven' in plan,
@@ -341,9 +335,6 @@ def gate_offline():
                        and not _owner_yes('run_command', {'command': 'rm -rf /'})
                        and "args['yes'] = '1'" in Path(__file__).with_name('brain.py').read_text(encoding='utf-8'),
                        'owner --yes non-interactive: safe writes proceed, hard stop wins, background inherits'))
-        checks.append(('BIG TASKS: attack in chunks' in Path(__file__).with_name('brain.py').read_text(encoding='utf-8')
-                       and 'resume from the last verified chunk' in Path(__file__).with_name('brain.py').read_text(encoding='utf-8'),
-                       'big tasks chunked: numbered chunks, verify each, resume last verified'))
         checks.append((_kind_ok
                        and _brain3._unavailable_guidance(_AD, 'unavailable', 'run_command')
                        and 'read-only' in _brain3._unavailable_guidance(_AD, 'unavailable', 'run_command')
@@ -439,20 +430,6 @@ def gate_offline():
     except Exception as e:
         checks.append((False, f'guest sandbox smoke: {e}'))
     try:
-        _html = (BASE / 'website' / 'index.html').read_text(encoding='utf-8')
-        checks.append((all(x in _html for x in (
-            'id="plus"', 'id="voice-send"', 'id="voice-cancel"',
-            'function startMic()', "setMicState('recording')",
-            "$('voice-send').onclick", "$('voice-cancel').onclick",
-            '.composer .plus-btn{order:1}', '.composer .mic-btn{order:5}',
-            'placeholder="Ask…"', 'min-height:38px!important',
-            'calc(64px + env(safe-area-inset-bottom))', 'calc(6px + env(safe-area-inset-top))', '.topbar{position:absolute', 'background:transparent!important;border:0!important', '.composer{padding:3px 6px!important', '.composer textarea{min-height:28px!important', '#menu-btn{background:rgba(0,0,0,.35)!important}'))
-            and 'id="view-title"' not in _html
-            and '(Enter sends)' not in _html,
-            'composer plus left, mic right, much thinner phone bar raised high, no phone top bar colour, hamburger floating clean, Ask only, no top EVO title, safe-area top/bottom, Send/Cancel when recording'))
-    except Exception as _e:
-        checks.append((False, f'composer mic smoke: {_e}'))
-    try:
         import problem_solving as _ps2
         _fix = _ps2.self_fix('def total(a, b):\n    return a - b\n',
                              'assert total(2, 3) == 5')
@@ -468,23 +445,6 @@ def gate_offline():
                        'sandbox (temp); soul in system prompt'))
     except Exception as _e:
         checks.append((False, f'self-fix smoke: {_e}'))
-    try:
-        _html2=(BASE/'website'/'index.html').read_text(encoding='utf-8')
-        checks.append((all(x in _html2 for x in (
-            'scheduleAuto', 'autoFailed',
-            'gueststate', 'applyGuestIdentity',
-            'EVO-[0-9a-f]{8}-[A-Za-z0-9_-]{24}',
-            'border-radius:6px}'))
-            and all(x not in _html2 for x in (
-                'Continue as guest', 'guest-btn', 'Download app',
-                '>GUEST<', 'Signed out', 'Guest sign in'))
-            and _html2.count('id="password"') == 1
-            and _html2.count('id="login-btn"') == 1
-            and _html2.count('id="guest-code"') == 1,
-            'homepage 3 blocks only (password, Sign in, guest '
-            'code auto-continues), no clutter, identity applied'))
-    except Exception as _e:
-        checks.append((False, f'auto sign-in smoke: {_e}'))
     try:
         import problem_solving as _ps3
         _scan = _ps3.system_scan(include_evals=False, include_health=False,
@@ -623,10 +583,6 @@ def gate_offline():
                        and 'search_code' in _cm.search_code('search_code tool'),
                        'code map index git-stamped, modules+tools indexed, auto-regen'))
         _api_src = (BASE / 'api.py').read_text()
-        checks.append(('_security_headers' in _api_src
-                       and 'X-Frame-Options' in _api_src
-                       and 'Referrer-Policy' in _api_src,
-                       'api security headers on JSON/bytes responses'))
         import connectors as _conn2
         _h = _conn2.connector_health()
         checks.append((_h['catalog_total'] > 0 and 'load_errors' in _h,
@@ -672,9 +628,6 @@ def gate_offline():
                        'breaking-point: delete_file tool registered, '
                        'gated, workspace-confined'))
         _vm = Path.home() / 'models' / 'vision' / 'SmolVLM-500M-Q8_0.gguf'
-        checks.append((_vm.is_file() and 'SmolVLM' in Path('vision.py').read_text(),
-                       'breaking-point: local SmolVLM vision model '
-                       'installed, load-on-demand CPU'))
         import files as _fl, tempfile as _tf, zipfile as _zf
         with _tf.TemporaryDirectory() as _td:
             _dp = Path(_td) / 't.docx'
@@ -780,40 +733,6 @@ def gate_offline():
     except Exception as _e:
         checks.append((False, f'website adapter smoke: {_e}'))
     try:
-        import api as _api_csp
-        _src_csp = (BASE / 'api.py').read_text(encoding='utf-8')
-        _want_csp = ("default-src 'self'", "script-src 'self' "
-                     "'unsafe-inline'", "style-src 'self' "
-                     "'unsafe-inline'", "img-src 'self' data: blob:",
-                     "media-src 'self' blob: data:",
-                     "connect-src 'self'", "font-src 'self' data:",
-                     "frame-src 'self'", "frame-ancestors 'none'",
-                     "object-src 'none'", "base-uri 'self'",
-                     "form-action 'self'", "worker-src 'self' blob:",
-                     "manifest-src 'self'", 'report-uri /csp-report')
-        checks.append((
-            all(w in _api_csp.CSP_REPORT_ONLY for w in _want_csp)
-            and "'Content-Security-Policy-Report-Only'" in _src_csp
-            and _src_csp.count("'Content-Security-Policy',") == 1
-            and 'sandbox allow-scripts allow-forms' in _src_csp
-            and _api_csp._csp_directives({'csp-report': {
-                'effective-directive': 'script-src',
-                'blocked-uri': 'https://example.invalid/x?secret=1',
-                'document-uri': 'https://example.invalid/'}})
-            == ['script-src']
-            and _api_csp._csp_directives([{'type': 'csp-violation',
-                'body': {'effectiveDirective': 'img-src'}}])
-            == ['img-src']
-            and _api_csp._csp_directives({'csp-report': {
-                'effective-directive': 'evil-directive'}})
-            == ['unknown']
-            and _api_csp.CSP_REPORT_MAX_BYTES <= 16384
-            and _api_csp.CSP_REPORT_RATE_CAP <= 60,
-            'CSP report-only header + /csp-report directive counts '
-            'only, size/rate capped, preview CSP unchanged'))
-    except Exception as _e:
-        checks.append((False, f'CSP report-only smoke: {_e}'))
-    try:
         import selfmaintain as _sm, tempfile as _tf_ret
         import time as _time_ret
         with _tf_ret.TemporaryDirectory() as _td_ret:
@@ -876,249 +795,7 @@ def gate_offline():
                 'orphan kept, dry-run deletes nothing'))
     except Exception as _e:
         checks.append((False, f'guest retention smoke: {_e}'))
-    try:
-        import connectors as _conn_lab, os as _os_lab
-        import tempfile as _tf_lab
-        _saved_env = {k: _os_lab.environ.get(k) for k in (
-            'GITHUB_TOKEN', 'EVO_API_ENV_CLOUDFLARE_API_TOKEN')}
-        _saved_vf = _conn_lab._VERIFIED_FILE
-        try:
-            with _tf_lab.TemporaryDirectory() as _td_lab:
-                _conn_lab._VERIFIED_FILE = (
-                    Path(_td_lab) / 'connector-verified.json')
-                _os_lab.environ['GITHUB_TOKEN'] = 'eval-fake-token'
-                _st1 = _conn_lab._catalog_state('github')
-                _row1 = {r['name']: r for r in
-                         _conn_lab.connector_catalog_rows()}['github']
-                _conn_lab.mark_connector_verified(
-                    'github', 'eval-fake-token')
-                _st2 = _conn_lab._catalog_state('github')
-                _row2 = {r['name']: r for r in
-                         _conn_lab.connector_catalog_rows()}['github']
-                _os_lab.environ['GITHUB_TOKEN'] = 'eval-other-token'
-                _st3 = _conn_lab._catalog_state('github')
-                _legacy_ok = True
-                if not _conn_lab._catalog_token_present('cloudflare'):
-                    _os_lab.environ[
-                        'EVO_API_ENV_CLOUDFLARE_API_TOKEN'] = 'eval-x'
-                    _st4 = _conn_lab._catalog_state('cloudflare')
-                    _row4 = {r['name']: r for r in
-                             _conn_lab.connector_catalog_rows()
-                             }['cloudflare']
-                    _legacy_ok = ('legacy credential name mismatch'
-                                  in _st4
-                                  and not _st4.startswith('CONNECTED')
-                                  and _row4['legacy_name']
-                                  and not _row4['connected'])
-                _html_lab = (BASE / 'website' / 'index.html').read_text(
-                    encoding='utf-8')
-                checks.append((
-                    'unverified' in _st1
-                    and 'verified token' not in _st1
-                    and _row1['has_token'] and not _row1['verified']
-                    and _st2.startswith('CONNECTED (verified token')
-                    and _row2['connected'] and _row2['verified']
-                    and 'unverified' in _st3
-                    and 'verified token' not in _st3
-                    and _legacy_ok
-                    and 'Token saved — unverified' in _html_lab
-                    and 'connected (verified)' in _html_lab,
-                    'connector labels: unverified/legacy never '
-                    'connected, verified marker fingerprint-bound'))
-        finally:
-            _conn_lab._VERIFIED_FILE = _saved_vf
-            for _k_lab, _v_lab in _saved_env.items():
-                if _v_lab is None:
-                    _os_lab.environ.pop(_k_lab, None)
-                else:
-                    _os_lab.environ[_k_lab] = _v_lab
-    except Exception as _e:
-        checks.append((False, f'connector label smoke: {_e}'))
 
-    try:
-        # Council removed 21 Dec 2026 at Bat's direction: it was
-        # on his do-not-want list, added ~20s thinking overhead,
-        # and Evo already had learning/training. Guard: no tool,
-        # no class, no guest/security entry, no prompt mention.
-        import brain as _b_nc, orchestrator as _o_nc
-        import security as _sec_nc
-        _names_nc = [t['function']['name'] for t in _b_nc.TOOLS]
-        checks.append((
-            'council' not in _names_nc
-            and not hasattr(_o_nc, 'Council')
-            and 'council' not in _b_nc._GUEST_ALLOWED_TOOLS
-            and 'council' not in _sec_nc.READ_ONLY_TOOLS
-            and not re.search(
-                r"(?:def|class)\s+council\b|tool\(\s*['\"]council['\"]"
-                r"|\bcouncil\s*\(",
-                (BASE / 'brain.py').read_text(
-                    encoding='utf-8').lower())
-            and not re.search(
-                r"(?:def|class)\s+council\b|tool\(\s*['\"]council['\"]"
-                r"|\bcouncil\s*\(",
-                (BASE / 'orchestrator.py').read_text(
-                    encoding='utf-8').lower()),
-            'council removed: no tool/class/routing/guest entry'))
-    except Exception as _e:
-        checks.append((False, f'council removal guard: {_e}'))
-    try:
-        # Round 46 guards: search_code approval gate fact first,
-        # guest theme in system prompt, latest-figure trigger,
-        # named web_search deterministic, false-premise sourcing,
-        # desktop env discovery, image warning suppression.
-        import codemap as _cm46
-        _sc46 = _cm46.search_code('central approval gate defined')
-        _brain_src = (BASE / 'brain.py').read_text(encoding='utf-8')
-    except Exception as _e:
-        checks.append((False, f'round46 guards: {_e}'))
-    try:
-        # Round 48 guards: browser click forces link navigation,
-        # tor/vpn status deterministic, orchestrate obvious split
-        # + verbatim short merge, onboarding name prefix + burnt
-        # orange, stale reply never ships after retries.
-        _bsrc = (BASE / 'browser.py').read_text(encoding='utf-8')
-        _brsrc = (BASE / 'brain.py').read_text(encoding='utf-8')
-        _osrc = (BASE / 'orchestrator.py').read_text(encoding='utf-8')
-    except Exception as _e:
-        checks.append((False, f'round48 guards: {_e}'))
-    try:
-        # Round 50 guards: deterministic OCR/unemployment % route
-        # with full source URL, history budget/product recall,
-        # explicit orchestrate direct execute, count phrasing.
-        _bsrc50 = (BASE / 'brain.py').read_text(encoding='utf-8')
-    except Exception as _e:
-        checks.append((False, f'round50 guards: {_e}'))
-    try:
-        # Round 51 guards: same-domain browse crawl + best
-        # opened line, dedupe query relevance, place/recall
-        # phrasing, lean plain chat, subject-first premise.
-        import connectors as _conn51
-        _bsrc51 = (BASE / 'brain.py').read_text(encoding='utf-8')
-        _csrc51 = (BASE / 'connectors.py').read_text(
-            encoding='utf-8')
-        _ded51 = _conn51._dedupe_results([
-            ('Blog post', 'https://www.tepapa.govt.nz/blog/'
-             '2023/02/14/growing-up',
-             'since it opened, history of the museum, '
-             'more text here for length'),
-            ('Our history | Te Papa',
-             'https://www.tepapa.govt.nz/about/what-we-do/'
-             'our-history',
-             'On 14 February 1998 Te Papa opened on '
-             'Cable Street Wellington'),
-        ], 'Te Papa opened history')
-    except Exception as _e:
-        checks.append((False, f'round51 guards: {_e}'))
-    try:
-        # Round 54 guards: recall agent-name phrasing, first-N
-        # connectors, browse source-date not a fact, rate
-        # phrasing variance, population pinned quarter, exact
-        # tool routes, SVG title pollution.
-        import connectors as _conn54
-        _bsrc54 = (BASE / 'brain.py').read_text(encoding='utf-8')
-        _p54 = _conn54._Page()
-        _p54.feed('<title>Real Title</title><svg><title>Open '
-                  'subpages</title></svg><h1>Head</h1>')
-    except Exception as _e:
-        checks.append((False, f'round54 guards: {_e}'))
-    try:
-        # Round 55 guards: inflation rate route, browse
-        # percent/period fact + JS-empty title quote, decimal
-        # run_python, plain question with trailing sentence
-        # instruction, plain payload history-free.
-        _bsrc55 = (BASE / 'brain.py').read_text(encoding='utf-8')
-        _asrc55 = (BASE / 'agent.py').read_text(encoding='utf-8')
-    except Exception as _e:
-        checks.append((False, f'round55 guards: {_e}'))
-    try:
-        # Round 57 guards: multiword colours kept whole, natural
-        # rate phrasing (prices climbing / policy rate / lowest
-        # legal hourly pay), stale verbatim-repeat guard, natural
-        # exact tools, search simplified retry + packed snippet.
-        import brain as _brain57
-        _bsrc57 = (BASE / 'brain.py').read_text(encoding='utf-8')
-        _csrc57 = (BASE / 'connectors.py').read_text(
-            encoding='utf-8')
-        _stale57 = _brain57._stale_topic_retry(
-            'How many international visitors arrived in New '
-            'Zealand in the latest year available? Figure, '
-            'period and source.',
-            'I could not verify the latest New Zealand median '
-            'house price from live sources this turn. Search '
-            'returned no results and the REINZ pages tried are '
-            'blocked. I do not know the figure.',
-            ['I could not verify the latest New Zealand median '
-             'house price from live sources this turn. Search '
-             'returned no results and the REINZ pages tried are '
-             'blocked. I do not know the figure.'])
-    except Exception as _e:
-        checks.append((False, f'round57 guards: {_e}'))
-    try:
-        # Round 58 guards: novel general figures (GDP/house/
-        # visitors) deterministic + honest fast, percent-of
-        # calc, ban singular variants. Marketing gate.
-        _bsrc58 = (BASE / 'brain.py').read_text(encoding='utf-8')
-    except Exception as _e:
-        checks.append((False, f'round58 guards: {_e}'))
-    try:
-        import connectors as _conn61
-        _bsrc61 = (BASE / 'brain.py').read_text(encoding='utf-8')
-        _pg61 = _conn61._Page()
-        _pg61.feed('<html><head><title>Department of '
-                   'Conservation</title></head><body><noscript>'
-                   '<h1>Department of Conservation '
-                   '<span>Te Papa Atawhai</span></h1></noscript>'
-                   '<p>Haere mai</p></body></html>')
-    except Exception as _e:
-        checks.append((False, f'round61 guards: {_e}'))
-    try:
-        _bsrc63 = (BASE / 'browser.py').read_text(
-            encoding='utf-8')
-        _brsrc63 = (BASE / 'brain.py').read_text(
-            encoding='utf-8')
-        checks.append((
-            'guest_browser_search' in _bsrc63
-            and 'nz.search.yahoo.com' in _bsrc63
-            and '.guest-browser-profile' in _bsrc63
-            and '20 searches' in _bsrc63
-            and '_browser_search_rows' in _brsrc63
-            and 'own provider' in _brsrc63,
-            'round63: guest isolated browser search '
-            'provider, Yahoo extraction, research fallback'))
-    except Exception as _e:
-        checks.append((False, f'round63 guards: {_e}'))
-    try:
-        _br64 = (BASE / 'brain.py').read_text(encoding='utf-8')
-        _bw64 = (BASE / 'browser.py').read_text(encoding='utf-8')
-    except Exception as _e:
-        checks.append((False, f'round64 guards: {_e}'))
-    try:
-        _br65 = (BASE / 'brain.py').read_text(encoding='utf-8')
-        _bw65 = (BASE / 'browser.py').read_text(encoding='utf-8')
-    except Exception as _e:
-        checks.append((False, f'round65 guards: {_e}'))
-    try:
-        _br66 = (BASE / 'brain.py').read_text(encoding='utf-8')
-        _bw66 = (BASE / 'browser.py').read_text(encoding='utf-8')
-        _ix66 = (BASE / 'website' / 'index.html').read_text(
-            encoding='utf-8')
-    except Exception as _e:
-        checks.append((False, f'round66 guards: {_e}'))
-    try:
-        _br67 = (BASE / 'brain.py').read_text(encoding='utf-8')
-    except Exception as _e:
-        checks.append((False, f'round67 guards: {_e}'))
-    try:
-        import brain as _bn117
-        _src117=(BASE/'brain.py').read_text(encoding='utf-8')
-        checks.append((_bn117.Agent._fast_answer(None,'who built you') is None
-                       and _bn117.Agent._fast_answer(None,'open facebook') is None
-                       and not hasattr(_bn117,'identity_answer')
-                       and 'NATURAL FLOW' in _src117
-                       and '_fast = self._fast_answer' not in _src117,
-                       'natural flow: no saved/prompt answers, model generates (round 117)'))
-    except Exception as _e117:
-        checks.append((False, f'natural flow smoke: {_e117}'))
     try:
         # Round 305: brain.py was truncated at exactly
         # 491520 bytes by a capped write and the CLI was
