@@ -207,7 +207,7 @@ def seed_training_rounds(memory_path, path=None):
                 r'(?m)^- (?:(\d{4}-\d{2}-\d{2})'
                 r'(?:T[0-9:+]+)?: )?'
                 r'(?:\d{4}-\d{2}-\d{2}: )?Training round '
-                r'(\d+)(?: \([^)]*\))?: (.+)$', text):
+                r'(\d+)(?: [a-z]+)?(?: \([^)]*\))?: (.+)$', text):
             rnd = int(m.group(2))
             if rnd in have:
                 continue
@@ -240,8 +240,14 @@ def prompt_block(query='', limit=5):
     parts = []
     items = relevant_lessons(query, limit)
     if items:
+        def _whole(text, cap=320):
+            text = str(text or '')
+            if len(text) <= cap:
+                return text
+            cut = text.rfind('. ', 0, cap)
+            return text[:cut + 1] if cut > 80 else text[:cap].rstrip() + '...'
         parts.append('\nLessons from past work (apply them):\n' + '\n'.join(
-            f"- [{i['outcome']}] {i['lesson'][:200]}" for i in items))
+            f"- [{i['outcome']}] {_whole(i['lesson'])}" for i in items))
     found = find_routines(query, 3) if query else []
     if found:
         parts.append(
