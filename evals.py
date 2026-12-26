@@ -1665,6 +1665,59 @@ def gate_offline():
             'plain-chat guard'))
     except Exception as e:
         checks.append((False, f'calc-368 smoke: {e}'))
+
+    try:
+        # Round 375: date offset, pay-period conversion
+        # and shift duration computed nothing; model
+        # guessed right, no exact draft.
+        import factlines as _f375
+        _q375 = ('1) What date is 28 days after '
+                 '26 December 2026? 2) If a payment '
+                 'is $551.38 a week, how much is that '
+                 'per fortnight? 3) A shift runs '
+                 'from 9:15am to 5:45pm, how many '
+                 'hours is that? 4) Check online '
+                 'whether petrol post-hole borers '
+                 'are banned in New Zealand, then '
+                 'write all four answers in order '
+                 'to ~/summary375.txt and read it '
+                 'back.')
+        _calc375 = _f375.generic_calc_lines(_q375)
+        _f375._SHIP_SEARCH_CACHE.clear()
+        _ship375 = ' '.join(_f375.compound_ship_lines(
+            _q375.lower(),
+            _search=lambda q: 'post-hole borers for sale',
+            _computed=_calc375))
+        _held375 = _f375.generic_calc_lines(
+            '1) What date is 14 days before '
+            '9 January 2027? 2) $1,102.76 per '
+            'fortnight is how much a week? '
+            '3) A shift runs from 10:30pm to '
+            '6:15am, how many hours is that?')
+        _guard375 = _f375.generic_calc_lines(
+            'meeting on 17 March 2027 at 9:15am, '
+            '$660 a week is tight')
+        checks.append((
+            len(_calc375) == 3
+            and '= 23 January 2027.' in _calc375[0]
+            and '= $1,102.76.' in _calc375[1]
+            and '= 8.5 hours.' in _calc375[2]
+            and 'content exactly:\n'
+                '1) 23 January 2027\n'
+                '2) $1,102.76\n3) 8.5 hours\n'
+                '4) No evidence found, '
+                'not verified' in _ship375
+            and len(_held375) == 3
+            and '= 26 December 2026.' in _held375[0]
+            and '= $551.38.' in _held375[1]
+            and '= 7.75 hours.' in _held375[2]
+            and _guard375 == [],
+            'calc-375 date offset, pay-period '
+            'conversion + shift duration compute '
+            'in ask order, exact draft fires, '
+            'plain-chat guard'))
+    except Exception as e:
+        checks.append((False, f'calc-375 smoke: {e}'))
     try:
         import brain as _b319
         _ctx319 = {'role': 'user', 'content':

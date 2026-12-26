@@ -5860,6 +5860,116 @@ def generic_calc_lines(text):
                 'use exactly, do not recompute): '
                 f'{_d368.strftime(_fmt368)} = '
                 f"{_d368.strftime('%A')}."))
+    # Round 375: '28 days after 26 December 2026',
+    # '$551.38 a week, how much per fortnight' and
+    # 'shift 9:15am to 5:45pm, how many hours' computed
+    # nothing in code, so no exact draft fired; the
+    # model happened to guess all three right in 30s,
+    # which is luck, not proof (round 368 guessed the
+    # weekday wrong). Fully-stated date offsets, pay
+    # period conversions and clock durations are code
+    # work: compute here in ask order ending
+    # '= value.' An explicit offset/conversion/duration
+    # ask is required, so plain chat mentioning a date,
+    # a weekly amount or a meeting time never computes.
+    for _s375, _e375, _d375 in _dates368:
+        _pre375 = text[max(0, _s375 - 45):_s375]
+        _off375 = re.search(
+            r'(\d+)\s+(day|week)s?\s+(after|before)'
+            r'\s*$', _pre375, flags=re.I)
+        _sign375 = 1
+        if _off375:
+            _n375 = int(_off375.group(1))
+            if _off375.group(2).lower() == 'week':
+                _n375 *= 7
+            if _off375.group(3).lower() == 'before':
+                _sign375 = -1
+            _pos375 = _s375 - len(_pre375) + _off375.start()
+        else:
+            _post375 = re.match(
+                r'\s*(\+|-|plus|minus)\s*(\d+)\s+'
+                r'(day|week)s?\b',
+                text[_e375:_e375 + 30], flags=re.I)
+            if not _post375:
+                continue
+            _n375 = int(_post375.group(2))
+            if _post375.group(3).lower() == 'week':
+                _n375 *= 7
+            if _post375.group(1).lower() in ('-', 'minus'):
+                _sign375 = -1
+            _pos375 = _s375
+        if _n375 > 36500:
+            continue
+        _res375 = _d375 + datetime.timedelta(
+            days=_sign375 * _n375)
+        _pos_out.append((_pos375,
+            'Date check (computed live in code, '
+            'use exactly, do not recompute): '
+            f'{_n375} days '
+            f'{"after" if _sign375 > 0 else "before"} '
+            f'{_d375.strftime(_fmt368)} = '
+            f'{_res375.strftime(_fmt368)}.'))
+    _per375 = {'day': 365, 'week': 52, 'fortnight': 26,
+               'month': 12, 'year': 1}
+    for m in re.finditer(
+            r'\$([\d,]+(?:\.\d+)?)\s+(?:a|per|each)\s+'
+            r'(day|week|fortnight|month|year)\b'
+            r'[^?.]{0,50}?\b(?:per|a|each)\s+'
+            r'(day|week|fortnight|month|year)\b',
+            text, flags=re.I):
+        _src375 = m.group(2).lower()
+        _dst375 = m.group(3).lower()
+        if _src375 == _dst375:
+            continue
+        _amt375 = float(m.group(1).replace(',', ''))
+        _tot375 = (_amt375 * _per375[_src375]
+                   / _per375[_dst375])
+        _shown375 = (f'${_tot375:,.0f}'
+                     if _tot375 == int(_tot375)
+                     else f'${_tot375:,.2f}')
+        _pos_out.append((m.start(),
+            'Calculator (computed live in code, use '
+            'exactly, do not recompute): '
+            f'${m.group(1)} a {_src375} per '
+            f'{_dst375} = {_shown375}.'))
+    for m in re.finditer(
+            r'\b(?:from|between)\s+'
+            r'(\d{1,2}):(\d{2})\s*(am|pm)?\s+'
+            r'(?:to|and|until|-)\s+'
+            r'(\d{1,2}):(\d{2})\s*(am|pm)?\b',
+            text, flags=re.I):
+        _mins375 = []
+        _ok375 = True
+        for _h375, _mi375, _ap375 in (
+                (m.group(1), m.group(2), m.group(3)),
+                (m.group(4), m.group(5), m.group(6))):
+            _h375, _mi375 = int(_h375), int(_mi375)
+            if _mi375 > 59 or _h375 > 24:
+                _ok375 = False
+                break
+            if _ap375:
+                if not 1 <= _h375 <= 12:
+                    _ok375 = False
+                    break
+                _h375 %= 12
+                if _ap375.lower() == 'pm':
+                    _h375 += 12
+            _mins375.append(_h375 * 60 + _mi375)
+        if not _ok375:
+            continue
+        _diff375 = _mins375[1] - _mins375[0]
+        if _diff375 <= 0:
+            _diff375 += 24 * 60
+        _tail375 = text[m.end():m.end() + 60].lower()
+        if 'minute' in _tail375.split('?')[0]:
+            _val375 = f'{_diff375} minutes'
+        else:
+            _hrs375 = _diff375 / 60
+            _val375 = (f'{_shown347(_hrs375)} hours')
+        _pos_out.append((m.start(),
+            'Calculator (computed live in code, use '
+            'exactly, do not recompute): '
+            f'{m.group(0)} = {_val375}.'))
     return [ln for _pos, ln in sorted(_pos_out)]
 
 
