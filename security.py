@@ -42,7 +42,7 @@ ACTION_SAFE = {
     'agent_board': {'read'}, 'market_check': None,
     'vision_describe': None, 'audio_transcribe': None,
     'spawn_agent': None, 'http_request': 'get',
-    'problem_solve': {'plan', 'check_reply', 'system_scan'},
+    'problem_solve': {'check_reply', 'system_scan'},
     'routine': {'find', 'list'}, 'task_agent': {'status'},
     'website': {'status', 'inspect', 'preview', 'verify'},
     'browser_watch': {'list'}, 'tor_mode': {'status'},

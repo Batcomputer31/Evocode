@@ -6,14 +6,14 @@ hosted endpoint) — same tools, memory, connectors, and personality.
 Your code, your machine, no outside services unless you plug them in.
 
 Plain-named files: `shell.py` + `commands.py` (terminal), `brain.py` (agent, tools,
-context), `factlines.py``memory.py` (memory + encrypted vault), `system.py`,
+context), `memory.py` (memory + encrypted vault), `system.py`,
 `files.py`, `task_manager.py` (tasks/sessions), `plans.py` (schedules/goals/skills/daemon), `security.py`
 (approvals, hard stops, guards), `browser.py` (EVO's own browser),
 `voice.py` (ears, voice, picker), `connectors.py` (catalog, web,
 email), `markets.py` (watchlist, price patterns, alerts), `agent.py` (spawned agents + handoff), `orchestrator.py`
 (parallel agents, caretaker), `frontend.py` (banner/startup),
-`learn.py` (lessons), `problem_solving.py` (plan-first, reply discipline),
-`evals.py` (offline unit smokes),  (live real-job tests), `vision.py` (image
+`learn.py` (lessons), `problem_solving.py` (self-fix, system scan, reply redaction),
+`evals.py` (offline unit smokes), `real_tests.py` (live real-job tests), `vision.py` (image
 describe), `api.py` (phone web chat), `plugins.py` (drop-in tools),
 `cache.py` (tool cache), `bluetooth.py`, `wifi.py`, `vpn.py`, and
 `website/index.html` (evonation.net, single file, no external assets).

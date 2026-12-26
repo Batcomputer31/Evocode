@@ -152,7 +152,7 @@ TOOLS = [
     tool('learn_record', 'Record a lesson from a task, success or failure, so EVO applies it next time. Approval required.', {'task': 'What the task was', 'outcome': 'success or failure', 'lesson': 'The lesson to apply next time'}, ['task', 'outcome', 'lesson']),
     tool('learn_lessons', 'Recall lessons from past work, optionally filtered by a word. Read-only.', {'query': 'Optional filter word'}, []),
     tool('routine', 'Saved routines: check first before improvising. action=find|list (read-only) or record (needs task, steps comma-separated tool names, proof, outcome success/failure). Trusted after 3 proven successes; shared by all agents.', {'action':'find, list or record','query':'Task words for find','task':'Task for record','steps':'Comma-separated steps for record','proof':'Proof it worked','outcome':'success or failure'}, ['action']),
-    tool('problem_solve', 'Structured problem solving and self-fix. FIRST action=plan (problem, known, tried) when stuck, planning, or asked how to approach; check_reply (text) read-only; action=self_fix (code + check) spots a fault in a Python snippet, tries targeted repairs in the sandbox on temp data only, and returns fault, fix and passing proof or exact blocker; action=system_scan checks the WHOLE system whenever (modules, registry, doctor, health, memory, composer, guest, evals, git, caretaker), reports faults and smallest safe fixes, applies nothing, fixes stay approval-gated; action=record ONLY after work finished with outcome+proof+lesson, never instead of planning, never to record a plan. Call plan before improvising.', {'action':'plan, check_reply, self_fix, system_scan or record','problem':'Problem in one line','known':'Verified facts only','tried':'What was already tried','text':'Reply text for check_reply','code':'Faulty Python snippet for self_fix','check':'Python assert/check that must pass for self_fix','outcome':'success or failure for record','proof':'Proof it worked','lesson':'Lesson to save'}, ['action']),
+    tool('problem_solve', 'Self-fix and system scan. action=self_fix (code + check) spots a fault in a Python snippet, tries targeted repairs in the sandbox on temp data only, returns fault, fix and passing proof or exact blocker; action=system_scan checks the whole system (modules, registry, doctor, health, memory, guest, evals, git, caretaker), reports faults, applies nothing; action=check_reply (text) reports private details/model markup; action=record ONLY after work finished with outcome+proof+lesson.', {'action':'check_reply, self_fix, system_scan or record','text':'Reply text for check_reply','code':'Faulty Python snippet for self_fix','check':'Python assert/check that must pass for self_fix','outcome':'success or failure for record','proof':'Proof it worked','lesson':'Lesson to save'}, ['action']),
     tool('eval_run', 'Run benchmark eval tasks (maths, identity, creator, code, plain words) and save the score. Approval required; uses the model.', {}, []),
     tool('eval_history', 'Show past eval scores. Read-only.', {}, []),
     tool('sign_pdf', 'Place a signature photo on a PDF: signature extracted clean with transparent background, placed at position preset, exact x/y/width points, or above anchor text (e.g. anchor=Signature:), flattened and verified. Inputs inside workspace (uploads in workspace/quarantine); signed copy in workspace/signed/, original untouched. Approval required.', {'pdf': 'PDF path, absolute or workspace-relative', 'signature': 'Signature image path (png/jpg)', 'page': 'Optional page number or last (default last)', 'position': 'Optional: bottom-left (default), bottom-right, top-left, top-right', 'x': 'Optional exact x in PDF points from left', 'y': 'Optional exact y in PDF points from bottom', 'width': 'Optional signature width in points', 'anchor': 'Optional text to sign above, e.g. Signature:', 'date': 'Optional date text (default today)', 'name': 'Optional printed name beside the date'}, ['pdf', 'signature']),
@@ -917,13 +917,6 @@ def verified_facts_block():
 
 
 
-# Strong stale-claim markers scanned across the WHOLE codebase (Bat:
-# stale data can end up anywhere, so the check must look everywhere).
-# Historical records (training rounds, memory archive) and runtime
-# data/ are allowlisted: history is not a current fact. Third-party
-# and generated trees (node_modules, android build) are excluded.
-# Secret-bearing files are never read by the checker, by name.
-
 
 
 
@@ -1295,7 +1288,7 @@ class Agent(MemoryMixin, SpawnMixin):
                 args.get('action') or 'plan').strip().lower() not in (
                 'plan', 'check_reply'):
             return ApprovalDenied(
-                'Guest sandbox: problem_solve plan/check_reply only; '
+                'Guest sandbox: problem_solve check_reply only; '
                 'self_fix, system_scan and record are owner-only. '
                 'Use remember for your own guest memory.')
         if name == 'http_request':
@@ -2832,13 +2825,6 @@ Output: outcome first, proof second, short. No code/file/tool dumps unless asked
             return [], [f'browser search: {type(e).__name__}']
 
 
-    def _fast_answer(self, prompt):
-        """Removed round 117 (Bat): no hardcoded/prompt
-        answers. The model generates every reply; code
-        only runs tools, safety and proof gates. Kept
-        as a stub so old callers fall through to the
-        model instead of hijacking the turn."""
-        return None
 
 
     def _run_turn(self, prompt):
@@ -4141,9 +4127,7 @@ def shed_run(agent, name, args):
         if _action == 'record':
             if not str(args.get('proof') or '').strip() or not str(args.get('outcome') or '').strip():
                 return ('Not recorded: record is only after finished work '
-                        'with outcome and proof. Plan first:\n' +
-                        _ps.plan(args.get('problem', ''), args.get('known', ''),
-                                 args.get('tried', '')))
+                        'with outcome and proof.')
             if not agent.approve(name, dict(args)):
                 return ACTION_DENIED
             return _learn.record_routine(
@@ -4154,10 +4138,7 @@ def shed_run(agent, name, args):
     if name == 'problem_solve':
         agent.check()
         import problem_solving as _ps
-        _action = str(args.get('action') or 'plan').strip().lower()
-        if _action == 'plan':
-            return _ps.plan(args.get('problem', ''), args.get('known', ''),
-                            args.get('tried', ''))
+        _action = str(args.get('action') or 'check_reply').strip().lower()
         if _action == 'check_reply':
             return _ps.check_reply(args.get('text', ''))
         if _action == 'self_fix':
@@ -4169,16 +4150,14 @@ def shed_run(agent, name, args):
         if _action == 'record':
             if not str(args.get('proof') or '').strip() or not str(args.get('outcome') or '').strip():
                 return ('Not recorded: record is only after finished work '
-                        'with outcome and proof. Plan first:\n' +
-                        _ps.plan(args.get('problem', ''), args.get('known', ''),
-                                 args.get('tried', '')))
+                        'with outcome and proof.')
             if not agent.approve(name, dict(args)):
                 return ACTION_DENIED
             return _ps.record_outcome(args.get('problem', ''),
                                       args.get('outcome', ''),
                                       args.get('proof', ''),
                                       args.get('lesson', ''))
-        return 'problem_solve action must be plan, check_reply, self_fix, system_scan or record'
+        return 'problem_solve action must be check_reply, self_fix, system_scan or record'
     if name == 'eval_run':
         agent.check()
         import evals as _evals
