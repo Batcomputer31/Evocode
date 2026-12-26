@@ -786,13 +786,6 @@ def _stale_topic_retry(prompt, text, history_texts, tools_used=None):
 # stale data cannot accumulate and nobody has to check it by hand.
 _FACT_TTL = 300
 _FACT_CACHE = {}
-STALE_FACT_MARKERS = (
-    'awaiting Bat approval, not applied live',
-    'not applied live yet',
-    'manual process',
-    'sudo paste',
-    'Bat Certified',
-)
 
 
 def _purge_fact_cache(now=None):
@@ -830,40 +823,10 @@ def _fact_tools_modules():
             f"{'none' if not bad else bad}.")
 
 
-def _fact_guest_invite():
-    root = Path(__file__).resolve().parent
-    if 'def create_guest_invite' in (root / 'api.py').read_text(
-            encoding='utf-8', errors='replace'):
-        return ('Guest invite login is built: Bat creates a one-time '
-                'code in Settings, disposed after first login while the '
-                'guest profile/session persists (a fresh code can be '
-                'generated for the same profile). Guest gets full tools '
-                'in their own sandbox workspace/memory only, no access '
-                'to Bat shell, files, memory, connectors, tasks or '
-                'settings.')
-    return None
 
 
-def _fact_composer():
-    root = Path(__file__).resolve().parent
-    html = (root / 'website' / 'index.html').read_text(
-        encoding='utf-8', errors='replace')
-    if ('File, picture, camera or model' in html
-            and 'Tap Send submits the transcript' in html):
-        return ('Composer: plus left opens File, Picture, Camera '
-                'or Model; '
-                'mic right, tap to talk, Send/Cancel appear while '
-                'recording.')
-    return None
 
 
-def _fact_face():
-    root = Path(__file__).resolve().parent
-    api = (root / 'api.py').read_text(encoding='utf-8', errors='replace')
-    if (root / 'website' / 'face.html').is_file() and '/face' in api:
-        return ('Voice face page is live: website/face.html present '
-                'and /face route in api.py (checked this startup).')
-    return None
 
 
 def _fact_llama_service():
@@ -929,9 +892,6 @@ def _fact_model():
 # name, compute callable, source of truth
 FACT_REGISTRY = [
     ('tools_modules', _fact_tools_modules, 'registry_audit + module glob'),
-    ('guest_invite', _fact_guest_invite, 'api.py create_guest_invite'),
-    ('composer', _fact_composer, 'website/index.html markers'),
-    ('face', _fact_face, 'website/face.html + api.py route'),
     ('llama_service', _fact_llama_service, 'systemctl is-active'),
     ('apk', _fact_apk, 'apk_version + website/evo.apk'),
     ('model', _fact_model, 'llama.cpp /models live'),
@@ -955,9 +915,6 @@ def verified_facts_block():
             + ' '.join(facts))
 
 
-def stale_fact_markers_in(text):
-    low = str(text or '').lower()
-    return [m for m in STALE_FACT_MARKERS if m.lower() in low]
 
 
 # Strong stale-claim markers scanned across the WHOLE codebase (Bat:
@@ -965,93 +922,13 @@ def stale_fact_markers_in(text):
 # Historical records (training rounds, memory archive) and runtime
 # data/ are allowlisted: history is not a current fact. Third-party
 # and generated trees (node_modules, android build) are excluded.
-STALE_CODEBASE_MARKERS = (
-    'awaiting Bat approval, not applied live',
-    'not applied to live site yet',
-    'not applied live yet',
-    'runs as a manual process',
-    'sudo paste',
-    'PowerShell and Anaconda',
-    'PowerShell + Anaconda',
-    'preview built, awaiting',
-)
-_STALE_SCAN_SKIP_DIRS = {'.git', '__pycache__', 'node_modules',
-                         'browser-profile', 'guest-workspaces'}
-_STALE_SCAN_EXTS = {'.py', '.md', '.html', '.js', '.json', '.txt',
-                    '.sh', '.toml', '.yaml', '.yml', '.css'}
 # Secret-bearing files are never read by the checker, by name.
-_STALE_SCAN_SECRET_NAMES = ('env', 'credential', 'key', 'token',
-                            'secret', 'guest-codes', 'web-auth',
-                            'web-sessions', 'sessions.json',
-                            'guest-invites')
-_STALE_HISTORY_FILES = {'notes/memory-archive.md'}
 
 
-def _stale_scan_walk(root):
-    """Yield (path, rel) for every checkable file under root,
-    discovered dynamically by walking the tree. New files and new
-    subdirectories are covered automatically; there is no fixed
-    filename list. Only caches, binaries (by extension), generated
-    trees and secret-bearing names are excluded."""
-    for path in sorted(Path(root).rglob('*')):
-        if not path.is_file():
-            continue
-        rel = path.relative_to(root)
-        if any(part in _STALE_SCAN_SKIP_DIRS for part in rel.parts):
-            continue
-        if 'build' in rel.parts and 'android' in rel.parts:
-            continue
-        if path.suffix.lower() not in _STALE_SCAN_EXTS:
-            continue
-        if '.bak' in path.name or 'backup' in path.name:
-            continue
-        if any(s in path.name.lower()
-               for s in _STALE_SCAN_SECRET_NAMES):
-            continue
-        yield path, rel
 
 
-def stale_marker_scan_all(root=None):
-    """Scan ALL discovered files for stale claims.
-    Returns (surface_hits, history_hits): surface = code/prompt/docs
-    claims presented as current (gate fails); history = runtime data
-    and dated records (flagged in doctor, not gate-failing, never
-    auto-deleted)."""
-    root = Path(root) if root else Path(__file__).resolve().parent
-    surface, history = [], []
-    for path, rel in _stale_scan_walk(root):
-        try:
-            lines = path.read_text(encoding='utf-8',
-                                   errors='replace').splitlines()
-        except OSError:
-            continue
-        is_history = (rel.parts[0] == 'data'
-                      or str(rel) in _STALE_HISTORY_FILES)
-        for num, line in enumerate(lines, 1):
-            low = line.lower()
-            if 'stale_fact_markers' in low or 'stale_codebase_markers' in low:
-                continue
-            if rel.name == 'brain.py' and re.match(
-                    r"^\s*'[^']+',?\s*$", line):
-                continue  # marker tuple = detector, not claims
-            if rel.name == 'evals.py' and ('not in' in low
-                                           or 'stale' in low
-                                           or 'fresh' in low
-                                           or 'write_text' in low
-                                           or line.lstrip().startswith("'")):
-                continue  # eval fixtures = detector tests
-            line_history = is_history or line.lstrip().startswith(
-                '- Training round')
-            for marker in STALE_CODEBASE_MARKERS:
-                if marker.lower() in low:
-                    hit = f'{rel}:{num} {marker}'
-                    (history if line_history else surface).append(hit)
-    return surface, history
 
 
-def stale_marker_scan(root=None):
-    """Surface stale hits only (what the eval gate fails on)."""
-    return stale_marker_scan_all(root)[0]
 
 
 

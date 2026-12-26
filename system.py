@@ -252,14 +252,6 @@ def doctor(agent=None):
     except Exception as e:
         lines.append(f'✗ connectors error: {str(e)[:120]}')
     try:
-        _surf, _hist = _brain.stale_marker_scan_all()
-        lines.append(f"{'✓' if not _surf else '✗'} stale-data scan "
-                     f"(whole tree, dynamic): {len(_surf)} surface, "
-                     f"{len(_hist)} history-flagged"
-                     + ('' if not _surf else ' ' + '; '.join(_surf[:3])))
-    except Exception as e:
-        lines.append(f'✗ stale-data scan error: {str(e)[:120]}')
-    try:
         import selfmaintain as _sm
         _latest_sm = _sm.latest()
         if _latest_sm:

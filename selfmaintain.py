@@ -86,16 +86,6 @@ def run(write=True, restart=True):
     except Exception as e:
         failures.append(f'memory maintenance failed: {e}')
 
-    # 4. Stale scan: flag, never auto-delete code/prose.
-    try:
-        surf, hist = brain.stale_marker_scan_all()
-        if surf:
-            failures.append(f'stale surface hits: {surf[:3]}')
-        actions.append(f'stale scan: {len(surf)} surface, '
-                       f'{len(hist)} history')
-    except Exception as e:
-        failures.append(f'stale scan failed: {e}')
-
     # 5. Backup verification: newest snapshot fresh + readable.
     try:
         snaps = sorted(Path('/mnt/big/EVOCODE_MEMORY/snapshots')

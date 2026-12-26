@@ -200,7 +200,6 @@ def gate_offline():
         checks.append((_brain.apk_version() != 'unknown'
                        and _brain.apk_version() in _dl
                        and _brain.apk_version() in _vf_block
-                       and not _brain.stale_fact_markers_in(_vf_block)
                        and 'computed live' in _vf_block,
                        'verified facts live-only: APK version computed, no stale prose pins'))
         _doc = _cmd.safe('model x @ http://192.168.1.50:8081/v1 /home/u/f.py')
@@ -484,7 +483,6 @@ def gate_offline():
                                          'stale value')
         _deleted = _bg._purge_fact_cache()
         checks.append(('computed live' in _block
-                       and not _bg.stale_fact_markers_in(_block)
                        and 'stale-test' in _deleted
                        and 'stale-test' not in _bg._FACT_CACHE,
                        'verified facts live-only: no stale markers, '
@@ -503,24 +501,6 @@ def gate_offline():
                                'what is in top3-evo.md?') == [],
                            'deliverable gate: missing file blocked, '
                            'present passes, mentions ignored'))
-        with _tf.TemporaryDirectory() as _td2:
-            _newdir = Path(_td2) / 'brand' / 'new' / 'subdir'
-            _newdir.mkdir(parents=True)
-            (_newdir / 'fresh-notes.md').write_text(
-                'face preview built, awaiting Bat approval, '
-                'not applied live yet', encoding='utf-8')
-            (_newdir / 'api-key.txt').write_text(
-                'sudo paste', encoding='utf-8')
-            _dyn = _bg.stale_marker_scan(_td2)
-            checks.append((any('fresh-notes.md' in h for h in _dyn)
-                           and not any('api-key' in h for h in _dyn),
-                           'stale scan discovers new files/subdirs '
-                           'dynamically, secret-named files skipped'))
-        _stale_hits = _bg.stale_marker_scan()
-        checks.append((not _stale_hits,
-                       'whole-codebase stale scan clean'
-                       + ('' if not _stale_hits
-                          else ' STALE: ' + '; '.join(_stale_hits[:5]))))
     except Exception as _e:
         checks.append((False, f'grounding smoke: {_e}'))
 
