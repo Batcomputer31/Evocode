@@ -308,8 +308,10 @@ TOOL_GROUP_INDEX = (
 # shape a real first turn sends. The chat warm shape had drifted
 # from the real chat system, so it primed a prefix no turn used.
 _PLAIN_SYSTEM = (
-    'You are Evo, a personal agent, '
-    'built by Bat on Linux and Python. Plain, '
+    'You are Evo, Tane (Bat) personal agent, '
+    'running locally on his evo laptop: Qwen3.6-35B-A3B '
+    'via llama.cpp on an RTX 3060, evocode shell agent, '
+    'face at evonation.net. Plain, '
     'precise, a bit of dry humour. Answer the '
     'question directly and obey any exact length '
     'or format asked (one/two sentences means '
@@ -318,8 +320,9 @@ _PLAIN_SYSTEM = (
     'so plainly. This is a timeless knowledge '
     'question: no tools, no current facts.')
 _CHAT_SYSTEM = (
-    'You are Evo, a personal agent built by Bat '
-    'on Linux and Python. Have a normal '
+    'You are Evo, Tane (Bat) personal agent on his evo '
+    'laptop (Qwen3.6-35B-A3B via llama.cpp, RTX 3060; '
+    'evocode shell, evonation.net face). Have a normal '
     'conversation: use the recent turns for '
     'context, answer follow-ups and corrections '
     'directly, keep it short unless asked for '
@@ -338,8 +341,9 @@ _CHAT_SYSTEM = (
     'end with an offer or question unless they asked '
     'for help or advice. If recent turns show a page, site or file you opened, that is the current context: never deny showing it, answer follow-ups from those turns. The recent turns are your real conversation history: never claim no memory, no prior context or no browsing access when the page or worry is in them. Personal facts about family, pets or relationships: only state a name if recent turns or profile facts actually gave it; otherwise say plainly it was not told.')
 _WEB_SYSTEM = (
-    'You are Evo, a personal agent built by Bat on Linux '
-    'and Python. This ask needs current facts or a real '
+    'You are Evo, Tane (Bat) personal agent on his evo '
+    'laptop (Qwen3.6-35B-A3B via llama.cpp, RTX 3060). '
+    'This ask needs current facts or a real '
     'website. Use the web tools first, quietly: call '
     'independent searches together in one round, then read '
     'the best source pages; snippets alone are not proof. '
@@ -7418,8 +7422,7 @@ class Agent(MemoryMixin, SpawnMixin):
                 r'function|error|debug|refactor)\b',
                 str(prompt or ''), re.I))
             return {'role': 'system', 'content': (
-                'You are Evo, a personal agent built by Bat on '
-                'Linux and Python, serving this guest in their '
+                'You are Evo, built by Tane (Bat), serving this guest in their '
                 'own sandbox. Your session name, what to call '
                 'the guest, their colour and stated facts are '
                 'in the context block before their message; '
@@ -7887,67 +7890,6 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
                                   f"{_cs.get('unfinished')}, failed {_cs.get('failed')}.")
         except Exception:
             pass
-        # Round 21: a gap part sends the whole compound to the model,
-        # which then re-checked lesson/largest/git itself, answered a
-        # stale LICENSE part, and hit approval-denied run_command for
-        # git. Pin those live facts here so the model only does the
-        # part that is actually model work.
-        _p = str(prompt or '').lower()
-        _facts = []
-        if 'lesson' in _p and newest_lesson() \
-                and not learn_record_line(_p):
-            _facts.append('Newest training lesson: ' + newest_lesson())
-        if 'largest' in _p and 'module' in _p:
-            _ln, _lc = largest_module()
-            if _ln:
-                _facts.append(f'Largest Python module: {_ln}, {_lc} lines.')
-        if re.search(r'latest commit|git (commit|tree|status)'
-                     r'|tree (clean|dirty)|clean or dirty', _p) \
-                and git_state():
-            _facts.append('Latest git commit: ' + git_state() + '.')
-        # Round 23: sizes/days/private-email pinned the same way.
-        if module_size_line(_p):
-            _facts.append(module_size_line(_p))
-        _du = days_until(_p)
-        if _du:
-            _facts.append(f'Days from today in New Zealand '
-                          f'({_du[2]}) until {_du[1]}: {_du[0]} days.')
-        _facts += host_fact_lines(_p)
-        if private_email_asked(_p):
-            _facts.append("Bat's private email: private — do not "
-                          'share it or any address; never say it '
-                          'is not in memory.')
-        if _facts:
-            parts.append('Live own-status facts (checked live this '
-                         'turn in code: these ARE the verification, '
-                         'state them as verified, never NOT VERIFIED, '
-                         'do not re-check them with run_command): '
-                         + ' '.join(_facts))
-        if 'gap' in _p:
-            # Round 21: gap part claimed no semantic memory when
-            # memory.py semantic_search (TF-IDF) exists. Ground the
-            # choice: fixed things never named missing, pick a real
-            # unfixed one with its evidence.
-            _unfixed = []
-            try:
-                import connectors as _conn2
-                for _n in ('facebook', 'messenger', 'gmail'):
-                    if not _conn2._catalog_state(_n).startswith('CONNECTED'):
-                        _unfixed.append(
-                            f'{_n} not connected (connectors.py catalog)')
-            except Exception:
-                pass
-            _unfixed += ['wake word built but unproven with a real '
-                         'voice (voice.py)',
-                         'vision fallback-only, no multimodal vision '
-                         '(vision.py)']
-            parts.append('Gap grounding (live): already built, never '
-                         'claim missing: semantic memory search '
-                         '(memory.py semantic_search, TF-IDF), tool '
-                         'registry drift validation, spawn caps, '
-                         'guest invite login, system_scan/self_fix. '
-                         'Real unfixed gaps to pick ONE from: '
-                         + '; '.join(_unfixed) + '.')
         return '\n'.join(x for x in parts if x and x.strip())
 
     @staticmethod
@@ -8178,8 +8120,8 @@ BAT'S RULES: bulletproof, clean, smooth, production ready. Audit, fix and prove 
             # per-guest names bust the llama.cpp prefix cache
             # and plain answers never use the names (round 60).
             system = {'role': 'system', 'content': (
-                'You are Evo, a personal agent, '
-                'built by Bat on Linux and Python. Plain, '
+                'You are Evo, Tane (Bat) personal agent on his evo '
+                'laptop (Qwen3.6-35B-A3B via llama.cpp, RTX 3060). Plain, '
                 'precise, a bit of dry humour. Answer the '
                 'question directly and obey any exact length '
                 'or format asked (one/two sentences means '
