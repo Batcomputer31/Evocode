@@ -19,7 +19,7 @@ from agent import (ACTION_DENIED, ApprovalDenied, SpawnMixin, _cap, _msg_tokens,
                    context_budget, tools_tokens)
 from security import (ACTION_SAFE, READ_ONLY_TOOLS, _hard_stopped,
                       _touches_secret, is_safe_tool, needs_approval)
-from guards import (_invented_url127, _no_tool_retry, _norm_url127,
+from guards import (_invented_url127, _plain_knowledge, _no_tool_retry, _norm_url127,
                     _stale_topic_retry, _unavailable_guidance,
                     _unverified_date_retry)
 
@@ -837,52 +837,6 @@ _EXTRA_TASK_RE = re.compile(
 
 
 
-def _plain_knowledge(prompt):
-    """Timeless plain question: lean prompt, no tool schemas.
-
-    Plain chat paid the full system + 19-20 tool schemas and
-    ~12-20s of prompt processing for 'why is the sky blue'
-    (round 51). Conservative: short, question/explain form,
-    nothing current, actionable, personal or system-related.
-    Anything excluded keeps the full toolbox."""
-    # Web quiet-mode prefix defeated the lean route for every
-    # web/guest plain question: full system+tools+history,
-    text = ' '.join(re.sub(
-        r'^\[Web quiet mode:[^\]]*\]\s*', '',
-        str(prompt or '')).split())
-    low = text.lower()
-    if not (8 <= len(text) <= 220):
-        return False
-    # 'Why is grass green? One sentence.' is plain too: the
-    # question mark is mid-prompt and the length instruction
-    # trails it; requiring endswith('?') sent it to the full
-    if not ('?' in text or re.match(
-            r'(explain|describe|tell me about|in (?:exactly |just )?(one|two|three|'
-            r'\d+) sentences?)\b', low) or re.search(
-            r'\bin (?:exactly |just )?(one|two|three|\d+) sentences?\b', low)
-            or re.match(
-                r'write (?:a |an )?(?:short )?'
-                r'(?:poem|haiku|limerick|verse)\b', low)):
-        return False
-    if re.search(
-            r'\b(latest|current|today|now|news|weather|price|'
-            r'cost|rate|population|unemployment|ocr|search|'
-            r'browse|open|read|file|files|create|build|'
-            r'fix|run|code|python|script|website|site|url|'
-            r'http|connector|connect|email|calendar|remember|'
-            r'memory|budget|sell|your name|'
-            r'my name|who built|built you|evocode|\bevo\b|'
-            r'module|tool|tools|status|doctor|check|list|'
-            r'research|compare|source|sources|cite|who is|'
-            r'who was|when did|when was|how many|how much|'
-            r'20\d\d|19\d\d)\b', low):
-        return False
-    return bool(re.match(
-        r'(why|how does|how do|how is|what is|what are|'
-        r'what causes|explain|describe|tell me about|'
-        r'write (?:a |an )?(?:short )?'
-        r'(?:poem|haiku|limerick|verse)|'
-        r'in (?:exactly |just )?(one|two|three|\d+) sentences?)\b', low))
 
 
 def _opened_line_score(line, subjects=()):
