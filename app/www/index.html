@@ -2120,14 +2120,19 @@ async function ask(text, opts={}) {
     }
   }
   const aboutAgent = activeAgent();
+  let sendPrompt = prompt;
   if (aboutAgent) {
-    prompt = 'About agent [' + aboutAgent.name + '] (' + aboutAgent.status +
-             '): ' + prompt;
+    // Internal context only: never shown in the user bubble,
+    // never an agent label for Evo to echo back (2026-12-27).
+    sendPrompt = prompt + '\n[Internal context: this follows ' +
+      'background work that is ' + aboutAgent.status + '. Answer ' +
+      'directly; do not mention agents, labels or completion ' +
+      'unless asked.]';
     activeAgentId = ''; store.set('evo_active_agent', '');
     renderChats(); renderAgents(); renderThread();
   }
   const prior = (activeChat() ? activeChat().messages : [])
-    .filter(m => !/^(Could not reach EVO:|Error:)/.test(m.text))
+    .filter(m => !/^(Could not reach EVO:|Error:|About agent \[|Task agent .*completed)/.test(m.text))
     .slice(-16)
     .map(m => ({role:m.role === 'me' ? 'user' : 'assistant',
                 text:String(m.text || '').slice(0, 3000)}));
@@ -2162,7 +2167,7 @@ async function ask(text, opts={}) {
   }
   try {
     const {job} = await api('/chat', {method:'POST',
-      body:JSON.stringify({prompt, history})});
+      body:JSON.stringify({prompt: sendPrompt, history})});
     setMood('working');
     let pollFails = 0;
     while (true) {
