@@ -1198,7 +1198,6 @@ class _GuestBrowser:
                         self._check_connected(page)
                     if not box.get('watch'):
                         # Real page frame for the panel,
-                        # search results included (round 66:
                         # empty dark frame in screenshots).
                         self._capture(page)
                 except BaseException as e:
@@ -1331,7 +1330,6 @@ def guest_browser_start(invite, workspace, service, mode='signup'):
 _SEARCH_ENGINES = (
     # Yahoo NZ returned real results in Evo Chromium while
     # Google/Brave/Mojeek captcha, DDG aborts/times out and
-    # Bing renders nav only (round 63 engine probe).
     ('yahoo', 'https://nz.search.yahoo.com/search?p='),
     ('bing', 'https://www.bing.com/search?q='),
     ('duckduckgo', 'https://duckduckgo.com/?q='),
@@ -1409,7 +1407,6 @@ def _browser_search_page(page, query, deadline_s=28):
         try:
             # Per-engine cap inside the overall deadline: one
             # hanging engine (DDG abort) burned 20s+ and the
-            # whole search ran past a minute (round 64).
             page.goto(base + urllib.parse.quote_plus(query),
                       wait_until='domcontentloaded',
                       timeout=int(min(4000, remaining * 1000)))
@@ -1492,7 +1489,6 @@ def guest_browser_search(invite, workspace, query, deadline_s=18):
                 and gb.thread.is_alive():
             # Search reuse window only: a 30-minute search
             # browser blocked the 4th guest at the 3-cap
-            # (round 66). Signup/connect keep 1800s.
             gb.expires = time.time() + (
                 240 if gb.service == 'search' else 1800)
             gb.activity = time.time()
@@ -1737,7 +1733,6 @@ def browser_run(name, args, ws):
         elif name == 'browser_click':
             def f(page):
                 p = page(); loc = _b_loc(p, args['target'])
-                # Headline click stayed on RNZ home (round 47):
                 # the click landed but did not navigate (overlay/
                 # JS handler swallowed it) and nothing forced the
                 # link. Capture href + URL first; if the URL did

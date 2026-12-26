@@ -617,7 +617,6 @@ def _clean_history(raw):
                 ('Could not reach EVO:', 'Error:')):
             continue
         # A prior refusal replayed verbatim bled into the next
-        # unrelated recall (round 77): mark it closed.
         if role == 'assistant' and re.search(
                 r"\b(i can't|i cannot|i won't|refused|"
                 r"not allowed|guest sandbox only)\b",
@@ -696,11 +695,9 @@ def _start_job(agent_factory, prompt, history=None, role='owner', invite='', own
                         guest_workspace(invite))
                     agent.theme_colour = _prof109.get(
                         'theme_colour', '')
-                    # Round 109: full name never reached agent,
                     # recall shipped call-name as your name.
                     agent.user_name = _prof109.get(
                         'user_name', '')
-                    # Round 117: budget/product/equipment were
                     # stored in profile but never reached the
                     # model, so natural recall said not recorded.
                     agent.guest_facts = {
@@ -721,7 +718,6 @@ def _start_job(agent_factory, prompt, history=None, role='owner', invite='', own
                     ln for ln in reply.splitlines()
                     if not ln.strip().startswith(
                         ('Handoff:', 'Proof:')))
-                # Round 195: quiet job end proof shipped an
                 # unasked profile dump after brain cleaning;
                 # strip labelled profile lines at ship point
                 # when proof-only was asked, no recall.
@@ -739,7 +735,6 @@ def _start_job(agent_factory, prompt, history=None, role='owner', invite='', own
                             r'person|colour|budget|equipment)'
                             r'\s*:', ln, re.I)).strip()
                 # Nor host paths (Library note leaked the full
-                # guest-workspaces path, round 77).
                 try:
                     _ws77 = str(guest_workspace(invite))
                     reply = reply.replace(_ws77 + '/', '')
@@ -750,7 +745,6 @@ def _start_job(agent_factory, prompt, history=None, role='owner', invite='', own
                     r'/home/[^\s]+/evocode/data/'
                     r'guest-workspaces/[^/\s]+/?',
                     '', reply)
-            # Round 231: figure reply shipped OCR/CPI
             # source-article lines after the budget line,
             # the last asked part. Ship-point strip, same
             # discipline as brain cleaning.
@@ -1893,7 +1887,6 @@ def serve(agent_factory, port=8765, workspace=None):
                                 state['takeover'] = takeover
                                 state['active'] = bool(takeover.get('active'))
                                 # WORKING while the browse job
-                                # runs, LIVE after (round 91):
                                 # takeover session alone must
                                 # not mask the working state.
                                 import time as _t91

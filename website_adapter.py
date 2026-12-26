@@ -250,7 +250,6 @@ def connect(workspace, source, name='', deploy='', guest=False):
                              + (proc.stderr or proc.stdout).strip()[-300:])
         kind = 'git'
     else:
-        # Build-then-connect loop (round 77): a site built in
         # the workspace root, or its index.html named directly,
         # must connect. '.'/'workspace' means the root itself.
         if source.strip().lower() in ('.', './', 'workspace',
@@ -945,13 +944,11 @@ def handle_message(workspace, text, guest=False):
     # Building a new site is model work (write index.html, then
     # connect root/index.html): 'build ... then connect/preview
     # it' was hijacked into 'No website connected yet' and the
-    # guest looped (round 77).
     if re.search(r'\b(build|create|design|make me|make a|make an)\b[^.]{0,60}'
                  r'\b(website|web site|site|page)\b', low) \
             and not _CONNECT.match(prompt):
         return None
     # Questions about Evo's own menu/settings/nav are not site
-    # adapt talk (round 77: invented UI positions followed).
     if re.search(r'\b(settings|menu|nav|navigation)\b', low) \
             and re.search(r'\b(where|how|open|find|show)\b', low) \
             and not re.search(r'add\s+.+\s+to\s+(the\s+)?'
@@ -987,7 +984,6 @@ def handle_message(workspace, text, guest=False):
                 or (re.match(r'^(?:make|change|set|update)\b', low)
                     and any(re.search(rf'\b{c}\b', low) for c in COLOURS))):
             return None
-    # Round 106: 'Spotify connected, then open the Orana
     # website' shipped website-adapter status: any
     # 'connected' + 'website' hijacked. Status only when
     # the connected/status word is about the site itself.

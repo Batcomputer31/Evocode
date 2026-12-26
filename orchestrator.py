@@ -22,7 +22,6 @@ class Orchestrator:
     def plan(self, task: str) -> list[str]:
         # Obvious multi-part tasks split deterministically: the
         # plan model round + synthesis round were most of the
-        # 184s orchestrate outlier (round 47).
         _parts = [x.strip() for x in re.split(
             r'(?:;|\band then\b|\n|(?<=\.)\s+(?=[A-Z]))', task)
             if len(x.strip()) > 8]
@@ -65,7 +64,6 @@ class Orchestrator:
                               depth=self.agent.depth + 1, guest=_guest)
                 child.cancel = self.agent.cancel
                 child.handoff_count = self.agent.handoff_count
-                # Round 117: children answer with the model +
                 # tools, never a saved/prompt answer.
                 child.run(f'You are Task Agent [{name}]. One specific task, highest standard.\n'
                           f'Context handoff:\n{context}\n\n'

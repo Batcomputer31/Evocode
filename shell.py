@@ -207,7 +207,6 @@ def main():
                     reply_started[0] = True
                 print(safe(tail), end='', flush=True)
             return
-        # Round 12: reply_text is every streamed token, including
         # drafts the reply guard rejected and retried - printing it
         # shipped three glued attempts and bypassed clean_reply.
         # Print only the cleaned final assistant message, once.

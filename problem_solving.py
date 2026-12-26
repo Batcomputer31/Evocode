@@ -4,7 +4,6 @@ import re
 
 from security import redact
 
-    # hiding it dropped the very contents asked for (round 53)
 
 
 
@@ -26,11 +25,9 @@ def record_outcome(problem, outcome, proof='', lesson='', learn_path=None):
 
 
 def _dedupe_repeated_block(lines):
-    # Round 11 live: model emitted the whole numbered reply twice, the
     # second copy glued onto the last line of the first ("...it.1) ..."),
     # so per-line dedupe missed it. Keep the later copy (usually the
     # complete one, e.g. carries the spawned count), drop the first.
-    # Round 12: retry after a wrong-task reply shipped BOTH blocks
     # glued (wrong first, corrected second, different text, so the
     # identical-copy check below missed it). Two numbered blocks
     # each reaching 3) = keep the later, corrected one only.
@@ -41,7 +38,6 @@ def _dedupe_repeated_block(lines):
             m = re.search(r'(?<![0-9])1[).]\s', lines[j])
             if not m:
                 continue
-            # Round 89: compound multi-part answers carry
             # distinct headings (Blueberry/Cherry/Pear
             # exports:) before each numbered group; those
             # are parts, not repeated blocks. Keeping the
@@ -189,7 +185,6 @@ def _repair_candidates(code, err):
             add(code[:mm.start()] + b + code[mm.end():],
                 f'operator {a.strip()} -> {b.strip()}')
     # No-space operators (return a-b) missed the spaced patterns
-    # above and self_fix failed its proof loop (round 46).
     for a, b in (('-', '+'), ('+', '-'), ('+', '*'), ('*', '+'), ('/', '*'), ('*', '/')):
         for mm in re.finditer(r'(?<=[\w\)])' + re.escape(a) +
                               r'(?=[\w\(])', code):

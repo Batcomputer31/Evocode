@@ -234,9 +234,6 @@ def _entry_date(entry):
     # True age for overflow: ISO stamp first, else a date in the text plus
     # Training round number as tiebreak; undated entries are oldest.
     # Lexical sort put ISO-stamped newest first, so overflow archived the
-    # newest lessons while older unstamped ones stayed in core (round 15).
-    # Training round number wins over stamps: round 13 carries a UTC stamp
-    # that sorts before unstamped NZ-dated rounds 11/12 (round 15 retest).
     r = re.search(r"Training round (\d+)", entry)
     if r:
         return (1, int(r.group(1)), '')
@@ -306,7 +303,6 @@ def append_memory(memory_path, note, section='Recent notes'):
         # Overflow: archive oldest managed entries verbatim, only as many
         # as needed. Limit sits under read_memory's 12000 cap; the old
         # 6000 trigger was below the unmanaged core alone, so every append
-        # archived managed entries and core never shrank (round 15).
         if len(text) > 11000:
             title, sections = _split_sections(text)
             archived = []
@@ -759,7 +755,6 @@ def rotate_memory_block(memory_path, cap=HOT_CAP, archive_dir=None):
                     entries.sort(key=lambda e: _entry_date(e), reverse=True)
                     body = '\n'.join('- ' + e for e in entries[:5])
                 carried.append((name, body))
-        # Round 111: old rotation comments lived in the title
         # and accumulated every rotation (18 by 2026-12-23),
         # eating the cap and squeezing carried sections out.
         title = re.sub(r'<!-- Block rotated.*?-->\s*', '',

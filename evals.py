@@ -766,7 +766,6 @@ def gate_offline():
         checks.append((False, f'guest retention smoke: {_e}'))
 
     try:
-        # Round 305: brain.py was truncated at exactly
         # 491520 bytes by a capped write and the CLI was
         # dead for a full round while services stayed up
         # on prior in-memory code. Every module must

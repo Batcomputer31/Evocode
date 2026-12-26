@@ -132,7 +132,6 @@ def edit_exact(agent, args):
     new_text = text.replace(args['old'], args['new'])
     out = agent.execute('write_file', {'path': args['path'],
                                        'content': new_text})
-    # Diff proof (round 110): an edit claim carries the exact
     # changed lines, capped, so verification is not by memory.
     diff = '\n'.join(difflib.unified_diff(
         text.splitlines(), new_text.splitlines(),
@@ -149,7 +148,6 @@ def search_in_files(agent, args):
         raise ValueError('Root directory does not exist: ' + args['root']
                          + ' (resolved: ' + str(root) + ')')
     # Quoted natural asks ('wraps') kept their quotes and
-    # matched nothing (round 59).
     q = args['query'].lower().strip().strip("'\"")
     if not q:
         raise ValueError('Query must not be empty.')
@@ -197,7 +195,6 @@ def search_in_files(agent, args):
         except (UnicodeDecodeError, OSError, _Enough):
             pass
         return _done()
-    # Homemade fast path (round 110): ripgrep when present,
     # same variants/caps/skip rules; pure-Python walk stays the
     # fallback so Evo needs no cloud coding dependency. Root is
     # already agent.path-guarded (guest sandbox stays boxed).
@@ -236,7 +233,6 @@ def search_in_files(agent, args):
                 if fp.is_symlink() or fp.stat().st_size > 1000000: continue
                 if fp.name in ('code-map.json', 'package-lock.json'):
                     continue  # generated indexes, not source
-                # Bytes first (round 110): decode only files
                 # that actually match; whole-tree search was
                 # 3.8s decoding everything.
                 _data = fp.read_bytes()
@@ -265,7 +261,6 @@ def search_memory(agent, args):
     hits = _memory.search_sections(q, agent.memory_path)
     # Section search alone returned the Recent activity chunk
     # for a LabX/Radeon query and buried the actual LabX line
-    # (round 57). Always merge semantic line hits too.
     for score, name, ln, text in _memory.semantic_search(
             q, agent.memory_path):
         row = f'{name}:{ln}: {text} (score {score})'

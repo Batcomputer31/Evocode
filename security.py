@@ -275,7 +275,6 @@ def _private_identity_values():
                     # redaction. Address/bank tokens are public
                     # words (a city, "Bank") and replacing them
                     # mangled public facts into "Bat"
-                    # (round 49).
                     if k.strip().lower() == 'name':
                         name_tokens += [
                             t for t in v.split()

@@ -474,7 +474,6 @@ class SpawnMixin:
         (round 55); history cannot change a timeless answer."""
         if plain:
             if plain == 'job':
-                # Round 188: exact guest file/code job carried the
                 # whole onboarding/chat history every model round.
                 # Send the job turn onward (tool calls/results and
                 # gate retries included) plus two prior turns for
@@ -501,7 +500,6 @@ class SpawnMixin:
                 last = _prior188 + [dict(m) for m in
                                     self.messages[_start188:]]
             elif plain == 'web':
-                # Round 206: web lane carries two prior turns
                 # plus this turn onward (tool calls/results and
                 # gate retries), not the whole history every
                 # model round.
@@ -523,7 +521,6 @@ class SpawnMixin:
                         _m206.get('content') or '')[:500]
                 _turn206 = [dict(m) for m in
                             self.messages[_start206:]]
-                # Round 206: gate retries appended a full
                 # assistant reply plus retry instruction each
                 # round; payload grew past 25k chars and every
                 # retry reprocessed all of it. Keep the ask,
@@ -556,7 +553,6 @@ class SpawnMixin:
                                 'Facts from this '))]
                 last = _prior206 + _turn206
             elif plain == 'place':
-                # Round 232: Hamilton highlight-first took
                 # 36.9s and shipped hours unverified: chat
                 # payload carried last-10 history plus every
                 # failed retry reply, so each compose
@@ -588,11 +584,9 @@ class SpawnMixin:
                 # Ordinary conversation needs recent context:
                 # plain timeless payload dropped history and
                 # follow-ups denied the page just opened.
-                # Round 188: last-8 dropped the worried-about
                 # turn once onboarding+job+browse+panel evidence
                 # filled the window; follow-up denied context.
                 _src189 = self.messages
-                # Round 190: follow-up took 50s reprocessing
                 # last-10 history plus panel evidence that
                 # already carries the recent turns and the
                 # latest request. Send evidence onward only
@@ -603,7 +597,6 @@ class SpawnMixin:
                                'Facts from this conversation:'))]
                 if _ev190:
                     _src189 = _src189[_ev190[-1]:]
-                    # Round 215: what-page retries kept every bad
                     # bare/unverified assistant reply in payload;
                     # model copied them through the gate. Facts +
                     # latest retry only, no failed replies.
@@ -616,12 +609,10 @@ class SpawnMixin:
                         if m.get('role') in ('user', 'assistant')
                         and m.get('content')]
                 for _m in last:
-                    # Round 189: panel-evidence user message
                     # (title/URL + recent turns + latest ask)
                     # was truncated at 800 chars, cutting the
                     # attribution turns and latest request;
                     # follow-up denied/searched instead.
-                    # Round 224: browse evidence was cut
                     # at 800 chars in the chat lane, so
                     # Hamilton hours excerpt/highlight
                     # evidence never reached the model
@@ -641,7 +632,6 @@ class SpawnMixin:
                     _m['content'] = str(
                         _m.get('content') or '')[:_cap188]
             else:
-                # Round 232: plain/recall/statement retry
                 # payload sent only the retry instruction,
                 # dropping the original ask; the model then
                 # answered the gate instead of the guest
@@ -682,7 +672,6 @@ class SpawnMixin:
                             guest=bool(getattr(
                                 self, 'guest', False)))
         usable = max(512, capacity - sent - 256)
-        # Round 205: old tool results (2.6-6k chars each) ride
         # in history and reprocess on every later turn's cache
         # divergence. Payload copy only: keep the last two tool
         # results whole (current work), trim older ones to a
@@ -752,7 +741,6 @@ class SpawnMixin:
             live_agent_update(live_id, status='error', activity='Agent returned no summary.',
                               result='(agent returned no summary)')
             return False
-        # Round 13: a handoff is a fresh agent doing the work, so
         # say so in the reply itself. Claiming spawned: 0 while a
         # fresh-agent record was created hid real agent use.
         _spawned = (len(getattr(self, '_spawned_this_turn', []) or [])

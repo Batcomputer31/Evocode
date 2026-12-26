@@ -121,12 +121,9 @@ def pick_colour(text):
         candidates.sort(key=lambda c: (c[0], c[1]))
         name = candidates[-1][2]
         # Unknown shade kept whole: 'seafoam green' shortened to
-        # 'green' (round 59), same fault as burnt sienna before
         # it was listed. Only when the whole answer is the shade.
         words = pick.split()
-        # Round 109: 'copper fern'/'burgundy wine' truncated
         # to first word; shade kept whole either order.
-        # Round 228: 'muted sage green' shortened to
         # 'sage green' -- multiword name is not one word
         # in the answer, so the modifier was dropped.
         if (2 <= len(words) <= 4
@@ -155,13 +152,10 @@ def _clean_name(text, limit=40):
     if text.lower() in _SKIP_WORDS:
         return ''
     text = _NAME_PREFIX.sub('', text).strip(' .!,')
-    # Round 84: 'Call yourself Pukeko please' stored the
     # politeness as part of the agent name.
     text = re.sub(r'\s+(?:please|thanks|thank you)$', '', text, flags=re.I).strip(' .!,')
-    # Round 85: 'Karearea, if that is alright' reprompted,
     # shifting colour answer into the agent name.
     # Any trailing polite if-clause ('if that suits you',
-    # round 86) is not part of the name.
     text = re.sub(
         r"[,\s]+if\b[^,]*$", '', text, flags=re.I).strip(' .!,')
     if text.lower() in _SKIP_WORDS:
@@ -185,17 +179,13 @@ def _parse_extras(text):
     """
     raw = str(text or '')
     out = {}
-    # Round 168: 'everyone calls me Ria' was not a call-them
     # pattern, so the intro re-asked and answers shifted.
-    # Round 169: 'known as Tane' is a call-them too.
-    # Round 171: 'most people just call me Wai' lost the
     # full name and call-them; most/just count too.
     m = re.search(r"(?<!you can )\b(?:(?:most )?(?:everyone |people |(?:my )?(?:friends |mates |family |whānau ))?(?:just |usually )?"
                   r"calls? me|known as)\s+(" + _WORD + r")",
                   raw, re.I)
     if m:
         out['call'] = m.group(1)
-    # Round 112: 'you are Lagi, colour hibiscus red' was
     # not parsed, onboarding reprompted and swallowed every
     # later answer. 'you are X' + bare 'colour Y' count.
     m = re.search(r"\b(?:call yourself|name yourself|your name is|"
@@ -218,10 +208,8 @@ def _parse_extras(text):
                 out['hex'] = hexv
         elif seg and len(seg.split()) <= 3:
             out['colour'] = seg
-    # Round 114: budget/product told in the all-in-one
     # onboarding message were never stored, so later recall
     # (browse + colour + budget) dropped every part.
-    # Round 115: 'budget is 640 dollars' at onboarding
     # was not stored; later recall said not told.
     m = re.search(r"budget[^$\d]{0,20}\$(\d[\d,]*(?:\.\d{2})?)"
                   r"|\$(\d[\d,]*(?:\.\d{2})?)\s+to spend"
@@ -230,10 +218,8 @@ def _parse_extras(text):
     if m:
         out['budget'] = '$' + (m.group(1) or m.group(2)
                                or m.group(3)).rstrip(',')
-    # Round 154: 'budget is $1,840, actually make that $1,975'
     # in the all-in-one onboarding message stored the first
     # figure; the correction in the same message wins.
-    # Round 167: 'budget is $2,315, sorry, $2,480' stored the
     # old figure; sorry / i-mean corrections count too.
     m = re.search(r"budget[^.]{0,60}?\b(?:actually|now|sorry|i mean)\b"
                   r"[^$\d]{0,20}(?:make (?:it|that)|is)?\s*"
@@ -245,11 +231,9 @@ def _parse_extras(text):
                   r"catch|farm|harvest|ferment|dry|pickle|preserve|distil|"
                   r"fire|glaze|dye|knit|crochet|sew|paint|craft|embroider|stitch|quilt|sculpt)"
                   r"\s+([A-Za-z][A-Za-z \-]{1,40}?)"
-                  # Round 153: 'I pickle onions and what I
                   # ferment cabbage in...' captured through
                   # the equipment clause, recall shipped
                   # pickle cabbage. Product stops at 'and'.
-                  # Round 167: that truncated 'I ferment
                   # cabbage and beetroot' to cabbage. Stop
                   # only when 'and' starts a new clause
                   # (and I / and my / and what), keep
@@ -260,7 +244,6 @@ def _parse_extras(text):
             'and', 'my', 'the', 'budget', 'them', 'it',
             'those', 'these'):
         out['product'] = m.group(1).strip()
-    # Round 195: 'I weave harakeke kete for my auntie' stored
     # product but not who it is for; recall/follow-up said
     # unverified/not told. Stated person is a profile fact.
     _mp195 = (re.search(
@@ -274,7 +257,6 @@ def _parse_extras(text):
         r"nephew|niece|dad|mum|son|daughter)"
         r"(?: ([A-Z][A-Za-z]+))?\b", raw, re.I))
     if _mp195:
-        # Round 201: 'for my cousin and my budget' captured
         # 'and' as a name (case-insensitive [A-Z]), recall
         # shipped 'your cousin and'. Stopwords are not names.
         _pn201 = _mp195.group(2)
@@ -284,7 +266,6 @@ def _parse_extras(text):
             _pn201 = None
         out['person'] = ('your ' + _mp195.group(1).lower()
                          + ((' ' + _pn201) if _pn201 else ''))
-    # Round 116: 'I roast coffee beans, and I roast them in
     # a drum roaster' — equipment stored separately so recall
     # can answer product and equipment as two parts.
     m = re.search(r"\bI \w+ (?:them|it) (?:in|on) an? "
@@ -292,7 +273,6 @@ def _parse_extras(text):
                   r"(?=,|\.|;| and |$)", raw, re.I)
     if m:
         out['equipment'] = m.group(1).strip()
-    # Round 157: 'I dry horopito and I use a solar
     # dehydrator' — use-a equipment was never stored, recall
     # shipped equipment not told though guest stated it.
     if 'equipment' not in out and 'product' in out:
@@ -301,7 +281,6 @@ def _parse_extras(text):
                       r"(?=,|\.|;| and |$)", raw, re.I)
         if m:
             out['equipment'] = m.group(1).strip()
-    # Round 170: 'I cure olives in a brine tank' stored the
     # whole clause as the product and no equipment, so recall
     # shipped equipment not told. In/on-a is equipment too.
     if 'equipment' not in out and 'product' in out:
@@ -310,9 +289,7 @@ def _parse_extras(text):
                       r"(?=,|\.|;| and |$)", raw, re.I)
         if m:
             out['equipment'] = m.group(1).strip()
-    # Round 167: 'I ferment cabbage and beetroot with a
     # stone crock' equipment lived only in history.
-    # Round 236: 'on wooden needles' (no article) stored
     # no equipment; recall shipped equipment unverified.
     if 'equipment' not in out and 'product' in out:
         m = re.search(r"\b(?:on|in) ([A-Za-z][A-Za-z \-]{1,30}?)"
@@ -326,7 +303,6 @@ def _parse_extras(text):
                       r"(?=,|\.|;| and |$)", raw, re.I)
         if m:
             out['equipment'] = m.group(1).strip()
-            # Round 168: 'with a stoneware crock and weights'
             # stored the crock only; the second item counts
             # unless it starts a new clause (my/the/I).
             _m168 = re.search(
@@ -336,21 +312,18 @@ def _parse_extras(text):
             if _m168 and _m168.group(1).split()[0].lower() \
                     not in ('my', 'the', 'i'):
                 out['equipment'] += ' and ' + _m168.group(1).strip()
-    # Round 153: 'what I ferment cabbage in is a stone
     # crock' equipment form was never stored.
     m = re.search(r"\bwhat I \w+ [A-Za-z][A-Za-z \-]{1,30}? "
                   r"in is an? ([A-Za-z][A-Za-z \-]{1,30}?)"
                   r"(?=,|\.|;| and |$)", raw, re.I)
     if m:
         out['equipment'] = m.group(1).strip()
-    # Round 115: 'budget $X for a kiln I fire pottery in'
     # stores the kiln as the recalled product/equipment.
     m = re.search(r"\bfor an? ([A-Za-z][A-Za-z \-]{1,30}?)"
                   r" I (?:fire|bake|cook|brew|smoke|cure|distil)"
                   r" [^.,;]*\bin\b", raw, re.I)
     if m:
         out['product'] = m.group(1).strip()
-    # Round 208: worry stated in the intro ('worried the dye
     # will fade') lived only in a turn the lean follow-up lane
     # drops, so follow-up denied any worry. Stated worry is a
     # profile fact like person/budget.
@@ -363,7 +336,6 @@ def _parse_extras(text):
             ('one short', 'what', 'who', 'which', 'about ')):
         out['worry'] = _mw208.group(1).strip()
     if 'colour' not in out:
-        # Round 214: 'use deep teal' in the first message was
         # missed, colour step then swallowed later asks and
         # 'Testing' became the colour. Use/go-with + a known
         # colour counts in the same message.
@@ -387,7 +359,6 @@ def _parse_extras(text):
                 if hexv:
                     out['hex'] = hexv
             elif seg and len(seg.split()) <= 3:
-                # Round 113: bare 'colour forest fern' (no known
                 # colour word) was dropped, onboarding stuck on
                 # the colour step swallowing every later ask.
                 # Any colour name works; theme is dynamic.
@@ -416,7 +387,6 @@ def _apply_extras(workspace, profile, extras, greeting=''):
             profile['theme_hex'] = extras['hex']
         elif extras['colour'] in THEME_COLOURS:
             profile['theme_hex'] = THEME_COLOURS[extras['colour']]
-    # Round 178: extras told in the first message (product,
     # budget) were set on the profile dict but never saved
     # when no agent name yet, so recall said not told.
     save_profile(workspace, profile)
@@ -456,9 +426,7 @@ def update_budget_correction(workspace, prompt):
          or re.search(r"budget[^$\d]{0,20}(?:is now|make it|"
                       r"change(?:d)? to)\s*"
                       r"\$(\d[\d,]*(?:\.\d{2})?)", raw, re.I)
-         # Round 154: 'budget is $X, actually make that $Y'
          # as a later correction turn.
-         # Round 167: 'budget is $X, sorry, $Y' likewise.
          or re.search(r"budget[^.]{0,60}?\b(?:actually|now|sorry|i mean)\b"
                       r"[^$\d]{0,20}(?:make (?:it|that)|is)?\s*"
                       r"\$(\d[\d,]*(?:\.\d{2})?)", raw, re.I))
@@ -481,10 +449,8 @@ def update_stated_facts(workspace, prompt):
     raw = str(prompt or '').replace('\u2019', "'")
     if '?' in raw:
         return
-    # Round 233: a recall ask ('tell me in order ... what I
     # am worried about.') overwrote the stored worry with
     # the word 'about'. Recall asks state no new facts.
-    # Round 236: any 'tell me' blocked stated facts in a
     # browse ask ('Tell me a highlight... I carve...'), so
     # recall said product/budget/worry not told.
     if re.search(r'\b(remind me|in this order|in order|'
@@ -558,7 +524,6 @@ def handle_message(workspace, text):
     two answers are their name and the agent's name. Either can
     be skipped.
     """
-    # Round 165: a curly apostrophe ("I\u2019m Nikau Parata
     # \u2014 call me Nik") matched no name pattern, so the
     # intro re-asked and every later answer shifted a step.
     # Phones autocorrect apostrophes; normalise before parsing.
@@ -570,7 +535,6 @@ def handle_message(workspace, text):
     if step == 'intro':
         # They may already have told us: "Hi, I'm Wiremu" must not
         # earn a re-ask. Only an explicit name pattern counts.
-        # Round 175: 'Kia ora, most people just call me Aro,
         # my full name is Aroha Ngata' stored 'Kia ora' as
         # the full name. An explicit full-name statement
         # counts and wins over the greeting before call-me.
@@ -580,7 +544,6 @@ def handle_message(workspace, text):
         if m and m.group(1).lower() not in _SKIP_WORDS:
             extras = _parse_extras(text)
             if extras.get('agent') or extras.get('colour'):
-                # Round 189: 'Mereana Hohepa, call me Mere, you
                 # are Ruru, colour...' stored user_name=Mere:
                 # intro regex matched 'call me' first. A bare
                 # name before call-me is the full name.
@@ -589,7 +552,6 @@ def handle_message(workspace, text):
                     r"(?:\s+[A-Za-zÀ-ÖØ-öø-ÿĀ-ſ'’-]+){1,2})"
                     r"\s*[,;]\s*(?:please\s+)?calls?\s+me\b",
                     str(text or ''), re.I)
-                # Round 197: bare-name capture took
                 # "I'm Aroha Ngata" whole; I'm is not a
                 # name word in either capture.
                 profile['user_name'] = re.sub(
@@ -615,7 +577,6 @@ def handle_message(workspace, text):
                         "you like to call me?")
             profile['step'] = 'name'
             save_profile(workspace, profile)
-            # Round 168: 'I am Wiremu Parata, everyone calls
             # me Wi' recursed with the name only, so call-them
             # stayed Wiremu. Calls-me keeps the full text.
             return handle_message(
@@ -623,12 +584,10 @@ def handle_message(workspace, text):
                 text if re.search(r'\b(?:(?:most )?(?:(?:my )?(?:mates |friends |family )|everyone |people )?(?:just |usually )?calls? me|known as)\b',
                                   str(text or ''), re.I)
                 else m.group(1))
-        # Round 168: 'Riaana Parata here, though everyone calls
         # me Ria' matched no intro pattern; Toroa became the
         # guest, the colour became the agent, and the colour
         # step swallowed every later ask. A calls-me first
         # message is a name answer, not a greeting.
-        # Round 169: 'Tane Mahuta-Wiki here \u2014 known as
         # Tane' matched no intro pattern and shifted every
         # later answer; known-as is a name answer too.
         if re.search(r'\b(?:(?:most )?(?:(?:my )?(?:mates |friends |family )|everyone |people )?(?:just |usually )?calls? me|known as)\b',
@@ -663,30 +622,21 @@ def handle_message(workspace, text):
 
     if step == 'name':
         # A question/long sentence is not a name: reprompt
-        # warmly instead of storing it (round 49).
-        # Round 84: guard on cleaned name, not raw phrase
         # ('Please call yourself Ruru thanks' reprompted,
         # shifting agent/colour).
-        # Round 88: 'My name is Elspeth, call me Els' reprompted
         # (4 cleaned words), shifting agent/colour answers.
-        # Round 109: bare 'Jessamine, call me Jess' reprompted,
         # shifting agent/colour. Bare name before call-me counts.
         _call88 = re.search(
             r'(?:(?:my name is|my name\'s|name\'s|i am|i\'m)\s+)?'
             r'([A-Za-zÀ-ÖØ-öø-ÿĀ-ſ\'’-]+'
             r'(?:\s+[A-Za-zÀ-ÖØ-öø-ÿĀ-ſ\'’-]+){0,2})'
-            # Round 165: em-dash separator counts too
             # ("Nikau Parata \u2014 call me Nik").
-            # Round 166: semicolon + please counts too
             # ("Kia ora, I am Talia Ropata; please call me Tal"
             # re-asked the intro and shifted every later answer).
-            # Round 167: parenthetical counts too ("Hello, my
             # name is Mataio Ropata (call me Tai)" re-asked the
             # intro, Karearea became the guest, the colour became
             # the agent, and the colour step swallowed every ask).
             r'(?:\s*[,;\u2014\u2013(]\s*|\s+-\s+|\s+and\s+)'
-            # Round 168: 'though everyone calls me Ria' too.
-            # Round 176: 'but my mates just call me Whina'
             # and 'and my family call me Wi' / bare 'full name X'
             # re-asked too; and-separator and bare full-name count.
             # re-asked the intro; my mates/friends/family count.
@@ -706,11 +656,9 @@ def handle_message(workspace, text):
             call88 = (_extras.get('call')
                       or (_call88.group(2) if _call88 else ''))
         elif _call88:
-            # Round 168: 'Riaana Parata here, though...' captured
             # 'here' as a third name word; it is not part of it.
             name = re.sub(r'\s+here$', '', _call88.group(1),
                           flags=re.I)
-            # Round 197: "I'm Hanaia Ropata, call me Hana"
             # stored user_name="I'm Hanaia Ropata" (optional
             # prefix let I'm be captured as a name word).
             name = re.sub(r"^(?:i'?m|i am)\s+", '', name,
@@ -726,7 +674,6 @@ def handle_message(workspace, text):
             name, call88 = _clean_name(text), ''
         profile['user_name'] = name
         profile['call_them'] = call88 or (name.split()[0] if name else '')
-        # Round 178: product/budget told with the name were
         # dropped here unless agent/colour also present, so
         # recall said not told. Always apply extras (saves).
         if True:
@@ -760,7 +707,6 @@ def handle_message(workspace, text):
 
     if step == 'agent_name':
         _extras = _parse_extras(text)
-        # Round 164: bare 'call me Pan' at the agent-name step
         # was stored as the agent's name and call-them stayed
         # the first name; every later answer shifted. A bare
         # call-me is the guest's own name, not the agent's.
@@ -802,7 +748,6 @@ def handle_message(workspace, text):
                 "like?")
 
     if step == 'colour':
-        # Round 164: bare 'call me X' at the colour step is
         # the guest's own name, never a colour.
         _ce = _parse_extras(text)
         if (_ce.get('call') and not _ce.get('colour')
@@ -824,7 +769,6 @@ def handle_message(workspace, text):
                 or len(pick.split()) > 2):
             # A question or long sentence is not a colour
             # ("Who built you?" became colour "You?", a budget
-            # sentence became "Is", round 49). Reprompt.
             return ("Any colour you like — purple, gold, "
                     "teal, anything. What colour would you "
                     "like?")
@@ -832,7 +776,6 @@ def handle_message(workspace, text):
             # Any colour name works, multiword included: the UI
             # generates the theme dynamically from it. Keeping
             # only the last word shortened 'burnt sienna' to
-            # 'sienna' and 'powder blue' to 'blue' (round 57).
             colour = pick
         colour = colour or 'green'
         profile['theme_colour'] = colour

@@ -322,7 +322,6 @@ CONNECTOR_CATALOG = {
         'endpoints': {'me': ('GET', '/me'),
                       'accounts': ('GET', '/me/accounts'),
                       'media': ('GET', '/{ig_id}/media')}},
-    # AI connectors (round 110, Bat): real API-token services,
     # read-only models action proves the key live. A consumer
     # subscription is not an API key; labels say so. Copilot has
     # no single public API key (Azure/GitHub/M365 are separate
@@ -603,7 +602,6 @@ def connector_fact_lines(text):
             + (f", {_unv} token saved unverified (not counted "
                'connected)' if _unv else '')
             + ' (counted live from connector_catalog_rows()).')
-    # Round 38: 'wifi signal percent' is not the Signal app;
     # it shipped an invented Signal part. Strip wifi-signal
     # phrasing before matching service names.
     t = _re.sub(r'wifi[^?.]{0,30}signal|signal percent'
@@ -740,7 +738,6 @@ def _catalog_register(name: str) -> None:
         register_connector(name, base, _catalog_token_name(name), spec['endpoints'])
 
 def _connector_catalog(args):
-    # Round 121: category filter cuts evidence bloat (65 rows
     # returned for an AI-only ask slowed and bloated replies).
     _cat = str((args or {}).get('category') or '').strip().lower()
     lines = ['Connector catalog (connect by name; tokens stored encrypted, never printed):']
@@ -1210,7 +1207,6 @@ def _fetch(url, limit=600000, timeout=20):
         raw = r.read(limit)
         # Final URL after redirects: rnz.co.nz lands on
         # www.rnz.co.nz/ and the panel showed that while the
-        # answer cited the typed URL (round 77).
         _FETCH_FINAL.url = r.geturl() or url
         try:
             return raw.decode(r.headers.get_content_charset() or 'utf-8', 'replace'), ctype
@@ -1231,7 +1227,6 @@ class _Page(HTMLParser):
         self.embedded = []
         self.embedded_title = ''
     def _embedded(self, value):
-        # JS-rendered pages (Stats NZ releases, round 59) carry
         # the real content in a large data-* JSON attribute and
         # an empty app div; the visible-text parser saw nothing
         # and current figures were unverifiable. Extract readable
@@ -1276,7 +1271,6 @@ class _Page(HTMLParser):
                         r'May|June|July|August|September|October|'
                         r'November|December) 20\d\d|'
                         r'20\d\d-\d{2}-\d{2}', x):
-                # Round 229: Stats NZ release date lives in
                 # embedded PublicationDate, never in page text;
                 # without it the model invented a release day.
                 self.meta_date = x.strip()[:40]
@@ -1303,7 +1297,6 @@ class _Page(HTMLParser):
         if tag in self.SKIP: self.skip += 1
         elif tag == 'title' and not self.skip and not self.title_done: self.in_title = True
         # H1 inside <noscript> is still the page's main heading
-        # (DOC homepage, round 60); collect heading only.
         if tag == 'h1' and not self.heading:
             self.in_h1 = True; self._h1_buf = ''
         elif tag in self.BREAK: self.parts.append('\n')
@@ -1313,12 +1306,10 @@ class _Page(HTMLParser):
             self.in_title = False; self.title_done = True
         elif tag == 'h1':
             self.in_h1 = False
-            # Round 85: first H1 was a junk logo letter ('B.',
             # Christchurch Art Gallery); keep looking for the
             # first real heading instead of shipping it.
             _cand = ' '.join(self._h1_buf.split()).strip()
             # Date-range H1 is an exhibition date, not the
-            # main heading (Auckland Art Gallery, round 86);
             # keep looking for a real heading.
             _alpha86 = re.findall(r'[A-Za-z]{3,}', _cand)
             _months86 = {'jan','feb','mar','apr','may','jun',
@@ -1347,7 +1338,6 @@ class _Page(HTMLParser):
         if len(t) >= 1000:
             return t
         # JS-empty body: meta description + embedded content is
-        # the page the visitor sees rendered (round 59).
         out = [t] if t else []
         seen = set()
         for extra in [self.meta_description] + self.embedded:
@@ -1371,7 +1361,6 @@ def _stamp():
 _JUNK_HOSTS = ('bing.com', 'microsoft.com', 'msn.com', 'doubleclick.net',
                'googleadservices.com', 'taboola.com', 'outbrain.com',
                'duckduckgo.com')
-# Round 122: DDG lite ad rows (y.js click_metadata) reached a guest
 # as a force-final source dump. Ad/tracker links are never evidence.
 _AD_MARKERS = ('click_metadata', 'ad_domain', 'ad_provider', '/y.js',
                'aclick', 'rut=', 'vqd=')
@@ -1417,7 +1406,6 @@ def _dedupe_results(items, query=''):
             _years = [int(y) for y in re.findall(r'20\d\d', txt)]
             if _years:
                 sc += (max(_years) - 2020) / 10.0
-            # Query relevance beats depth (round 51: a deep blog
             # post and the exhibitions page beat 'Our history'
             # for an opened/history query on the same host).
             _qkw = {w for w in re.findall(r'[a-z]{4,}',
@@ -1470,7 +1458,6 @@ def _ddg_results(q):
 
 
 def _mwmbl_results(q):
-    # Mwmbl free search API, no key (round 62): Bing HTML from
     # this IP returns rotating junk (calculator.net, adult
     # forums) and DDG times out, while Mwmbl returns real
     # relevant pages in ~1s. Index is smaller/older, so it
@@ -1525,7 +1512,6 @@ def _bing_html_results(q):
         if not snip and len(title) > 60:
             # Packed anchor text is title+snippet together;
             # an empty snippet dropped the result in dedupe
-            # (Stats NZ GDP indicator page, round 57).
             snip = title
         out.append((title, link.strip(), snip))
     return out
@@ -1623,7 +1609,6 @@ def _api_search(q):
 
 def web_search(query, _depth=0, _fast=False):
     q = query.strip()
-    # Round 151: one combined OCR+CPI query normalised into a
     # bloated string and providers returned junk/no results for
     # both. Split evidence retrieval per indicator in parallel;
     # model still reads sources and composes the reply.
@@ -1650,7 +1635,6 @@ def web_search(query, _depth=0, _fast=False):
                 'OCR results:\n' + _parts151.get('OCR', 'ERROR: timeout')
                 + '\nCPI results:\n'
                 + _parts151.get('CPI', 'ERROR: timeout'))
-    # Round 140: model searched "Stats NZ CPI release December
     # 2026" and found nothing; CPI is a quarterly release.
     # Normalise the search query at the tool layer (evidence
     # retrieval only; the model still reads and composes).
@@ -1662,7 +1646,6 @@ def web_search(query, _depth=0, _fast=False):
         if 'stats nz' not in q.lower():
             q += ' Stats NZ'
         q += ' Consumers price index quarterly release annual'
-    # Round 148: elif meant a combined OCR+CPI query was
     # normalised to CPI-only; OCR evidence never retrieved,
     # reply shipped CPI alone. Both indicators normalise.
     if re.search(r'\bocr\b|official cash rate', q, re.I):
@@ -1692,13 +1675,11 @@ def web_search(query, _depth=0, _fast=False):
         for t in ts: t.start()
         # One shared 10s deadline, not 25s per provider: a slow
         # provider must not hold the whole search hostage
-        # (invented-town search took 40s, round 49).
         _started = time.time()
         _deadline = _started + 6
         # Distinctive query names (Hamilton, Kestrelmere): early
         # exit only once a result actually mentions one, else a
         # fast generic provider fills the quota before the real
-        # results land (Hamilton read as invented, round 49).
         _generic = {'new', 'zealand', 'population', 'latest',
                     'current', 'estimated', 'resident', 'what',
                     'when', 'where', 'which', 'how', 'the'}
@@ -1713,7 +1694,6 @@ def web_search(query, _depth=0, _fast=False):
                 break
             # Enough results already: do not wait on a hanging
             # provider (DDG timed out at 8s while Bing HTML
-            # answered in 0.3s, round 49).
             if len(out) >= 10 and time.time() - _started >= 2.5 \
                     and (not _names or any(
                         n.split('-')[0] in
@@ -1782,7 +1762,6 @@ def web_search(query, _depth=0, _fast=False):
     # Distinctive-name gate: a named place/thing in the query
     # must appear in the result. Generic population pages passed
     # relevance for an invented town that appeared in none of
-    # them (round 49); those results are not evidence about it.
     _generic_proper = {'new', 'zealand', 'north', 'south', 'east',
                        'west', 'january', 'february', 'march',
                        'april', 'may', 'june', 'july', 'august',
@@ -1823,7 +1802,6 @@ def web_search(query, _depth=0, _fast=False):
             return sum(1 for w in set(_kw) if w in txt)
         _need = 1 if len(set(_kw)) <= 2 else 2
         items = [r for r in items if _rel(r) >= _need]
-    # Round 161: OCR split search returned Reserve Bank of
     # India / Norges Bank / Reserve Bank of Australia rows -
     # 'reserve bank decision' keywords pass relevance while
     # the acronym itself (3 letters) was never checked.
@@ -1863,12 +1841,10 @@ def web_search(query, _depth=0, _fast=False):
                     'just now; serving the cached result set '
                     'above with its original retrieval stamp.')
     if not items and _depth < 2 and not _fast:
-        # Round 161: OCR/CPI split subcalls run at _depth=1,
         # so the simplified retry never fired for either
         # indicator and both shipped unverified. Depth 2 is
         # the hard stop; still one simplified retry, no loop.
         # Providers return junk homepages for long natural
-        # queries but answer short distinctive ones (round 57:
         # 'New Zealand GDP growth latest quarter Stats NZ' junk,
         # 'GDP September 2026 quarter Stats NZ' the release).
         # One simplified retry, never a loop.
@@ -1905,7 +1881,6 @@ def web_search(query, _depth=0, _fast=False):
     return _text
 
 def read_webpage(url, timeout=20):
-    # Round 87: known-source PDFs (mussel letter, Fresh
     # Facts onions) raised Unsupported content type and
     # figures stayed unverified. Extract PDF text with
     # pypdf, bytes fetched direct (decode would corrupt).
@@ -1931,7 +1906,6 @@ def read_webpage(url, timeout=20):
                     break
                 # Some hosts intermittently serve an HTML
                 # challenge for a PDF URL (Fresh Facts,
-                # round 103); one retry, then honest error.
             if _data[:4] != b'%PDF':
                 return ('ERROR: PdfStreamError: host '
                         'returned non-PDF content')
@@ -1957,7 +1931,6 @@ def read_webpage(url, timeout=20):
     if 'html' in low or raw.lstrip()[:15].lower().startswith(('<!doctype', '<html')):
         p = _Page(); p.feed(raw); text = p.text()
         # Title segments repeated (gallery title shipped
-        # twice, round 86): dedupe comma segments in order.
         _segs = []
         for _seg in re.split(r'[,|]', p.title):
             _seg = ' '.join(_seg.split())
