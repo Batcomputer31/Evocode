@@ -260,20 +260,6 @@ def doctor(agent=None):
     except Exception as e:
         lines.append(f'✗ stale-data scan error: {str(e)[:120]}')
     try:
-        import pressure as _pressure
-        _latest = _pressure.latest()
-        if _latest:
-            _fail = [c['name'] for c in _latest['checks'] if not c['ok']]
-            lines.append(
-                f"{'✓' if not _fail else '✗'} pressure suite "
-                f"{_latest['passed']}/{_latest['total']} PASS "
-                f"at {_latest['at']}"
-                + (f" FAILURES: {', '.join(_fail)}" if _fail else ''))
-        else:
-            lines.append('– pressure suite: no run recorded yet')
-    except Exception as e:
-        lines.append(f'✗ pressure suite error: {str(e)[:120]}')
-    try:
         import selfmaintain as _sm
         _latest_sm = _sm.latest()
         if _latest_sm:

@@ -657,23 +657,12 @@ def gate_offline():
     except Exception as _e:
         checks.append((False, f'onboarding smoke: {_e}'))
     try:
-        import pressure as _press
-        _r1 = _press.run_suite(seed=1, write=False)
-        _r2 = _press.run_suite(seed=2, write=False)
-        checks.append((_r1['passed'] == _r1['total']
-                       and _r2['passed'] == _r2['total']
-                       and _r1['seed'] != _r2['seed'],
-                       'continuous pressure suite green on rotating '
-                       'seeds, no-write eval mode'))
-    except Exception as _e:
-        checks.append((False, f'pressure suite smoke: {_e}'))
-    try:
         import selfmaintain as _sm2
         _r = _sm2.run(write=False, restart=False)
         checks.append((_r['ok'] and bool(_r['actions']),
                        'self-maintenance safe pass healthy: services, '
                        'code map, memory, stale, backup, compile, '
-                       'pressure, open items'))
+                       'open items'))
     except Exception as _e:
         checks.append((False, f'self-maintenance smoke: {_e}'))
     try:

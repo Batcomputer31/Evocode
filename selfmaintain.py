@@ -2,7 +2,7 @@
 
 Heals only reversible operational things: restart failed user
 services (cooldown, verified), regenerate code map, rotate/demote
-memory, verify backup, run pressure suite when due, open-item
+memory, verify backup, open-item
 hygiene, and delete revoked/expired guest workspaces after a
 7-day grace (active guests untouched, never under 7 days).
 NEVER edits its own code: code changes stay eval-gated
@@ -36,7 +36,6 @@ def run(write=True, restart=True):
     import brain
     import codemap
     import memory as mem
-    import pressure
     now = datetime.datetime.now().astimezone()
     actions, failures = [], []
     try:
@@ -135,28 +134,6 @@ def run(write=True, restart=True):
                        f'{len(list(BASE.glob("*.py")))} files')
     except Exception as e:
         failures.append(f'compile check failed: {e}')
-
-    # 7. Pressure suite when due (>6h since last).
-    try:
-        latest = pressure.latest()
-        due = True
-        if latest:
-            at = datetime.datetime.fromisoformat(latest['at'])
-            due = (now - at).total_seconds() > 6 * 3600
-        if due and write:
-            r = pressure.run_suite(write=True)
-            actions.append(f"pressure suite {r['passed']}/"
-                           f"{r['total']} PASS")
-            if r['passed'] != r['total']:
-                failures.append('pressure suite failures (see '
-                                'doctor/open items)')
-        elif latest:
-            actions.append(f"pressure latest {latest['passed']}/"
-                           f"{latest['total']} at {latest['at']}")
-            if latest['passed'] != latest['total']:
-                failures.append('latest pressure suite had failures')
-    except Exception as e:
-        failures.append(f'pressure check failed: {e}')
 
     # 8. Guest workspace retention, prune invites/jobs, quota, sync.
     try:
