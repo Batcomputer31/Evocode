@@ -326,7 +326,7 @@ aside{background:rgba(0,0,0,.58);backdrop-filter:blur(22px) saturate(1.3);
   box-shadow:0 18px 44px rgba(0,0,0,.5),inset 0 1px 0 rgba(207,216,210,.05)}
 .composer{background:#082214;backdrop-filter:blur(22px) saturate(1.3);
   -webkit-backdrop-filter:blur(22px) saturate(1.3);
-  border:2px solid #ffc440;
+  border:1.5px solid #ffc440;
   box-shadow:0 24px 60px rgba(0,0,0,.62),0 0 34px rgba(18,92,52,.22)}
 .action-btn,.icon-btn,.nav-btn{background:rgba(0,0,0,.5);
   backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
@@ -403,7 +403,7 @@ body.guest .side-tools{grid-template-columns:1fr}
 .composer{
   max-width:860px;margin:0 auto;display:flex;align-items:flex-end;
   gap:8px;padding:10px 12px 10px 16px;
-  background:#082214;border:2px solid #ffc440;border-radius:22px;box-shadow:var(--shadow);
+  background:#082214;border:1.5px solid #ffc440;border-radius:22px;box-shadow:var(--shadow);
   transition:border-color .18s,box-shadow .18s;
 }
 .composer:focus-within{border-color:#ffc440;box-shadow:0 0 0 3px rgba(255,196,64,.18),var(--shadow)}
@@ -415,19 +415,19 @@ body.guest .side-tools{grid-template-columns:1fr}
 .composer .icon-btn{width:44px;height:44px;border-radius:13px}
 .side-tools{display:grid;grid-template-columns:1fr 1fr;gap:7px}
 .side-tools .action-btn{justify-content:flex-start;padding:10px 11px}
-@media(max-width:560px){.composer .mic-btn{width:34px;height:42px}}
-.mic-btn{width:36px;height:44px;flex:0 0 auto;display:grid;place-items:center;
+@media(max-width:560px){.composer .mic-btn{width:40px;height:40px}}
+.mic-btn{width:40px;height:40px;flex:0 0 auto;display:grid;place-items:center;
   border:0;border-radius:12px;background:transparent;padding:0;cursor:pointer;
   -webkit-tap-highlight-color:transparent;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 .mic-btn svg{width:16px;height:25px;display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.65))}
 .mic-btn:hover{filter:brightness(1.14)} .mic-btn:active{transform:scale(.94)}
 .mic-btn:disabled{opacity:.45;cursor:wait}
 .mic-btn:focus-visible{outline:1px solid var(--gold);outline-offset:2px}
-.plus-btn{width:36px;height:44px;flex:0 0 auto;display:grid;place-items:center;
+.plus-btn{width:40px;height:40px;flex:0 0 auto;display:grid;place-items:center;
   border:1.5px solid #ffc440;border-radius:12px;background:transparent;color:#ffc440;
   font-size:24px;font-weight:300;line-height:1;padding:0 0 3px;cursor:pointer;
   -webkit-tap-highlight-color:transparent;touch-action:manipulation}
-@media(max-width:560px){.composer .plus-btn{width:34px;height:42px}}
+@media(max-width:560px){.composer .plus-btn{width:40px;height:40px}}
 .plus-btn:hover{filter:brightness(1.2)} .plus-btn:active{transform:scale(.94)}
 .plus-btn:focus-visible{outline:1px solid var(--gold);outline-offset:2px}
 .voice-send,.voice-cancel{display:none;flex:0 0 auto;height:42px;border-radius:12px;
@@ -3799,8 +3799,8 @@ body{color:var(--text);transition:background-color .6s ease}
 .plus-item{color:var(--text)!important}.plus-item:hover{color:var(--text)!important}.plus-item .ico{color:var(--gold)}
 .composer textarea{order:1}.composer .voice-cancel{order:2}.composer .voice-send{order:3}.composer .plus-btn{order:4}.composer .mic-btn{order:5}
 .composer{flex-direction:row!important;background:#082214!important;
-  border:2px solid #ffc440!important}
-.composer{padding:8px 10px!important;border-radius:18px!important}.composer textarea{min-height:46px!important;padding:8px 5px 4px!important}.composer .plus-btn,.composer .mic-btn{height:42px!important}
+  border:1.5px solid #ffc440!important}
+.composer{padding:8px!important;border-radius:18px!important;align-items:center!important;gap:6px!important}.composer textarea{min-height:46px!important;padding:8px 5px 4px!important}.composer .plus-btn,.composer .mic-btn{width:40px!important;height:40px!important}
 .card,.list-item,.modal-card,.attach-chip{background:color-mix(in srgb,var(--panel) 82%,black)!important;
   border-color:color-mix(in srgb,var(--gold) 45%,transparent)!important}
 aside{background:color-mix(in srgb,var(--bg) 82%,transparent)!important}
@@ -3820,12 +3820,12 @@ main{position:relative}
 .topbar{position:absolute;top:calc(6px + env(safe-area-inset-top));left:8px;right:8px;min-height:0;padding:0;background:transparent!important;border:0!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;z-index:20}
 #menu-btn{background:rgba(0,0,0,.35)!important}
 #log{padding-top:58px}
-.composer{padding:8px 10px!important;border-radius:18px!important;gap:6px!important}
+.composer{padding:8px!important;border-radius:18px!important;gap:6px!important;align-items:center!important}
 .composer textarea{min-height:52px!important;padding:10px 5px 6px!important;font-size:16px!important;line-height:1.45!important}
-.composer .plus-btn,.composer .mic-btn{width:36px!important;height:42px!important;border-radius:11px!important}
+.composer .plus-btn,.composer .mic-btn{width:40px!important;height:40px!important;border-radius:11px!important}
 .composer .plus-btn{font-size:22px!important;padding:0 0 2px!important}
 .composer .mic-btn svg{width:14px!important;height:22px!important}
-.composer .voice-send,.composer .voice-cancel{height:42px!important;border-radius:11px!important}
+.composer .voice-send,.composer .voice-cancel{height:40px!important;border-radius:11px!important}
 }
 
 /* guest-loop visual fix: stars stay behind opaque controls, even spacing */
