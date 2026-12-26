@@ -1781,7 +1781,7 @@ function renderAgents() {
     b.type = 'button';
     b.className = 'chat-item' + (a.id === activeAgentId ? ' active' : '');
     const sub = agentStatusText(a) +
-      (a.activity ? '\nNow: ' + a.activity : '') +
+      '' +
       (a.next ? '\nNext: ' + a.next : '') +
       (a.result ? '\n' + String(a.result).slice(0, 160) : '');
     b.innerHTML = `<span class="agent-dot ${esc(a.status || '')}"></span>
@@ -1980,7 +1980,7 @@ function renderThread(mode='bottom') {
     const events = (ag.timeline && ag.timeline.length) ? ag.timeline
       : (ag.messages || []).map(m => ({kind:m.role, text:m.text, ts:m.ts}));
     tl.innerHTML = '<div class="now-next">' +
-      '<span><strong>Now:</strong> ' + esc(ag.activity || agentStatusText(ag)) + '</span>' +
+      '<span>' + esc(agentStatusText(ag)) + '</span>' +
       '<span><strong>Next:</strong> ' + esc(ag.next || 'Done.') + '</span></div>' +
       '<ol>' + events.map(e => '<li><time>' + esc(fmtTime((e.ts || 0) * 1000)) +
         '</time>' + esc(e.text || '') + '</li>').join('') + '</ol>';
@@ -1993,7 +1993,7 @@ function renderThread(mode='bottom') {
         text: m.text, ts: (m.ts || 0) * 1000}));
     }
     if (ag.status === 'working')
-      thread.appendChild(messageEl({role:'status', text:ag.activity || 'Working…'}));
+      thread.appendChild(messageEl({role:'status', text:'Working…'}));
     scrollLog(false, mode);
     return;
   }

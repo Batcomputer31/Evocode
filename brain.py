@@ -2669,6 +2669,22 @@ Output: outcome first, proof second, short. No code/file/tool dumps unless asked
                 parts.append('Last session (background only, not the current task; do not report it unless asked):\n' + _last.read_text(encoding='utf-8')[:350])
         except Exception:
             pass
+        # Coding reference rides only on coding tasks, read live
+        # from notes/skills/coding.md so it stays current and
+        # ordinary chat never pays for it.
+        if re.search(r'\b(code|coding|python|bug|debug|refactor|'
+                     r'function|script|html|css|javascript|\.py|'
+                     r'\.html|test|compile|syntax)\b',
+                     _p204):
+            try:
+                _ref = (self.memory_path.parent / 'notes' /
+                        'skills' / 'coding.md')
+                if _ref.is_file():
+                    parts.append(
+                        'Coding reference (read before coding):\n'
+                        + _ref.read_text(encoding='utf-8')[:4000])
+            except Exception:
+                pass
         return '\n'.join(x for x in parts if x and x.strip())
 
     @staticmethod
@@ -2679,7 +2695,7 @@ Output: outcome first, proof second, short. No code/file/tool dumps unless asked
         idx = max((i for i, m in enumerate(out)
                    if m.get('role') == 'user'), default=len(out) - 1)
         out.insert(idx, {'role': 'user', 'content':
-                         '[EVO background context - the next message is the current request]\n'
+                         '[Background context only. The NEXT user message after this block is the current task: do that task.]\n'
                          + context})
         return out
 
