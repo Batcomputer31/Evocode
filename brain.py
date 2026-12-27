@@ -891,6 +891,7 @@ class Agent(MemoryMixin, SpawnMixin):
         self.workspace = Path(workspace).expanduser().resolve(strict=True)
         if not self.workspace.is_dir():
             raise ValueError('Choose a directory as the workspace.')
+        self.fenced = self._fence_for(self.workspace)
         _base, _model, _key = model_config()
         self.approve, self.emit = approve, emit
         self.model = model or _model
@@ -953,17 +954,33 @@ class Agent(MemoryMixin, SpawnMixin):
                       'finishing.')
         return None
 
+    def _fence_for(self, ws):
+        # Scope fence: an assigned folder outside evocode/home is a
+        # fenced job (temp test, other project) — file/command tools
+        # stay inside it, no wandering into other folders' tests.
+        # evocode itself and home stay unfenced for caretaker work.
+        # EVO_WORKSPACE_FENCE=1/0 overrides either way.
+        env = os.environ.get('EVO_WORKSPACE_FENCE', '')
+        if env == '1':
+            return True
+        if env == '0':
+            return False
+        base = Path(__file__).resolve().parent
+        return ws not in (base, base / 'workspace', Path.home())
+
     def path(self, value):
-        if getattr(self, 'guest', False):
+        if getattr(self, 'guest', False) or getattr(self, 'fenced', False):
             raw0 = str(value or '.').strip()
-            if raw0.startswith('~') or Path(raw0).is_absolute():
+            if getattr(self, 'guest', False) and (raw0.startswith('~') or Path(raw0).is_absolute()):
                 raise ValueError('Guest sandbox only: use a relative path inside your workspace.')
-            target = (self.workspace / raw0).resolve()
+            rawp = Path(raw0).expanduser()
+            target = rawp.resolve() if rawp.is_absolute() else (self.workspace / rawp).resolve()
             if target != self.workspace and not target.is_relative_to(self.workspace):
-                raise ValueError('Guest sandbox only: path is outside your workspace.')
-            _parts = set(target.relative_to(self.workspace).parts) if target != self.workspace else set()
-            if _parts & {'.guest-browser-profile', 'browser-profile'} or target.name in {'.connector-key', '.connectors.enc', '.browser-state.json', '.browser-sessions.json'}:
-                raise ValueError('Guest sandbox only: private connector/browser state is not a file you can open.')
+                raise ValueError('Workspace fence: path is outside the assigned workspace ' + str(self.workspace) + '. Stay in the assigned folder.')
+            if getattr(self, 'guest', False):
+                _parts = set(target.relative_to(self.workspace).parts) if target != self.workspace else set()
+                if _parts & {'.guest-browser-profile', 'browser-profile'} or target.name in {'.connector-key', '.connectors.enc', '.browser-state.json', '.browser-sessions.json'}:
+                    raise ValueError('Guest sandbox only: private connector/browser state is not a file you can open.')
             return target
         raw = Path(str(value)).expanduser()
         if raw.is_absolute():
@@ -1216,6 +1233,15 @@ class Agent(MemoryMixin, SpawnMixin):
                     r'(^|[;&|]\s*)(bash|sh|zsh|python3?|node|\./)|\b(exec|eval|source)\s*\(', blob):
                 return ApprovalDenied('Blocked: quarantined content is never executed. '
                                       'Inspect it as data; if Bat wants it run, he moves it out himself.')
+        if getattr(self, 'fenced', False) and not getattr(self, 'guest', False):
+            if name == 'search_code':
+                return ApprovalDenied('Workspace fence: search_code searches the evocode repo, outside the assigned workspace. Search the assigned folder with search_in_files instead.')
+            if name in ('run_command', 'run_check', 'start_process', 'run_python', 'sandbox_run'):
+                blob = str(args.get('command') or args.get('code') or '')
+                outside = [p for p in re.findall(r'/(?:home|mnt|tmp|root|etc|var)/[^\s\'\";)]+', blob)
+                           if not Path(p).resolve().is_relative_to(self.workspace)]
+                if outside or re.search(r'(^|[\s;|&])(cd\s+)?\.\.(/|$|[\s;|&])', blob) or '~/' in blob:
+                    return ApprovalDenied('Workspace fence: that command reaches outside the assigned workspace ' + str(self.workspace) + '. Stay in the assigned folder; use relative paths inside it.')
         _r = shed_run(self, name, args)
         if _r is not None:
             return _r
@@ -1413,6 +1439,7 @@ class Agent(MemoryMixin, SpawnMixin):
             d = Path(__file__).resolve().parent / 'workspace' / n
             d.mkdir(parents=True, exist_ok=True)
             self.workspace = d.resolve()
+            self.fenced = self._fence_for(self.workspace)
             self.project_guidance_read = False
             return 'Workspace is now ' + str(self.workspace)
         if name in ('list_files', 'read_file', 'write_file', 'delete_file'):
