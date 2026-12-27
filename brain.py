@@ -19,7 +19,8 @@ from agent import (ACTION_DENIED, ApprovalDenied, SpawnMixin, _cap, _msg_tokens,
                    context_budget, tools_tokens)
 from security import (ACTION_SAFE, READ_ONLY_TOOLS, _hard_stopped,
                       _touches_secret, is_safe_tool, needs_approval)
-from guards import (_invented_url127, _plain_knowledge, _no_tool_retry, _norm_url127,
+from guards import (_acronym_expansion_retry, _invented_url127,
+                    _plain_knowledge, _no_tool_retry, _norm_url127,
                     _stale_topic_retry, _unavailable_guidance,
                     _unverified_date_retry)
 
@@ -3116,6 +3117,18 @@ Output: outcome first, tidy and short. Proof/source detail only for work done or
                                              'content': final}
                         self.emit('final', final)
                         return
+                    _retry = _acronym_expansion_retry(
+                        prompt, _text,
+                        [str(m.get('content') or '')
+                         for m in self.messages[start:]
+                         if m.get('role') == 'tool'])
+                    if _retry and _missing_retries < 3 and not _past_deadline120():
+                        _missing_retries += 1
+                        if self.messages and self.messages[-1] is message:
+                            self.messages.pop()
+                        self.messages.append({'role': 'user',
+                                              'content': _retry})
+                        continue
                     if re.search(r'ERROR: HTTPError|'
                                  r'I could not load https?://'
                                  r'[^ ]+.*ERROR', _text) \

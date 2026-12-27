@@ -130,6 +130,32 @@ def _unverified_date_retry(prompt, text, tool_texts):
             'Latest request: ' + p[:500])
 
 
+def _acronym_expansion_retry(prompt, text, tool_texts=()):
+    """Expansion invented for an acronym Bat used. Prompt rule alone
+    failed twice (LOPE draft): model expands from memory and ships
+    it as fact. General mechanism: an expansion in parentheses for
+    an acronym from the prompt, where that expansion appears in
+    neither the prompt nor tool results this turn, retries with
+    the expansion removed. Sourced expansions pass untouched."""
+    p = str(prompt or "")
+    t = str(text or "")
+    sourced = (p + "\n" + "\n".join(str(x or "") for x in (tool_texts or ()))).lower()
+    for acro, exp in re.findall(r"\b([A-Z][A-Z0-9]{1,9})\s*\(([^()]{8,160})\)", t):
+        if not re.search(r"\b" + re.escape(acro) + r"\b", p):
+            continue
+        words = re.findall(r"[A-Za-z]+", exp)
+        if len(words) < 2:
+            continue
+        if exp.strip().lower() in sourced:
+            continue
+        return ("That reply expands the acronym " + acro + " as \"" + exp.strip()[:120]
+                + "\", but that expansion came from neither Bat nor a tool result "
+                "this turn, so it may be invented. Rewrite the reply using "
+                + acro + " exactly as Bat wrote it, with no expansion, and keep "
+                "everything else the same. Latest request: " + p[:500])
+    return None
+
+
 def _stale_topic_retry(prompt, text, history_texts, tools_used=None):
     """Reply answering a previous turn instead of the latest
     prompt (Te Papa browse answer repeated for population and
