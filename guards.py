@@ -140,7 +140,17 @@ def _acronym_expansion_retry(prompt, text, tool_texts=()):
     p = str(prompt or "")
     t = str(text or "")
     sourced = (p + "\n" + "\n".join(str(x or "") for x in (tool_texts or ()))).lower()
-    for acro, exp in re.findall(r"\b([A-Z][A-Z0-9]{1,9})\s*\(([^()]{8,160})\)", t):
+    hits = re.findall(r"\b([A-Z][A-Z0-9]{1,9})\s*\(([^()]{8,160})\)", t)
+    # Also "ACRONYM criteria (invented expansion, ...)" — acronym a
+    # few words before the parenthesis, expansion-style content.
+    for m in re.finditer(r"\(([^()]{20,200})\)", t):
+        exp = m.group(1)
+        if "," not in exp and len(re.findall(r"[A-Z][a-z]+", exp)) < 3:
+            continue
+        before = t[max(0, m.start() - 60):m.start()]
+        for acro in re.findall(r"\b([A-Z][A-Z0-9]{1,9})\b", before):
+            hits.append((acro, exp))
+    for acro, exp in hits:
         if not re.search(r"\b" + re.escape(acro) + r"\b", p):
             continue
         words = re.findall(r"[A-Za-z]+", exp)
