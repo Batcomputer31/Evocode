@@ -2082,9 +2082,15 @@ Output: outcome first, tidy and short. Proof/source detail only for work done or
         out = list(payload)
         idx = max((i for i, m in enumerate(out)
                    if m.get('role') == 'user'), default=len(out) - 1)
-        out.insert(idx, {'role': 'user', 'content':
-                         '[Background context only. The NEXT user message after this block is the current task: do that task.]\n'
-                         + context})
+        # One user message, context first and the actual ask
+        # last. A separate context-only user turn made the model
+        # reply that it was waiting for a task (guest casual
+        # retest, 2026-12-28) instead of answering the ask.
+        latest = dict(out[idx])
+        latest['content'] = (
+            '[Background context only, not a task:\n' + context
+            + '\n]\n\n' + str(latest.get('content') or ''))
+        out[idx] = latest
         return out
 
     def _record_guest_browse(self, tool, url='', title='', active=True):
