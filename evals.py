@@ -407,6 +407,13 @@ def gate_offline():
                 _legacy_ok = (
                     _api_g.redeem_guest_code(_legacy['code']) is not None
                     and _api_g.redeem_guest_code(_legacy['code']) is not None)
+                _batch = _api_g.create_guest_invite_batch(
+                    3, 'Batch guest', 1, 2)
+                _batch_ok = (len(_batch) == 3
+                             and len({b['code'] for b in _batch}) == 3
+                             and all(_api_g.verify_guest_code(b['code'])
+                                     is not None for b in _batch)
+                             and _batch[0]['label'] == 'Batch guest 1')
                 import brain as _brain_g
                 _ga = _brain_g.Agent(_ws, lambda n, v: True,
                                      lambda k, v: None,
@@ -431,7 +438,7 @@ def gate_offline():
                        and _verify_after is None and _disposed
                        and _profile_live and _session_live and _msg_ok
                        and _listed_ok and _old_dead and _new_ok
-                       and _legacy_ok
+                       and _legacy_ok and _batch_ok
                        and 'hello.txt' in _write and 'guest-ok' in _shell
                        and 'No such file' in _shell and _escape
                        and 'Guest sandbox' in _denied and _revoked

@@ -10,7 +10,7 @@ POST /login           -> {"password": "..."} owner session cookie
 POST /guest-login     -> {"code": "EVO-..."} guest sandbox session;
                          new codes are one-time and disposed on first
                          successful login (profile/session persists)
-GET/POST /guest-invites -> owner only: list/create/reissue/revoke codes
+GET/POST /guest-invites -> owner only: list/create/batch/reissue/revoke codes
 POST /logout          -> clears session
 GET  /me              -> {"logged_in": bool, "password_set": bool}
 POST /chat            -> {"job": id}   (session cookie or Bearer token;
@@ -418,6 +418,21 @@ def create_guest_invite(label='', hours=24, max_messages=50, one_time=True):
             'label': invites[invite_id]['label'],
             'expires': invites[invite_id]['expires'],
             'max_messages': max_messages, 'one_time': bool(one_time)}
+
+def create_guest_invite_batch(count=1, label='', hours=24, max_messages=50):
+    """Batch of one-time guest codes for sending out in bulk.
+
+    Each code is its own invite (own sandbox, limit, expiry, revoke),
+    made by create_guest_invite so batch codes behave exactly like
+    single codes. Codes are returned once here and never stored in
+    plaintext; whoever sends them (email etc.) must keep this list.
+    Count is capped at 100 per call.
+    """
+    try: count = min(100, max(1, int(count)))
+    except Exception: count = 1
+    base = str(label or 'Guest').strip()[:70] or 'Guest'
+    return [create_guest_invite(f'{base} {i + 1}', hours, max_messages)
+            for i in range(count)]
 
 def list_guest_invites():
     now = time.time(); out = []
@@ -2110,6 +2125,14 @@ def serve(agent_factory, port=8765, workspace=None):
                     if not made:
                         return self._send(404, {'error': 'no such invite'})
                     return self._send(201, {'ok': True, 'invite': made,
+                                            'invites': list_guest_invites()})
+                if action == 'batch':
+                    made_batch = create_guest_invite_batch(
+                        data.get('count') or 1, data.get('label'),
+                        data.get('hours') or 24,
+                        data.get('max_messages') or 50)
+                    return self._send(201, {'ok': True,
+                                            'batch': made_batch,
                                             'invites': list_guest_invites()})
                 made = create_guest_invite(data.get('label'),
                                            data.get('hours') or 24,
