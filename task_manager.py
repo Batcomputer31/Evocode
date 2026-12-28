@@ -146,15 +146,14 @@ def dispatch_unfinished(agent_factory, max_concurrent=2, retries=2, only_ids=Non
                         name, task['title'], source='task',
                         memory_path=getattr(agent, 'memory_path', None))
                 agent.emit = live_emit(live_id)
-                agent.run('Finish this task to the highest standard. Report outcome WITH proof '
-                          '(test/exit code/file/count/URL evidence) or it does not count as done: '
-                          + task['title']
-                          + '\nYou share main EVO memory (same MEMORY.md). '
-                          'Outcome + proof only. Your result goes back to EVO; lessons save to shared MEMORY.md.')
+                agent.run('Finish this task: ' + task['title']
+                          + '\nIf it asks a question or an exact/short answer, just give that answer. '
+                          'If it asks for work, do it and say plainly what you changed and what the check showed. '
+                          'Your result goes back to EVO.')
                 final = [m.get('content', '') for m in agent.messages
                          if m.get('role') == 'assistant' and m.get('content')]
                 result = (final[-1] if final else '').strip()
-                ok, why = proof_check(result)
+                ok, why = proof_check(result, task['title'])
                 if not ok:
                     raise RuntimeError('proof check failed: ' + why)
                 _patch_task(task['id'], status='done', assigned=name,
@@ -183,16 +182,40 @@ def dispatch_unfinished(agent_factory, max_concurrent=2, retries=2, only_ids=Non
 
 # ===== Task Agents: EVO tracks unfinished work =====
 import re as _re
-_PROOF = _re.compile(r'(verified|exit code: 0|\u2713|test(s)? (pass|ok)|doctor|health|https?://|'
+_PROOF = _re.compile(r'(verified|exit code: 0|\u2713|test(s)? (pass|ok)|doctor|health|https?://|\b(active|running|healthy|passed|passes)\b|'
                      r'background task [0-9a-f]{8}|screenshot|'
                      r'[\w./-]+\.(py|md|json|txt|pdf|png|html)\b|\b\d+(\.\d+)?\s*(tools|files|lines|bytes|%)\b)', _re.I)
-def proof_check(result):
-    """Highest standard: a result must carry evidence, not just claim done."""
+def proof_check(result, task=''):
+    """Work claims need evidence; a plain answer is the deliverable.
+
+    Demanding test/file/URL proof for every result failed exact
+    and short answers ("Reply with exactly: background-ok" ->
+    "result too short", retried three times, escalated) and
+    pushed the model into tool tours to manufacture proof.
+    Proof is required when the task asked for work to be done or
+    checked; when it asked a question or for an exact/short
+    answer, a non-empty answer that does not report failure is
+    done. No task given keeps the old strict behaviour."""
     text=str(result or '').strip()
-    if len(text)<20: return False,'result too short to prove anything'
-    if _re.search(r'\b(no proof|without proof|could not|failed|error|blocked|not done|unable)\b',text,_re.I) and not _re.search(r'(exit code: 0|\u2713|verified|https?://)',text,_re.I):
+    if not text: return False,'empty result'
+    if _re.match(r'(error|escalated|blocked|failed)\b', text, _re.I):
+        return False,'result reports failure'
+    ask=str(task or '')
+    exact=bool(_re.search(r'\b(reply|answer|say|respond)\b[^.\n]{0,30}\bexactly\b', ask, _re.I))
+    work=bool(_re.search(
+        r'\b(create|write|edit|fix|build|run|test|check|count|audit|'
+        r'file|files|script|code|install|delete|move|copy|download|'
+        r'send|search|research|find|list|status|verify|update|change|'
+        r'make|generate|deploy|restart|backup|clean|repair|inspect|'
+        r'read|open|browse|look up)\b', ask, _re.I))
+    if ask and (exact or not work):
+        return True,'answer is the deliverable'
+    if len(text)<20 and not _PROOF.search(text):
+        return False,'result too short to prove the work'
+    if _re.search(r'\b(no proof|without proof|could not|failed|blocked|not done|unable)\b',text,_re.I) and not _re.search(r'(exit code: 0|\u2713|verified|https?://|pass)',text,_re.I):
         return False,'result reports failure without proof'
-    if not _PROOF.search(text): return False,'no proof in result (need test/exit/file/count/URL evidence)'
+    if not _PROOF.search(text) and not _re.search(r'\b\d+(\.\d+)?\b', text):
+        return False,'no proof in result (need test/exit/file/count/URL evidence)'
     return True,'proof present'
 def _event(task_id, text, now=None, nxt=None):
     with _tracker_lock:

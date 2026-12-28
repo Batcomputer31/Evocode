@@ -11,7 +11,7 @@ import threading
 from pathlib import Path
 
 from brain import Agent, Cancelled
-from agent import live_agent_start, live_agent_update, live_emit, summarize_messages, board_claim, board_release, board_post, board_read
+from agent import live_agent_start, live_agent_update, live_emit, board_claim, board_release, board_post
 
 class Orchestrator:
     """Plan -> split -> parallel task-named agents (max 4) -> synthesize.
@@ -22,32 +22,48 @@ class Orchestrator:
     def plan(self, task: str) -> list[str]:
         # Obvious multi-part tasks split deterministically: the
         # plan model round + synthesis round were most of the
-        _parts = [x.strip() for x in re.split(
-            r'(?:;|\band then\b|\n|(?<=\.)\s+(?=[A-Z]))', task)
+        # latency. Keep the asker's own words and case (lowercasing
+        # mangled names/code), split only on real separators or
+        # (1)/(2) markers -- a full stop is not a subtask boundary
+        # ("...colour. Keep it short." became a subtask, and the
+        # children then answered an older task from context).
+        marked = [x.strip(' .;') for x in re.split(
+            r'\(\d+\)\s*', task) if len(x.strip(' .;')) > 3]
+        if len(marked) >= 3:  # lead-in + at least two marked parts
+            lead = marked[0].rstrip(':').strip()
+            parts = [((lead + ': ') if lead and len(lead) < 60
+                      else '') + x for x in marked[1:]]
+            if 2 <= len(parts) <= 4:
+                return parts
+        parts = [x.strip() for x in re.split(
+            r'(?:;|\band then\b|\n)', task)
             if len(x.strip()) > 8]
-        _parts = list(dict.fromkeys(
-            ' '.join(x.lower().split()) for x in _parts))
-        if 2 <= len(_parts) <= 4:
-            return _parts
+        seen, uniq = set(), []
+        for x in parts:
+            k = ' '.join(x.lower().split())
+            if k not in seen:
+                seen.add(k); uniq.append(x)
+        if 2 <= len(uniq) <= 4:
+            return uniq
         try:
             msg = self.agent.chat([
-                {'role': 'system', 'content': 'You split a task into 2-4 independent subtasks that can run in parallel. Reply ONLY a JSON list of short subtask strings.'},
+                {'role': 'system', 'content': 'You split a task into 2-4 independent subtasks that can run in parallel. Reply ONLY a JSON list of short subtask strings, keeping names and code exactly as written.'},
                 {'role': 'user', 'content': task}], use_tools=False)
             text = msg.get('content', '')
             start, end = text.find('['), text.rfind(']')
             parts = json.loads(text[start:end + 1]) if start >= 0 and end > start else []
-            parts = list(dict.fromkeys(
-                ' '.join(str(x).lower().split()) for x in parts
-                if str(x).strip()))[:4]
-            if len(parts) >= 2:
-                return parts
+            seen, uniq = set(), []
+            for x in parts:
+                x = str(x).strip(); k = ' '.join(x.lower().split())
+                if x and k not in seen:
+                    seen.add(k); uniq.append(x)
+            if len(uniq) >= 2:
+                return uniq[:4]
         except Exception:
             pass
-        parts = [s.strip() for s in re.split(r'(?:;|\band then\b|\n)', task) if len(s.strip()) > 8]
-        parts = list(dict.fromkeys(' '.join(s.lower().split()) for s in parts))
-        return (parts or [task])[:4]
+        return (uniq or [task])[:4]
 
-    def _run_one(self, idx: int, subtask: str, context: str) -> str:
+    def _run_one(self, idx: int, subtask: str, task: str) -> str:
         name = '-'.join(re.findall(r'[A-Za-z0-9]+', subtask.lower())[:4]) or f'agent-{idx}'
         _guest = getattr(self.agent, 'guest', False)
         live_id = None if _guest else live_agent_start(name, subtask, source='evo', memory_path=self.agent.memory_path)
@@ -65,21 +81,19 @@ class Orchestrator:
                 child.cancel = self.agent.cancel
                 child.handoff_count = self.agent.handoff_count
                 # tools, never a saved/prompt answer.
-                child.run(f'You are Task Agent [{name}]. One specific task, highest standard.\n'
-                          f'Context handoff:\n{context}\n\n'
-                          'Module count definition: top-level '
-                          'evocode/*.py only, counted live as '
-                          + str(len(list(Path(__file__).resolve()
-                                         .parent.glob('*.py'))))
-                          + '; files under workspace/, backups '
-                          'and caches are not modules.\n'
-                          f'Your subtask only:\n{subtask}\n' +
-                          ('Guest sandbox: same guest workspace/memory only, no owner access. Outcome only, with proof.'
-                           if _guest else
-                           'You share EVO memory (same MEMORY.md); result/lessons save there, EVO synthesizes. '
-                           'Coordinate via agent_board: read claims/messages, post findings for teammates, no overlap unless needed. '
-                           'Teammates so far:\n' + board_read(name) + '\nOutcome only, with proof. Do not do other subtasks. '
-                           'Your result goes back to EVO.'))
+                # No parent history, board chatter or memory dump:
+                # feeding the conversation summary made children
+                # answer an older task verbatim (stale
+                # "background-ok" for a maths/colour ask,
+                # 2026-12-28). The whole ask for orientation, the
+                # subtask as the only job.
+                child.run(f'You are Task Agent [{name}]. Do only '
+                          f'your subtask below, to a high standard.\n'
+                          f'Whole ask (orientation only): {task}\n'
+                          f'Your subtask only: {subtask}\n'
+                          + ('Guest sandbox: same guest workspace/memory only, no owner access. Plain short result; for work say what the check showed.'
+                             if _guest else
+                             'Plain short result for EVO to pass on; for work say what you changed and what the check showed. Do not do the other subtasks.'))
                 final = [m.get('content', '') for m in child.messages
                          if m.get('role') == 'assistant' and m.get('content')]
                 if final:
@@ -111,13 +125,12 @@ class Orchestrator:
         if self.agent.depth >= 2:
             return 'Denied: Task Agent depth limit (2) reached.'
         subtasks = self.plan(task)
-        context = summarize_messages(self.agent.messages, limit_chars=3000)
         self.agent.emit('notice', f'EVO: {len(subtasks)} Task Agents working…')
         results: dict[int, str] = {}
         slots = threading.BoundedSemaphore(4)
         def work(i, sub):
             with slots:
-                results[i] = self._run_one(i, sub, context)
+                results[i] = self._run_one(i, sub, task)
         threads = [threading.Thread(target=work, args=(i, s), daemon=True)
                    for i, s in enumerate(subtasks)]
         for t in threads: t.start()

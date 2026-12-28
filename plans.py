@@ -322,12 +322,12 @@ def run_background_queue(run_task, emit=None, retries=2):
             run_item = dict(item)
             if attempt > 1:
                 run_item['prompt'] = (
-                    item['prompt'] + '\n\nPrevious attempt did not pass proof '
-                    f'check ({last_error}). Fix that, finish the job, and '
-                    'report outcome WITH proof (test/exit code/file/count/URL).')
+                    item['prompt'] + '\n\nPrevious attempt did not pass its '
+                    f'check ({last_error}). Finish the job; if it is work, '
+                    'say what you changed and what the check showed.')
             try:
                 result = str(run_task(run_item) or '(no result)')
-                ok, why = _tm.proof_check(result)
+                ok, why = _tm.proof_check(result, item['prompt'])
                 if not ok:
                     raise RuntimeError('proof check failed: ' + why)
                 break
@@ -602,9 +602,10 @@ def run_daemon(args, agent, run_scheduled, safe):
             'do not narrate checking, do not state-check and ask what next, '
             'and do not ask for clarification when the task is actionable. '
             'Do not queue another background task for this same job. '
-            'You share main EVO memory. Finish to the highest standard and '
-            'report outcome WITH proof (test/exit code/file/count/URL '
-            'evidence) or it does not count as done.\n\nTask:\n'
+            'If the task asks a question or an exact/short answer, '
+            'just give that answer and stop. If it asks for work, do '
+            'it and say plainly what you changed and what the check '
+            'showed.\n\nTask:\n'
             + item['prompt'])
         final = [m.get('content', '') for m in child.messages
                  if m.get('role') == 'assistant' and m.get('content')]
