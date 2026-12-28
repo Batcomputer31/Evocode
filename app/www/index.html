@@ -1398,8 +1398,16 @@ function setMood(state, holdMs) {
 }
 
 /* ---------- dynamic colour themes: say a colour, Evo invents the theme ---------- */
+const MULTI_COLOURS = {'dark blue':'#1e3a6e','sky blue':'#5aa7d6',
+  'hot pink':'#e5488c','rose gold':'#c98a7a','forest green':'#1e5c38',
+  'mint green':'#7fd6ae','deep purple':'#4b2a7a','bright red':'#d92b20',
+  'dark green':'#14532d','light blue':'#8ec9e8','sage green':'#8aa87a',
+  'bottle green':'#0f5132','navy blue':'#1e3a6e','dusty pink':'#c99aa6',
+  'burnt orange':'#cc5500','electric blue':'#2979ff',
+  'burnt sienna':'#e97451','powder blue':'#b0e0e6'};
 function resolveColour(v) {
   v = String(v || '').trim().toLowerCase();
+  if (MULTI_COLOURS[v]) return MULTI_COLOURS[v];
   if (/^#[0-9a-f]{6}$/.test(v)) return v;
   if (/^[0-9a-f]{6}$/.test(v)) return '#' + v;
   const el = document.createElement('span');
@@ -2089,7 +2097,7 @@ function setWorking(on) {
 }
 async function ask(text, opts={}) {
   let prompt = String(text ?? $('prompt').value).trim();
-  const colourAsk = prompt.match(/^(?:go|make it|theme|colour|color)\s+([a-z]+(?: [a-z]+)?|#[0-9a-f]{6})\.?$/i);
+  const colourAsk = prompt.match(/^(?:please\s+)?(?:go|make it|theme|colour|color|(?:change|make|set|turn|switch)\s+(?:your\s+|the\s+|my\s+)?(?:bubble|accent|theme|chat bar|composer)(?:\s+(?:colour|color))?(?:\s+to)?)\s+([a-z]+(?: [a-z]+)?|#[0-9a-f]{6})\.?$/i);
   if (colourAsk && applyColourTheme(colourAsk[1])) {
     $('prompt').value = ''; showView('chat');
     addMessage('me', prompt);
@@ -3782,10 +3790,10 @@ if ('serviceWorker' in navigator &&
 body{color:var(--text);transition:background-color .6s ease}
 #app{animation:appin .45s cubic-bezier(.2,.8,.25,1) both}
 @keyframes appin{from{opacity:0}to{opacity:1}}
-.msg{background:#062213!important;
+.msg{background:color-mix(in srgb,var(--accent,#062213) 22%,#062213)!important;
   backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
   box-shadow:0 10px 30px rgba(0,0,0,.45)!important;color:var(--text)!important}
-.msg.evo{border:1px solid #d4af37!important}
+.msg.evo{border:1px solid var(--accent,#d4af37)!important}
 .msg.me{background:rgba(8,14,24,.22)!important;border:1px solid rgba(74,127,181,.85)!important;box-shadow:0 10px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(170,205,235,.18)!important}
 .msg.me li::marker{color:#6fa8d8}.msg.me a{color:#8fc0e8}.msg.me a:hover{color:#b8d9f2}
 .msg-row{justify-content:flex-start}.msg-row.me{justify-content:flex-end}
@@ -3794,19 +3802,19 @@ body{color:var(--text);transition:background-color .6s ease}
 .msg strong{color:var(--text);font-weight:600}.msg em{color:var(--text)}
 .msg li::marker{color:var(--gold)}.msg a{color:var(--gold2)}.msg a:hover{color:var(--gold)}
 .msg th{background:color-mix(in srgb,var(--panel) 70%,black);color:var(--text)}
-.composer .plus-btn{border:1px solid #d4af37!important}
-.mic-btn{background:#062213!important;border:1px solid #d4af37!important;border-radius:12px!important}
+.composer .plus-btn{border:1px solid var(--accent,#d4af37)!important}
+.mic-btn{background:color-mix(in srgb,var(--accent,#062213) 22%,#062213)!important;border:1px solid var(--accent,#d4af37)!important;border-radius:12px!important}
 .brand-mark{border-color:var(--gold)!important;color:var(--gold)!important;
   background:color-mix(in srgb,var(--panel) 85%,black)!important}
 .nav-btn.active{border-color:var(--gold)!important}
-.composer:focus-within{border:1px solid #d4af37!important;box-shadow:0 18px 44px rgba(0,0,0,.5)!important}
+.composer:focus-within{border:1px solid var(--accent,#d4af37)!important;box-shadow:0 18px 44px rgba(0,0,0,.5)!important}
 #working{color:var(--gold)!important}.spinner{border-top-color:var(--gold)!important}
 .primary,.btn.green{background:color-mix(in srgb,var(--green) 80%,black)!important;
   border-color:var(--gold)!important;color:var(--text)!important}
 .plus-item{color:var(--text)!important}.plus-item:hover{color:var(--text)!important}.plus-item .ico{color:var(--gold)}
 .composer textarea{order:1}.composer .voice-cancel{order:2}.composer .voice-send{order:3}.composer .plus-btn{order:4}.composer .mic-btn{order:5}
 .composer{flex-direction:row!important;background:rgba(6,34,19,.85)!important;backdrop-filter:blur(8px)!important;-webkit-backdrop-filter:blur(8px)!important;
-  border:1px solid #d4af37!important;box-shadow:0 18px 44px rgba(0,0,0,.5)!important}
+  border:1px solid var(--accent,#d4af37)!important;box-shadow:0 18px 44px rgba(0,0,0,.5)!important}
 .composer{padding:5px!important;border-radius:15px!important;align-items:center!important;gap:5px!important}.composer textarea{min-height:38px!important;padding:5px 5px 2px!important}.composer .plus-btn,.composer .mic-btn{width:32px!important;height:32px!important}
 .card,.list-item,.modal-card,.attach-chip{background:color-mix(in srgb,var(--panel) 82%,black)!important;
   border-color:color-mix(in srgb,var(--gold) 45%,transparent)!important}
