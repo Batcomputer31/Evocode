@@ -2310,8 +2310,8 @@ def serve(agent_factory, port=8765, workspace=None):
                 except Exception:
                     pass  # adapter must never break chat
                 if _settings()['quiet']:
-                    prompt = ('[Web quiet mode: outcome + proof only, '
-                              'no code unless asked]\n' + prompt)
+                    prompt = ('[Web quiet mode: plain short reply, say what '
+                              'the check showed, no code unless asked]\n' + prompt)
                 return self._send(202, {'job': _start_job(
                     agent_factory, prompt[:8000],
                     _clean_history(data.get('history')),

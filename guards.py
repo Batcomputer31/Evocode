@@ -46,7 +46,7 @@ def _unavailable_guidance(result, kind, name):
                 'read-only tool (read_file, list_files, search_in_files, '
                 'find_files, doctor, status tools) or your final reply. '
                 'Finish the current task with read-only evidence, reply '
-                'outcome + proof, and name the exact part left blocked. '
+                'plainly what you found and name the exact part left blocked. '
                 'Do not report previous sessions or Agent Tasks state '
                 'unless Bat asked about them.')
     return None
