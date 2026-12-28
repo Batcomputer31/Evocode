@@ -617,21 +617,21 @@ body.dragging #drop-overlay{display:grid}
 #voice-overlay{position:fixed;inset:0;z-index:68;display:none;justify-items:center;
   align-items:start;height:100dvh;padding:12px;
   padding-top:calc(10px + env(safe-area-inset-top));
-  background:transparent;pointer-events:none;overscroll-behavior:contain}
+  background:#000;pointer-events:auto;overscroll-behavior:contain}
 #voice-overlay.open{display:grid}
 body.voice-open .welcome{visibility:hidden}
 .voice-card{width:min(440px,100%);max-height:calc(100dvh - 150px);overflow:visible;
   text-align:center;padding:0;margin:2dvh auto 0;border:none;border-radius:0;
   background:transparent;box-shadow:none;pointer-events:none;
   animation:modalrise .35s ease both}
-#voice-canvas{width:min(320px,76vw,40dvh);height:min(320px,76vw,40dvh);
+#voice-canvas{width:min(78vw,38dvh);height:min(78vw,38dvh);
   display:block;margin:0 auto;pointer-events:none;
   filter:drop-shadow(0 18px 34px rgba(0,0,0,.65));
   animation:voicefloat 5s ease-in-out infinite}
 @keyframes voicefloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
 @media (max-width:480px){
   .voice-card{max-height:calc(100dvh - 140px);margin-top:1dvh}
-  #voice-canvas{width:min(280px,74vw,36dvh);height:min(280px,74vw,36dvh)}
+  #voice-canvas{width:min(78vw,36dvh);height:min(78vw,36dvh)}
   .voice-text{min-height:0}}
 .voice-state{font-size:12px;font-weight:900;letter-spacing:.24em;text-transform:uppercase;
   color:#9a7a24;margin-top:4px}
@@ -3531,14 +3531,15 @@ let voiceMode = 'idle';            // idle | listening | working | speaking
 let facePalette = MOOD_PALETTES.idle.map(hexRgb);
 function hexRgb(h) { return [1,3,5].map(i => parseInt(h.slice(i, i+2), 16)); }
 function faceColor(kind, seed) {
-  const pal = facePalette;
-  const c = kind === 'eye' || kind === 'mouth' ? pal[1]
-    : kind === 'brow' ? pal[1] : pal[seed % 3];
-  return `rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;
+  // Tane's face colours: green and purple dots, blue lines.
+  if (kind === 'eye') return '#4dff9d';
+  if (kind === 'mouth' || kind === 'brow') return '#c99aff';
+  return seed % 2 ? '#35e08a' : '#b78cff';
 }
 let voiceSpeakOn = store.get('evo_voice_speak', true);
 let voiceAnim = 0, voiceAudio = null, voiceRec = null;
 const voiceDots = [];
+const voiceEdges = [];
 (function buildHead() {
   // gold, green, light blue, purple spots mixed
   const cols = ['#d8b84a','#c9971c','#2a7a4a','#7fd4a8','#7fd8ff','#4aa8e0','#b78cff','#8a5fd0','#cfd8d2'];
@@ -3586,6 +3587,18 @@ const voiceDots = [];
     add(x, y, surfZ(x, y), 'mouth', 1.1 + Math.random() * 1.2,
         i % 4 ? '#cfd8d2' : '#b78cff');
   }
+  // blue wireframe: link each head dot to its two nearest neighbours
+  for (let i = 0; i < N; i++) {
+    const a = voiceDots[i], near = [];
+    for (let j = 0; j < N; j++) {
+      if (j === i) continue;
+      const b = voiceDots[j];
+      const d = (a.x-b.x)**2 + (a.y-b.y)**2 + (a.z-b.z)**2;
+      if (d < 0.016) near.push([d, j]);
+    }
+    near.sort((u, v) => u[0] - v[0]);
+    for (const [, j] of near.slice(0, 2)) if (j > i) voiceEdges.push([i, j]);
+  }
 })();
 function drawVoiceFace(now) {
   const cv = $('voice-canvas'), ctx = cv.getContext('2d');
@@ -3604,7 +3617,7 @@ function drawVoiceFace(now) {
   const cpit = Math.cos(pitch), spit = Math.sin(pitch);
   const blink = (t % 4.6) > 4.42 ? 0.12 : 1;
   const pts = [];
-  for (const p of voiceDots) {
+  for (let di = 0; di < voiceDots.length; di++) { const p = voiceDots[di];
     let {x, y, z} = p;
     if (p.kind === 'mouth')
       y += amp * 0.10 * Math.sin((x / 0.24) * Math.PI * 0.5 + Math.PI / 2);
@@ -3614,9 +3627,18 @@ function drawVoiceFace(now) {
     if (z2 < -0.34) continue;                      // hide far back of head
     const persp = 1 + z2 * 0.38;
     pts.push({px: cx + x1 * R * persp, py: cy + y1 * R * persp, z: z2,
-              r: p.r * persp * (1 + amp * 0.22), c: faceColor(p.kind, p.seed), kind: p.kind, ph: p.ph});
+              r: p.r * persp * (1 + amp * 0.22), c: faceColor(p.kind, p.seed), kind: p.kind, ph: p.ph, idx: di});
   }
   pts.sort((a, b) => a.z - b.z);                   // back dots first
+  const byIdx = new Map(pts.map(q => [q.idx, q]));
+  ctx.lineWidth = 1;
+  for (const [i, j] of voiceEdges) {
+    const a = byIdx.get(i), b = byIdx.get(j);
+    if (!a || !b) continue;
+    const depth = 0.30 + 0.70 * (((a.z + b.z) / 2 + 0.6) / 1.2);
+    ctx.strokeStyle = `rgba(74,144,255,${(depth * 0.38).toFixed(3)})`;
+    ctx.beginPath(); ctx.moveTo(a.px, a.py); ctx.lineTo(b.px, b.py); ctx.stroke();
+  }
   for (const p of pts) {
     const depth = 0.30 + 0.70 * ((p.z + 0.6) / 1.2);
     const tw = 0.75 + 0.25 * Math.sin(t * 2 + p.ph);
@@ -3652,6 +3674,7 @@ function openVoice() {
 }
 function closeVoice() {
   $('voice-overlay').classList.remove('open');
+  if (typeof micState !== 'undefined' && micState !== 'idle') endMic(micBase.trim());
   document.body.classList.remove('voice-open');
   cancelAnimationFrame(voiceAnim);
   try { voiceRec && voiceRec.stop(); } catch {}
@@ -3712,6 +3735,10 @@ function setMicState(state) {
     ? 'Listening… tap Send when done'
     : state === 'review' ? 'Tap Send, or Cancel'
     : 'Ask…';
+  if ($('voice-overlay').classList.contains('open')) {
+    if (state === 'recording') setVoiceMode('listening', 'Listening…');
+    else if (state === 'review') setVoiceMode('idle', 'Tap Send, or Cancel.');
+  }
 }
 function stopMic() {
   const rec = micRec; micRec = null;
@@ -3738,19 +3765,21 @@ function startMic() {
       else interim += r[0].transcript;
     }
     $('prompt').value = micBase + (micHeard + interim).trim();
+    $('voice-text').textContent = (micHeard + interim).trim() || 'Listening…';
     autoGrow();
   };
   micRec.onerror = e => {
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
-      endMic(micBase.trim()); toast('Mic blocked — allow microphone access.');
+      endMic(micBase.trim()); closeVoice(); toast('Mic blocked — allow microphone access.');
     }
   };
   micRec.onend = () => {  // browser pauses on silence; keep listening
     if (micState === 'recording' && micRec) { try { micRec.start(); } catch {} }
   };
+  openVoice();
   setMicState('recording');
   try { micRec.start(); }
-  catch { endMic(micBase.trim()); toast('Mic blocked — allow microphone access.'); }
+  catch { endMic(micBase.trim()); closeVoice(); toast('Mic blocked — allow microphone access.'); }
 }
 $('mic').onclick = e => {
   e.stopPropagation();
@@ -3758,13 +3787,16 @@ $('mic').onclick = e => {
   else if (micState === 'review') startMic();
   else startMic();
 };
-$('voice-cancel').onclick = () => endMic(micBase.trim());
+$('voice-cancel').onclick = () => closeVoice();
 $('voice-send').onclick = async () => {
   const text = $('prompt').value.trim();
   if (!text) { toast('Nothing heard yet — keep talking, then Send.'); return; }
   endMic();
+  openVoice();
+  setVoiceMode('working', '“' + text + '”');
   const reply = await ask();
   if (reply) speakReply(reply);
+  else setVoiceMode('idle', 'No reply — tap Talk to retry.');
 };
 $('voice-close').onclick = closeVoice;
 $('voice-speak-toggle').onclick = () => {
@@ -3773,7 +3805,7 @@ $('voice-speak-toggle').onclick = () => {
   $('voice-speak-toggle').textContent =
     'Spoken reply: ' + (voiceSpeakOn ? 'on' : 'off');
 };
-$('voice-talk').onclick = () => { closeVoice(); startMic(); };
+$('voice-talk').onclick = () => startMic();
 
 /* ---------- start ---------- */
 if (!chats.length) newChat(false);
