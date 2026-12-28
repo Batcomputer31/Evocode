@@ -310,8 +310,15 @@ def _b_worker():
         if _b_restore_pending[0] and not _b_skip_restore[0] \
                 and st.get('ctx') is not None:
             urls, _b_restore_pending[0] = _b_restore_pending[0], []
+            cur = st.get('page')
             op = _restore(urls)
-            if op:
+            # Restore must never steal the active page: the
+            # last restored tab (old RNZ/Startpage) replaced
+            # the page just opened/searched, so panel/text
+            # showed the previous topic (2026-12-29).
+            if cur is not None and not cur.is_closed():
+                st['page'] = cur
+            elif op:
                 st['page'] = op[-1]
         pg = st.get('page')
         if pg is not None and not pg.is_closed():
@@ -450,7 +457,15 @@ def _b_worker():
                 for _u in _b_restore_pending[0]:
                     if _u not in _urls:
                         _urls.append(_u)
-                _save_tabs(_urls)
+                # Active tab last + deduped: restore picks the
+                # last tab, so it must be the current page,
+                # not a stale earlier topic.
+                _act = st.get('page')
+                if _act is not None and not _act.is_closed() \
+                        and _act.url in _urls:
+                    _urls = [u for u in _urls if u != _act.url]
+                    _urls.append(_act.url)
+                _save_tabs(list(dict.fromkeys(_urls)))
             except Exception: pass
         done.set()
     for k in ('ctx',):
@@ -517,7 +532,7 @@ def _b_settle(p, timeout_ms=3000):
         last_text = text
         if time.time() >= deadline:
             return False
-        p.wait_for_timeout(400)
+        p.wait_for_timeout(250)
 
 def _b_goto(p, url, timeout_ms=20000, settle_ms=5000):
     """Navigate commit-first, then settle bounded. goto with
@@ -1477,13 +1492,10 @@ def guest_browser_start(invite, workspace, service, mode='signup'):
         raise
 
 _SEARCH_ENGINES = (
-    # Startpage returned real rows in Evo Chromium (2026-12-28)
-    # while Google/DDG captcha, Yahoo/Bing slow-stream near-empty
-    # bodies, Qwant shell loads but results never arrive, and
-    # Brave commit-times-out; Yahoo NZ worked before that.
-    ('startpage', 'https://www.startpage.com/sp/search?query='),
-    ('qwant', 'https://www.qwant.com/?q='),
-    ('yahoo', 'https://nz.search.yahoo.com/search?p='),
+    # Bing/DDG first (2026-12-29): Startpage timed out and
+    # Qwant/Yahoo returned empty in Evo Chromium, burning the
+    # whole search deadline before a working engine ran, so
+    # the panel sat on the previous page (RNZ/Trade Me).
     ('bing', 'https://www.bing.com/search?q='),
     ('duckduckgo', 'https://duckduckgo.com/?q='),
     ('brave', 'https://search.brave.com/search?q='),
@@ -1529,7 +1541,7 @@ def _search_rows_relevant(rows, query):
                        'latest', 'current', 'zealand', 'new')]
     if not kw:
         return rows
-    need = 1 if len(set(kw)) <= 2 else 2
+    need = 1  # engine already ranked for query; 2 dropped real rows
     return [r for r in rows
             if sum(1 for w in set(kw)
                    if w in (r[0] + ' ' + r[1] + ' '
@@ -1544,7 +1556,7 @@ def _show_best66(page, url):
     except Exception:
         pass
 
-def _browser_search_page(page, query, deadline_s=40):
+def _browser_search_page(page, query, deadline_s=30):
     """Search engines in this browser page; returns
     (rows, engine_notes). Rows are [title, url, snippet]."""
     started = time.time()
@@ -1553,6 +1565,41 @@ def _browser_search_page(page, query, deadline_s=40):
     best_url = ''
     try: page.set_default_timeout(5000)
     except Exception: pass
+    # Fast lane: Mwmbl API answers in ~2-4s with relevant
+    # rows while engine pages bot-block/slow-stream from
+    # this IP (2026-12-29: Bing body empty, DDG 403,
+    # Brave 429, Bing RSS junk). Panel lands on the top
+    # result for the asked query, never a previous topic.
+    try:
+        import json as _json
+        import urllib.request as _rq
+        _url = ('https://api.mwmbl.org/search/?s='
+                + urllib.parse.quote_plus(query))
+        _req = _rq.Request(_url, headers={
+            'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64)'})
+        with _rq.urlopen(_req, timeout=8) as _r:
+            _data = _json.loads(
+                _r.read().decode('utf-8', 'replace'))
+        _rows = []
+        for _it in _data[:10]:
+            def _join(parts):
+                return ''.join(str(x.get('value') or '')
+                               for x in parts or [])
+            _t = _join(_it.get('title')).strip()
+            _l = str(_it.get('url') or '').strip()
+            _d = _join(_it.get('extract')).strip()
+            if _t and _l.startswith('http'):
+                _rows.append([_t, _l, _d[:300]])
+        _rel = _search_rows_relevant(_rows, query)
+        notes.append(f'mwmbl: {len(_rel)} relevant/'
+                     f'{len(_rows)} rows')
+        if len(_rel) >= 2:
+            _show_best66(page, _rel[0][1])
+            return _rel, notes
+        if _rel:
+            best = _rel
+    except Exception as _e:
+        notes.append('mwmbl: ' + type(_e).__name__)
     for engine, base in _SEARCH_ENGINES:
         remaining = deadline_s - (time.time() - started)
         if remaining <= 4:
@@ -1563,7 +1610,7 @@ def _browser_search_page(page, query, deadline_s=40):
                     timeout_ms=int(min(12000, remaining * 1000)),
                     settle_ms=0)
             rows, captcha = [], False
-            poll_deadline = min(time.time() + 8,
+            poll_deadline = min(time.time() + 6,
                                 started + deadline_s)
             while True:
                 try:
@@ -1573,7 +1620,7 @@ def _browser_search_page(page, query, deadline_s=40):
                 rel_now = _search_rows_relevant(
                     [r for r in rows if str(r[1]).startswith('http')],
                     query)
-                if len(rel_now) >= 3:
+                if len(rel_now) >= 2:
                     break
                 if time.time() >= poll_deadline:
                     break
@@ -1617,7 +1664,7 @@ def _browser_search_page(page, query, deadline_s=40):
             if len(rel) > len(best):
                 best = rel
                 best_url = page.url
-            if len(rel) >= 3:
+            if len(rel) >= 2:
                 return rel, notes
             if len(best) >= 2:
                 _show_best66(page, best_url)
@@ -1895,7 +1942,7 @@ def browser_run(name, args, ws):
             def f(page):
                 p = page(); t0 = time.time()
                 try:
-                    resp, settled = _b_goto(p, u, timeout_ms=12000)
+                    resp, settled = _b_goto(p, u, timeout_ms=12000, settle_ms=2500)
                 except Exception as e:
                     if 'imeout' not in type(e).__name__ + str(e):
                         raise
@@ -2155,8 +2202,17 @@ def browser_run(name, args, ws):
             u = _norm_url(args['url'])
             def f(page):
                 import hashlib
-                p = page(); _b_goto(p, u, timeout_ms=15000, settle_ms=4000)
-                text = ' '.join(p.inner_text('body').split())
+                # Own tab: a scheduled watch (RNZ) must never
+                # navigate the active page/panel away from
+                # what Bat is looking at.
+                cur = page(); p = cur.context.new_page()
+                try:
+                    _b_goto(p, u, timeout_ms=15000, settle_ms=2500)
+                    text = ' '.join(p.inner_text('body').split())
+                finally:
+                    try: p.close()
+                    except Exception: pass
+                    page.set_active(cur)
                 h = hashlib.sha256(text.encode()).hexdigest()
                 wf = Path(__file__).resolve().parent / 'data' / 'page-watches.json'
                 try: store = json.loads(wf.read_text())
