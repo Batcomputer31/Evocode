@@ -257,6 +257,32 @@ def gate_offline():
         checks.append((_c is not None and abs(_c[0] - 0.5) < 0.01
                        and _corner is not None and _out is None,
                        'panel tap mapping: centre/corner in, letterbox out'))
+        class _FakePage:
+            url = 'about:blank'
+            stopped = False
+            def goto(self, url, wait_until=None, timeout=None):
+                assert wait_until == 'commit'
+                self.url = url
+                raise TimeoutError('Page.goto: Timeout exceeded')
+            def evaluate(self, js):
+                if 'window.stop' in js:
+                    self.stopped = True
+                    return None
+                return ['loading', 500]
+            def wait_for_timeout(self, ms):
+                pass
+            def screenshot(self, **kw):
+                if not self.stopped:
+                    raise TimeoutError('waiting for fonts to load')
+                return b'jpeg-bytes'
+        _fp = _FakePage()
+        _resp, _settled = _br._b_goto(_fp, 'https://example.com/',
+                                      settle_ms=0)
+        checks.append((_resp is None and not _settled
+                       and _br._b_shot(_fp, jpeg=True) == b'jpeg-bytes'
+                       and _fp.stopped,
+                       'browser nav: commit timeout on moved URL is '
+                       'still-loading, screenshot stop fallback'))
         checks.append((_br._lease_decision('a', 200, 'b', 100) == 'conflict'
                        and _br._lease_decision('a', 200, 'a', 100) == 'resume'
                        and _br._lease_decision('a', 50, 'b', 100) == 'new'

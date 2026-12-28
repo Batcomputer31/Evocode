@@ -170,7 +170,7 @@ def _capture_live(st):
             title = ''
         shot = None
         try:
-            shot = pg.screenshot(type='jpeg', quality=55)
+            shot = _b_shot(pg, jpeg=True, timeout_ms=3000)
         except Exception:
             pass
         _LIVE.update(url=pg.url, title=title[:160], tabs=tabs)
@@ -222,7 +222,7 @@ def browser_live_shot():
     browser, else the last saved frame. The panel must never launch a
     browser (or restore tabs) just because Bat opened it while idle —
     that hung the panel on 'Waiting…' and queued cancelled captures."""
-    if _b_thread is not None and _b_thread.is_alive():
+    if _b_thread is not None and _b_thread.is_alive() and _b_jobs.empty():
         def f(page):
             p = page()
             _capture_live({'page': p, 'ctx': p.context})
@@ -267,6 +267,8 @@ SNAP_JS = r"""() => {
 }"""
 
 _b_workspace = [None]
+_b_skip_restore = [False]  # first job navigates itself; restore later
+_b_restore_pending = [[]]  # saved tab URLs not yet restored
 def _b_profile() -> Path:
     prof = Path(os.environ.get('EVO_BROWSER_PROFILE',
                 str(Path(__file__).resolve().parent / 'data' / 'browser-profile'))).expanduser()
@@ -284,7 +286,33 @@ def _b_check_url(url: str) -> None:
 
 def _b_worker():
     st = {}
+    def _restore(urls):
+        # Restored heavy tabs still loading contended with the
+        # first real job and timed it out; callers defer this
+        # until a job actually needs the old page. Stop each tab
+        # after settle so it does not keep churning.
+        ctx = st['ctx']
+        op = [p for p in ctx.pages if not p.is_closed()]
+        deadline = time.time() + 12
+        for u in urls:
+            if time.time() > deadline:
+                break
+            try:
+                pg = op[0] if op and op[0].url in ('about:blank', '') else ctx.new_page()
+                _b_goto(pg, u, timeout_ms=10000, settle_ms=1200)
+                try: pg.evaluate('window.stop()')
+                except Exception: pass
+                op = [p for p in ctx.pages if not p.is_closed()]
+            except Exception:
+                pass
+        return op
     def page():
+        if _b_restore_pending[0] and not _b_skip_restore[0] \
+                and st.get('ctx') is not None:
+            urls, _b_restore_pending[0] = _b_restore_pending[0], []
+            op = _restore(urls)
+            if op:
+                st['page'] = op[-1]
         pg = st.get('page')
         if pg is not None and not pg.is_closed():
             return pg
@@ -339,7 +367,8 @@ def _b_worker():
                         pass
             if ctx is None:
                 raise RuntimeError('Browser failed to launch. Run: ~/evo_env/bin/playwright install chromium. ' + str(first)[:300])
-        ctx.set_default_timeout(15000)
+        ctx.set_default_timeout(10000)
+        ctx.set_default_navigation_timeout(20000)
         st['blocked'] = 0
         def _route(route):
             host = (urllib.parse.urlparse(route.request.url).hostname or '').lower()
@@ -354,8 +383,21 @@ def _b_worker():
             else:
                 try: route.continue_()
                 except Exception: pass
-        try: ctx.route('**/*', _route)
-        except Exception: pass
+        # Route only ad domains, not '**/*': intercepting every
+        # request pauses each one through this Python handler, and
+        # on heavy pages (or with a restored tab still loading)
+        # that queue delayed navigations past their timeouts even
+        # though the sites answered curl in <1s. Tor keeps the
+        # full route so image/font/media can be dropped by type.
+        try:
+            if _TOR[0]:
+                ctx.route('**/*', _route)
+            else:
+                for _d in _AD_DOMAINS:
+                    ctx.route(f'**://{_d}/**', _route)
+                    ctx.route(f'**://*.{_d}/**', _route)
+        except Exception:
+            pass
         st['blocked_count'] = lambda: st.get('blocked', 0)
         page.blocked = st['blocked_count']
         def _on_download(download):
@@ -377,13 +419,10 @@ def _b_worker():
         st['ctx'] = ctx
         op = [p for p in ctx.pages if not p.is_closed()]
         if not op or all(p.url in ('about:blank', '') for p in op):
-            for u in _saved_tabs():  # session restore
-                try:
-                    pg = op[0] if op and op[0].url in ('about:blank', '') else ctx.new_page()
-                    pg.goto(u, wait_until='domcontentloaded', timeout=12000)
-                    op = [p for p in ctx.pages if not p.is_closed()]
-                except Exception:
-                    pass
+            if _b_skip_restore[0]:
+                _b_restore_pending[0] = _saved_tabs()
+            else:
+                op = _restore(_saved_tabs())
         st['page'] = op[-1] if op else ctx.new_page()
         _wire(st['page'])
         return st['page']
@@ -405,7 +444,13 @@ def _b_worker():
         if st.get('ctx') and not box.get('cancelled'):
             _capture_live(st)
         if st.get('ctx'):
-            try: _save_tabs([p.url for p in st['ctx'].pages if not p.is_closed()])
+            try:
+                _urls = [p.url for p in st['ctx'].pages
+                         if not p.is_closed()]
+                for _u in _b_restore_pending[0]:
+                    if _u not in _urls:
+                        _urls.append(_u)
+                _save_tabs(_urls)
             except Exception: pass
         done.set()
     for k in ('ctx',):
@@ -439,10 +484,100 @@ def browser_close():
 
 atexit.register(browser_close)
 
-def _b_settle(p):
-    try: p.wait_for_load_state('domcontentloaded', timeout=5000)
-    except Exception: pass
-    p.wait_for_timeout(250)
+def _b_ready(p):
+    """(readyState, body text length); ('', 0) if page not readable yet."""
+    try:
+        state, text = p.evaluate(
+            "() => [document.readyState, document.body"
+            " ? document.body.innerText.length : 0]")
+        return str(state), int(text)
+    except Exception:
+        return '', 0
+
+def _b_settle(p, timeout_ms=3000):
+    """Wait until the page is usable, bounded. Many real pages never
+    fire domcontentloaded promptly (a deferred/tracker script stalls
+    it) while their text is already readable, so waiting on that one
+    event burned the full timeout on every action. Poll instead:
+    done at interactive/complete, or when body text stops growing.
+    Returns True only if domcontentloaded actually fired."""
+    deadline = time.time() + timeout_ms / 1000
+    last_text, stable = -1, 0
+    while True:
+        state, text = _b_ready(p)
+        if state in ('interactive', 'complete'):
+            p.wait_for_timeout(150)
+            return True
+        if text > 0 and text == last_text:
+            stable += 1
+            if stable >= 2:
+                return False
+        else:
+            stable = 0
+        last_text = text
+        if time.time() >= deadline:
+            return False
+        p.wait_for_timeout(400)
+
+def _b_goto(p, url, timeout_ms=20000, settle_ms=5000):
+    """Navigate commit-first, then settle bounded. goto with
+    wait_until='domcontentloaded' reported TimeoutError on pages
+    that had already loaded readable content (RNZ, search engines:
+    commit <1s, text present, domcontentloaded >30s), and the 15s
+    context default capped it anyway. A commit timeout where the
+    URL did move is a still-loading page, not a failure.
+    Returns (response|None, settled)."""
+    before = p.url
+    resp = None
+    try:
+        resp = p.goto(url, wait_until='commit', timeout=timeout_ms)
+    except Exception as e:
+        moved = p.url != before
+        if 'ERR_ABORTED' in str(e) and not moved:
+            # Navigation aborted before commit (interrupted by a
+            # restore/redirect); one clean retry.
+            resp = p.goto(url, wait_until='commit',
+                          timeout=timeout_ms)
+        elif not moved or ('imeout' not in type(e).__name__ + str(e)
+                           and 'ERR_ABORTED' not in str(e)):
+            raise
+    return resp, _b_settle(p, settle_ms)
+
+def _b_back(p, timeout_ms=15000):
+    """go_back commit-first + bounded settle. Returns response, or
+    None when there is no earlier page (URL unchanged)."""
+    before = p.url
+    try:
+        resp = p.go_back(wait_until='commit', timeout=timeout_ms)
+    except Exception as e:
+        if 'imeout' not in type(e).__name__ + str(e) or p.url == before:
+            raise
+        resp = None
+    if p.url == before:
+        return None
+    _b_settle(p, 3000)
+    return resp if resp is not None else True
+
+def _b_shot(p, path=None, jpeg=False, timeout_ms=5000):
+    """Screenshot bounded. Playwright waits for webfonts, and on a
+    still-loading page that wait runs to the full default timeout
+    (15s) even though the frame is already painted; animations
+    disabled helps some pages, and window.stop() settles the rest
+    instantly. Try clean first, stop-and-shoot only on timeout."""
+    kw = dict(timeout=timeout_ms, animations='disabled')
+    if jpeg:
+        kw.update(type='jpeg', quality=55)
+    if path:
+        kw['path'] = str(path)
+    try:
+        return p.screenshot(**kw)
+    except Exception:
+        try:
+            p.evaluate('window.stop()')
+        except Exception:
+            pass
+        p.wait_for_timeout(200)
+        return p.screenshot(**kw)
 
 def _b_loc(p, target):
     t = target.strip()
@@ -457,7 +592,7 @@ def browser_signup_gmail(first='EVO', last='Agent', username=''):
     _b_check_url(url) if 'accounts.google.com' not in url else None
     def f(page):
         p = page()
-        p.goto(url, wait_until='domcontentloaded')
+        _b_goto(p, url, timeout_ms=30000, settle_ms=8000)
         filled = []
         for sel, val, label in [
             ('input[name=firstName]', first, 'first name'),
@@ -601,6 +736,7 @@ def browser_mode(mode):
     return f'Browser {mode} — next browser_open/search uses it. Profile and logins kept.'
 
 _last_search = []  # [(title, url)] from latest browser_search, for tab_open by number
+_search_tab = [None]  # dedicated search tab, replaced per search
 
 def _norm_url(u):
     u = str(u).strip()
@@ -661,7 +797,7 @@ def browser_connect(service, announce=None, timeout_s=None):
     _live_activity('browser_connect_' + service, True)
     def f(page):
         p = page()
-        p.goto(url, wait_until='domcontentloaded', timeout=60000)
+        _b_goto(p, url, timeout_ms=30000, settle_ms=8000)
         if announce:
             announce(f'{label} login open in EVO browser — log in yourself there '
                      '(password/2FA stay yours). Waiting…')
@@ -877,7 +1013,7 @@ def takeover_start(service, owner, url_override=None, timeout_s=None):
             p.set_viewport_size(dict(_PHONE_VIEWPORT))
         except Exception:
             pass
-        p.goto(url, wait_until='domcontentloaded', timeout=60000)
+        _b_goto(p, url, timeout_ms=30000, settle_ms=8000)
         return _focused_type(p)
     try:
         focused = _b_call(f, timeout=90)
@@ -944,7 +1080,7 @@ def takeover_input(session_id, owner, seq, action):
                           'deltaX': 0, 'deltaY': dy})
             elif kind == 'back':
                 try:
-                    p.go_back(wait_until='domcontentloaded', timeout=15000)
+                    _b_back(p)
                 except Exception:
                     pass
             else:
@@ -1068,7 +1204,7 @@ class _GuestBrowser:
             self.url = page.url or ''
             self.title = (page.title() or '')[:160]
             self.focused_type = _focused_type(page)
-            self.shot = page.screenshot(type='jpeg', quality=55)
+            self.shot = _b_shot(page, jpeg=True, timeout_ms=3000)
             self.shot_ts = time.time()
             self.activity = time.time()
         except Exception:
@@ -1142,7 +1278,9 @@ class _GuestBrowser:
                             if ctx is None:
                                 raise RuntimeError(
                                     'Guest browser failed to launch.')
-                        ctx.set_default_timeout(15000)
+                        ctx.set_default_timeout(10000)
+                        ctx.set_default_navigation_timeout(20000)
+                        _host_ok = {}
                         def _route(route):
                             _u = urllib.parse.urlparse(route.request.url)
                             host = (_u.hostname or '').lower()
@@ -1151,11 +1289,25 @@ class _GuestBrowser:
                                 except Exception: pass
                                 return
                             if _u.scheme == 'https':
-                                try: _public_url(route.request.url)
-                                except Exception:
-                                    try: route.abort()
-                                    except Exception: pass
-                                    return
+                                # _public_url resolves DNS; doing
+                                # that for every subresource request
+                                # serialised page loads into timeouts.
+                                # Cache the verdict per host, 60s.
+                                _cached = _host_ok.get(host)
+                                if _cached and time.time() - _cached[1] < 60:
+                                    if not _cached[0]:
+                                        try: route.abort()
+                                        except Exception: pass
+                                        return
+                                else:
+                                    try:
+                                        _public_url(route.request.url)
+                                        _host_ok[host] = (True, time.time())
+                                    except Exception:
+                                        _host_ok[host] = (False, time.time())
+                                        try: route.abort()
+                                        except Exception: pass
+                                        return
                             if _BLOCK_ADS[0] and any(
                                     host == d or host.endswith('.' + d)
                                     for d in _AD_DOMAINS):
@@ -1229,10 +1381,8 @@ class _GuestBrowser:
         _public_url(url)
         def f(page):
             page.set_viewport_size(dict(_PHONE_VIEWPORT))
-            page.goto(url, wait_until='domcontentloaded', timeout=60000)
-            try: page.wait_for_load_state('load', timeout=10000)
-            except Exception: pass
-            page.wait_for_timeout(2500)
+            _b_goto(page, url, timeout_ms=30000, settle_ms=8000)
+            page.wait_for_timeout(1500)
             return True
         self.call(f, timeout=90)
         return {'session': self.session, 'state': self.status()}
@@ -1286,8 +1436,7 @@ class _GuestBrowser:
                         'deltaX': 0, 'deltaY': dy})
                 elif kind == 'back':
                     try:
-                        page.go_back(wait_until='domcontentloaded',
-                                     timeout=15000)
+                        _b_back(page)
                     except Exception:
                         pass
                 else:
@@ -1328,8 +1477,12 @@ def guest_browser_start(invite, workspace, service, mode='signup'):
         raise
 
 _SEARCH_ENGINES = (
-    # Yahoo NZ returned real results in Evo Chromium while
-    # Google/Brave/Mojeek captcha, DDG aborts/times out and
+    # Startpage returned real rows in Evo Chromium (2026-12-28)
+    # while Google/DDG captcha, Yahoo/Bing slow-stream near-empty
+    # bodies, Qwant shell loads but results never arrive, and
+    # Brave commit-times-out; Yahoo NZ worked before that.
+    ('startpage', 'https://www.startpage.com/sp/search?query='),
+    ('qwant', 'https://www.qwant.com/?q='),
     ('yahoo', 'https://nz.search.yahoo.com/search?p='),
     ('bing', 'https://www.bing.com/search?q='),
     ('duckduckgo', 'https://duckduckgo.com/?q='),
@@ -1344,12 +1497,13 @@ _SEARCH_EXTRACT_JS = r"""() => {
     if (!href.startsWith('http')) continue;
     const host = (() => { try { return new URL(href).hostname; }
       catch (e) { return ''; } })();
-    if (!host || /(^|\.)(bing|google|duckduckgo|brave|microsoft|msn|yahoo|mojeek|ecosia|startpage|marginalia)\./.test(host)) continue;
+    if (!host || /(^|\.)(bing|google|duckduckgo|brave|microsoft|msn|yahoo|mojeek|ecosia|startpage|marginalia|qwant)\./.test(host)) continue;
     let title = clean(a.innerText);
     const h = a.querySelector('h2,h3') ||
       a.closest('li,div')?.querySelector('h2,h3');
     if (h) title = clean(h.innerText) || title;
     if (title.length < 8 || title.length > 220) continue;
+    if (/^(skip to|sign in|settings|images|videos|news|discover the service)\b/i.test(title)) continue;
     let snip = '';
     let node = a;
     for (let i = 0; i < 5 && node; i++) {
@@ -1386,38 +1540,60 @@ def _show_best66(page, url):
     # the rows, not the last captcha engine tried (r66).
     try:
         if url and page.url != url:
-            page.goto(url, wait_until='domcontentloaded',
-                      timeout=6000)
-            page.wait_for_timeout(500)
+            _b_goto(page, url, timeout_ms=8000, settle_ms=2000)
     except Exception:
         pass
 
-def _browser_search_page(page, query, deadline_s=28):
+def _browser_search_page(page, query, deadline_s=40):
     """Search engines in this browser page; returns
     (rows, engine_notes). Rows are [title, url, snippet]."""
     started = time.time()
     notes = []
     best = []
     best_url = ''
+    try: page.set_default_timeout(5000)
+    except Exception: pass
     for engine, base in _SEARCH_ENGINES:
         remaining = deadline_s - (time.time() - started)
-        if remaining <= 2:
+        if remaining <= 4:
             notes.append(engine + ': skipped (deadline)')
             break
         try:
-            # Per-engine cap inside the overall deadline: one
-            # hanging engine (DDG abort) burned 20s+ and the
-            page.goto(base + urllib.parse.quote_plus(query),
-                      wait_until='domcontentloaded',
-                      timeout=int(min(4000, remaining * 1000)))
-            try:
-                page.wait_for_load_state('networkidle',
-                                         timeout=800)
-            except Exception:
-                pass
-            page.wait_for_timeout(300)
-            rows = page.evaluate(_SEARCH_EXTRACT_JS) or []
-            # Decode Bing redirect wrappers.
+            _b_goto(page, base + urllib.parse.quote_plus(query),
+                    timeout_ms=int(min(12000, remaining * 1000)),
+                    settle_ms=0)
+            rows, captcha = [], False
+            poll_deadline = min(time.time() + 8,
+                                started + deadline_s)
+            while True:
+                try:
+                    rows = page.evaluate(_SEARCH_EXTRACT_JS) or []
+                except Exception:
+                    rows = []
+                rel_now = _search_rows_relevant(
+                    [r for r in rows if str(r[1]).startswith('http')],
+                    query)
+                if len(rel_now) >= 3:
+                    break
+                if time.time() >= poll_deadline:
+                    break
+                body = ''
+                try:
+                    body = page.evaluate(
+                        "document.body ? document.body.innerText"
+                        ".slice(0, 600).toLowerCase() : ''") or ''
+                except Exception:
+                    pass
+                if any(k in body for k in (
+                        'unusual traffic', 'are you a robot',
+                        'verify you are human', 'captcha',
+                        'security check')):
+                    captcha = True
+                    break
+                # No interactive break: search shells reach
+                # interactive with a skeleton before results land.
+                page.wait_for_timeout(700)
+            # Decode Bing/DDG redirect wrappers.
             import base64 as _b64
             fixed = []
             for title, href, snip in rows:
@@ -1436,7 +1612,8 @@ def _browser_search_page(page, query, deadline_s=28):
                     fixed.append([title, href, snip])
             rel = _search_rows_relevant(fixed, query)
             notes.append(f'{engine}: {len(rel)} relevant/'
-                         f'{len(fixed)} rows')
+                         f'{len(fixed)} rows'
+                         + (' (captcha)' if captcha else ''))
             if len(rel) > len(best):
                 best = rel
                 best_url = page.url
@@ -1445,8 +1622,8 @@ def _browser_search_page(page, query, deadline_s=28):
             if len(best) >= 2:
                 _show_best66(page, best_url)
                 return best, notes
-            # One relevant row from Yahoo is better than
-            # burning the deadline on captcha engines.
+            # One relevant row beats burning the deadline on
+            # captcha engines.
             if best and time.time() - started > deadline_s / 2:
                 _show_best66(page, best_url)
                 return best, notes
@@ -1455,7 +1632,7 @@ def _browser_search_page(page, query, deadline_s=28):
     _show_best66(page, best_url)
     return best, notes
 
-def guest_browser_search(invite, workspace, query, deadline_s=18):
+def guest_browser_search(invite, workspace, query, deadline_s=30):
     """Our own search provider: the guest's isolated browser
     (per-guest Chromium profile in their sandbox, owner
     profile never touched) searches real engines and
@@ -1515,7 +1692,7 @@ def guest_browser_search(invite, workspace, query, deadline_s=18):
             _GUEST_BROWSERS[str(invite)] = gb
     def f(page):
         page.set_viewport_size({'width': 1280, 'height': 800})
-        page.set_default_timeout(4000)
+        page.set_default_timeout(10000)
         return _browser_search_page(page, q, deadline_s=deadline_s)
     gb.activity = time.time()
     try:
@@ -1559,13 +1736,11 @@ def guest_browser_open(invite, workspace, url):
             _GUEST_BROWSERS[str(invite)] = gb
     def f(page):
         page.set_viewport_size({'width': 1280, 'height': 800})
-        page.goto(url, wait_until='domcontentloaded',
-                  timeout=12000)
-        page.wait_for_timeout(400)
+        _b_goto(page, url, timeout_ms=15000, settle_ms=4000)
         return page.title()
     gb.activity = time.time()
     try:
-        gb.call(f, timeout=18)
+        gb.call(f, timeout=30)
     finally:
         gb.activity = time.time()
         gb.expires = time.time() + 240
@@ -1719,9 +1894,22 @@ def browser_run(name, args, ws):
             u = _norm_url(args['url'])
             def f(page):
                 p = page(); t0 = time.time()
-                resp = p.goto(u, wait_until='domcontentloaded'); _b_check_url(p.url)
-                return 'Opened %s (HTTP %s, %.1fs%s) | %s' % (p.url, resp.status if resp else 'no response',
-                        time.time() - t0, ', via Tor' if _TOR[0] else '', p.title())
+                try:
+                    resp, settled = _b_goto(p, u, timeout_ms=12000)
+                except Exception as e:
+                    if 'imeout' not in type(e).__name__ + str(e):
+                        raise
+                    # Navigating away from a heavy still-loading
+                    # page can block commit indefinitely; a fresh
+                    # tab commits in seconds. Open there instead.
+                    pg = p.context.new_page()
+                    resp, settled = _b_goto(pg, u, timeout_ms=15000)
+                    page.set_active(pg)
+                    p = pg
+                _b_check_url(p.url)
+                return 'Opened %s (HTTP %s, %.1fs%s%s) | %s' % (p.url, resp.status if resp else 'no response',
+                        time.time() - t0, ', via Tor' if _TOR[0] else '',
+                        '' if settled else ', still loading', p.title())
         elif name == 'browser_text':
             def f(page):
                 p = page(); _b_settle(p)
@@ -1742,25 +1930,25 @@ def browser_run(name, args, ws):
                 try:
                     href = loc.evaluate(
                         "e => { const a = e.closest('a[href]');"
-                        " return a ? a.href : null; }")
+                        " return a ? a.href : null; }", timeout=3000)
                 except Exception:
                     pass
                 try:
-                    loc.scroll_into_view_if_needed(timeout=5000)
+                    loc.scroll_into_view_if_needed(timeout=2000)
                 except Exception:
                     pass
                 try:
-                    loc.click(timeout=6000)
+                    loc.click(timeout=5000)
                 except Exception:
                     try:
-                        loc.evaluate("e => e.click()")
+                        loc.evaluate("e => e.click()", timeout=3000)
                     except Exception:
                         pass
                 q = page(); _b_settle(q)
                 if q.url == before and href and href != before \
                         and href.startswith('http'):
                     try:
-                        q.goto(href, wait_until='domcontentloaded')
+                        _b_goto(q, href, timeout_ms=15000, settle_ms=4000)
                         _b_check_url(q.url); _b_settle(q)
                     except Exception:
                         pass
@@ -1774,14 +1962,14 @@ def browser_run(name, args, ws):
             def f(page):
                 p = page(); loc = _b_loc(p, args['target'])
                 try:
-                    loc.scroll_into_view_if_needed(timeout=5000)
+                    loc.scroll_into_view_if_needed(timeout=2000)
                 except Exception:
                     pass
                 try:
-                    loc.fill(args['text'], timeout=6000)
+                    loc.fill(args['text'], timeout=3000)
                 except Exception:
                     try:
-                        loc.click(timeout=6000)
+                        loc.click(timeout=2000)
                         p.keyboard.type(args['text'])
                     except Exception:
                         loc.evaluate(
@@ -1789,7 +1977,8 @@ def browser_run(name, args, ws):
                             " e.dispatchEvent(new Event('input',"
                             " {bubbles: true}));"
                             " e.dispatchEvent(new Event('change',"
-                            " {bubbles: true})); }", args['text'])
+                            " {bubbles: true})); }", args['text'],
+                            timeout=3000)
                 return 'Typed %d characters into %s' % (len(args['text']), args['target'])
         elif name == 'browser_key':
             def f(page):
@@ -1804,15 +1993,12 @@ def browser_run(name, args, ws):
             out.parent.mkdir(parents=True, exist_ok=True)
             def f(page):
                 p = page(); _b_settle(p)
-                try:
-                    p.screenshot(path=str(out))
-                except Exception:
-                    p.wait_for_timeout(800); p.screenshot(path=str(out))
+                _b_shot(p, path=out)
                 return 'Saved %s (%d bytes)' % (out, out.stat().st_size)
         elif name == 'browser_back':
             def f(page):
                 p = page()
-                if p.go_back(wait_until='domcontentloaded') is None:
+                if _b_back(p) is None:
                     return 'No earlier page in history. Still at ' + p.url
                 return 'Went back. Now at ' + p.url
         elif name == 'browser_tabs':
@@ -1829,10 +2015,11 @@ def browser_run(name, args, ws):
             def f(page):
                 page()  # ensure context exists
                 pg = page.tabs()[0].context.new_page()
-                resp = pg.goto(u, wait_until='domcontentloaded'); _b_check_url(pg.url)
+                resp, settled = _b_goto(pg, u); _b_check_url(pg.url)
                 page.set_active(pg)
-                return 'Tab %d opened %s (HTTP %s) | %s' % (
-                    len(page.tabs()), pg.url, resp.status if resp else 'no response', pg.title())
+                return 'Tab %d opened %s (HTTP %s%s) | %s' % (
+                    len(page.tabs()), pg.url, resp.status if resp else 'no response',
+                    '' if settled else ', still loading', pg.title())
         elif name == 'browser_tab_switch':
             def f(page):
                 tabs = page.tabs(); i = int(args['tab'])
@@ -1858,7 +2045,19 @@ def browser_run(name, args, ws):
             if not q:
                 raise ValueError('Empty search query.')
             def f(page):
-                p = page()
+                # Search in a fresh tab: navigating the current
+                # heavy page to an engine blocked commit past
+                # timeout, while a new tab commits in seconds.
+                # Close the previous search tab so tabs do not pile.
+                cur = page()
+                p = cur.context.new_page()
+                page.set_active(p)
+                prev = _search_tab[0]
+                _search_tab[0] = p
+                if prev is not None and prev is not p \
+                        and not prev.is_closed():
+                    try: prev.close()
+                    except Exception: pass
                 rows, notes = _browser_search_page(p, q)
                 _last_search.clear()
                 lines = []
@@ -1883,15 +2082,15 @@ def browser_run(name, args, ws):
             def f(page):
                 p = page()
                 try:
-                    with p.expect_download(timeout=20000) as dl:
-                        try: p.goto(u, wait_until='commit', timeout=20000)
+                    with p.expect_download(timeout=12000) as dl:
+                        try: p.goto(u, wait_until='commit', timeout=12000)
                         except Exception: pass
                     d = dl.value
                     name = re.sub(r'[^A-Za-z0-9._-]', '_', d.suggested_filename or 'download')[:120]
                     dest = dest_dir / name
                     d.save_as(str(dest))
                 except Exception:
-                    resp = p.context.request.get(u, timeout=30000)
+                    resp = p.context.request.get(u, timeout=20000)
                     if not resp.ok:
                         return f'ERROR: download failed HTTP {resp.status} for {u}'
                     body = resp.body()
@@ -1956,7 +2155,7 @@ def browser_run(name, args, ws):
             u = _norm_url(args['url'])
             def f(page):
                 import hashlib
-                p = page(); p.goto(u, wait_until='domcontentloaded'); _b_settle(p)
+                p = page(); _b_goto(p, u, timeout_ms=15000, settle_ms=4000)
                 text = ' '.join(p.inner_text('body').split())
                 h = hashlib.sha256(text.encode()).hexdigest()
                 wf = Path(__file__).resolve().parent / 'data' / 'page-watches.json'
@@ -2019,7 +2218,7 @@ def browser_run(name, args, ws):
                 prev = shot_dir / 'diff-prev.png'; cur = shot_dir / 'diff-cur.png'
                 if cur.exists():
                     cur.replace(prev)
-                p.screenshot(path=str(cur))
+                _b_shot(p, path=cur)
                 if not prev.exists():
                     return f'Baseline screenshot saved {cur}. Run again to diff.'
                 try:
@@ -2039,7 +2238,7 @@ def browser_run(name, args, ws):
                 p = page(); t0 = time.time(); info = {}
                 for url in ('https://ipwho.is/', 'http://ip-api.com/json/', 'https://check.torproject.org/api/ip'):
                     try:
-                        p.goto(url, wait_until='domcontentloaded', timeout=30000)
+                        _b_goto(p, url, timeout_ms=15000, settle_ms=4000)
                         got = json.loads(p.inner_text('body'))
                         info.update({k: v for k, v in got.items() if v not in (None, '')})
                         if info.get('country') and (not _TOR[0] or info.get('IsTor')):
@@ -2061,7 +2260,14 @@ def browser_run(name, args, ws):
             return 'Browser closed. EVO profile, cookies and logins persist for next time.'
         else:
             raise ValueError('Unknown browser tool: ' + name)
-        result = _b_call(f)
+        _b_skip_restore[0] = name in (
+            'browser_search', 'browser_open', 'browser_tab_open',
+            'browser_download', 'browser_watch_check',
+            'browser_whereami')
+        try:
+            result = _b_call(f)
+        finally:
+            _b_skip_restore[0] = False
         _live_activity(name, False)
         return result
     except Exception as e:

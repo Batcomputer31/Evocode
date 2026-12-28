@@ -2143,7 +2143,7 @@ Output: outcome first, tidy and short. Proof/source detail only for work done or
 
 
 
-    def _browser_search_rows(self, query, deadline_s=18):
+    def _browser_search_rows(self, query, deadline_s=30):
         """Our own provider (round 63, Bat): search through
         Evo's real Chromium browser. Guests use their
         isolated per-guest profile; owner uses the owner
