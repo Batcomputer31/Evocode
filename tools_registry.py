@@ -279,6 +279,16 @@ def _web_lane_ask(prompt):
             r'\b[\w./-]+\.(?:csv|py|js|html|css|txt|md|json|'
             r'pdf|docx|xlsx|pptx|zip)\b', text, re.I):
         return False
+    # Personal/conversation asks are not current-facts asks:
+    # "my dog chewed a paling today" / "name my dog" must answer
+    # from context, not the web lane (2026-12-28 span test:
+    # "today" triggered web search and recall failed).
+    # Explicit web verbs still route web.
+    if re.search(r'\b(my|earlier|conversation|we talked|summary of|'
+                 r'what did i|what did we)\b', text, re.I) and not re.search(
+            r'\b(search|browse|look up|research|latest|news|'
+            r'weather|price|rates?|hours)\b|https?://', text, re.I):
+        return False
     if re.search(
             r'\b(create|write|edit|run|rerun|fix|build|code|'
             r'python|csv|file|connector|connect|email|inbox|'

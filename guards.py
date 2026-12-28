@@ -60,6 +60,14 @@ def _no_tool_retry(prompt, tools_used):
     # tool this turn, not just any tool.
     if _plain_knowledge(prompt):
         return None
+    # Personal/conversation recall answers from context, never
+    # forced to web tools by words like today/summary.
+    if re.search(r'\b(my|earlier|conversation|we talked|summary of|'
+                 r'what did i|what did we)\b', str(prompt or ''), re.I) and not re.search(
+            r'\b(search|browse|look up|research|latest|news|'
+            r'weather|price|rates?|hours|cite|source)\b|https?://',
+            str(prompt or ''), re.I):
+        return None
     _web124 = {'web_search', 'read_webpage', 'browser_search',
                'browser_open', 'browser_text'}
     if tools_used and (_web124 & set(tools_used)):
