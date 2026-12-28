@@ -26,7 +26,7 @@ from tools_registry import (CODE_SUFFIXES, TOOLS, TOOL_GROUP_INDEX,
 from guards import (_acronym_expansion_retry, _invented_url127,
                     _plain_knowledge, _no_tool_retry, _norm_url127,
                     _stale_topic_retry, _unavailable_guidance,
-                    _unverified_date_retry)
+                    _unverified_date_retry, _machinery_retry)
 
 @lru_cache(maxsize=1)
 def _default_base_url():
@@ -1748,16 +1748,23 @@ class Agent(MemoryMixin, SpawnMixin):
                 'Exact file asks: create/read exactly '
                 'what was asked, quote exact lines/rows when '
                 'asked to read back, run the check/test asked, '
-                'and report the verified result. Never claim '
+                'and say plainly what the check showed. Never claim '
                 'an edit you did not make with a write/edit '
                 'tool this turn. A total computed by running '
                 'code on the guest own data is verified by '
                 'that run; never add an unverified or '
                 'external-source disclaimer to it.\n'
                 'CONNECTORS: connector_catalog is the evidence for connector lists; pass category (e.g. AI) so only that category returns, answer only the category asked, name every connector in that category with its honest state (AI category plus Muse in Agent), keep it concise unless asked for detail, and check running/status parts with connector_api instead of guessing. Go straight to connector_catalog/connector_api for connector asks; never search files or the workspace for connector status. OCR beside CPI/NZ/interest means Official Cash Rate, never a scanning tool. Check the date on every current/latest figure: a monthly or quarterly indicator dated last year is stale evidence, keep searching for the newest release. LATEST means the newest dated evidence you read: an older release is never the latest if later evidence exists; resolve the conflict from the newest source opened or say the latest figure is unverified.\n'
-                'OUTPUT: outcome first, tidy numbered items '
-                'when order matters, exactly the parts asked '
-                'and no extra numbered part. Recall verbs '
+                'OUTPUT: plain conversation, matched to the '
+                'ask: short ask, short answer. Numbered lists '
+                'only when the guest asked for a list, steps or '
+                'an order, or the answer is genuinely a set of '
+                'items in sequence; otherwise short paragraphs, '
+                'bullets only for a real list. Exactly the parts '
+                'asked, no extra part. For code/file work say in '
+                'plain sentences what you changed and what the '
+                'check showed; never use machinery labels like '
+                'Outcome, Verified or Proof as headings. Recall verbs '
                 '(what I press/make/roast/weave/sell) mean '
                 'the guest stated product, never a UI '
                 'button. In a recall list the first part '
@@ -1961,9 +1968,10 @@ Output: outcome first, tidy and short. Proof/source detail only for work done or
             parts.append(
                 'Work quietly: no live narration, no tool or '
                 'shell output dumps in chat while working. '
-                'When done, report plainly what you made or '
-                'found, with proof (files, totals, sources, '
-                'exact lines asked for).')
+                'When done, say plainly what you made or '
+                'found and what the check showed (files, totals, '
+                'sources, exact lines asked for), in plain '
+                'sentences with no Outcome/Verified/Proof labels.')
             # reprocesses ~500 tokens; history carries continuity
             # after the first exchange. Full early or on recall
             # compose already has profile facts as evidence;
@@ -2545,8 +2553,8 @@ Output: outcome first, tidy and short. Proof/source detail only for work done or
                             + (f' It cut off at: {_text!r}.'
                                if _truncated and _text else '')
                             + (' This is a research request: the final '
-                               'answer must organise findings as tidy '
-                               'numbered items and cite real source URLs '
+                               'answer must organise findings plainly '
+                               '(short paragraphs or bullets) and cite real source URLs '
                                'you actually read; a status summary is not '
                                'research. '
                                if _no_citation else '')
@@ -2564,7 +2572,7 @@ Output: outcome first, tidy and short. Proof/source detail only for work done or
                                ' Continue the original request now and '
                                'give the complete final answer in one '
                                'standalone reply, under 150 words, '
-                               'outcome and verified result only, no '
+                               'plainly saying what was done and what the check showed, no '
                                'code dump unless asked. Do not repeat '
                                'the truncated preamble.')})
                         continue
@@ -2730,6 +2738,14 @@ Output: outcome first, tidy and short. Proof/source detail only for work done or
                         [str(m.get('content') or '')
                          for m in self.messages[start:]
                          if m.get('role') == 'tool'])
+                    if _retry and _missing_retries < 3 and not _past_deadline120():
+                        _missing_retries += 1
+                        if self.messages and self.messages[-1] is message:
+                            self.messages.pop()
+                        self.messages.append({'role': 'user',
+                                              'content': _retry})
+                        continue
+                    _retry = _machinery_retry(prompt, _text)
                     if _retry and _missing_retries < 3 and not _past_deadline120():
                         _missing_retries += 1
                         if self.messages and self.messages[-1] is message:
@@ -3048,8 +3064,8 @@ Output: outcome first, tidy and short. Proof/source detail only for work done or
                                 _force_final = True
                             result = ('Research budget reached (source calls '
                                       'this turn). Stop searching. Answer now '
-                                      'from the sources already read, as tidy '
-                                      'numbered items, citing at least two '
+                                      'from the sources already read, plainly '
+                                      '(short paragraphs or bullets), citing at least two '
                                       'distinct source URLs you actually read; '
                                       'if only one source was read, say so '
                                       'plainly. No status summary, no handoff '
@@ -3096,8 +3112,8 @@ Output: outcome first, tidy and short. Proof/source detail only for work done or
                             'That browser action needs approval that is not '
                             'available. Do not retry it or use browser tools '
                             'again this turn. Answer now from the sources '
-                            'already read with web_search/read_webpage, tidy '
-                            'numbered, citing at least two distinct URLs you '
+                            'already read with web_search/read_webpage, '
+                            'plainly, citing at least two distinct URLs you '
                             'actually read; if fewer, say so plainly.'})
                         continue
                     if isinstance(result, ApprovalDenied) and \

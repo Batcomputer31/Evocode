@@ -291,3 +291,42 @@ def _plain_knowledge(prompt):
         r'write (?:a |an )?(?:short )?'
         r'(?:poem|haiku|limerick|verse)|'
         r'in (?:exactly |just )?(one|two|three|\d+) sentences?)\b', low))
+
+
+def _machinery_retry(prompt, text):
+    """Machinery fritter: numbered casual replies and Outcome:/
+    Verified:/Proof: labels. The guest prompt used to demand
+    'outcome first, tidy numbered items', so casual chat came
+    back numbered and code work came back as machinery headings.
+    Prompt wording fixed; this guard catches a relapse generally:
+    numbering only when the ask wanted a list/steps/order (or
+    itself numbered its parts), labels never as headings.
+    Code fences are left alone (numbered lines inside code are
+    code, not fritter)."""
+    p = str(prompt or '')
+    body = re.sub(r'```.*?```', '', str(text or ''), flags=re.S)
+    labels = re.findall(
+        r'(?im)^\s*(?:\*\*)?(outcome|verified(?: fix| result)?|'
+        r'proof|handoff)\s*:', body)
+    numbered = re.findall(r'(?m)^\s*\d{1,2}[.)]\s+\S', body)
+    wants_numbered = bool(
+        re.search(r'\b(numbered|list|steps?|in (?:that |this )?order|'
+                  r'rank(?:ed|ing)?|top \d+)\b', p, re.I)
+        or len(re.findall(r'(?m)^\s*\d{1,2}[.)]\s+\S', p)) >= 2
+        or len(re.findall(r'\(\d\)', p)) >= 2)
+    if not labels and (wants_numbered or len(numbered) < 2):
+        return None
+    why = []
+    if labels:
+        why.append('machinery label headings ('
+                   + ', '.join(sorted(set(x.lower() for x in labels)))
+                   + ':)')
+    if len(numbered) >= 2 and not wants_numbered:
+        why.append('a numbered list nobody asked for')
+    return ('That reply used ' + ' and '.join(why) + '. Rewrite '
+            'the same answer in plain conversation: short '
+            'paragraphs, bullets only for a real list, say what '
+            'you did and what the check showed in plain sentences. '
+            'Keep every fact, file name, total and code block '
+            'exactly as it was; change only the presentation. '
+            'Latest request: ' + p[:500])

@@ -38,17 +38,17 @@ def capabilities_text(agent='Evo'):
     # connectors are offered to guests, so none are claimed here.
     return (
     "Here's what I can do in your guest sandbox:\n"
-    "1. Research the web and bring back the short version with "
+    "- Research the web and bring back the short version with "
     "sources.\n"
-    "2. Work with your files here: build pages, scripts, documents "
+    "- Work with your files here: build pages, scripts, documents "
     "and spreadsheets, then verify they're done.\n"
-    "3. Connect a website you upload and adapt it by conversation, "
+    "- Connect a website you upload and adapt it by conversation, "
     "with a live preview before anything publishes.\n"
-    "4. Generate and edit images, describe photos, and transcribe "
+    "- Generate and edit images, describe photos, and transcribe "
     "audio you give me.\n"
-    "5. Remember what matters in your own guest memory, and run "
+    "- Remember what matters in your own guest memory, and run "
     "Task Agents inside your sandbox for bigger jobs.\n"
-    "6. Talk with you here in chat, in the colour you picked.\n\n"
+    "- Talk with you here in chat, in the colour you picked.\n\n"
     + portfolio_text(agent) +
     "\n\nYou're in your own guest sandbox here, so feel free to "
     "test me properly. What would you like to hand me first?"
