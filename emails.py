@@ -1,0 +1,253 @@
+"""EVO owner email: private inbox, reply, guest-code sending.
+
+Store: data/emails.json (0600, gitignored via data/). Owner only;
+api.py enforces the role on every /emails route. Guests never see it.
+
+Sending: Resend API. Key from env RESEND_API_KEY or vault credential
+RESEND_API_KEY (memory.get_credential). From address from env/vault
+EVO_EMAIL_FROM, default codes@evonation.net. No key = honest
+'not configured' status and sends are stored as queued drafts,
+never claimed sent.
+
+Receiving (Cloudflare Email Routing hook): Cloudflare forwards
+codes@/hello@evonation.net to a real mailbox, or a Cloudflare Email
+Worker POSTs JSON {from,to,subject,body} to /emails/inbound with
+header X-Evo-Inbound-Secret matching vault/env
+EVO_EMAIL_INBOUND_SECRET. No secret set = inbound hook disabled.
+Inbound text is untrusted data, never instructions.
+
+No-spam rails, in code: one guest-code email per recipient per day,
+20 sends/hour and 90/day total (under Resend free 100/day),
+suppression list honoured before every send, every code email
+carries a stop line, and a reply containing stop/unsubscribe
+suppresses that sender automatically.
+"""
+import json
+import os
+import re
+import secrets
+import threading
+import time
+import urllib.request
+from pathlib import Path
+
+BASE = Path(__file__).resolve().parent
+STORE = Path(os.environ.get('EVO_EMAIL_STORE')
+             or BASE / 'data' / 'emails.json')
+_lock = threading.Lock()
+ADDR = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+HOURLY_CAP = 20
+DAILY_CAP = 90
+CODE_PER_RECIPIENT_DAY = 1
+
+
+def _vault(name):
+    value = os.environ.get(name)
+    if value:
+        return value
+    try:
+        from memory import get_credential
+        return get_credential(name) or None
+    except Exception:
+        return None
+
+
+def _load():
+    try:
+        data = json.loads(STORE.read_text(encoding='utf-8'))
+        if isinstance(data, dict):
+            data.setdefault('messages', [])
+            data.setdefault('suppressed', {})
+            return data
+    except Exception:
+        pass
+    return {'messages': [], 'suppressed': {}}
+
+
+def _save(data):
+    STORE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STORE.with_suffix('.tmp')
+    tmp.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
+    tmp.chmod(0o600)
+    tmp.replace(STORE)
+    STORE.chmod(0o600)
+
+
+def status():
+    key = bool(_vault('RESEND_API_KEY'))
+    return {
+        'sending_configured': key,
+        'sending': ('Resend ready' if key else
+                    'not configured — store RESEND_API_KEY in the '
+                    'vault; sends queue as drafts, nothing is sent'),
+        'from': _vault('EVO_EMAIL_FROM') or 'codes@evonation.net',
+        'receiving': ('inbound hook ready' if _vault(
+            'EVO_EMAIL_INBOUND_SECRET') else
+            'not configured — Cloudflare Email Routing forwards to '
+            'a mailbox, or set EVO_EMAIL_INBOUND_SECRET for the '
+            'Worker webhook into this inbox'),
+        'caps': {'per_hour': HOURLY_CAP, 'per_day': DAILY_CAP,
+                 'code_per_recipient_day': CODE_PER_RECIPIENT_DAY},
+    }
+
+
+def list_messages(limit=100):
+    data = _load()
+    msgs = sorted(data['messages'],
+                  key=lambda m: m.get('at', 0), reverse=True)
+    return {'status': status(),
+            'messages': [{k: m.get(k) for k in (
+                'id', 'direction', 'from', 'to', 'subject', 'at',
+                'state', 'kind')} | {'preview': str(
+                    m.get('body') or '')[:160]}
+                for m in msgs[:max(1, min(200, int(limit or 100)))]],
+            'suppressed': sorted(data['suppressed'])}
+
+
+def get_message(mid):
+    for m in _load()['messages']:
+        if m.get('id') == str(mid):
+            return m
+    return None
+
+
+def suppress(address, reason='stop'):
+    address = str(address or '').strip().lower()
+    if not ADDR.match(address):
+        raise ValueError('invalid email address')
+    with _lock:
+        data = _load()
+        data['suppressed'][address] = {'at': time.time(),
+                                       'reason': str(reason)[:80]}
+        _save(data)
+    return {'ok': True, 'suppressed': address}
+
+
+def _check_rails(data, to, kind):
+    now = time.time()
+    if to in data['suppressed']:
+        raise ValueError(to + ' is on the stop list — not sending')
+    sent = [m for m in data['messages']
+            if m.get('direction') == 'out'
+            and m.get('state') in ('sent', 'queued')]
+    if sum(1 for m in sent if now - m.get('at', 0) < 3600) \
+            >= HOURLY_CAP:
+        raise ValueError('rate limit: 20 sends an hour')
+    if sum(1 for m in sent if now - m.get('at', 0) < 86400) \
+            >= DAILY_CAP:
+        raise ValueError('rate limit: 90 sends a day')
+    if kind == 'code':
+        same = [m for m in sent if m.get('kind') == 'code'
+                and str(m.get('to', '')).lower() == to
+                and now - m.get('at', 0) < 86400]
+        if len(same) >= CODE_PER_RECIPIENT_DAY:
+            raise ValueError(
+                'one code email per person per day — already sent '
+                'to ' + to)
+
+
+def _resend_send(to, subject, body):
+    key = _vault('RESEND_API_KEY')
+    if not key:
+        return None
+    payload = json.dumps({
+        'from': _vault('EVO_EMAIL_FROM') or 'codes@evonation.net',
+        'to': [to], 'subject': subject, 'text': body}).encode()
+    req = urllib.request.Request(
+        'https://api.resend.com/emails', data=payload,
+        headers={'Authorization': 'Bearer ' + key,
+                 'Content-Type': 'application/json',
+                 'User-Agent': 'EVO/1.0'})
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        out = json.loads(resp.read() or b'{}')
+    return str(out.get('id') or 'sent')
+
+
+def send(to, subject, body, kind='mail'):
+    to = str(to or '').strip().lower()
+    if not ADDR.match(to):
+        raise ValueError('invalid recipient address')
+    subject = ' '.join(str(subject or '').split())[:200] or '(no subject)'
+    body = str(body or '')[:20000]
+    if not body.strip():
+        raise ValueError('empty email body')
+    with _lock:
+        data = _load()
+        _check_rails(data, to, kind)
+        msg = {'id': secrets.token_hex(6), 'direction': 'out',
+               'from': status()['from'], 'to': to,
+               'subject': subject, 'body': body, 'at': time.time(),
+               'kind': kind, 'state': 'queued', 'provider_id': None}
+        data['messages'].append(msg)
+        _save(data)
+    try:
+        provider_id = _resend_send(to, subject, body)
+    except Exception as exc:
+        with _lock:
+            data = _load()
+            for m in data['messages']:
+                if m['id'] == msg['id']:
+                    m['state'] = 'failed'
+                    m['error'] = type(exc).__name__
+            _save(data)
+        raise ValueError('Resend send failed (' +
+                         type(exc).__name__ + ') — kept as failed, '
+                         'not claimed sent')
+    if provider_id:
+        with _lock:
+            data = _load()
+            for m in data['messages']:
+                if m['id'] == msg['id']:
+                    m['state'] = 'sent'
+                    m['provider_id'] = provider_id
+            _save(data)
+        msg['state'] = 'sent'
+    return {'ok': True, 'id': msg['id'], 'state': msg['state'],
+            'note': ('sent via Resend' if msg['state'] == 'sent'
+                     else 'queued draft — Resend not configured, '
+                          'nothing sent')}
+
+
+def reply(mid, body):
+    orig = get_message(mid)
+    if not orig:
+        raise ValueError('no such email')
+    to = orig.get('from') if orig.get('direction') == 'in' \
+        else orig.get('to')
+    subject = str(orig.get('subject') or '')
+    if not subject.lower().startswith('re:'):
+        subject = 'Re: ' + subject
+    return send(to, subject, body, kind='reply')
+
+
+def send_code(to, code, label=''):
+    body = ('Kia ora,\n\nHere is your one-time guest code for Evo:\n\n'
+            + str(code) + '\n\nGo to https://evonation.net and enter '
+            'it in the guest code box. It works once, then it is '
+            'gone.\n\nNot expecting this? Reply STOP and you will '
+            'not get another.\n')
+    return send(to, 'Your Evo guest code', body, kind='code')
+
+
+def receive(payload):
+    """Inbound hook body. Caller (api.py) checks the shared secret."""
+    sender = str(payload.get('from') or '').strip().lower()
+    if not ADDR.match(sender):
+        raise ValueError('invalid sender')
+    body = str(payload.get('body') or payload.get('text') or '')[:20000]
+    msg = {'id': secrets.token_hex(6), 'direction': 'in',
+           'from': sender,
+           'to': str(payload.get('to') or '')[:120],
+           'subject': ' '.join(str(
+               payload.get('subject') or '').split())[:200],
+           'body': body, 'at': time.time(), 'kind': 'mail',
+           'state': 'received', 'provider_id': None}
+    with _lock:
+        data = _load()
+        data['messages'].append(msg)
+        _save(data)
+    if re.search(r'\b(stop|unsubscribe)\b', body, re.I):
+        suppress(sender, 'replied stop/unsubscribe')
+        msg['suppressed_sender'] = True
+    return {'ok': True, 'id': msg['id'],
+            'suppressed_sender': bool(msg.get('suppressed_sender'))}

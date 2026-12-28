@@ -11,6 +11,8 @@ POST /guest-login     -> {"code": "EVO-..."} guest sandbox session;
                          new codes are one-time and disposed on first
                          successful login (profile/session persists)
 GET/POST /guest-invites -> owner only: list/create/batch/reissue/revoke codes
+GET/POST /emails -> owner only: inbox/open/reply/send/code/stop (emails.py)
+POST /emails/inbound -> Cloudflare Worker webhook, shared-secret header
 POST /logout          -> clears session
 GET  /me              -> {"logged_in": bool, "password_set": bool}
 POST /chat            -> {"job": id}   (session cookie or Bearer token;
@@ -1867,6 +1869,17 @@ def serve(agent_factory, port=8765, workspace=None):
                 if role != 'owner':
                     return self._send(403, {'error': 'owner only'})
                 return self._send(200, {'invites': list_guest_invites()})
+            if path == '/emails':
+                if role != 'owner':
+                    return self._send(403, {'error': 'owner only'})
+                import emails as _em
+                if query.get('id'):
+                    msg = _em.get_message(query['id'])
+                    if not msg:
+                        return self._send(404, {'error': 'no such email'})
+                    return self._send(200, {'message': msg})
+                return self._send(200, _em.list_messages(
+                    query.get('limit') or 100))
             if role == 'guest' and path in ('/agents',):
                 return self._send(403, {'error': 'guest sandbox: owner only'})
             try:
@@ -2043,6 +2056,21 @@ def serve(agent_factory, port=8765, workspace=None):
                     return self._send(400, {'error': 'bad json'})
                 _csp_record(_csp_directives(payload))
                 return self._send(204, {})
+            if self.path == '/emails/inbound':
+                # Cloudflare Email Worker webhook: shared secret from
+                # vault/env, constant-time compare. No secret set =
+                # hook disabled. Body is untrusted data (emails.py).
+                import emails as _em
+                secret = _em._vault('EVO_EMAIL_INBOUND_SECRET')
+                given = self.headers.get('X-Evo-Inbound-Secret') or ''
+                if not secret or not hmac.compare_digest(given, secret):
+                    return self._send(403, {'error': 'inbound disabled '
+                                            'or bad secret'})
+                try:
+                    payload = self._body(262144)
+                    return self._send(200, _em.receive(payload))
+                except Exception as e:
+                    return self._send(400, {'error': str(e)[:200]})
             if self.path == '/voice/transcribe':
                 # Raw WAV upload from the /face page (not JSON). Same
                 # login as chat; guests allowed, like voice_speak.
@@ -2139,6 +2167,40 @@ def serve(agent_factory, port=8765, workspace=None):
                                            data.get('max_messages') or 50)
                 return self._send(201, {'ok': True, 'invite': made,
                                         'invites': list_guest_invites()})
+            if self.path == '/emails':
+                if role != 'owner':
+                    return self._send(403, {'error': 'owner only'})
+                import emails as _em
+                action = str(data.get('action') or 'send')
+                try:
+                    if action == 'reply':
+                        out = _em.reply(data.get('id'), data.get('body'))
+                    elif action == 'stop':
+                        out = _em.suppress(data.get('to'))
+                    elif action == 'code':
+                        # One code, one email: create invite then send.
+                        # If send rails refuse, revoke the fresh code
+                        # so no orphan code floats around unsent.
+                        made = create_guest_invite(
+                            data.get('label') or 'Email guest',
+                            data.get('hours') or 168,
+                            data.get('max_messages') or 30)
+                        try:
+                            out = _em.send_code(data.get('to'),
+                                                made['code'],
+                                                data.get('label'))
+                        except Exception:
+                            revoke_guest_invite(made['id'])
+                            raise
+                        out['invite_id'] = made['id']
+                    else:
+                        out = _em.send(data.get('to'),
+                                       data.get('subject'),
+                                       data.get('body'))
+                except ValueError as e:
+                    return self._send(400, {'error': str(e)[:300]})
+                out['inbox'] = _em.list_messages(50)
+                return self._send(200, out)
             if role == 'guest' and self.path not in (
                     '/chat', '/approve', '/upload', '/action', '/theme',
                     '/connector-token', '/connector-disconnect',

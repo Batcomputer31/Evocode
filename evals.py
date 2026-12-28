@@ -798,6 +798,36 @@ def gate_offline():
         checks.append((False, f'guest retention smoke: {_e}'))
 
     try:
+        # Owner email rails: queued-not-sent without Resend key,
+        # one code per recipient per day, stop reply suppresses.
+        import os as _os_em, tempfile as _tf_em
+        import emails as _em
+        _old_store, _old_vault = _em.STORE, _em._vault
+        _em.STORE = Path(_tf_em.mkdtemp()) / 'emails.json'
+        _em._vault = lambda n: None
+        try:
+            _o1 = _em.send_code('person@example.com', 'EVO-x')
+            try:
+                _em.send_code('person@example.com', 'EVO-y')
+                _rail = False
+            except ValueError:
+                _rail = True
+            _r = _em.receive({'from': 'person@example.com',
+                              'subject': 'Re', 'body': 'STOP'})
+            try:
+                _em.send('person@example.com', 'hi', 'hello')
+                _stop = False
+            except ValueError:
+                _stop = True
+            checks.append((_o1['state'] == 'queued' and _rail
+                           and _r['suppressed_sender'] and _stop,
+                           'emails: queued honest, one-code rail, '
+                           'stop suppresses'))
+        finally:
+            _em.STORE, _em._vault = _old_store, _old_vault
+    except Exception as _e_em:
+        checks.append((False, f'emails smoke: {_e_em}'))
+    try:
         # 491520 bytes by a capped write and the CLI was
         # dead for a full round while services stayed up
         # on prior in-memory code. Every module must

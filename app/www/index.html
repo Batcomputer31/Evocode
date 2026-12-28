@@ -958,6 +958,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
       <button class="nav-btn" data-view="tasks" type="button"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="m8 13 2.5 2.5L16 10"/></svg>Agent Tasks<span class="count" id="task-count" hidden>0</span></button>
       <button class="nav-btn" data-view="workspace" type="button"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M8 4v5"/></svg>Workspace</button>
       <button class="nav-btn" data-view="library" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a2 2 0 0 0-2-2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>Library</button>
+      <button class="nav-btn owner-only" data-view="emails" type="button"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Emails<span class="count" id="email-count" hidden>0</span></button>
       <button class="nav-btn" data-view="connectors" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg>Connectors</button>
       <button class="nav-btn" data-view="settings" type="button"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>Settings</button>
     </nav>
@@ -1026,6 +1027,23 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
 
 
 
+
+    <section class="view" id="view-emails"><div class="panel-scroll"><div class="panel">
+      <div class="panel-head"><div><h2>Emails</h2><p id="email-status">Checking…</p></div>
+      <div class="spacer"></div><button class="btn" id="email-refresh" type="button">Refresh</button></div>
+      <div class="card" style="margin-bottom:14px"><h3>Send a guest code</h3>
+        <div class="row"><input class="field" id="email-code-to" type="email" placeholder="person@example.com" autocomplete="off">
+        <button class="btn green" id="email-code-send" type="button">Send one code</button></div>
+        <p>One code per email, one per person per day. Stop list honoured.</p></div>
+      <div class="card" style="margin-bottom:14px"><h3>New email</h3>
+        <input class="field" id="email-to" type="email" placeholder="To" autocomplete="off" style="margin-bottom:8px">
+        <input class="field" id="email-subject" placeholder="Subject" autocomplete="off" style="margin-bottom:8px">
+        <textarea class="field" id="email-body" rows="4" placeholder="Message" style="width:100%"></textarea>
+        <div class="row" style="margin-top:8px"><button class="btn green" id="email-send" type="button">Send</button>
+        <span id="email-note"></span></div></div>
+      <div id="email-list"></div>
+      <div class="card" id="email-detail" hidden style="margin-top:14px"></div>
+    </div></div></section>
 
     <section class="view" id="view-connectors"><div class="panel-scroll"><div class="panel">
       <div class="panel-head"><div><h2>Connectors</h2><p>Top ten first — sign in privately, EVO never sees your password.</p></div>
@@ -1669,10 +1687,11 @@ $('logout').onclick = async () => {
 };
 
 /* ---------- views ---------- */
-const VIEW_META = {chat:'EVO',tasks:'Agent Tasks',workspace:'Workspace',library:'Library',connectors:'Connectors',settings:'Settings'};
+const VIEW_META = {chat:'EVO',tasks:'Agent Tasks',workspace:'Workspace',library:'Library',emails:'Emails',connectors:'Connectors',settings:'Settings'};
 function showView(name) {
   if (document.body.classList.contains('guest') &&
-      (name === 'settings' || name === 'tasks')) name = 'chat';
+      (name === 'settings' || name === 'tasks' || name === 'emails')) name = 'chat';
+  if (name === 'emails') loadEmails();
   currentView = name;
   document.querySelectorAll('.view').forEach(v =>
     v.classList.toggle('active', v.id === 'view-' + name));
@@ -2832,6 +2851,69 @@ $('camera-capture').onclick = () => {
 /* ---------- connectors / browser / tor ---------- */
 let connectorFilter = 'all';
 let connectorShowAll = false;
+
+/* ---------- emails (owner only) ---------- */
+let emailInbox = null;
+async function loadEmails() {
+  try {
+    emailInbox = await api('/emails');
+    renderEmails();
+  } catch (e) { $('email-status').textContent = 'Error: ' + e.message; }
+}
+function renderEmails() {
+  if (!emailInbox) return;
+  const st = emailInbox.status || {};
+  $('email-status').textContent =
+    'From ' + (st.from || '') + ' · Sending: ' + (st.sending || '') +
+    ' · Receiving: ' + (st.receiving || '');
+  const msgs = emailInbox.messages || [];
+  const unread = msgs.filter(m => m.direction === 'in').length;
+  $('email-count').hidden = !unread;
+  $('email-count').textContent = unread;
+  $('email-list').innerHTML = msgs.length ? msgs.map(m =>
+    '<div class="card" style="margin-bottom:8px;cursor:pointer" data-email="' + esc(m.id) + '">' +
+    '<strong>' + esc(m.subject || '(no subject)') + '</strong>' +
+    '<p>' + esc(m.direction === 'in' ? 'From ' + m.from : 'To ' + m.to) +
+    ' · ' + esc(m.state) + ' · ' +
+    esc(new Date((m.at || 0) * 1000).toLocaleString()) + '</p>' +
+    '<p>' + esc(m.preview || '') + '</p></div>').join('')
+    : '<div class="card"><p>No emails yet. Receiving hook and sending status are above — honest, nothing faked.</p></div>';
+  document.querySelectorAll('[data-email]').forEach(el =>
+    el.onclick = () => openEmail(el.dataset.email));
+}
+async function openEmail(id) {
+  const d = await api('/emails?id=' + encodeURIComponent(id));
+  const m = d.message, box = $('email-detail');
+  box.hidden = false;
+  box.innerHTML = '<h3>' + esc(m.subject || '') + '</h3><p>' +
+    esc(m.direction === 'in' ? 'From ' + m.from : 'To ' + m.to) +
+    ' · ' + esc(m.state) + '</p><p style="white-space:pre-wrap">' +
+    esc(m.body || '') + '</p>' +
+    '<textarea class="field" id="email-reply-body" rows="3" placeholder="Reply" style="width:100%"></textarea>' +
+    '<div class="row" style="margin-top:8px"><button class="btn green" id="email-reply" type="button">Reply</button>' +
+    '<button class="btn" id="email-stop" type="button">Stop this sender</button></div>';
+  $('email-reply').onclick = () => emailAction(
+    {action:'reply', id:m.id, body:$('email-reply-body').value});
+  $('email-stop').onclick = () => emailAction(
+    {action:'stop', to:(m.direction === 'in' ? m.from : m.to)});
+  box.scrollIntoView({behavior:'smooth'});
+}
+async function emailAction(payload) {
+  try {
+    const d = await api('/emails', {method:'POST',
+      body:JSON.stringify(payload)});
+    $('email-note').textContent = d.note || (d.state || 'Done');
+    if (d.inbox) { emailInbox = d.inbox; renderEmails(); }
+    else loadEmails();
+  } catch (e) { $('email-note').textContent = 'Error: ' + e.message; }
+}
+$('email-refresh').onclick = loadEmails;
+$('email-send').onclick = () => emailAction({action:'send',
+  to:$('email-to').value, subject:$('email-subject').value,
+  body:$('email-body').value});
+$('email-code-send').onclick = () => emailAction({action:'code',
+  to:$('email-code-to').value});
+
 function renderConnectors() {
   $('owner-connect-card').style.display = userRole === 'guest' ? 'none' : '';
   const grid = $('connectors-grid'); grid.innerHTML = '';
