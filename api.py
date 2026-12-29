@@ -11,7 +11,7 @@ POST /guest-login     -> {"code": "EVO-..."} guest sandbox session;
                          new codes are one-time and disposed on first
                          successful login (profile/session persists)
 GET/POST /guest-invites -> owner only: list/create/batch/reissue/revoke codes
-GET/POST /emails -> owner only: inbox/open/reply/send/code/stop/save_key/test_key (emails.py)
+GET/POST /emails -> owner only: folders/open/reply/send/draft/move/delete/code/stop/save_key/test_key (emails.py)
 POST /emails/inbound -> Cloudflare Worker webhook, shared-secret header
 POST /logout          -> clears session
 GET  /me              -> {"logged_in": bool, "password_set": bool}
@@ -1880,7 +1880,8 @@ def serve(agent_factory, port=8765, workspace=None):
                         return self._send(404, {'error': 'no such email'})
                     return self._send(200, {'message': msg})
                 return self._send(200, _em.list_messages(
-                    query.get('limit') or 100))
+                    query.get('limit') or 100,
+                    folder=query.get('folder')))
             if role == 'guest' and path in ('/agents',):
                 return self._send(403, {'error': 'guest sandbox: owner only'})
             try:
@@ -2178,6 +2179,16 @@ def serve(agent_factory, port=8765, workspace=None):
                         out = _em.save_resend_key(data.get('key'))
                     elif action == 'test_key':
                         out = _em.test_resend_key()
+                    elif action == 'save_draft':
+                        out = _em.save_draft(data.get('to'),
+                                             data.get('subject'),
+                                             data.get('body'),
+                                             data.get('id'))
+                    elif action == 'move':
+                        out = _em.move_message(data.get('id'),
+                                               data.get('folder'))
+                    elif action == 'delete_forever':
+                        out = _em.delete_forever(data.get('id'))
                     elif action == 'reply':
                         out = _em.reply(data.get('id'), data.get('body'))
                     elif action == 'stop':
@@ -2201,10 +2212,11 @@ def serve(agent_factory, port=8765, workspace=None):
                     else:
                         out = _em.send(data.get('to'),
                                        data.get('subject'),
-                                       data.get('body'))
+                                       data.get('body'),
+                                       draft_id=data.get('draft_id'))
                 except ValueError as e:
                     return self._send(400, {'error': str(e)[:300]})
-                out['inbox'] = _em.list_messages(50)
+                out['inbox'] = _em.list_messages(50, folder=data.get('folder'))
                 return self._send(200, out)
             if role == 'guest' and self.path not in (
                     '/chat', '/approve', '/upload', '/action', '/theme',

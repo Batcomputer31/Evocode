@@ -170,23 +170,118 @@ def test_resend_key():
                           for d in domains) or 'none added yet')}
 
 
-def list_messages(limit=100):
+FOLDERS = ('inbox', 'sent', 'drafts', 'trash')
+
+
+def folder_of(m):
+    if m.get('folder') == 'trash' or m.get('deleted_at'):
+        return 'trash'
+    if m.get('folder') in FOLDERS:
+        return m['folder']
+    if m.get('direction') == 'in':
+        return 'inbox'
+    if m.get('state') in ('draft', 'queued', 'failed'):
+        return 'drafts'
+    return 'sent'
+
+
+def list_messages(limit=100, folder=None):
     data = _load()
     msgs = sorted(data['messages'],
                   key=lambda m: m.get('at', 0), reverse=True)
-    return {'status': status(),
+    counts = {f: 0 for f in FOLDERS}
+    for m in msgs:
+        counts[folder_of(m)] += 1
+    if folder in FOLDERS:
+        msgs = [m for m in msgs if folder_of(m) == folder]
+    return {'status': status(), 'folder': folder or 'all',
+            'counts': counts,
             'messages': [{k: m.get(k) for k in (
                 'id', 'direction', 'from', 'to', 'subject', 'at',
-                'state', 'kind')} | {'preview': str(
-                    m.get('body') or '')[:160]}
+                'state', 'kind')} | {'folder': folder_of(m),
+                'preview': str(m.get('body') or '')[:160]}
                 for m in msgs[:max(1, min(200, int(limit or 100)))]],
             'suppressed': sorted(data['suppressed'])}
+
+
+def save_draft(to='', subject='', body='', mid=None):
+    to = str(to or '').strip().lower()[:200]
+    subject = ' '.join(str(subject or '').split())[:200]
+    body = str(body or '')[:20000]
+    if not (to or subject or body.strip()):
+        raise ValueError('empty draft — nothing to save')
+    with _lock:
+        data = _load()
+        msg = next((m for m in data['messages']
+                    if mid and m.get('id') == str(mid)), None)
+        if msg is not None and folder_of(msg) != 'drafts':
+            raise ValueError('only a draft can be edited as a draft')
+        if msg is None:
+            msg = {'id': secrets.token_hex(6), 'direction': 'out',
+                   'from': status()['from'], 'kind': 'mail',
+                   'provider_id': None}
+            data['messages'].append(msg)
+        msg.update({'to': to, 'subject': subject or '(no subject)',
+                    'body': body, 'at': time.time(),
+                    'state': 'draft', 'folder': 'drafts'})
+        msg.pop('deleted_at', None)
+        _save(data)
+    return {'ok': True, 'id': msg['id'], 'state': 'draft',
+            'note': 'Draft saved'}
+
+
+def move_message(mid, folder):
+    if folder not in FOLDERS + ('restore',):
+        raise ValueError('unknown folder')
+    with _lock:
+        data = _load()
+        msg = next((m for m in data['messages']
+                    if m.get('id') == str(mid)), None)
+        if not msg:
+            raise ValueError('no such email')
+        current = folder_of(msg)
+        if folder == 'trash':
+            if current != 'trash':
+                msg['deleted_from'] = current
+            msg['folder'] = 'trash'
+            msg['deleted_at'] = time.time()
+            note = 'Moved to Trash'
+        elif current == 'trash':
+            target = msg.get('deleted_from')
+            if target not in FOLDERS or target == 'trash':
+                target = 'inbox' if msg.get('direction') == 'in' \
+                    else 'sent'
+            msg['folder'] = target
+            msg.pop('deleted_at', None)
+            note = 'Restored to ' + target.title()
+            folder = target
+        else:
+            msg['folder'] = folder
+            note = 'Moved to ' + folder.title()
+        _save(data)
+    return {'ok': True, 'id': msg['id'], 'folder': folder,
+            'note': note}
+
+
+def delete_forever(mid):
+    with _lock:
+        data = _load()
+        msg = next((m for m in data['messages']
+                    if m.get('id') == str(mid)), None)
+        if not msg:
+            raise ValueError('no such email')
+        if folder_of(msg) != 'trash':
+            raise ValueError('move it to Trash first')
+        data['messages'] = [m for m in data['messages']
+                            if m.get('id') != str(mid)]
+        _save(data)
+    return {'ok': True, 'note': 'Deleted forever'}
 
 
 def get_message(mid):
     for m in _load()['messages']:
         if m.get('id') == str(mid):
-            return m
+            return m | {'folder': folder_of(m)}
     return None
 
 
@@ -244,7 +339,7 @@ def _resend_send(to, subject, body):
     return str(out.get('id') or 'sent')
 
 
-def send(to, subject, body, kind='mail'):
+def send(to, subject, body, kind='mail', draft_id=None):
     to = str(to or '').strip().lower()
     if not ADDR.match(to):
         raise ValueError('invalid recipient address')
@@ -255,11 +350,20 @@ def send(to, subject, body, kind='mail'):
     with _lock:
         data = _load()
         _check_rails(data, to, kind)
-        msg = {'id': secrets.token_hex(6), 'direction': 'out',
-               'from': status()['from'], 'to': to,
-               'subject': subject, 'body': body, 'at': time.time(),
-               'kind': kind, 'state': 'queued', 'provider_id': None}
-        data['messages'].append(msg)
+        msg = next((m for m in data['messages']
+                    if draft_id and m.get('id') == str(draft_id)),
+                   None)
+        if msg is not None and folder_of(msg) != 'drafts':
+            raise ValueError('only a draft can be sent as a draft')
+        if msg is None:
+            msg = {'id': secrets.token_hex(6)}
+            data['messages'].append(msg)
+        msg.update({'direction': 'out', 'from': status()['from'],
+                    'to': to, 'subject': subject, 'body': body,
+                    'at': time.time(), 'kind': kind,
+                    'state': 'queued', 'folder': 'drafts',
+                    'provider_id': None})
+        msg.pop('deleted_at', None)
         _save(data)
     try:
         provider_id = _resend_send(to, subject, body)
@@ -280,6 +384,7 @@ def send(to, subject, body, kind='mail'):
             for m in data['messages']:
                 if m['id'] == msg['id']:
                     m['state'] = 'sent'
+                    m['folder'] = 'sent'
                     m['provider_id'] = provider_id
             _save(data)
         msg['state'] = 'sent'
@@ -325,7 +430,8 @@ def receive(payload):
            'subject': ' '.join(str(make_header(decode_header(
                str(payload.get('subject') or '')))).split())[:200],
            'body': body, 'at': time.time(), 'kind': 'mail',
-           'state': 'received', 'provider_id': None}
+           'state': 'received', 'folder': 'inbox',
+           'provider_id': None}
     with _lock:
         data = _load()
         data['messages'].append(msg)

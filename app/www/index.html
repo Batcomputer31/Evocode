@@ -662,6 +662,16 @@ body.guest .bottom-nav .owner-only{display:none!important}
 /* ---------- panels ---------- */
 .panel-scroll{flex:1;min-height:0;overflow:auto;padding:24px 18px 34px}
 .panel{max-width:980px;margin:0 auto;animation:viewin .28s ease both}
+.email-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 12px}
+.email-tab{min-height:48px;border:1px solid var(--line);border-radius:14px;background:rgba(0,0,0,.45);color:var(--muted);font:inherit;font-weight:650;cursor:pointer;padding:7px 2px}
+.email-tab small{display:block;font-size:12px;color:var(--faint);font-weight:500}
+.email-tab.on{border-color:var(--gold);color:#fff;background:linear-gradient(180deg,#072716,rgba(6,34,19,.72))}
+.email-tab.on small{color:var(--gold)}
+.email-row{padding:13px 14px;margin-bottom:8px;cursor:pointer}
+.email-row strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.email-row p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.email-empty{text-align:center;padding:24px 14px}
+@media(max-width:560px){.email-tab{font-size:14px}.email-row{padding:12px}}
 .panel-head{display:flex;align-items:flex-start;gap:14px;margin-bottom:18px}
 .panel-head h2{margin:0;font-size:28px;letter-spacing:-.02em}
 .panel-head p{margin:3px 0 0;color:var(--muted)}
@@ -1048,21 +1058,28 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
     <section class="view" id="view-emails"><div class="panel-scroll"><div class="panel">
       <div class="panel-head"><div><h2>Emails</h2><p id="email-status">Checking…</p></div>
       <div class="spacer"></div><button class="btn" id="email-refresh" type="button">Refresh</button></div>
-      <div class="card" style="margin-bottom:14px"><h3>Email sending key</h3>
-        <p id="email-key-link-status">Checking…</p>
-        <div class="row"><button class="btn green" id="email-key-goto" type="button">Add key in Connectors</button></div></div>
+      <nav class="email-tabs" aria-label="Email folders">
+        <button class="email-tab on" data-folder="inbox" type="button">Inbox<small id="count-inbox">0</small></button>
+        <button class="email-tab" data-folder="sent" type="button">Sent<small id="count-sent">0</small></button>
+        <button class="email-tab" data-folder="drafts" type="button">Drafts<small id="count-drafts">0</small></button>
+        <button class="email-tab" data-folder="trash" type="button">Trash<small id="count-trash">0</small></button>
+      </nav>
+      <div id="email-list"></div>
+      <div class="card" id="email-detail" hidden style="margin:0 0 14px"></div>
       <div class="card" style="margin-bottom:14px"><h3>Send a guest code</h3>
         <div class="row"><input class="field" id="email-code-to" type="email" placeholder="person@example.com" autocomplete="off">
         <button class="btn green" id="email-code-send" type="button">Send one code</button></div>
         <p>One code per email, one per person per day. Stop list honoured.</p></div>
-      <div class="card" style="margin-bottom:14px"><h3>New email</h3>
+      <div class="card" style="margin-bottom:14px"><h3 id="email-compose-title">New email</h3>
         <input class="field" id="email-to" type="email" placeholder="To" autocomplete="off" style="margin-bottom:8px">
         <input class="field" id="email-subject" placeholder="Subject" autocomplete="off" style="margin-bottom:8px">
         <textarea class="field" id="email-body" rows="4" placeholder="Message" style="width:100%"></textarea>
         <div class="row" style="margin-top:8px"><button class="btn green" id="email-send" type="button">Send</button>
+        <button class="btn" id="email-save-draft" type="button">Save draft</button>
         <span id="email-note"></span></div></div>
-      <div id="email-list"></div>
-      <div class="card" id="email-detail" hidden style="margin-top:14px"></div>
+      <div class="card" style="margin-bottom:14px"><h3>Email sending key</h3>
+        <p id="email-key-link-status">Checking…</p>
+        <div class="row"><button class="btn" id="email-key-goto" type="button">Add key in Connectors</button></div></div>
     </div></div></section>
 
     <section class="view" id="view-connectors"><div class="panel-scroll"><div class="panel">
@@ -2882,78 +2899,135 @@ let connectorShowAll = false;
 
 /* ---------- emails (owner only) ---------- */
 let emailInbox = null;
-async function loadEmails() {
+let emailFolder = 'inbox';
+let emailDraftId = null;
+async function loadEmails(folder) {
+  if (folder) emailFolder = folder;
   try {
-    emailInbox = await api('/emails');
+    emailInbox = await api('/emails?folder=' +
+      encodeURIComponent(emailFolder));
     renderEmails();
   } catch (e) { $('email-status').textContent = 'Error: ' + e.message; }
 }
 function renderEmails() {
   if (!emailInbox) return;
   const st = emailInbox.status || {};
-  $('email-status').textContent =
-    'From ' + (st.from || '') + ' · Sending: ' + (st.sending || '') +
-    ' · Receiving: ' + (st.receiving || '');
+  $('email-status').textContent = (st.from || '') + ' · Sending ' +
+    (st.sending_configured ? 'on' : 'off') + ' · Receiving ' +
+    (String(st.receiving || '').includes('ready') ? 'on' : 'off');
   $('email-key-link-status').textContent = st.resend_key_configured
     ? 'Resend key configured in Connectors — sending is on.'
     : 'No Resend key saved yet — add it in Connectors, with the other API keys.';
   $('email-key-goto').textContent = st.resend_key_configured
     ? 'Manage key in Connectors' : 'Add key in Connectors';
+  const counts = emailInbox.counts || {};
+  for (const f of ['inbox','sent','drafts','trash']) {
+    $('count-' + f).textContent = counts[f] || 0;
+    document.querySelector('[data-folder="' + f + '"]')
+      .classList.toggle('on', f === emailFolder);
+  }
+  $('email-count').hidden = !counts.inbox;
+  $('email-count').textContent = counts.inbox || 0;
   const msgs = emailInbox.messages || [];
-  const unread = msgs.filter(m => m.direction === 'in').length;
-  $('email-count').hidden = !unread;
-  $('email-count').textContent = unread;
+  const empty = {inbox:'Inbox clear.', sent:'Nothing sent yet.',
+    drafts:'No drafts. Write below, tap Save draft.',
+    trash:'Trash is empty.'}[emailFolder];
   $('email-list').innerHTML = msgs.length ? msgs.map(m =>
-    '<div class="card" style="margin-bottom:8px;cursor:pointer" data-email="' + esc(m.id) + '">' +
+    '<div class="card email-row" data-email="' + esc(m.id) + '">' +
     '<strong>' + esc(m.subject || '(no subject)') + '</strong>' +
-    '<p>' + esc(m.direction === 'in' ? 'From ' + m.from : 'To ' + m.to) +
-    ' · ' + esc(m.state) + ' · ' +
-    esc(new Date((m.at || 0) * 1000).toLocaleString()) + '</p>' +
-    '<p>' + esc(m.preview || '') + '</p></div>').join('')
-    : '<div class="card"><p>No emails yet. Receiving hook and sending status are above — honest, nothing faked.</p></div>';
+    '<p>' + esc(m.direction === 'in' ? m.from : 'To ' + m.to) +
+    ' · ' + esc(new Date((m.at || 0) * 1000).toLocaleDateString()) +
+    '</p><p>' + esc(m.preview || '') + '</p></div>').join('')
+    : '<div class="card email-empty"><p>' + empty + '</p></div>';
   document.querySelectorAll('[data-email]').forEach(el =>
     el.onclick = () => openEmail(el.dataset.email));
 }
 async function openEmail(id) {
   const d = await api('/emails?id=' + encodeURIComponent(id));
   const m = d.message, box = $('email-detail');
+  const folder = m.folder || emailFolder;
   box.hidden = false;
+  let actions = '';
+  if (folder === 'drafts')
+    actions += '<button class="btn green" id="email-edit-draft" type="button">Edit draft</button>';
+  else if (folder !== 'trash')
+    actions += '<button class="btn green" id="email-reply" type="button">Reply</button>';
+  if (folder === 'trash')
+    actions += '<button class="btn" id="email-restore" type="button">Restore</button>' +
+      '<button class="btn danger" id="email-delete-forever" type="button">Delete forever</button>';
+  else
+    actions += '<button class="btn danger" id="email-delete" type="button">Move to Trash</button>';
+  if (folder === 'inbox')
+    actions += '<button class="btn" id="email-stop" type="button">Stop sender</button>';
   box.innerHTML = '<h3>' + esc(m.subject || '') + '</h3><p>' +
     esc(m.direction === 'in' ? 'From ' + m.from : 'To ' + m.to) +
-    ' · ' + esc(m.state) + '</p><p style="white-space:pre-wrap">' +
+    ' · ' + esc(m.state) + '</p><p style="white-space:pre-wrap;margin-top:10px">' +
     esc(m.body || '') + '</p>' +
-    '<textarea class="field" id="email-reply-body" rows="3" placeholder="Reply" style="width:100%"></textarea>' +
-    '<div class="row" style="margin-top:8px"><button class="btn green" id="email-reply" type="button">Reply</button>' +
-    '<button class="btn" id="email-stop" type="button">Stop this sender</button></div>';
-  $('email-reply').onclick = () => emailAction(
-    {action:'reply', id:m.id, body:$('email-reply-body').value});
-  $('email-stop').onclick = () => emailAction(
-    {action:'stop', to:(m.direction === 'in' ? m.from : m.to)});
-  box.scrollIntoView({behavior:'smooth'});
+    (folder !== 'trash' && folder !== 'drafts'
+      ? '<textarea class="field" id="email-reply-body" rows="3" placeholder="Reply" style="width:100%;margin-top:12px"></textarea>' : '') +
+    '<div class="row" style="margin-top:10px">' + actions + '</div>';
+  if ($('email-reply')) $('email-reply').onclick = () => emailAction(
+    {action:'reply', id:m.id, body:$('email-reply-body').value}, 'sent');
+  if ($('email-edit-draft')) $('email-edit-draft').onclick = () => {
+    emailDraftId = m.id;
+    $('email-to').value = m.to || '';
+    $('email-subject').value = m.subject || '';
+    $('email-body').value = m.body || '';
+    $('email-compose-title').textContent = 'Edit draft';
+    $('email-to').scrollIntoView({behavior:'smooth'});
+  };
+  if ($('email-delete')) $('email-delete').onclick = () => emailAction(
+    {action:'move', id:m.id, folder:'trash'});
+  if ($('email-restore')) $('email-restore').onclick = () => emailAction(
+    {action:'move', id:m.id, folder:'restore'});
+  if ($('email-delete-forever')) $('email-delete-forever').onclick = () => {
+    if (confirm('Delete this email forever?'))
+      emailAction({action:'delete_forever', id:m.id});
+  };
+  if ($('email-stop')) $('email-stop').onclick = () => emailAction(
+    {action:'stop', to:m.from});
+  box.scrollIntoView({behavior:'smooth', block:'nearest'});
 }
-async function emailAction(payload) {
+function clearCompose() {
+  emailDraftId = null;
+  $('email-to').value = ''; $('email-subject').value = '';
+  $('email-body').value = '';
+  $('email-compose-title').textContent = 'New email';
+}
+async function emailAction(payload, gotoFolder) {
   try {
+    payload.folder = gotoFolder || emailFolder;
     const d = await api('/emails', {method:'POST',
       body:JSON.stringify(payload)});
     $('email-note').textContent = d.note || (d.state || 'Done');
+    if (['send','save_draft','code'].includes(payload.action))
+      clearCompose();
+    if (['move','delete_forever'].includes(payload.action))
+      $('email-detail').hidden = true;
+    if (gotoFolder) emailFolder = gotoFolder;
     if (d.inbox) { emailInbox = d.inbox; renderEmails(); }
     else loadEmails();
   } catch (e) { $('email-note').textContent = 'Error: ' + e.message; }
 }
-$('email-refresh').onclick = loadEmails;
+document.querySelectorAll('[data-folder]').forEach(el =>
+  el.onclick = () => { $('email-detail').hidden = true;
+    loadEmails(el.dataset.folder); });
+$('email-refresh').onclick = () => loadEmails();
 $('email-send').onclick = () => emailAction({action:'send',
-  to:$('email-to').value, subject:$('email-subject').value,
-  body:$('email-body').value});
+  draft_id:emailDraftId, to:$('email-to').value,
+  subject:$('email-subject').value, body:$('email-body').value}, 'sent');
+$('email-save-draft').onclick = () => emailAction({action:'save_draft',
+  id:emailDraftId, to:$('email-to').value,
+  subject:$('email-subject').value, body:$('email-body').value}, 'drafts');
 $('email-code-send').onclick = () => emailAction({action:'code',
-  to:$('email-code-to').value});
+  to:$('email-code-to').value}, 'sent');
 async function emailKeyAction(payload) {
   $('email-key-note').textContent = 'Working…';
   try {
     const d = await api('/emails', {method:'POST',
       body:JSON.stringify(payload)});
     $('email-key-note').textContent = d.note || 'Done';
-    if (d.inbox) { emailInbox = d.inbox; renderEmails(); }
-    else loadEmails();
+    loadEmails();
   } catch (e) { $('email-key-note').textContent = 'Error: ' + e.message; }
 }
 $('email-key-save').onclick = () => {
