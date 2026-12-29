@@ -819,10 +819,19 @@ def gate_offline():
                 _stop = False
             except ValueError:
                 _stop = True
+            try:
+                _em.save_resend_key('not-a-key')
+                _badkey = False
+            except ValueError:
+                _badkey = True
+            _nokey = _em.test_resend_key()
             checks.append((_o1['state'] == 'queued' and _rail
-                           and _r['suppressed_sender'] and _stop,
+                           and _r['suppressed_sender'] and _stop
+                           and _badkey
+                           and _nokey['configured'] is False,
                            'emails: queued honest, one-code rail, '
-                           'stop suppresses'))
+                           'stop suppresses, bad key rejected, '
+                           'no-key test honest'))
         finally:
             _em.STORE, _em._vault = _old_store, _old_vault
     except Exception as _e_em:

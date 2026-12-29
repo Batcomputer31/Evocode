@@ -3,8 +3,10 @@
 Store: data/emails.json (0600, gitignored via data/). Owner only;
 api.py enforces the role on every /emails route. Guests never see it.
 
-Sending: Resend API. Key from env RESEND_API_KEY or vault credential
-RESEND_API_KEY (memory.get_credential). From address from env/vault
+Sending: Resend API. Owner pastes the key in the Emails UI; it is
+stored encrypted in the vault (credentials.enc) as RESEND_API_KEY
+and never echoed or logged. Env RESEND_API_KEY is a fallback.
+From address from env/vault
 EVO_EMAIL_FROM, default codes@evonation.net. No key = honest
 'not configured' status and sends are stored as queued drafts,
 never claimed sent.
@@ -28,6 +30,7 @@ import re
 import secrets
 import threading
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -42,14 +45,15 @@ CODE_PER_RECIPIENT_DAY = 1
 
 
 def _vault(name):
-    value = os.environ.get(name)
-    if value:
-        return value
+    # Vault first: a key the owner just pasted beats any stale env value.
     try:
         from memory import get_credential
-        return get_credential(name) or None
+        value = get_credential(name)
+        if value:
+            return value
     except Exception:
-        return None
+        pass
+    return os.environ.get(name) or None
 
 
 def _load():
@@ -77,9 +81,10 @@ def status():
     key = bool(_vault('RESEND_API_KEY'))
     return {
         'sending_configured': key,
+        'resend_key_configured': key,
         'sending': ('Resend ready' if key else
-                    'not configured — store RESEND_API_KEY in the '
-                    'vault; sends queue as drafts, nothing is sent'),
+                    'not configured — paste your Resend API key '
+                    'below; sends queue as drafts, nothing is sent'),
         'from': _vault('EVO_EMAIL_FROM') or 'codes@evonation.net',
         'receiving': ('inbound hook ready' if _vault(
             'EVO_EMAIL_INBOUND_SECRET') else
@@ -89,6 +94,57 @@ def status():
         'caps': {'per_hour': HOURLY_CAP, 'per_day': DAILY_CAP,
                  'code_per_recipient_day': CODE_PER_RECIPIENT_DAY},
     }
+
+
+def save_resend_key(key):
+    """Owner-only (api.py enforces role). Store encrypted in the
+    vault; the key is never returned, echoed or logged."""
+    key = str(key or '').strip()
+    if not re.fullmatch(r're_[A-Za-z0-9_-]{16,}', key):
+        raise ValueError(
+            'that does not look like a Resend API key (starts '
+            're_) — nothing saved')
+    from memory import store_credential
+    store_credential('RESEND_API_KEY', key)
+    return {'ok': True, 'configured': True,
+            'note': 'Resend API key saved encrypted in the Evo '
+                    'vault — it will not be shown again. Tap '
+                    'Test to check it with Resend.',
+            'status': status()}
+
+
+def test_resend_key():
+    """Validate the stored key against Resend GET /domains.
+    Returns domain names/status only — never the key."""
+    key = _vault('RESEND_API_KEY')
+    if not key:
+        return {'ok': False, 'configured': False,
+                'note': 'No Resend API key saved yet — paste '
+                        'one above first.'}
+    req = urllib.request.Request(
+        'https://api.resend.com/domains',
+        headers={'Authorization': 'Bearer ' + key,
+                 'User-Agent': 'EVO/1.0'})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            out = json.loads(resp.read() or b'{}')
+    except urllib.error.HTTPError as exc:
+        return {'ok': False, 'configured': True,
+                'note': 'Resend rejected the saved key (HTTP '
+                        + str(exc.code) + ') — re-copy the full '
+                        'key from Resend and paste it again.'}
+    except Exception as exc:
+        return {'ok': False, 'configured': True,
+                'note': 'Could not reach Resend to test the '
+                        'key (' + type(exc).__name__ + ').'}
+    domains = [{'name': d.get('name'), 'status': d.get('status')}
+               for d in (out.get('data') or [])
+               if isinstance(d, dict)]
+    return {'ok': True, 'configured': True, 'domains': domains,
+            'note': 'Resend accepted the key. Domains: ' + (
+                ', '.join(str(d['name']) + ' (' +
+                          str(d['status']) + ')'
+                          for d in domains) or 'none added yet')}
 
 
 def list_messages(limit=100):

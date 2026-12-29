@@ -1047,6 +1047,13 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
     <section class="view" id="view-emails"><div class="panel-scroll"><div class="panel">
       <div class="panel-head"><div><h2>Emails</h2><p id="email-status">Checking…</p></div>
       <div class="spacer"></div><button class="btn" id="email-refresh" type="button">Refresh</button></div>
+      <div class="card" style="margin-bottom:14px"><h3>Resend API key</h3>
+        <p id="email-key-status">Checking…</p>
+        <div class="row"><input class="field" id="email-key" type="password" placeholder="Paste Resend API key (re_…)" autocomplete="off">
+        <button class="btn green" id="email-key-save" type="button">Save key</button>
+        <button class="btn" id="email-key-test" type="button">Test</button></div>
+        <p>Saved encrypted in Evo's vault on this machine. Never shown again, never sent anywhere except Resend.</p>
+        <p id="email-key-note"></p></div>
       <div class="card" style="margin-bottom:14px"><h3>Send a guest code</h3>
         <div class="row"><input class="field" id="email-code-to" type="email" placeholder="person@example.com" autocomplete="off">
         <button class="btn green" id="email-code-send" type="button">Send one code</button></div>
@@ -2882,6 +2889,9 @@ function renderEmails() {
   $('email-status').textContent =
     'From ' + (st.from || '') + ' · Sending: ' + (st.sending || '') +
     ' · Receiving: ' + (st.receiving || '');
+  $('email-key-status').textContent = st.resend_key_configured
+    ? 'Key configured — saved encrypted in the vault. Paste a new one to replace it.'
+    : 'No key saved yet — paste your Resend API key to turn sending on.';
   const msgs = emailInbox.messages || [];
   const unread = msgs.filter(m => m.direction === 'in').length;
   $('email-count').hidden = !unread;
@@ -2929,6 +2939,22 @@ $('email-send').onclick = () => emailAction({action:'send',
   body:$('email-body').value});
 $('email-code-send').onclick = () => emailAction({action:'code',
   to:$('email-code-to').value});
+async function emailKeyAction(payload) {
+  $('email-key-note').textContent = 'Working…';
+  try {
+    const d = await api('/emails', {method:'POST',
+      body:JSON.stringify(payload)});
+    $('email-key-note').textContent = d.note || 'Done';
+    if (d.inbox) { emailInbox = d.inbox; renderEmails(); }
+    else loadEmails();
+  } catch (e) { $('email-key-note').textContent = 'Error: ' + e.message; }
+}
+$('email-key-save').onclick = () => {
+  const key = $('email-key').value;
+  $('email-key').value = '';
+  emailKeyAction({action:'save_key', key:key});
+};
+$('email-key-test').onclick = () => emailKeyAction({action:'test_key'});
 
 function renderConnectors() {
   $('owner-connect-card').style.display = userRole === 'guest' ? 'none' : '';

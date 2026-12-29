@@ -11,7 +11,7 @@ POST /guest-login     -> {"code": "EVO-..."} guest sandbox session;
                          new codes are one-time and disposed on first
                          successful login (profile/session persists)
 GET/POST /guest-invites -> owner only: list/create/batch/reissue/revoke codes
-GET/POST /emails -> owner only: inbox/open/reply/send/code/stop (emails.py)
+GET/POST /emails -> owner only: inbox/open/reply/send/code/stop/save_key/test_key (emails.py)
 POST /emails/inbound -> Cloudflare Worker webhook, shared-secret header
 POST /logout          -> clears session
 GET  /me              -> {"logged_in": bool, "password_set": bool}
@@ -2173,7 +2173,11 @@ def serve(agent_factory, port=8765, workspace=None):
                 import emails as _em
                 action = str(data.get('action') or 'send')
                 try:
-                    if action == 'reply':
+                    if action == 'save_key':
+                        out = _em.save_resend_key(data.get('key'))
+                    elif action == 'test_key':
+                        out = _em.test_resend_key()
+                    elif action == 'reply':
                         out = _em.reply(data.get('id'), data.get('body'))
                     elif action == 'stop':
                         out = _em.suppress(data.get('to'))
