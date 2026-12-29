@@ -35,7 +35,6 @@ body[data-mood="alert"]{--mood:#b0483a;--mood2:#ffb0a3}
 body[data-state="error"]{--mood:#c23b2e;--mood2:#ffb0a3}
 .dot{background:#125c34;box-shadow:0 0 12px #125c34}
 .voice-state{color:#9a7a24}
-.voice-talk{border-color:#9a7a24}
 .mood-row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
 .mood-custom{display:flex;gap:8px;align-items:center;color:var(--muted);font-weight:750}
 .mood-custom input[type="color"]{width:46px;height:38px;padding:2px;border:1px solid var(--line);
@@ -614,42 +613,35 @@ body.dragging #drop-overlay{display:grid}
 
 
 /* ---------- voice face: floating dotty star head, chat stays visible ---------- */
-#voice-overlay{position:fixed;inset:0;z-index:68;display:none;justify-items:center;
-  align-items:start;height:100dvh;padding:12px;
-  padding-top:calc(10px + env(safe-area-inset-top));
-  background:#000;pointer-events:auto;overscroll-behavior:contain}
+#voice-overlay{position:fixed;top:0;left:0;right:0;z-index:60;display:none;justify-items:center;
+  align-items:start;height:52dvh;padding:8px 12px 0;
+  padding-top:calc(6px + env(safe-area-inset-top));
+  background:linear-gradient(180deg,#000 78%,transparent);pointer-events:none}
 #voice-overlay.open{display:grid}
 body.voice-open .welcome{visibility:hidden}
-.voice-card{width:min(440px,100%);max-height:calc(100dvh - 150px);overflow:visible;
+.voice-card{width:min(440px,100%);max-height:52dvh;overflow:visible;
   text-align:center;padding:0;margin:2dvh auto 0;border:none;border-radius:0;
   background:transparent;box-shadow:none;pointer-events:none;
   animation:modalrise .35s ease both}
-#voice-canvas{width:min(94vw,47dvh);height:min(94vw,47dvh);
+#voice-canvas{width:min(92vw,42dvh);height:min(92vw,42dvh);
   display:block;margin:0 auto;pointer-events:auto;touch-action:pan-y;cursor:grab;
   filter:drop-shadow(0 18px 34px rgba(0,0,0,.65));
   animation:voicefloat 5s ease-in-out infinite}
 @keyframes voicefloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
 @media (max-width:480px){
-  .voice-card{max-height:calc(100dvh - 140px);margin-top:1dvh}
-  #voice-canvas{width:min(94vw,46dvh);height:min(94vw,46dvh)}
+  .voice-card{max-height:52dvh;margin-top:0}
+  #voice-canvas{width:min(92vw,41dvh);height:min(92vw,41dvh)}
   .voice-text{min-height:0}}
-.voice-state{font-size:12px;font-weight:900;letter-spacing:.24em;text-transform:uppercase;
-  color:#9a7a24;margin-top:4px}
-.voice-text{min-height:0;margin:8px auto 2px;max-width:400px;color:#cfd8d2;
-  font-size:16px;line-height:1.45;text-shadow:0 2px 14px #000,0 0 22px rgba(0,0,0,.9)}
-.voice-row{display:flex;gap:9px;justify-content:center;flex-wrap:wrap;margin-top:12px;pointer-events:auto}
-.voice-row .btn{background:rgba(0,0,0,.78);backdrop-filter:blur(8px)}
-.voice-talk{padding:14px 30px;border-radius:99px;border:1px solid var(--gold);
-  background:linear-gradient(180deg,#072716,var(--green));color:#cfd8d2;font-weight:900;
-  letter-spacing:.05em;box-shadow:0 14px 34px rgba(18,92,52,.4),0 0 26px rgba(154,122,36,.25);
-  transition:all .16s}
-.voice-talk:hover{filter:brightness(1.12);transform:translateY(-1px)}
-.voice-talk:disabled{opacity:.55;cursor:wait}
+.voice-state{font-size:11px;font-weight:900;letter-spacing:.24em;text-transform:uppercase;
+  color:#9a7a24;margin-top:2px}
+.voice-text{min-height:0;margin:4px auto 0;max-width:400px;color:#cfd8d2;
+  font-size:13px;line-height:1.35;text-shadow:0 2px 14px #000,0 0 22px rgba(0,0,0,.9)}
 #mic{border:1px solid var(--gold);color:#b08d2e;background:#082214}
 
 /* HD crisp + bottom icon nav: icons only, no words/buttons/background */
 body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 svg.ico,.bottom-nav svg{shape-rendering:geometricPrecision}
+.composer-wrap{position:relative;z-index:70}
 .bottom-nav{display:flex;justify-content:space-around;align-items:center;position:relative;z-index:20;
   padding:6px 18px calc(8px + env(safe-area-inset-bottom));background:transparent}
 .bottom-nav button{background:none;border:none;padding:12px 20px;min-width:56px;min-height:48px;cursor:pointer;touch-action:manipulation}
@@ -1396,11 +1388,6 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
     <canvas id="voice-canvas" width="1100" height="1100" tabindex="0" aria-label="EVO face — drag to turn"></canvas>
     <div class="voice-state" id="voice-state">EVO</div>
     <div class="voice-text" id="voice-text"></div>
-    <div class="voice-row">
-      <button class="voice-talk" id="voice-talk" type="button">Talk</button>
-      <button class="btn" id="voice-speak-toggle" type="button">Voice on</button>
-      <button class="btn" id="voice-close" type="button">Close</button>
-    </div>
   </div>
 </div>
 
@@ -3925,7 +3912,6 @@ function setVoiceMode(mode, text) {
   $('voice-state').textContent =
     {idle:'EVO', listening:'Listening', working:'Working', speaking:'Speaking'}[mode];
   if (text) $('voice-text').textContent = text;
-  $('voice-talk').disabled = mode === 'working' || mode === 'speaking';
 }
 function openVoice() {
   if (!$('voice-overlay').classList.contains('open')) {
@@ -3937,8 +3923,6 @@ function openVoice() {
   }
   $('voice-overlay').classList.add('open');
   document.body.classList.add('voice-open');
-  $('voice-speak-toggle').textContent =
-    'Spoken reply: ' + (voiceSpeakOn ? 'on' : 'off');
   setVoiceMode('idle', '');
   cancelAnimationFrame(voiceAnim);
   voiceAnim = requestAnimationFrame(drawVoiceFace);
@@ -3973,14 +3957,14 @@ async function speakReply(text) {
       body:JSON.stringify({action:'voice_speak', value:clean})});
     voiceAudio = new Audio('data:audio/wav;base64,' + out.audio_b64);
     voiceAudio.playbackRate = 1.08;
-    voiceAudio.onended = () => { setVoiceMode('idle', 'Tap talk to go again.'); setMood('done', 2600); };
+    voiceAudio.onended = () => { setVoiceMode('idle', 'Tap mic to go again.'); setMood('done', 2600); };
     voiceAudio.onerror = () => setVoiceMode('idle');
     await voiceAudio.play();
   } catch {
     try {
       const u = new SpeechSynthesisUtterance(clean);
       u.lang = 'en-NZ'; u.rate = 1.08;
-      u.onend = () => { setVoiceMode('idle', 'Tap talk to go again.'); setMood('done', 2600); };
+      u.onend = () => { setVoiceMode('idle', 'Tap mic to go again.'); setMood('done', 2600); };
       speechSynthesis.speak(u);
     } catch { setVoiceMode('idle'); }
   }
@@ -3989,7 +3973,7 @@ async function voiceAsk(text) {
   setVoiceMode('working', '“' + text + '”');
   const reply = await ask(text);
   if (reply) await speakReply(reply);
-  else { setVoiceMode('idle', 'No reply — tap talk to retry.'); setMood('error', 4000); }
+  else { setVoiceMode('idle', 'No reply — tap mic to retry.'); setMood('error', 4000); }
 }
 /* Mic: tap records, Send + Cancel slide out from behind the mic.
    Tap Send submits the transcript; Cancel throws it away. */
@@ -4056,7 +4040,7 @@ function startMic() {
 $('mic').onclick = e => {
   e.stopPropagation();
   if (micState === 'recording') { stopMic(); setMicState('review'); }
-  else if (micState === 'review') startMic();
+  else if (micState === 'review') closeVoice();
   else startMic();
 };
 $('voice-cancel').onclick = () => closeVoice();
@@ -4068,16 +4052,8 @@ $('voice-send').onclick = async () => {
   setVoiceMode('working', '“' + text + '”');
   const reply = await ask();
   if (reply) speakReply(reply);
-  else setVoiceMode('idle', 'No reply — tap Talk to retry.');
+  else setVoiceMode('idle', 'No reply — tap mic to retry.');
 };
-$('voice-close').onclick = closeVoice;
-$('voice-speak-toggle').onclick = () => {
-  voiceSpeakOn = !voiceSpeakOn;
-  store.set('evo_voice_speak', voiceSpeakOn);
-  $('voice-speak-toggle').textContent =
-    'Spoken reply: ' + (voiceSpeakOn ? 'on' : 'off');
-};
-$('voice-talk').onclick = () => startMic();
 
 /* drag to turn the Matrix head */
 { const cv = $('voice-canvas');
@@ -4094,7 +4070,7 @@ $('voice-talk').onclick = () => startMic();
     if (e.key === 'ArrowRight') faceYaw += .2; });
 }
 /* bottom icon nav */
-$('nav-voice').onclick = () => startMic();
+$('nav-voice').onclick = () => $('mic').click();
 $('nav-browser').onclick = () => $('browser-watch').click();
 $('nav-emails').onclick = () => showView('emails');
 $('nav-connectors').onclick = () => showView('connectors');
