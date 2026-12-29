@@ -198,7 +198,7 @@ def list_messages(limit=100, folder=None):
             'counts': counts,
             'messages': [{k: m.get(k) for k in (
                 'id', 'direction', 'from', 'to', 'subject', 'at',
-                'state', 'kind')} | {'folder': folder_of(m),
+                'state', 'kind', 'read_at')} | {'folder': folder_of(m),
                 'preview': str(m.get('body') or '')[:160]}
                 for m in msgs[:max(1, min(200, int(limit or 100)))]],
             'suppressed': sorted(data['suppressed'])}
@@ -279,9 +279,14 @@ def delete_forever(mid):
 
 
 def get_message(mid):
-    for m in _load()['messages']:
-        if m.get('id') == str(mid):
-            return m | {'folder': folder_of(m)}
+    with _lock:
+        data = _load()
+        for m in data['messages']:
+            if m.get('id') == str(mid):
+                if m.get('direction') == 'in' and not m.get('read_at'):
+                    m['read_at'] = time.time()
+                    _save(data)
+                return m | {'folder': folder_of(m)}
     return None
 
 
@@ -430,7 +435,7 @@ def receive(payload):
            'subject': ' '.join(str(make_header(decode_header(
                str(payload.get('subject') or '')))).split())[:200],
            'body': body, 'at': time.time(), 'kind': 'mail',
-           'state': 'received', 'folder': 'inbox',
+           'state': 'received', 'folder': 'inbox', 'read_at': None,
            'provider_id': None}
     with _lock:
         data = _load()
