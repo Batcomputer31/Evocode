@@ -650,9 +650,10 @@ body.voice-open .welcome{visibility:hidden}
 /* HD crisp + bottom icon nav: icons only, no words/buttons/background */
 body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 svg.ico,.bottom-nav svg{shape-rendering:geometricPrecision}
-.bottom-nav{display:flex;justify-content:space-around;align-items:center;
+.bottom-nav{display:flex;justify-content:space-around;align-items:center;position:relative;z-index:20;
   padding:6px 18px calc(8px + env(safe-area-inset-bottom));background:transparent}
-.bottom-nav button{background:none;border:none;padding:8px 14px;cursor:pointer;
+.bottom-nav button{background:none;border:none;padding:12px 20px;min-width:56px;min-height:48px;cursor:pointer;touch-action:manipulation}
+.bottom-nav svg,.nav-btn svg{pointer-events:none}
   color:#b08d2e;line-height:0;-webkit-tap-highlight-color:transparent}
 .bottom-nav button:active{color:#d8b95c;transform:scale(.94)}
 .bottom-nav svg{width:25px;height:25px;fill:none;stroke:currentColor;
@@ -1047,13 +1048,9 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
     <section class="view" id="view-emails"><div class="panel-scroll"><div class="panel">
       <div class="panel-head"><div><h2>Emails</h2><p id="email-status">Checking…</p></div>
       <div class="spacer"></div><button class="btn" id="email-refresh" type="button">Refresh</button></div>
-      <div class="card" style="margin-bottom:14px"><h3>Resend API key</h3>
-        <p id="email-key-status">Checking…</p>
-        <div class="row"><input class="field" id="email-key" type="password" placeholder="Paste Resend API key (re_…)" autocomplete="off">
-        <button class="btn green" id="email-key-save" type="button">Save key</button>
-        <button class="btn" id="email-key-test" type="button">Test</button></div>
-        <p>Saved encrypted in Evo's vault on this machine. Never shown again, never sent anywhere except Resend.</p>
-        <p id="email-key-note"></p></div>
+      <div class="card" style="margin-bottom:14px"><h3>Email sending key</h3>
+        <p id="email-key-link-status">Checking…</p>
+        <div class="row"><button class="btn green" id="email-key-goto" type="button">Add key in Connectors</button></div></div>
       <div class="card" style="margin-bottom:14px"><h3>Send a guest code</h3>
         <div class="row"><input class="field" id="email-code-to" type="email" placeholder="person@example.com" autocomplete="off">
         <button class="btn green" id="email-code-send" type="button">Send one code</button></div>
@@ -1071,6 +1068,13 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
     <section class="view" id="view-connectors"><div class="panel-scroll"><div class="panel">
       <div class="panel-head"><div><h2>Connectors</h2><p>Top ten first — sign in privately, EVO never sees your password.</p></div>
       <div class="spacer"></div><button class="btn" data-refresh type="button">Refresh</button></div>
+      <div class="card owner-only" style="margin-bottom:14px"><h3>Resend — email sending</h3>
+        <p id="email-key-status">Checking…</p>
+        <div class="row"><input class="field" id="email-key" type="password" placeholder="Paste Resend API key (re_…)" autocomplete="off">
+        <button class="btn green" id="email-key-save" type="button">Save key</button>
+        <button class="btn" id="email-key-test" type="button">Test</button></div>
+        <p>Saved encrypted in Evo's vault on this machine, with the other API keys. Never shown again, never sent anywhere except Resend.</p>
+        <p id="email-key-note"></p></div>
       <div class="card owner-only" id="owner-connect-card" style="margin-bottom:14px"><h3>Facebook / Messenger</h3>
       
       <div class="row" style="align-items:center">
@@ -1715,6 +1719,7 @@ function showView(name) {
   if (document.body.classList.contains('guest') &&
       (name === 'settings' || name === 'tasks' || name === 'emails')) name = 'chat';
   if (name === 'emails') loadEmails();
+  if (name === 'connectors' && userRole === 'owner') loadEmailKeyStatus();
   currentView = name;
   document.querySelectorAll('.view').forEach(v =>
     v.classList.toggle('active', v.id === 'view-' + name));
@@ -2889,9 +2894,11 @@ function renderEmails() {
   $('email-status').textContent =
     'From ' + (st.from || '') + ' · Sending: ' + (st.sending || '') +
     ' · Receiving: ' + (st.receiving || '');
-  $('email-key-status').textContent = st.resend_key_configured
-    ? 'Key configured — saved encrypted in the vault. Paste a new one to replace it.'
-    : 'No key saved yet — paste your Resend API key to turn sending on.';
+  $('email-key-link-status').textContent = st.resend_key_configured
+    ? 'Resend key configured in Connectors — sending is on.'
+    : 'No Resend key saved yet — add it in Connectors, with the other API keys.';
+  $('email-key-goto').textContent = st.resend_key_configured
+    ? 'Manage key in Connectors' : 'Add key in Connectors';
   const msgs = emailInbox.messages || [];
   const unread = msgs.filter(m => m.direction === 'in').length;
   $('email-count').hidden = !unread;
@@ -2955,6 +2962,16 @@ $('email-key-save').onclick = () => {
   emailKeyAction({action:'save_key', key:key});
 };
 $('email-key-test').onclick = () => emailKeyAction({action:'test_key'});
+$('email-key-goto').onclick = () => showView('connectors');
+async function loadEmailKeyStatus() {
+  try {
+    const d = await api('/emails');
+    const st = (d && d.status) || {};
+    $('email-key-status').textContent = st.resend_key_configured
+      ? 'Key configured — saved encrypted in the vault. Paste a new one to replace it.'
+      : 'No key saved yet — paste your Resend API key to turn sending on.';
+  } catch (e) { $('email-key-status').textContent = 'Error: ' + e.message; }
+}
 
 function renderConnectors() {
   $('owner-connect-card').style.display = userRole === 'guest' ? 'none' : '';
@@ -3986,7 +4003,8 @@ renderChats(); renderAgents(); renderThread(); autoGrow();
 checkLogin();
 if ('serviceWorker' in navigator &&
     location.protocol === 'https:') {
-  navigator.serviceWorker.register('/sw.js').catch(() => {});
+  navigator.serviceWorker.register('/sw.js')
+    .then(r => r.update()).catch(() => {});
 }
 </script>
 <style id="locked-polish">
