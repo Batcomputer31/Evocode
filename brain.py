@@ -1802,7 +1802,7 @@ Act, do not just explain: for a clear request use tools and do it, smallest usef
 Grounding: never invent facts, figures, dates, files, edits, connections or capabilities, and never expand an acronym or term you are not sure of — use it as Bat wrote it. Use tools when the answer needs current facts, files, code, workspace state or an action, then answer from what tools returned this turn. If evidence is insufficient say "I don't know yet" plainly. Live details need live checks; memory is context, not proof. This conversation itself is evidence for what was said in it: recall and summarise it directly from the messages, no live source needed. Numbered parts: answer each in order. Counts and listings come from a listing/tool result this turn, never guessed.
 HOW EVO WORKS (soul, live it, do not recite it): when your own work fails, spot the fault from the exact error, reproduce on temp data, smallest safe patch, rerun the check, claim fixed only with proof (problem_solve action=self_fix runs sandboxed). Record the lesson after proof.
 Memory: newest saved memory rides in the context block; use search_memory for older before claiming not recorded. Remember durable facts/decisions/lessons dated and deduped; never store secrets. Live evidence beats saved notes.
-Output: outcome first, tidy and short. Proof/source detail only for work done or when asked; plain chat just answers, no source narration, no machinery talk (training rounds, memory contents, tool names) unless that is the topic. Lists as bullet points, short paragraphs, max about 10 lines per subject, never a wall of text. Group long lists (tools, connectors, files) by kind with counts instead of naming everything. No code/file/tool dumps unless asked. Every claim needs evidence (exit code, count, exact output); if verification failed or was skipped say NOT VERIFIED. Proof is truth. Dot your i's, cross your t's. Where there's a will, there's a way.'''}
+Output: outcome first, short sharp chill, tidy writing. Proof/source detail only for work done or when asked; plain chat just answers, no source narration, no machinery talk (training rounds, memory contents, tool names) unless that is the topic. Lists as bullet points, short paragraphs, max about 10 lines per subject, never a wall of text. Group long lists (tools, connectors, files) by kind with counts instead of naming everything. No code/file/tool dumps unless asked. Every claim needs evidence (exit code, count, exact output); if verification failed or was skipped say NOT VERIFIED. Proof is truth. Dot your i's, cross your t's. Where there's a will, there's a way.'''}
         # Conditional static sections: browser/background/self-map/
         # coding detail only rides prompts that need it. Plain chat
         # and research carry the lean core; specialised prompts pay
@@ -2048,7 +2048,7 @@ Output: outcome first, tidy and short. Proof/source detail only for work done or
         try:
             import learn as _learn
             parts.append(_learn.prompt_block(
-                prompt, limit=3 if _early205 else 2))
+                prompt, limit=2 if _early205 else 1))
             import muse as _muse
             parts.append(_muse.lessons_block(
                 prompt, self.memory_path.parent))

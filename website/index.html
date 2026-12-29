@@ -1682,6 +1682,7 @@ async function enterApp(role='owner') {
   renderChats(); renderAgents(); renderThread(); showView('chat');
   if (guest) refreshGuestIdentity();
   await refreshDashboard();
+  resumePendingJob();
 }
 /* Auto sign-in: no button push needed. Owner password submits after a
    typing pause; a complete guest code submits as soon as it lands.
@@ -2265,6 +2266,84 @@ function setWorking(on) {
     scrollLog(true, 'follow');
   }
 }
+
+let pollingJob = '', bpAutoOpen = false;
+function pendingKey() { return 'evo_pending_job' + (userRole === 'guest' ? '_guest' : ''); }
+function savePendingJob(job, chatId) { store.set(pendingKey(), {job, chatId, ts:Date.now()}); }
+function clearPendingJob(job) { const p = store.get(pendingKey(), null);
+  if (p && (!job || p.job === job)) store.set(pendingKey(), null); }
+async function pollJob(job, askChatId) {
+  if (pollingJob === job) return '';
+  pollingJob = job; setWorking(true); setMood('working');
+  try {
+    let pollFails = 0;
+    while (true) {
+      await new Promise(r => setTimeout(r, 700));
+      let s;
+      try { s = await api('/chat/' + job); pollFails = 0; }
+      catch (e) {
+        if (/unauthorized|log in/i.test(e.message)) throw e;
+        if (/no such job/i.test(e.message)) { clearPendingJob(job); throw e; }
+        if (++pollFails > 240) throw e;
+        continue;
+      }
+      if (s.status === 'done') {
+        clearPendingJob(job); bpWorking = false; bpAutoOpen = false;
+        if (typeof bpPollState === 'function') bpPollState();
+        setMood('done', 2600);
+        addMessage('evo', s.reply || '(no reply)', null, askChatId);
+        if ((s.reply || '').includes('/site-preview/')
+            && typeof openSitePreview === 'function') openSitePreview();
+        refreshGuestIdentity(); refreshDashboard(false);
+        return s.reply || '';
+      }
+      if (s.status === 'error') {
+        clearPendingJob(job); bpWorking = false; bpAutoOpen = false; setMood('error', 4000);
+        addMessage('evo', 'Error: ' + s.error, null, askChatId);
+        return '';
+      }
+      if (s.status === 'approval' && s.approval &&
+          !document.getElementById('ap-' + s.approval.id)) {
+        const box = document.createElement('div');
+        box.className = 'approve'; box.id = 'ap-' + s.approval.id;
+        box.innerHTML = '<strong>Approve?</strong><div>' + esc(s.approval.name) + ' — ' + esc(s.approval.summary) + '</div>';
+        const row = document.createElement('div'); row.className = 'row';
+        [['Allow', true, 'btn green'], ['Always this chat', 'always', 'btn'],
+         ['Deny', false, 'btn danger']].forEach(([label, val, cls]) => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = cls; b.textContent = label;
+          b.onclick = async () => {
+            box.remove();
+            try { await api('/approve', {method:'POST', body:JSON.stringify(
+              {job, approval:s.approval.id, allow:val})}); }
+            catch (e) { toast(e.message); }
+          };
+          row.appendChild(b);
+        });
+        box.appendChild(row);
+        $('thread').appendChild(box); scrollLog(true, 'follow');
+      }
+    }
+  } catch (e) {
+    bpWorking = false; bpAutoOpen = false; setMood('error', 4000);
+    if (/unauthorized|log in/i.test(e.message)) {
+      showSignin('Session expired — sign in and EVO will pick up your running job. Your chat is kept.', true);
+    } else if (!/no such job/i.test(e.message)) {
+      toast('Connection dropped — job kept, will resume: ' + e.message);
+    }
+    return '';
+  } finally { pollingJob = ''; setWorking(false); }
+}
+async function resumePendingJob() {
+  const p = store.get(pendingKey(), null);
+  if (!p || !p.job || pollingJob) return;
+  if (Date.now() - (p.ts || 0) > 86400000) { clearPendingJob(p.job); return; }
+  await pollJob(p.job, p.chatId || activeId);
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) resumePendingJob();
+});
+window.addEventListener('focus', () => resumePendingJob());
 async function ask(text, opts={}) {
   let prompt = String(text ?? $('prompt').value).trim();
   const colourAsk = prompt.match(/^(?:please\s+)?(?:go|make it|theme|colour|color|(?:change|make|set|turn|switch)\s+(?:your\s+|the\s+|my\s+)?(?:bubble|accent|theme|chat bar|composer)(?:\s+(?:colour|color))?(?:\s+to)?)\s+([a-z]+(?: [a-z]+)?|#[0-9a-f]{6})\.?$/i);
@@ -2311,14 +2390,14 @@ async function ask(text, opts={}) {
   }
   const prior = (activeChat() ? activeChat().messages : [])
     .filter(m => !/^(Could not reach EVO:|Error:|About agent \[|Task agent .*completed)/.test(m.text))
-    .slice(-16)
+    .slice(-12)
     .map(m => ({role:m.role === 'me' ? 'user' : 'assistant',
-                text:String(m.text || '').slice(0, 3000)}));
+                text:String(m.text || '').slice(0, 2000)}));
   if (opts.skipAdd && prior.length &&
       prior[prior.length - 1].role === 'user' &&
-      prior[prior.length - 1].text === prompt.slice(0, 3000)) prior.pop();
+      prior[prior.length - 1].text === prompt.slice(0, 2000)) prior.pop();
   let total = 0;
-  const history = prior.filter(m => (total += m.text.length) <= 24000);
+  const history = prior.filter(m => (total += m.text.length) <= 16000);
   const askChatId = activeId;
   if (!opts.skipAdd) addMessage('me', prompt, thumbs, askChatId);
   setWorking(true);
@@ -2329,6 +2408,9 @@ async function ask(text, opts={}) {
   if (/https?:\/\/|\b(browse|browser_search|web_search|search|research|look up|open .+\.(nz|com|org|net))\b/i.test(prompt)
       && typeof openBrowserPanel === 'function') {
     bpWorking = true;
+    // Research/search skim stays in chat, no popup. Panel auto-opens
+    // only on explicit browse/open/show/visit asks or user tap.
+    bpAutoOpen = /\b(browse|browser|open|show me|visit|take me to)\b/i.test(prompt);
     bpAskStartedAt = Date.now() / 1000;
     bpAskTopic = prompt.slice(0, 120);
     $('bp-live-label').textContent = 'WORKING';
@@ -2346,62 +2428,13 @@ async function ask(text, opts={}) {
   try {
     const {job} = await api('/chat', {method:'POST',
       body:JSON.stringify({prompt: sendPrompt, history})});
-    setMood('working');
-    let pollFails = 0;
-    while (true) {
-      await new Promise(r => setTimeout(r, 1300));
-      let s;
-      try { s = await api('/chat/' + job); pollFails = 0; }
-      catch (e) {
-        // Transient drop (wifi/restart) must not abandon a running job.
-        if (/unauthorized|log in/i.test(e.message) || ++pollFails > 90)
-          throw e;
-        continue;
-      }
-      if (s.status === 'done') {
-        setWorking(false); bpWorking = false; if (typeof bpPollState === 'function') bpPollState(); setMood('done', 2600);
-        addMessage('evo', s.reply || '(no reply)', null, askChatId);
-        if ((s.reply || '').includes('/site-preview/')
-            && typeof openSitePreview === 'function') openSitePreview();
-        refreshGuestIdentity();
-        refreshDashboard(false);
-        return s.reply || '';
-      }
-      if (s.status === 'error') {
-        setWorking(false); bpWorking = false; setMood('error', 4000);
-        addMessage('evo', 'Error: ' + s.error, null, askChatId);
-        break;
-      }
-      if (s.status === 'approval' && s.approval &&
-          !document.getElementById('ap-' + s.approval.id)) {
-        const box = document.createElement('div');
-        box.className = 'approve'; box.id = 'ap-' + s.approval.id;
-        box.innerHTML = `<strong>Approve?</strong>
-          <div>${esc(s.approval.name)} — ${esc(s.approval.summary)}</div>`;
-        const row = document.createElement('div'); row.className = 'row';
-        [['Allow', true, 'btn green'], ['Always this chat', 'always', 'btn'],
-         ['Deny', false, 'btn danger']].forEach(([label, val, cls]) => {
-          const b = document.createElement('button');
-          b.type = 'button'; b.className = cls; b.textContent = label;
-          b.onclick = async () => {
-            box.remove();
-            try {
-              await api('/approve', {method:'POST', body:JSON.stringify(
-                {job, approval:s.approval.id, allow:val})});
-            } catch (e) { toast(e.message); }
-          };
-          row.appendChild(b);
-        });
-        box.appendChild(row);
-        $('thread').appendChild(box); scrollLog(true, 'follow');
-      }
-    }
+    savePendingJob(job, askChatId);
+    return await pollJob(job, askChatId);
   } catch (e) {
-    setWorking(false); bpWorking = false; setMood('error', 4000);
+    setWorking(false); bpWorking = false; bpAutoOpen = false; setMood('error', 4000);
     if (/unauthorized|log in/i.test(e.message)) {
-      pendingRetry = prompt;  // not accepted by EVO: safe to resend once
-      showSignin('Session expired — sign in and EVO will resend your ' +
-                 'message. Your chat is kept.', true);
+      pendingRetry = prompt;
+      showSignin('Session expired — sign in and EVO will resend your message. Your chat is kept.', true);
     } else {
       addMessage('evo', 'Could not reach EVO: ' + e.message);
     }
@@ -3796,8 +3829,8 @@ async function bpPollState() {
     if (bpLastActivity === null) {
       bpLastActivity = act;           // baseline: old activity never pops it open
     } else if (act > bpLastActivity && act > bpClosedAt + 1 && !bpOpen &&
-               bpWorking && st.active) {
-      openBrowserPanel();  // Evo is actually browsing for this ask
+               bpWorking && bpAutoOpen && st.active) {
+      openBrowserPanel();  // explicit browse ask, Evo browsing
     }
     if (act > (bpLastActivity || 0)) bpLastActivity = act;
     if (bpOpen && !bpPreview) bpApplyMeta(st);

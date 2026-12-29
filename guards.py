@@ -72,6 +72,11 @@ def _no_tool_retry(prompt, tools_used):
                'browser_open', 'browser_text'}
     if tools_used and (_web124 & set(tools_used)):
         return None
+    if tools_used and re.search(
+            r'(/mnt/|/home/|disk|free space|folder|file|directory|'
+            r'system|memory|ram|cpu|gpu|process|service|\.py\b|\.txt\b)',
+            str(prompt or ''), re.I):
+        return None  # local fact checked by shell/file tool this turn
     if tools_used and not re.search(
             r'\b(current|latest|today|population|unemployment|'
             r'weather|exports?|worth|revenue|how much|banned|'

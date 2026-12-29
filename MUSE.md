@@ -24,3 +24,10 @@ verify live, never fake success, never reveal secrets.
 - A Cloudflare token can read a zone yet lack DNS Write; 403 code 10000 on DNS calls means missing zone DNS permission.
 - Use least-privilege scoped tokens, store them encrypted in the vault, never print values.
 - After adding records, verify at the provider and poll until verified, then send a real test.
+
+## Speed and job persistence
+- Profile first: time hi/plain/tool asks separately; hi 0.8s and plain 1.3s vs tool 41.8s (2026-12-29) means tool rounds/prompt, not chat.
+- Core tools are browser/search/files/shell/memory/system; spawn/doctor/problem/caretaker ride only when routed or named. Research/search skim stays in chat with no browser popup; panel auto-opens only on explicit browse/open/show asks or user tap. Lessons: top 1-2 per turn, not a wall.
+- Chat jobs run server-side in api.py and persist to data/web-jobs.json; restart resumes working jobs under the same id.
+- The page must store the pending job id (evo_pending_job) before polling, and resume polling on sign-in, focus, and visibility return. Logout/page-leave must never resend or drop the job; clear the stored id only on done/error/no-such-job.
+- Proof: start a job, leave/logout, return, reply lands once in the same chat; measure tool ask before/after.

@@ -176,12 +176,14 @@ def _wire_tools():
 # by user/model, or tools already used this turn. A compact group
 # index rides in the static prompt so the model can name a tool it
 # needs and the server injects that schema next round.
+# Core = browser/search/files/shell/memory/system, always routed.
+# Spawn/doctor/problem/caretaker schemas ride only when routed/named.
 _CORE_TOOLS = {
- 'problem_solve', 'spawn_agent', 'caretaker_status', 'doctor',
+ 'web_search', 'read_webpage', 'browser_open', 'browser_text',
  'read_memory', 'search_memory', 'remember', 'list_files', 'read_file',
  'search_in_files', 'find_files', 'edit_file', 'write_file',
  'delete_file', 'run_command', 'run_check', 'run_python',
- 'web_search', 'read_webpage', 'system_info'}
+ 'system_info'}
 _TOOL_GROUPS = {
  'browser': ('browser_', 'tor_mode', 'vpn_', 'http_request',
              'quarantine_save', 'credential_window'),
@@ -191,8 +193,8 @@ _TOOL_GROUPS = {
  'network': ('wifi_', 'bluetooth_', 'vpn_'),
  'tasks': ('add_task', 'list_tasks', 'update_task', 'task_agent',
            'task_dispatch', 'agent_board', 'checkpoint_resume',
-           'caretaker_run', 'log_session'),
- 'background': ('background_', 'orchestrate', 'task_agent',
+           'caretaker_', 'log_session'),
+ 'background': ('background_', 'orchestrate', 'spawn_agent', 'task_agent',
                 'task_dispatch', 'agent_board'),
  'schedule': ('schedule_', 'list_schedules', 'cancel_schedule',
               'goal_', 'skill_', 'routine'),
@@ -205,10 +207,12 @@ _TOOL_GROUPS = {
            'new_workspace', 'learn_record', 'search_code',
            'routine', 'learn_lessons'),
  'connectors': ('connector_', 'credential_window'),
- 'system': ('eval_', 'trace_search', 'plugin_list', 'cache_',
+ 'system': ('eval_', 'trace_search', 'plugin_list', 'cache_', 'doctor', 'problem_solve', 'caretaker_status',
             'search_code', 'caretaker_run', 'memory_dream'),
 }
 _TOOL_ROUTES = [
+ (('search', 'web', 'news', 'weather', 'current', 'latest', 'online'),
+  ('web_search', 'read_webpage')),
  (('browser', 'webpage', 'url', 'facebook', 'messenger', 'instagram',
    'youtube', 'spotify', 'whatsapp', 'github', 'internet',
    'search online', 'study online', 'open site'),
