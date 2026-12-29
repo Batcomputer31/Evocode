@@ -344,6 +344,7 @@ body.guest .side-tools{grid-template-columns:1fr}
   #browser-panel.min{width:min(calc(100vw - 20px),310px)}
 }
 </style>
+<style>.evo-badge{display:inline-grid;place-items:center;width:34px;height:34px;flex:0 0 auto;filter:drop-shadow(0 2px 8px rgba(176,141,46,.35))}.evo-badge svg{width:100%;height:100%;display:block}.brand-mark{display:grid!important;background:#030805!important;border:0!important;padding:0;overflow:hidden}.brand-mark .evo-badge{width:42px;height:42px}.topbar .evo-badge{width:30px;height:30px}.panel-head .evo-badge{width:36px;height:36px;margin-right:10px}.panel-head{display:flex;align-items:center}</style>
 </head>
 <body data-theme="evo" data-mood="auto" data-state="idle">
 <style>
@@ -967,7 +968,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
   <div id="scrim"></div>
   <aside aria-label="EVO menu">
     <div class="brand">
-      <div class="brand-mark">EVO</div>
+      <div class="brand-mark"><span class="evo-badge" aria-hidden="true"><svg viewBox="0 0 48 48"><defs><linearGradient id="ebg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f3d97e"/><stop offset=".45" stop-color="#b08d2e"/><stop offset=".55" stop-color="#ffe9a3"/><stop offset="1" stop-color="#8a6d1f"/></linearGradient></defs><rect x="1.5" y="1.5" width="45" height="45" rx="11" fill="#030805" stroke="url(#ebg)" stroke-width="2"/><path d="M15 11h19v6H22v4h10v6H22v4h12v6H15z" fill="#0a3d24" stroke="url(#ebg)" stroke-width="1.4" stroke-linejoin="round"/></svg></span></div>
       <div><strong id="brand-name">EVO<b>-</b>CODE</strong><small id="side-status"></small></div>
     </div>
     <button class="new-chat" id="new-chat" type="button">
@@ -1007,7 +1008,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
       <button class="icon-btn" id="menu-btn" type="button" aria-label="Open menu">
         <svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
-      <div class="topbar-title"><strong id="topbar-name">EVO</strong><small id="topbar-sub"></small></div>
+      <span class="evo-badge" aria-hidden="true"><svg viewBox="0 0 48 48"><defs><linearGradient id="ebg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f3d97e"/><stop offset=".45" stop-color="#b08d2e"/><stop offset=".55" stop-color="#ffe9a3"/><stop offset="1" stop-color="#8a6d1f"/></linearGradient></defs><rect x="1.5" y="1.5" width="45" height="45" rx="11" fill="#030805" stroke="url(#ebg)" stroke-width="2"/><path d="M15 11h19v6H22v4h10v6H22v4h12v6H15z" fill="#0a3d24" stroke="url(#ebg)" stroke-width="1.4" stroke-linejoin="round"/></svg></span><div class="topbar-title"><strong id="topbar-name">EVO</strong><small id="topbar-sub"></small></div>
     </header>
 
     <section class="view active" id="view-chat" aria-label="Chat">
@@ -1061,7 +1062,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
 
 
     <section class="view" id="view-emails"><div class="panel-scroll"><div class="panel">
-      <div class="panel-head"><div><h2>Email</h2><p id="email-status">Checking…</p></div>
+      <div class="panel-head"><span class="evo-badge" aria-hidden="true"><svg viewBox="0 0 48 48"><defs><linearGradient id="ebg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f3d97e"/><stop offset=".45" stop-color="#b08d2e"/><stop offset=".55" stop-color="#ffe9a3"/><stop offset="1" stop-color="#8a6d1f"/></linearGradient></defs><rect x="1.5" y="1.5" width="45" height="45" rx="11" fill="#030805" stroke="url(#ebg)" stroke-width="2"/><path d="M15 11h19v6H22v4h10v6H22v4h12v6H15z" fill="#0a3d24" stroke="url(#ebg)" stroke-width="1.4" stroke-linejoin="round"/></svg></span><div><h2>Email</h2><p id="email-status">Checking…</p></div>
       <div class="spacer"></div><button class="btn" id="email-refresh" type="button">Refresh</button></div>
       <div class="mail-shell">
         <div class="mail-top">
@@ -1587,8 +1588,6 @@ function applyGuestIdentity(ob) {
   $('brand-name').textContent = name;
   $('topbar-name').textContent = name;
   document.title = name;
-  const mark = document.querySelector('.brand-mark');
-  if (mark) mark.textContent = name.slice(0, 3).toUpperCase();
   const bits = [];
   if (ob.call_them && ob.call_them !== 'there') bits.push('for ' + ob.call_them);
   if (ob.theme_colour) bits.push(ob.theme_colour + ' theme');
