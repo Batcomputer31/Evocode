@@ -2049,6 +2049,9 @@ Output: outcome first, tidy and short. Proof/source detail only for work done or
             import learn as _learn
             parts.append(_learn.prompt_block(
                 prompt, limit=3 if _early205 else 2))
+            import muse as _muse
+            parts.append(_muse.lessons_block(
+                prompt, self.memory_path.parent))
         except Exception:
             pass
         try:  # continuity: resume at end of last conversation, not start

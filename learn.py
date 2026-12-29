@@ -260,3 +260,9 @@ def prompt_block(query='', limit=5):
             + '\n'.join(' > '.join(r.get('steps', [])[:10])
                         for r in found))
     return ''.join(parts)
+
+
+
+def muse_lessons_block(query='', root=None):
+    import muse
+    return muse.lessons_block(query, root)
