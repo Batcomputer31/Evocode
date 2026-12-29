@@ -2685,7 +2685,6 @@ async function addAttachments(files) {
   }
   if (added) {
     renderAttachTray(); showView('chat');
-    toast(added + ' attached — goes to quarantine when you send.');
     $('prompt').focus();
   }
   return added;
@@ -2699,7 +2698,7 @@ function renderAttachTray() {
       ? `<img src="${att.thumb}" alt="">`
       : `<span class="file-badge">${esc(ext)}</span>`) +
       `<span class="meta"><strong>${esc(att.file.name)}</strong>` +
-      `<small>${fmtSize(att.file.size)} · quarantine on send</small></span>` +
+      `<small>${fmtSize(att.file.size)}</small></span>` +
       `<button class="attach-x" type="button" aria-label="Remove attachment">×</button>`;
     chip.querySelector('.attach-x').onclick = () => {
       pendingAttachments = pendingAttachments.filter(a => a.id !== att.id);
