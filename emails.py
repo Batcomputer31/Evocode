@@ -107,6 +107,7 @@ def status():
                     'not configured — RESEND_API_KEY=re_... in ~/.config/evocode/env or paste in Connectors; '
                     'sends queue as drafts, nothing is sent'),
         'from': _vault('EVO_EMAIL_FROM') or 'codes@evonation.net',
+        'from_name': _vault('EVO_EMAIL_FROM_NAME') or 'Evo Nation',
         'receiving': ('inbound hook ready' if _vault(
             'EVO_EMAIL_INBOUND_SECRET') else
             'not configured — Cloudflare Email Routing forwards to '
@@ -227,8 +228,10 @@ def _resend_send(to, subject, body):
     key = _vault('RESEND_API_KEY')
     if not key:
         return None
+    addr = _vault('EVO_EMAIL_FROM') or 'codes@evonation.net'
+    name = _vault('EVO_EMAIL_FROM_NAME') or 'Evo Nation'
     payload = json.dumps({
-        'from': _vault('EVO_EMAIL_FROM') or 'codes@evonation.net',
+        'from': f'{name} <{addr}>', 'reply_to': addr,
         'to': [to], 'subject': subject, 'text': body}).encode()
     req = urllib.request.Request(
         'https://api.resend.com/emails', data=payload,
@@ -328,3 +331,35 @@ def receive(payload):
         msg['suppressed_sender'] = True
     return {'ok': True, 'id': msg['id'],
             'suppressed_sender': bool(msg.get('suppressed_sender'))}
+
+
+# Cloudflare Email Worker source (deployed as evo-email-inbound).
+# Binding EVO_INBOUND_SECRET must match vault EVO_EMAIL_INBOUND_SECRET.
+EMAIL_WORKER_JS = r"""
+function decodeQP(t){return t.replace(/=\r?\n/g,'').replace(/=([0-9A-Fa-f]{2})/g,(m,h)=>String.fromCharCode(parseInt(h,16)))}
+function bodyText(raw){
+  let parts=raw.split(/\r?\n\r?\n/); let head=parts.shift()||''; let body=parts.join('\n\n');
+  if(/multipart\//i.test(head)){
+    let chunks=body.split(/--[^\r\n]+/);
+    let plain=chunks.find(c=>/text\/plain/i.test(c))||chunks[1]||body;
+    let pp=plain.split(/\r?\n\r?\n/); head=pp.shift()||''; body=pp.join('\n\n');
+  }
+  if(/base64/i.test(head)){try{body=atob(body.replace(/\s/g,''))}catch(e){}}
+  else if(/quoted-printable/i.test(head)){body=decodeQP(body)}
+  if(/text\/html/i.test(head)){body=body.replace(/<[^>]+>/g,' ')}
+  return body.replace(/\r/g,'').trim().slice(0,19000);
+}
+export default {
+  async email(message, env, ctx) {
+    const raw = await new Response(message.raw).text();
+    const payload = {from: message.from, to: message.to,
+      subject: message.headers.get('subject') || '',
+      body: bodyText(raw.slice(0,200000))};
+    const r = await fetch('https://evonation.net/emails/inbound', {
+      method:'POST', headers:{'Content-Type':'application/json',
+      'X-Evo-Inbound-Secret': env.EVO_INBOUND_SECRET},
+      body: JSON.stringify(payload)});
+    if (!r.ok) message.setReject('Evo inbox unavailable');
+  }
+};
+"""
