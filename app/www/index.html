@@ -655,24 +655,24 @@ body.guest .bottom-nav .owner-only{display:none!important}
 /* ---------- panels ---------- */
 .panel-scroll{flex:1;min-height:0;overflow:auto;padding:24px 18px 34px}
 .panel{max-width:980px;margin:0 auto;animation:viewin .28s ease both}
-/* Email: Gmail rail, almost-black dark green, purple/blue/gold/dark-green emblems, unread light blue read green, 1px borders */
+/* Email: Gmail rail, almost-black dark green, purple/blue/gold/dark-green emblems, unread steel blue read dark green, Evo palette only, 1px borders */
 .mail-shell{border:1px solid #b08d2e;border-radius:20px;background:linear-gradient(180deg,#03140a,#020a05 55%,#010604);overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.55),inset 0 1px 0 rgba(216,185,92,.12)}
 .mail-top{padding:14px 14px 0}.mail-search{width:100%;box-sizing:border-box;border:1px solid #b08d2e;border-radius:99px;background:rgba(0,0,0,.55);color:#fff;padding:13px 18px;font:inherit;outline:none}
-.mail-search:focus{box-shadow:0 0 0 1px #39d6c0;border-color:#39d6c0}.mail-search::placeholder{color:var(--muted)}
+.mail-search:focus{box-shadow:0 0 0 1px #4fae9f;border-color:#4fae9f}.mail-search::placeholder{color:var(--muted)}
 .mail-body{display:grid;grid-template-columns:104px 1fr;min-height:520px}
 .email-tabs{display:flex;flex-direction:column;gap:6px;padding:14px 10px;border-right:1px solid rgba(176,141,46,.35);background:linear-gradient(180deg,#041a0e,#020d06 60%,#010604)}
 .email-tab{display:flex;align-items:center;gap:8px;min-height:48px;border:1px solid transparent;border-radius:14px;background:transparent;color:#9db8a6;font:inherit;font-size:14px;font-weight:650;cursor:pointer;padding:8px 9px;text-align:left}
 .email-tab svg{flex:0 0 20px;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .email-tab span{flex:1}.email-tab small{min-width:22px;text-align:center;border-radius:99px;padding:2px 6px;font-size:11px;font-weight:800;background:rgba(255,255,255,.08);color:#cfe3d4}
-.email-tab[data-folder=inbox]{color:#7cc7ff}.email-tab[data-folder=sent]{color:#b388ff}.email-tab[data-folder=drafts]{color:#d8b95c}.email-tab[data-folder=trash]{color:#69c779}
-.email-tab.on{border-color:currentColor;background:rgba(255,255,255,.07)}.email-tab.on span{color:#fff}.email-tab[data-folder=inbox].on{background:rgba(96,184,255,.16)}.email-tab[data-folder=sent].on{background:rgba(154,92,255,.16)}.email-tab[data-folder=drafts].on{background:rgba(216,185,92,.14)}.email-tab[data-folder=trash].on{background:rgba(120,180,130,.14)}
-.mail-pane{min-width:0}.mail-avatar.av1{border-color:#9a5cff;color:#d7c2ff;background:rgba(154,92,255,.12)}.mail-avatar.av2{border-color:#7cc7ff;color:#bfe6ff;background:rgba(96,184,255,.1)}.mail-avatar.av3{border-color:#69c779;color:#b9e7bf;background:rgba(105,199,121,.1)}
+.email-tab[data-folder=inbox]{color:#6f9fc4}.email-tab[data-folder=sent]{color:#9a84c2}.email-tab[data-folder=drafts]{color:#d8b95c}.email-tab[data-folder=trash]{color:#4fae9f}
+.email-tab.on{border-color:currentColor;background:rgba(255,255,255,.07)}.email-tab.on span{color:#fff}.email-tab[data-folder=inbox].on{background:rgba(49,95,133,.16)}.email-tab[data-folder=sent].on{background:rgba(93,71,133,.16)}.email-tab[data-folder=drafts].on{background:rgba(216,185,92,.14)}.email-tab[data-folder=trash].on{background:rgba(30,111,99,.14)}
+.mail-pane{min-width:0}.mail-avatar.av1{border-color:#5d4785;color:#b3a3d1;background:rgba(93,71,133,.12)}.mail-avatar.av2{border-color:#6f9fc4;color:#a8c6de;background:rgba(49,95,133,.1)}.mail-avatar.av3{border-color:#4fae9f;color:#8fc7ba;background:rgba(30,111,99,.1)}
 .email-row{display:flex;gap:12px;align-items:flex-start;padding:14px;border-bottom:1px solid rgba(176,141,46,.28);cursor:pointer;background:transparent}
 .email-row:active{background:rgba(176,141,46,.12)}.mail-avatar{flex:0 0 42px;width:42px;height:42px;border:1px solid #b08d2e;border-radius:50%;display:grid;place-items:center;background:#03140a;color:#d8b95c;font-weight:800}
 .mail-main{flex:1;min-width:0}.mail-line{display:flex;gap:8px;align-items:baseline}.mail-who{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#e8eee9}
 .mail-time{font-size:12px;color:var(--muted);white-space:nowrap}.mail-subject,.mail-snippet{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
-.mail-who{color:#a9c4ae}.mail-subject{color:#8fae97}.mail-snippet{color:#718a78;font-size:13px}.email-row.unread{background:rgba(96,184,255,.08)}.email-row.unread .mail-who,.email-row.unread .mail-subject{font-weight:850;color:#bfe6ff}.email-row.unread .mail-time{color:#7cc7ff;font-weight:700}.email-row.unread .mail-avatar{border-color:#7cc7ff;color:#bfe6ff;background:rgba(96,184,255,.14)}
-.mail-dot{flex:0 0 9px;width:9px;height:9px;border-radius:50%;background:#7cc7ff;box-shadow:0 0 8px rgba(124,199,255,.85);margin-top:17px;visibility:hidden}.email-row.unread .mail-dot{visibility:visible}
+.mail-who{color:#a9c4ae}.mail-subject{color:#8fae97}.mail-snippet{color:#718a78;font-size:13px}.email-row.unread{background:rgba(49,95,133,.08)}.email-row.unread .mail-who,.email-row.unread .mail-subject{font-weight:850;color:#a8c6de}.email-row.unread .mail-time{color:#6f9fc4;font-weight:700}.email-row.unread .mail-avatar{border-color:#6f9fc4;color:#a8c6de;background:rgba(49,95,133,.14)}
+.mail-dot{flex:0 0 9px;width:9px;height:9px;border-radius:50%;background:#6f9fc4;box-shadow:0 0 8px rgba(111,159,196,.45);margin-top:17px;visibility:hidden}.email-row.unread .mail-dot{visibility:visible}
 .email-empty{text-align:center;padding:34px 14px;color:var(--muted)}
 .mail-compose-btn{position:sticky;bottom:14px;float:right;margin:14px;border:1px solid #b08d2e;border-radius:99px;background:linear-gradient(180deg,#062213,#020a05);color:#fff;padding:14px 20px;font:inherit;font-weight:800;box-shadow:0 10px 28px rgba(0,0,0,.45);cursor:pointer;z-index:3}
 .mail-card{margin-top:14px}.mail-small{margin-top:12px}.mail-small summary{cursor:pointer;color:#d8b95c;font-weight:700;padding:6px 2px}
