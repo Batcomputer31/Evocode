@@ -31,3 +31,6 @@ verify live, never fake success, never reveal secrets.
 - Chat jobs run server-side in api.py and persist to data/web-jobs.json; restart resumes working jobs under the same id.
 - The page must store the pending job id (evo_pending_job) before polling, and resume polling on sign-in, focus, and visibility return. Logout/page-leave must never resend or drop the job; clear the stored id only on done/error/no-such-job.
 - Proof: start a job, leave/logout, return, reply lands once in the same chat; measure tool ask before/after.
+
+## Split big files by subject
+- [2026-12-29] Checkpoint first (git HEAD + backup copies to /mnt/big), move one subject at a time into a job-named module (facts.py from brain.py, web.py from connectors.py 2026-12-29), re-export old names from the original file so imports and shared mutable flags (_TOR list, _FACT_CACHE dict) stay the same object. Then compile all, ruff F821 undefined names, eval gate, and real tasks (identity, tool-job, web search+read) before commit+push. A split that only compiles is not proved.
