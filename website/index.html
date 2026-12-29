@@ -2182,14 +2182,13 @@ function renderThread(mode='bottom') {
   if (!chat || !chat.messages.length) {
     // Round 107 (Bat): hello starts at the top like a normal
     // chat. No centred logo over empty starfield, no gap.
-    const greet = userRole === 'guest'
-      ? (guestOnboarding && guestOnboarding.needed === false
-          ? 'Kia ora' + (guestOnboarding.call_them &&
-              guestOnboarding.call_them !== 'there'
-              ? ' ' + guestOnboarding.call_them : '')
-            + '. What would you like to hand me?'
-          : "Hi, I'm Evo. What's your name?")
-      : 'Kia ora. What are we doing?';
+    // No hardcoded greeting bubble: an empty chat stays empty
+    // until a real message exists. Only guest onboarding shows
+    // its name prompt, because that is a real input step.
+    const greet = userRole === 'guest' &&
+        !(guestOnboarding && guestOnboarding.needed === false)
+      ? "Hi, I'm Evo. What's your name?" : '';
+    if (!greet) { scrollLog(false, 'top'); return; }
     const wrap = document.createElement('div');
     wrap.className = 'welcome';
     wrap.appendChild(messageEl({role:'evo', text:greet,

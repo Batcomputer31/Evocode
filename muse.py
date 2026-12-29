@@ -12,6 +12,7 @@ TOPICS = {
     'email': ('email', 'resend', 'inbox', 'guest code', 'send mail'),
     'dns': ('dns', 'cloudflare', 'dkim', 'spf', 'dmarc', 'domain'),
     'split': ('split', 'refactor', 'module', 'tidy code', 'file structure'),
+    'greeting': ('greeting', 'hardcoded', 'canned', 'welcome bubble'),
 }
 
 def lessons_block(query='', root=None):

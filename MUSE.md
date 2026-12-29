@@ -34,3 +34,6 @@ verify live, never fake success, never reveal secrets.
 
 ## Split big files by subject
 - [2026-12-29] Checkpoint first (git HEAD + backup copies to /mnt/big), move one subject at a time into a job-named module (facts.py from brain.py, web.py from connectors.py 2026-12-29), re-export old names from the original file so imports and shared mutable flags (_TOR list, _FACT_CACHE dict) stay the same object. Then compile all, ruff F821 undefined names, eval gate, and real tasks (identity, tool-job, web search+read) before commit+push. A split that only compiles is not proved.
+
+## No hardcoded greeting
+- [2026-12-30] Task: remove the app start bubble "Kia ora. What are we doing?" Mistake: renderThread() injected a canned Evo bubble into every empty chat, which vanished on first real message — fake conversation, exactly the hardcoded theatre Tane banned. Fix: empty chat stays empty until a real message exists; only guest onboarding keeps its name prompt because that is a real input step. Website and app copies patched identically. Proof: grep for the greeting returns nothing in website/app and in the live evonation.net page, JS syntax check OK, evals gate PASS.
