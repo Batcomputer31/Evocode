@@ -906,6 +906,26 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
 }
 
 
+
+/* ---------- Evo preview window ---------- */
+#evo-panel{position:fixed;top:72px;right:14px;z-index:65;width:min(460px,calc(100vw - 28px));height:min(62dvh,620px);display:flex;flex-direction:column;overflow:hidden;border-radius:22px;color:var(--text);background:linear-gradient(160deg,rgba(18,92,52,.20),rgba(0,0,0,.55) 42%,rgba(154,122,36,.14));background-color:#020604;border:1px solid #b08d2e;box-shadow:0 38px 100px rgba(0,0,0,.78);transform:translateX(calc(100% + 28px));opacity:0;pointer-events:none;transition:transform .45s cubic-bezier(.22,.9,.26,1),opacity .3s}
+#evo-panel.open{transform:none;opacity:1;pointer-events:auto}
+#evo-panel:before{content:"";position:absolute;inset:0 0 auto;height:3px;background:linear-gradient(90deg,transparent,#b08d2e,transparent)}
+.ep-bar{background:#04140b;display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid rgba(176,141,46,.35)}
+.ep-mark{width:34px;height:34px;display:grid;place-items:center;border-radius:50%;border:1px solid #b08d2e;color:#e8cf7a;background:radial-gradient(circle at 35% 30%,#125c34,#03130a 72%);font-weight:900}
+.ep-brand{flex:1;min-width:0;line-height:1.15}.ep-brand b{display:block;letter-spacing:.18em;color:#f0e2b6}.ep-brand span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#9db8a6;font-size:12px}
+.ep-btn{height:36px;min-width:36px;padding:0 10px;display:grid;place-items:center;border-radius:11px;background:rgba(0,0,0,.72);border:1px solid var(--line);color:var(--muted);text-decoration:none;font-weight:800}
+.ep-body{flex:1;min-height:0;background:#020604;display:flex}
+.ep-body img{width:100%;height:100%;object-fit:contain}
+.ep-body iframe{width:100%;height:100%;border:0;background:#fff}
+.ep-body pre{flex:1;overflow:auto;margin:0;padding:16px;white-space:pre-wrap;word-break:break-word;color:#e6efe8;font:13px/1.55 ui-monospace,Menlo,monospace}
+.ep-empty{margin:auto;color:var(--muted);font-weight:750;padding:22px;text-align:center}
+.evo-card{display:flex;gap:12px;align-items:center;width:100%;margin-top:10px;padding:10px;text-align:left;border-radius:16px;border:1px solid #b08d2e;background:rgba(0,0,0,.55);color:var(--text);cursor:pointer}
+.evo-card img{width:64px;height:64px;object-fit:cover;border-radius:12px;border:1px solid rgba(176,141,46,.5)}
+.evo-card .ep-file{width:64px;height:64px;display:grid;place-items:center;border-radius:12px;border:1px solid rgba(176,141,46,.5);color:#e8cf7a;font-weight:900}
+.evo-card b{display:block;word-break:break-all}.evo-card small{color:#9db8a6}
+@media(max-width:900px){#evo-panel{top:64px;right:10px;width:calc(100vw - 20px);height:min(58dvh,560px)}}
+
 /* ---------- responsive ---------- */
 @media (max-width:900px){
   #app{grid-template-columns:minmax(0,1fr)}
@@ -1390,6 +1410,16 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
   <div class="bp-resize" id="bp-resize" aria-hidden="true" title="Drag to resize"></div>
 </section>
 
+
+
+<!-- Evo preview: created image/html/file in Evo browser-like frame -->
+<section id="evo-panel" aria-label="Evo preview" aria-hidden="true">
+  <div class="ep-bar"><span class="ep-mark">E</span>
+    <div class="ep-brand"><b>EVO</b><span id="ep-name">Preview</span></div>
+    <a class="ep-btn" id="ep-download" href="#" download>Download</a>
+    <button class="ep-btn" id="ep-close" type="button" aria-label="Close Evo preview">×</button></div>
+  <div class="ep-body" id="ep-body"><div class="ep-empty">Nothing yet.</div></div>
+</section>
 
 <!-- Voice face -->
 <div id="voice-overlay" role="dialog" aria-modal="true" aria-label="Voice">
@@ -2011,6 +2041,68 @@ document.addEventListener('click', async e => {
     setTimeout(() => btn.textContent = 'Copy', 1600);
   } catch { toast('Copy failed'); }
 });
+
+/* ---------- Evo preview window ---------- */
+let epObjectUrl='';
+function evoPreviewUrl(root,path,download=false){
+  return base()+(download?'/download':'/evo-preview')+'?root='+encodeURIComponent(root)+'&path='+encodeURIComponent(path);
+}
+async function fetchEvoFile(root,path){
+  const r=await fetch(evoPreviewUrl(root,path),{credentials:'include',headers:headers(false)});
+  if(!r.ok) throw new Error('Evo said '+r.status);
+  return r.blob();
+}
+async function openEvoPreview(root,path){
+  const panel=$('evo-panel'),body=$('ep-body'),name=path.split('/').pop()||path;
+  $('ep-name').textContent=name;
+  $('ep-download').href=evoPreviewUrl(root,path,true);
+  $('ep-download').setAttribute('download',name);
+  body.innerHTML='<div class="ep-empty">Loading…</div>';
+  panel.classList.add('open');panel.setAttribute('aria-hidden','false');
+  try{
+    const blob=await fetchEvoFile(root,path),ext=(name.split('.').pop()||'').toLowerCase();
+    if(epObjectUrl)URL.revokeObjectURL(epObjectUrl);
+    epObjectUrl=URL.createObjectURL(blob);
+    if(['png','jpg','jpeg','gif','webp','svg'].includes(ext)){
+      body.innerHTML='';const img=document.createElement('img');img.alt=name;img.src=epObjectUrl;body.appendChild(img);
+    }else if(ext==='html'||ext==='htm'){
+      body.innerHTML='';const f=document.createElement('iframe');f.title=name;f.setAttribute('sandbox','allow-scripts allow-forms allow-modals');f.srcdoc=await blob.text();body.appendChild(f);
+    }else if(ext==='pdf'){
+      body.innerHTML='';const f=document.createElement('iframe');f.title=name;f.src=epObjectUrl;body.appendChild(f);
+    }else{
+      body.innerHTML='';const pre=document.createElement('pre');pre.textContent=(await blob.text()).slice(0,120000);body.appendChild(pre);
+    }
+  }catch(e){body.innerHTML='<div class="ep-empty">'+esc(e.message)+'</div>';}
+}
+function closeEvoPreview(){const p=$('evo-panel');p.classList.remove('open');p.setAttribute('aria-hidden','true');}
+$('ep-close').onclick=closeEvoPreview;
+function evoCards(text){
+  const out=[],seen=new Set();
+  const re=/(?:workspace\/)?((?:[\w.-]+\/)*[\w.-]+\.(?:png|jpe?g|gif|webp|svg|html?|pdf|md|txt|csv|json))/gi;
+  for(const m of String(text||'').matchAll(re)){
+    let path=m[1]; if(path.startsWith('workspace/'))path=path.slice(10);
+    if(seen.has(path)||path.includes('..'))continue; seen.add(path);out.push(path);
+    if(out.length>=4)break;
+  } return out;
+}
+async function addEvoCards(bubble,text){
+  for(const path of evoCards(text)){
+    const name=path.split('/').pop(),ext=(name.split('.').pop()||'').toUpperCase();
+    const card=document.createElement('button');card.type='button';card.className='evo-card';
+    card.innerHTML='<span class="ep-file">'+esc(ext)+'</span><span><b>'+esc(name)+'</b><small>Tap to open in Evo</small></span>';
+    card.onclick=()=>openEvoPreview('workspace',path);
+    bubble.insertBefore(card,bubble.querySelector('.msg-meta'));
+    if(['PNG','JPG','JPEG','GIF','WEBP','SVG'].includes(ext)){
+      fetchEvoFile('workspace',path).then(blob=>{
+        const img=document.createElement('img');img.alt=name;img.src=URL.createObjectURL(blob);
+        card.replaceChild(img,card.firstChild);
+      }).catch(()=>card.remove());
+    }else{
+      fetchEvoFile('workspace',path).catch(()=>card.remove());
+    }
+  }
+}
+
 function messageEl(msg) {
   if (msg.role === 'status') {
     const el = document.createElement('div');
@@ -2035,6 +2127,7 @@ function messageEl(msg) {
     catch { toast('Copy failed'); }
   };
   meta.appendChild(copy); bubble.appendChild(meta); row.appendChild(bubble);
+  if(msg.role==='assistant') addEvoCards(bubble,msg.text);
   row.addEventListener('click', e => {
     if (e.target.closest('a,button,summary')) return;
     if (window.getSelection && String(window.getSelection())) return;
@@ -2613,17 +2706,7 @@ function renderFiles() {
 $('file-root').onchange = e => loadFiles(e.target.value, '');
 $('file-filter').addEventListener('input', renderFiles);
 $('files-refresh').onclick = () => loadFiles(fileState.root, fileState.path);
-async function previewFile(item) {
-  try {
-    const out = await api('/file?root=' + encodeURIComponent(fileState.root) +
-                          '&path=' + encodeURIComponent(item.path));
-    previewState = {...out, root:fileState.root};
-    $('preview-title').textContent = name || 'File';
-    $('preview-body').textContent = out.text +
-      (out.truncated ? '\n\n[truncated]' : '');
-    $('preview-modal').hidden = false;
-  } catch (e) { toast(e.message); }
-}
+async function previewFile(item){ openEvoPreview(fileState.root,item.path); }
 $('preview-close').onclick = () => $('preview-modal').hidden = true;
 $('preview-modal').addEventListener('click', e => {
   if (e.target === $('preview-modal')) $('preview-modal').hidden = true;

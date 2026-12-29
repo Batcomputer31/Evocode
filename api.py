@@ -2005,6 +2005,25 @@ def serve(agent_factory, port=8765, workspace=None):
                     return self._send(200, _preview_file(
                         query.get('root', 'workspace'), query.get('path', ''),
                         guest_workspace(invite) if role == 'guest' else None))
+                if path == '/evo-preview':
+                    _root, target = _safe_path(
+                        query.get('root', 'workspace'), query.get('path', ''),
+                        guest_workspace(invite) if role == 'guest' else None)
+                    if not target.is_file() or target.stat().st_size > 64 * 1024 * 1024:
+                        raise ValueError('file not found or too large')
+                    _types = {'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg',
+                              '.gif':'image/gif','.webp':'image/webp','.svg':'image/svg+xml',
+                              '.html':'text/html; charset=utf-8','.htm':'text/html; charset=utf-8',
+                              '.pdf':'application/pdf','.md':'text/plain; charset=utf-8',
+                              '.txt':'text/plain; charset=utf-8','.csv':'text/csv; charset=utf-8',
+                              '.json':'application/json'}
+                    _ctype = _types.get(target.suffix.lower(), 'text/plain; charset=utf-8')
+                    return self._send_bytes(200, target.read_bytes(), _ctype, {
+                        'Content-Disposition': 'inline; filename="'
+                        + target.name.replace('"', '') + '"',
+                        'Content-Security-Policy': "sandbox allow-scripts allow-forms allow-modals; frame-ancestors 'self'",
+                        'X-Content-Type-Options': 'nosniff',
+                        'Cache-Control': 'no-store'})
                 if path == '/download':
                     _root, target = _safe_path(
                         query.get('root', 'workspace'), query.get('path', ''),
