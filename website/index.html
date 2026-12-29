@@ -669,6 +669,21 @@ body.guest .bottom-nav .owner-only{display:none!important}
 .email-tab[data-folder=drafts]{color:#d4af37;background:rgba(74,56,12,.22)}.email-tab[data-folder=drafts] svg{background:#3d2f08}.email-tab[data-folder=drafts] small{background:#4a380c}
 .email-tab[data-folder=trash]{color:#35b5a3;background:rgba(10,69,62,.24)}.email-tab[data-folder=trash] svg{background:#07332e}.email-tab[data-folder=trash] small{background:#0a453e}
 .email-tab.on{border-color:currentColor;box-shadow:inset 4px 0 0 currentColor,0 0 0 1px currentColor}.email-tab.on span{color:#fff}.email-tab[data-folder=inbox].on{background:linear-gradient(90deg,rgba(47,111,159,.62),rgba(18,63,95,.34))}.email-tab[data-folder=sent].on{background:linear-gradient(90deg,rgba(93,67,144,.62),rgba(53,34,87,.34))}.email-tab[data-folder=drafts].on{background:linear-gradient(90deg,rgba(138,109,31,.58),rgba(61,47,8,.34))}.email-tab[data-folder=trash].on{background:linear-gradient(90deg,rgba(20,102,92,.62),rgba(7,51,46,.34))}
+/* Email emblems: metallic shine, gloss highlight, elegant LV */
+.email-tab{position:relative;overflow:hidden}
+.email-tab:before{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.14) 48%,transparent 62%);pointer-events:none}
+.email-tab svg{box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -8px 12px rgba(0,0,0,.45),0 4px 10px rgba(0,0,0,.5);filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
+.email-tab small{box-shadow:inset 0 1px 0 rgba(255,255,255,.5),inset 0 -6px 8px rgba(0,0,0,.4),0 3px 8px rgba(0,0,0,.45);text-shadow:0 1px 2px rgba(0,0,0,.7)}
+.email-tab[data-folder=inbox] svg{background:linear-gradient(145deg,#bfe0f7 0%,#5b9bd5 28%,#174a6e 62%,#2f6f9f 82%,#8fc3e8 100%)}
+.email-tab[data-folder=inbox] small{background:linear-gradient(145deg,#9fd0f2,#2f6f9f 45%,#123f5f 80%,#5b9bd5)}
+.email-tab[data-folder=sent] svg{background:linear-gradient(145deg,#e3d4fb 0%,#a78bdb 28%,#402a68 62%,#6b4fa3 82%,#c9b3ec 100%)}
+.email-tab[data-folder=sent] small{background:linear-gradient(145deg,#cdb8f0,#6b4fa3 45%,#352257 80%,#a78bdb)}
+.email-tab[data-folder=drafts] svg{background:linear-gradient(145deg,#fff3c4 0%,#d4af37 30%,#6e5410 62%,#b08d2e 82%,#f0d98a 100%)}
+.email-tab[data-folder=drafts] small{background:linear-gradient(145deg,#f0d98a,#b08d2e 45%,#4a380c 80%,#d4af37)}
+.email-tab[data-folder=trash] svg{background:linear-gradient(145deg,#b8f0e6 0%,#35b5a3 28%,#0a453e 62%,#17705f 82%,#7fd8c9 100%)}
+.email-tab[data-folder=trash] small{background:linear-gradient(145deg,#8fe0d2,#17705f 45%,#07332e 80%,#35b5a3)}
+.email-tab svg{stroke:#fff;stroke-opacity:.92}
+.email-tab.on svg{box-shadow:inset 0 1px 0 rgba(255,255,255,.75),inset 0 -8px 12px rgba(0,0,0,.4),0 0 14px currentColor}
 .mail-pane{min-width:0}.mail-avatar.av1{border-color:#5d4785;color:#9a7fc4;background:rgba(74,48,115,.34)}.mail-avatar.av2{border-color:#35719e;color:#5f9cc4;background:rgba(25,78,115,.34)}.mail-avatar.av3{border-color:#17705f;color:#2a9a83;background:rgba(10,92,78,.34)}
 .email-row{display:flex;gap:12px;align-items:flex-start;padding:14px;border-bottom:1px solid rgba(176,141,46,.28);cursor:pointer;background:transparent}
 .email-row:active{background:rgba(176,141,46,.12)}.mail-avatar{flex:0 0 42px;width:42px;height:42px;border:1px solid #b08d2e;border-radius:50%;display:grid;place-items:center;background:#03140a;color:#b08d2e;font-weight:800}
