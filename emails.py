@@ -3,9 +3,9 @@
 Store: data/emails.json (0600, gitignored via data/). Owner only;
 api.py enforces the role on every /emails route. Guests never see it.
 
-Sending: Resend API. Owner pastes the key in the Emails UI; it is
-stored encrypted in the vault (credentials.enc) as RESEND_API_KEY
-and never echoed or logged. Env RESEND_API_KEY is a fallback.
+Sending: Resend API. Simple way: put RESEND_API_KEY=re_... in
+~/.config/evocode/env (read fresh each use, no restart). Or paste
+in Connectors UI; stored encrypted in vault. Never echoed/logged.
 From address from env/vault
 EVO_EMAIL_FROM, default codes@evonation.net. No key = honest
 'not configured' status and sends are stored as queued drafts,
@@ -44,8 +44,29 @@ DAILY_CAP = 90
 CODE_PER_RECIPIENT_DAY = 1
 
 
+ENV_FILE = Path.home() / ".config" / "evocode" / "env"
+
+
+def _env_file(name):
+    # Simple keys file, read fresh: RESEND_API_KEY=re_... (export ok).
+    try:
+        for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line.startswith("export "):
+                line = line[7:].strip()
+            if line.startswith(name + "="):
+                value = line.split(chr(61),1)[1].strip().strip(chr(39)+chr(34))
+                return value or None
+    except Exception:
+        pass
+    return None
+
+
 def _vault(name):
-    # Vault first: a key the owner just pasted beats any stale env value.
+    # Env file first: owner edited it by hand, that wins. Then vault.
+    value = _env_file(name)
+    if value:
+        return value
     try:
         from memory import get_credential
         value = get_credential(name)
@@ -83,8 +104,8 @@ def status():
         'sending_configured': key,
         'resend_key_configured': key,
         'sending': ('Resend ready' if key else
-                    'not configured — paste your Resend API key '
-                    'below; sends queue as drafts, nothing is sent'),
+                    'not configured — RESEND_API_KEY=re_... in ~/.config/evocode/env or paste in Connectors; '
+                    'sends queue as drafts, nothing is sent'),
         'from': _vault('EVO_EMAIL_FROM') or 'codes@evonation.net',
         'receiving': ('inbound hook ready' if _vault(
             'EVO_EMAIL_INBOUND_SECRET') else
