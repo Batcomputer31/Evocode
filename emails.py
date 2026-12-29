@@ -25,6 +25,7 @@ carries a stop line, and a reply containing stop/unsubscribe
 suppresses that sender automatically.
 """
 import json
+from email.header import decode_header, make_header
 import os
 import re
 import secrets
@@ -312,14 +313,17 @@ def send_code(to, code, label=''):
 def receive(payload):
     """Inbound hook body. Caller (api.py) checks the shared secret."""
     sender = str(payload.get('from') or '').strip().lower()
+    m = re.search(r'[\w.+-]+@[\w-]+\.[\w.-]+', sender)
+    if m:
+        sender = m.group(0)
     if not ADDR.match(sender):
         raise ValueError('invalid sender')
     body = str(payload.get('body') or payload.get('text') or '')[:20000]
     msg = {'id': secrets.token_hex(6), 'direction': 'in',
            'from': sender,
            'to': str(payload.get('to') or '')[:120],
-           'subject': ' '.join(str(
-               payload.get('subject') or '').split())[:200],
+           'subject': ' '.join(str(make_header(decode_header(
+               str(payload.get('subject') or '')))).split())[:200],
            'body': body, 'at': time.time(), 'kind': 'mail',
            'state': 'received', 'provider_id': None}
     with _lock:
@@ -352,7 +356,7 @@ function bodyText(raw){
 export default {
   async email(message, env, ctx) {
     const raw = await new Response(message.raw).text();
-    const payload = {from: message.from, to: message.to,
+    const payload = {from: message.headers.get('from') || message.from, to: message.to,
       subject: message.headers.get('subject') || '',
       body: bodyText(raw.slice(0,200000))};
     const r = await fetch('https://evonation.net/emails/inbound', {
