@@ -1793,12 +1793,13 @@ def serve(agent_factory, port=8765, workspace=None):
                 return self._send(404, {'error': 'website/face.html missing'})
             if path in ('/favicon-32.png', '/evo-icon-192.png',
                         '/evo-icon-512.png', '/apple-touch-icon.png',
-                        '/manifest.webmanifest', '/sw.js'):
+                        '/manifest.webmanifest', '/sw.js', '/evo-logo.svg'):
                 asset = BASE / 'website' / path.lstrip('/')
                 if asset.is_file():
                     body = asset.read_bytes()
                     ctype = ('application/manifest+json'
                              if path.endswith('.webmanifest')
+                             else 'image/svg+xml' if path.endswith('.svg')
                              else 'text/javascript; charset=utf-8'
                              if path.endswith('.js')
                              else 'image/png')
