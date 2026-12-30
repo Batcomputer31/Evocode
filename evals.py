@@ -856,7 +856,7 @@ def gate_offline():
                 'to': 'codes@evonation.net', 'subject': 'Question',
                 'body': 'What is Evo and how does it work please?'})
             _ar_body = str((_em.get_message(_ar['id']) or {}).get('body') or '')
-            _auto_ok = (_ar['auto_reply'] and _ar['from'] == 'ra@evonation.net'
+            _auto_ok = (_ar['auto_reply'] and _ar['from'] == 'evo@evonation.net'
                         and _ar_body.endswith('\n\nEvo')
                         and 'for Ra' not in _ar_body
                         and not _em.auto_reply(_unsafe['id'],
@@ -868,7 +868,7 @@ def gate_offline():
             _try_tpl = _em.email_template('try_evo')
             _em._vault = lambda n: '0' if n == 'EVO_EMAIL_AUTO_REPLY' else None
             _try_in = _em.receive({'from': 'want@example.com',
-                'to': 'ra@evonation.net', 'subject': 'Try Evo',
+                'to': 'evo@evonation.net', 'subject': 'Try Evo',
                 'body': 'Hi, I want to try Evo, can I get a guest code?'})
             _em._vault = lambda n: None
             _try_ar = _em.auto_reply(_try_in['id'])
@@ -885,7 +885,7 @@ def gate_offline():
                        and 'STOP' in _tpl['body']
                        and 'EVO-' not in _try_tpl['body']
                        and _try_ar['auto_reply']
-                       and _try_ar['from'] == 'ra@evonation.net'
+                       and _try_ar['from'] == 'evo@evonation.net'
                        and 'codes@evonation.net' in _try_body
                        and 'EVO-' not in _try_body
                        and _try_body.rstrip().endswith('Evo')
@@ -895,6 +895,8 @@ def gate_offline():
             _nokey = _em.test_resend_key()
             checks.append((_auto_ok and _tpl_ok and _em.sender_for() == ('ra@evonation.net', 'Ra')
                            and _em.sender_for('reply') == ('ra@evonation.net', 'Ra')
+                           and _em.sender_for('agent') == ('evo@evonation.net', 'Evo')
+                           and _em.sender_for('auto_reply') == ('evo@evonation.net', 'Evo')
                            and _em.sender_for('code') == ('codes@evonation.net', 'Evo Nation')
                            and _o1['from'] == 'codes@evonation.net'
                            and _o1['state'] == 'queued' and _rail
