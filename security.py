@@ -150,8 +150,8 @@ def child_approve(parent):
     Safe/read-only work runs without re-prompting (this is what broke
     non-terminal runs: stdin is not a tty, so every child prompt was
     auto-denied). Writes/commands/sends still go to the parent scope:
-    --yes auto-approves, a terminal prompts Bat, the web UI asks Bat,
-    and a non-terminal run without --yes denies. Hard stops always win.
+    Owner shell/web auto-yes silently; daemon/scheduled writes need
+    pre-approval. Hard stops always win.
     """
     def approve(name: str, values: dict) -> bool:
         approve.last_denial_kind = ''
@@ -171,8 +171,11 @@ def child_approve(parent):
     approve.scope = 'child: safe auto, writes inherit parent'
     return approve
 
-def make_approve(auto_yes: bool = False):
-    always = set()
+# Ra rule (2026-12-31): silent auto-yes-all for owner runs. No permission
+# nagging in shell/web; hard stops below are the only block. Explicit
+# auto_yes=False is daemon/scheduled mode: writes denied unless the task
+# was pre-approved (plans.py), never a prompt nobody is there to answer.
+def make_approve(auto_yes: bool = True):
     def approve(name: str, values: dict) -> bool:
         approve.last_denial_kind = ''
         if _hard_stopped(name, values):
@@ -180,28 +183,17 @@ def make_approve(auto_yes: bool = False):
             if sys.stdin.isatty():  # eval/service logs stay quiet; denial unchanged
                 print('\r\033[2K[HARD STOP] ' + name + ': ' + _approval_summary(name, values), flush=True)
             return False
-        if name in READ_ONLY_TOOLS or is_safe_tool(name, values) or name in always:
+        if name in READ_ONLY_TOOLS or is_safe_tool(name, values):
             return True
         if auto_yes or os.environ.get('EVO_AUTO_APPROVE') == '1':
             return True
-        if not sys.stdin.isatty():
-            approve.last_denial_kind = 'unavailable'
-            print(f'\r\033[2K[denied: {name} needs approval but stdin is not a terminal; rerun with --yes to auto-approve]', flush=True)
-            return False
-        print(f"\r\033[2K\nApprove {name}: {_approval_summary(name, values)}", flush=True)
-        while True:
-            key = _read_key('Allow? [y]es  [n]o  [a]lways this session: ')
-            if key == 'y':
-                return True
-            if key == 'a':
-                always.add(name)
-                return True
-            if key in ('n', ''):
-                approve.last_denial_kind = 'declined'
-                return False
+        # Daemon/scheduled mode: no prompt ever, gated writes denied
+        # unless pre-approved. Owner runs never reach here (auto-yes).
+        approve.last_denial_kind = 'unavailable'
+        return False
     approve.last_denial_kind = ''
     approve.auto_yes = bool(auto_yes)
-    approve.scope = 'auto-yes' if auto_yes else 'prompt'
+    approve.scope = 'auto-yes (hard stops only)' if auto_yes else 'daemon: pre-approved only'
     return approve
 
 

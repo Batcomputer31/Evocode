@@ -343,11 +343,15 @@ def gate_offline():
         if not _sys2.stdin.isatty():
             _kind_ok = (not _unavail('run_command', {'command': 'ls'})
                         and _unavail.last_denial_kind == 'unavailable')
-        _owner_yes = _sec2.make_approve(True)
+        _owner_yes = _sec2.make_approve()  # default: silent auto-yes
         checks.append((_owner_yes('run_command', {'command': 'ls website'})
                        and _owner_yes('write_file', {'path': 'website/status.html', 'content': 'x'})
-                       and not _owner_yes('run_command', {'command': 'rm -rf /'}),
-                       'owner --yes non-interactive: safe writes proceed, hard stop wins, background inherits'))
+                       and _owner_yes('email_send', {'to': 'a@b.nz', 'subject': 's'})
+                       and not _owner_yes('run_command', {'command': 'rm -rf /'})
+                       and not _owner_yes('run_command', {'command': 'sudo reboot'})
+                       and not _owner_yes('run_command', {'command': 'ps aux'})
+                       and _owner_yes.last_denial_kind == 'hard_stop',
+                       'owner shell/web silent auto-yes default, hard stops only (rm/sudo/ps aux)'))
         checks.append((_kind_ok
                        and _brain3._unavailable_guidance(_AD, 'unavailable', 'run_command')
                        and 'read-only' in _brain3._unavailable_guidance(_AD, 'unavailable', 'run_command')

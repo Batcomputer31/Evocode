@@ -29,7 +29,7 @@ def main():
     parser.add_argument('--signup', metavar='SERVICE', help='Guided account creation in EVO headed browser (e.g. --signup gmail [--username name]). Pauses for you to enter password/phone.')
     parser.add_argument('--username', default='', help='Username for --signup')
     parser.add_argument('--verbose', action='store_true', help='Show full tool output and code (default: quiet summaries; EVO_VERBOSE=1 also works)')
-    parser.add_argument('--yes', action='store_true', help='Auto-approve tool actions (hard stops still block). Needed for non-interactive runs that write.')
+    parser.add_argument('--yes', action='store_true', help='Kept for compatibility: owner shell already auto-approves silently (hard stops still block).')
     parser.add_argument('--store-credential', metavar='NAME', help='Store a connector credential encrypted (value read hidden, never printed)')
     parser.add_argument('--list-credentials', action='store_true', help='List stored credential names (never values)')
     parser.add_argument('--delete-credential', metavar='NAME', help='Delete a stored credential')
@@ -269,7 +269,7 @@ def main():
         elif kind == 'status':
             _spin_start('Working')
 
-    _base_approve = make_approve(args.yes)
+    _base_approve = make_approve()  # silent auto-yes, hard stops only
     def approve(name, values):
         _spin_stop()  # spinner must never garble the approval prompt
         try:
@@ -284,7 +284,7 @@ def main():
             if busy and sys.stdout.isatty():
                 _spin_start('Working')
     approve.last_denial_kind = ''
-    approve.auto_yes = bool(args.yes)
+    approve.auto_yes = True
     approve.scope = getattr(_base_approve, 'scope', 'prompt')
 
     if args.base_url:
@@ -304,7 +304,7 @@ def main():
         print(safe(Caretaker(agent).run(dry_run=not args.yes)))
         return 0
     def _run_scheduled(prompt):
-        # Scheduled work: own agent, writes denied unless --yes/EVO_AUTO_APPROVE.
+        # Scheduled work: own agent, writes denied unless pre-approved/--yes.
         child = Agent(args.workspace, make_approve(args.yes), lambda kind, value: None,
                       model=args.model, memory_path=args.memory, base_url=args.base_url)
         child.run(prompt)

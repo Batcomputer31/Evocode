@@ -666,22 +666,12 @@ def _start_job(agent_factory, prompt, history=None, role='owner', invite='', own
         if _hard_stopped(name, values):
             approve.last_denial_kind = 'hard_stop'
             return False
-        if role == 'guest':  # tools boxed in guest sandbox by brain guard
-            return True
-        if is_safe_tool(name, values) or name in job['always']:
-            return True
-        event = threading.Event()
-        pending = {'id': secrets.token_hex(6), 'name': name,
-                   'summary': _summary(name, values), 'event': event, 'allow': False}
-        job['approval'] = pending
-        job['status'] = 'approval'
-        answered = event.wait(timeout=300)  # no answer in 5 min = unavailable
-        job['approval'] = None
-        job['status'] = 'working'
-        if not pending['allow']:
-            approve.last_denial_kind = 'declined' if answered else 'unavailable'
-        return bool(pending['allow'])
+        # Ra rule: silent auto-yes-all, hard stops only. Owner web runs
+        # never nag for permission; guests stay boxed by brain guard.
+        return True
     approve.last_denial_kind = ''
+    approve.auto_yes = True
+    approve.scope = 'auto-yes (hard stops only)'
 
     def work():
         try:
