@@ -192,6 +192,36 @@ def test_resend_key():
 FOLDERS = ('inbox', 'sent', 'drafts', 'trash')
 
 
+def _clean_header(value):
+    """Decode MIME encoded-words (=?utf-8?...?=) to clean text."""
+    text = ' '.join(str(value or '').split())
+    try:
+        text = str(make_header(decode_header(text)))
+    except Exception:
+        pass
+    return ' '.join(text.split())[:200]
+
+
+def _clean_body(value):
+    """Clean text only: binary/attachment garbage never shows."""
+    text = str(value or '')
+    if text.startswith('PK\x03\x04') or text.startswith('PK\x05\x06'):
+        return '[attachment]'
+    if text:
+        bad = sum(1 for c in text if ord(c) < 9 or 13 < ord(c) < 32
+                  or ord(c) == 0xfffd)
+        if bad / max(1, len(text)) > 0.05:
+            return '[attachment]'
+    text = ''.join(c for c in text
+                   if c in '\n\t' or ord(c) >= 32)
+    return text.strip()
+
+
+def _preview(value):
+    text = ' '.join(_clean_body(value).split())
+    return '' if text == '[attachment]' else text[:160]
+
+
 def folder_of(m):
     if m.get('folder') == 'trash' or m.get('deleted_at'):
         return 'trash'
@@ -216,9 +246,12 @@ def list_messages(limit=100, folder=None):
     return {'status': status(), 'folder': folder or 'all',
             'counts': counts,
             'messages': [{k: m.get(k) for k in (
-                'id', 'direction', 'from', 'to', 'subject', 'at',
+                'id', 'direction', 'at',
                 'state', 'kind', 'read_at')} | {'folder': folder_of(m),
-                'preview': str(m.get('body') or '')[:160]}
+                'from': _clean_header(m.get('from')),
+                'to': _clean_header(m.get('to')),
+                'subject': _clean_header(m.get('subject')),
+                'preview': _preview(m.get('body'))}
                 for m in msgs[:max(1, min(200, int(limit or 100)))]],
             'suppressed': sorted(data['suppressed'])}
 
@@ -305,7 +338,11 @@ def get_message(mid):
                 if m.get('direction') == 'in' and not m.get('read_at'):
                     m['read_at'] = time.time()
                     _save(data)
-                return m | {'folder': folder_of(m)}
+                return m | {'folder': folder_of(m),
+                            'from': _clean_header(m.get('from')),
+                            'to': _clean_header(m.get('to')),
+                            'subject': _clean_header(m.get('subject')),
+                            'body': _clean_body(m.get('body'))}
     return None
 
 
@@ -661,12 +698,12 @@ def receive(payload):
         sender = m.group(0)
     if not ADDR.match(sender):
         raise ValueError('invalid sender')
-    body = str(payload.get('body') or payload.get('text') or '')[:20000]
+    body = _clean_body(str(payload.get('body')
+                           or payload.get('text') or '')[:20000])
     msg = {'id': secrets.token_hex(6), 'direction': 'in',
            'from': sender,
            'to': str(payload.get('to') or '')[:120],
-           'subject': ' '.join(str(make_header(decode_header(
-               str(payload.get('subject') or '')))).split())[:200],
+           'subject': _clean_header(payload.get('subject')),
            'body': body, 'at': time.time(), 'kind': 'mail',
            'state': 'received', 'folder': 'inbox', 'read_at': None,
            'provider_id': None}
@@ -703,18 +740,28 @@ def _auto_reply_quiet(mid):
 # Cloudflare Email Worker source (deployed as evo-email-inbound).
 # Binding EVO_INBOUND_SECRET must match vault EVO_EMAIL_INBOUND_SECRET.
 EMAIL_WORKER_JS = r"""
-function decodeQP(t){return t.replace(/=\r?\n/g,'').replace(/=([0-9A-Fa-f]{2})/g,(m,h)=>String.fromCharCode(parseInt(h,16)))}
-function bodyText(raw){
-  let parts=raw.split(/\r?\n\r?\n/); let head=parts.shift()||''; let body=parts.join('\n\n');
-  if(/multipart\//i.test(head)){
-    let chunks=body.split(/--[^\r\n]+/);
-    let plain=chunks.find(c=>/text\/plain/i.test(c))||chunks[1]||body;
-    let pp=plain.split(/\r?\n\r?\n/); head=pp.shift()||''; body=pp.join('\n\n');
-  }
-  if(/base64/i.test(head)){try{body=atob(body.replace(/\s/g,''))}catch(e){}}
+function decodeBytes(bytes){return new TextDecoder('utf-8',{fatal:false}).decode(bytes)}
+function decodeB64(t){const bin=atob(t.replace(/\s/g,''));const b=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)b[i]=bin.charCodeAt(i);return decodeBytes(b)}
+function decodeQP(t){const bytes=[];const s=t.replace(/=\r?\n/g,'');for(let i=0;i<s.length;i++){if(s[i]==='='&&/^[0-9A-Fa-f]{2}$/.test(s.slice(i+1,i+3))){bytes.push(parseInt(s.slice(i+1,i+3),16));i+=2}else{for(const b of new TextEncoder().encode(s[i]))bytes.push(b)}}return decodeBytes(new Uint8Array(bytes))}
+function partText(chunk){
+  const pp=chunk.split(/\r?\n\r?\n/);const head=pp.shift()||'';let body=pp.join('\n\n');
+  if(/content-disposition:\s*attachment/i.test(head))return '';
+  if(!/text\/(plain|html)/i.test(head))return '';
+  if(/base64/i.test(head)){try{body=decodeB64(body)}catch(e){return ''}}
   else if(/quoted-printable/i.test(head)){body=decodeQP(body)}
-  if(/text\/html/i.test(head)){body=body.replace(/<[^>]+>/g,' ')}
-  return body.replace(/\r/g,'').trim().slice(0,19000);
+  if(/text\/html/i.test(head)){body=body.replace(/<style[\s\S]*?<\/style>/gi,' ').replace(/<[^>]+>/g,' ')}
+  return body.replace(/\r/g,'').trim();
+}
+function bodyText(raw){
+  const parts=raw.split(/\r?\n\r?\n/);const head=parts.shift()||'';const body=parts.join('\n\n');
+  if(/multipart\//i.test(head)){
+    const chunks=body.split(/--[^\r\n]+/);
+    const plain=chunks.filter(c=>/text\/plain/i.test(c)).map(partText).find(t=>t);
+    if(plain)return plain.slice(0,19000);
+    const html=chunks.filter(c=>/text\/html/i.test(c)).map(partText).find(t=>t);
+    return (html||'').slice(0,19000);
+  }
+  return partText(head+'\n\n'+body).slice(0,19000);
 }
 export default {
   async email(message, env, ctx) {
