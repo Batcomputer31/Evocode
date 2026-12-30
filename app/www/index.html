@@ -4519,7 +4519,7 @@ if ('serviceWorker' in navigator &&
     location.reload();
   });
   if (window.caches) caches.keys().then(keys => Promise.all(
-    keys.filter(k => k !== 'evo-shell-v34')
+    keys.filter(k => k !== 'evo-shell-v35')
       .map(k => caches.delete(k)))).catch(() => {});
   navigator.serviceWorker.register('/sw.js?v=34',
       {updateViaCache: 'none'})
@@ -4676,7 +4676,7 @@ aside,.topbar,.card,.list-item,.modal-card,#browser-panel{border-color:#b08d2e!i
 :root{--evo-green:#125c34;--evo-dark:#062213;--evo-gold:#b08d2e;--evo-black:#000000;--evo-white:#cfd8d2}
 /* bottom lines same approved gold var(--evo-gold): gate lines, chat composer/bottom nav, drawer, settings cards */
 .goldline,.gold2,.gold3{background:var(--evo-gold)!important}
-.bottom-nav{border-top:1px solid var(--evo-gold)!important}
+.bottom-nav{border-top:0!important}
 .composer{border:1px solid var(--evo-gold)!important}
 aside{border-right:1px solid var(--evo-gold)!important}
 .side-foot{border-top:1px solid var(--evo-gold)!important}
