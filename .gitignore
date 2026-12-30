@@ -11,6 +11,7 @@ notes/*
 !notes/skills/coding.md
 !notes/skills/email.md
 !notes/skills/facebook.md
+!notes/skills/youtube.md
 MEMORY.md
 workspace/
 quarantine/
@@ -26,3 +27,4 @@ app/android/capacitor-cordova-android-plugins/build/
 website/evo.apk
 
 website/face-v2-backup.html
+videos/

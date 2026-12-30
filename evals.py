@@ -909,6 +909,21 @@ def gate_offline():
     except Exception as _e_em:
         checks.append((False, f'emails smoke: {_e_em}'))
     try:
+        import video as _vid, tools_registry as _tr
+        _lane = _tr._routed_tools([{'role': 'user', 'content':
+            'Watch this YouTube video https://www.youtube.com/watch?v=jNQXAC9IVRw and summarize it'}])
+        _names = {t['function']['name'] for t in _lane}
+        checks.append((
+            _vid.parse_youtube_id('https://youtu.be/jNQXAC9IVRw') == 'jNQXAC9IVRw'
+            and _vid._stamp(65) == '1:05'
+            and _vid._srt_time(65.5) == '00:01:05,500'
+            and 'video_watch' in _names and len(_lane) <= 6
+            and not any(n.startswith('browser_') for n in _names)
+            and _vid._slide('T', 'hello world', 0, 1).size == (1280, 720),
+            'video: id parse, timestamps, lean youtube lane, slide render'))
+    except Exception as _e_vid:
+        checks.append((False, f'video smoke: {_e_vid}'))
+    try:
         # 491520 bytes by a capped write and the CLI was
         # dead for a full round while services stayed up
         # on prior in-memory code. Every module must

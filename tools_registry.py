@@ -102,6 +102,8 @@ TOOLS = [
     tool('caretaker_status', 'Internal Agent Tasks + caretaker Now/Next status (queued/running/unfinished/failed, idle-ready next step). Read-only, no approval. Use this, never browser/http to own API, for own status.', {}, []),
     tool('agent_board', 'Agent coordination: action claim|post|read|release (read is action-safe; claim/post/release approval required). Agents talk, claim scope, no overlap unless force with reason.', {'action':'claim/post/read/release','agent':'Your agent name','scope':'Scope to claim','text':'Message','to':'Recipient or all','force':'true only if overlap needed'}, []),
     tool('sandbox_run', 'Run untrusted Python boxed: temp dir, no network/subprocess, secrets stripped, limits. Approval required.', {'code': 'Python code to run in sandbox'}, ['code']),
+    tool('video_watch', 'Watch a YouTube video fast: captions/transcript skim with timestamps, cached, notes saved workspace/videos. No browser popup, no login. Answer from transcript; browser visual only if asked to see/open.', {'url': 'YouTube URL or video id', 'question': 'Optional question to focus the skim'}, ['url']),
+    tool('video_produce', 'Produce a video locally: script -> voice -> Evo dark green/gold slides -> MP4 + SRT captions + thumbnail in workspace/videos. Approval required. Never uploads; name MP4 path in reply for preview card.', {'title': 'Video title', 'script': 'Spoken script, sentences; 90-150 words = 30-60s', 'voice': 'Optional voice name, default george (fast)'}, ['title', 'script']),
     tool('eval_gate', 'Evals gate: compile, tools, hard-stop, sandbox, semantic memory checks. PASS/FAIL. Read-only.', {}, []),
 ]
 
@@ -163,6 +165,7 @@ _TOOL_GROUPS = {
              'quarantine_save', 'credential_window'),
  'email': ('email_', 'credential_window'),
  'voice': ('voice_speak',),
+ 'video': ('video_watch', 'video_produce'),
  'image': ('image_generate', 'image_edit', 'vision_describe'),
  'network': ('wifi_status', 'bluetooth_status', 'vpn_'),
  'tasks': ('add_task', 'list_tasks', 'update_task', 'task_agent',
@@ -193,6 +196,7 @@ _TOOL_ROUTES = [
  (('email', 'inbox', 'mail', 'gmail'), _TOOL_GROUPS['email']),
  (('voice', 'speak', 'talk', 'face', 'mic', 'listen'),
   _TOOL_GROUPS['voice']),
+ (('youtube', 'video', 'transcript'), _TOOL_GROUPS['video']),
  (('image', 'photo', 'picture', 'draw', 'vision'),
   _TOOL_GROUPS['image']),
  (('wifi', 'bluetooth', 'network', 'vpn', 'tor', 'privacy',
@@ -224,7 +228,8 @@ TOOL_GROUP_INDEX = (
     'Resend inbox), voice, image (image_generate, image_edit, '
     'vision_describe), network (wifi_status/bluetooth_status/vpn), '
     'tasks, background (background_task, spawn_agent), '
-    'schedule/goals/skills, website, files (sign_pdf, '
+    'schedule/goals/skills, website, video (video_watch '
+    'transcript skim, video_produce MP4), files (sign_pdf, '
     'edit_document, archive_extract, audio_transcribe, '
     'sandbox_run, search_code), delete_file, connectors '
     '(connector_*), system (eval_gate, doctor). '
@@ -307,6 +312,31 @@ def _image_lane_ask(prompt):
         r'\b(image|photo|picture|draw|drawing|vision|'
         r'resize|crop|rotate)\b', text, re.I))
 
+def _video_lane_ask(prompt):
+    """YouTube/video ask: lean lane, not 39 browser schemas.
+
+    Measured 2026-12-30: watch-ask routed 39 tools/11k chars and
+    took 61s with an invented quote. Transcript skim needs
+    video_watch; produce needs video_produce. Explicit browser/
+    open/show asks keep the browser route."""
+    text = re.sub(r'^\[Web quiet mode:[^\]]*\]\s*', '',
+                  str(prompt or ''))
+    if len(text) > 900:
+        return False
+    low = text.lower()
+    produce = bool(re.search(
+        r'\b(produce|make|create|render)\b[^.]{0,40}\bvideo\b'
+        r'|\bvideo\b[^.]{0,40}\b(produce|make|create|render)\b', low))
+    if re.search(r'\b(browser|open|show|visit)\b', low) and not produce:
+        return False
+    if 'youtube.com/' in low or 'youtu.be/' in low:
+        return True
+    return bool(re.search(
+        r'\b(youtube|video|transcript)\b', low) and re.search(
+        r'\b(watch|summar|transcript|produce|make|create|render|'
+        r'captions?)\b', low))
+
+
 _GUEST_ALLOWED_TOOLS = {
     'web_search', 'read_webpage', 'read_memory', 'search_memory',
     'remember', 'list_files', 'read_file', 'write_file',
@@ -317,7 +347,7 @@ _GUEST_ALLOWED_TOOLS = {
     'image_generate', 'image_edit', 'edit_document',
     'archive_extract', 'audio_transcribe', 'sign_pdf', 'website',
     'connector_catalog', 'connector_api', 'doctor', 'system_info',
-    'quarantine_save'}
+    'quarantine_save', 'video_watch'}
 
 
 def _routed_tools(messages, guest=False):
@@ -358,6 +388,13 @@ def _routed_tools(messages, guest=False):
                 'Your last reply', 'Your last response')):
             _ask206 = _u206
             break
+    if _video_lane_ask(_ask206):
+        _keep_vid = ({'video_watch', 'video_produce', 'read_webpage',
+                      'write_file', 'read_file'} | used)
+        if guest:
+            _keep_vid &= _GUEST_ALLOWED_TOOLS
+        return [t for t in _wire_tools()
+                if t['function']['name'] in _keep_vid]
     if _image_lane_ask(_ask206):
         _keep_img = _IMAGE_TOOLS | used
         if guest:

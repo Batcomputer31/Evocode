@@ -25,7 +25,7 @@ READ_ONLY_TOOLS = {
     'background_list', 'background_status',
     'learn_lessons', 'eval_gate', 
     'bluetooth_status', 'wifi_status',
-    'caretaker_status',
+    'caretaker_status', 'video_watch',
 }
 
 # Action-safe: may run without an approval prompt, but NOT read-only.

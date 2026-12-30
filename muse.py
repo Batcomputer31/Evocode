@@ -16,6 +16,7 @@ TOPICS = {
     'tools': ('tool', 'tools', 'routing', 'registry', 'cleanup'),
     'apk': ('apk', 'android', 'download', 'versioncode', 'gradle'),
     'facebook': ('facebook', 'marketing', 'outreach', 'social media'),
+    'youtube': ('youtube', 'video', 'transcript', 'produce'),
 }
 
 def lessons_block(query='', root=None):
