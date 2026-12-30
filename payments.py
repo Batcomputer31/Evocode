@@ -187,6 +187,16 @@ def save_settings(processor=None, bank_name=None, bank_number=None,
             'status': status()}
 
 
+def clear_bank_settings():
+    """Owner-only: remove saved bank transfer details."""
+    from memory import delete_credential
+    for name in ('EVO_DONATION_BANK_NAME',
+                 'EVO_DONATION_BANK_NUMBER',
+                 'EVO_DONATION_BANK_REFERENCE'):
+        delete_credential(name)
+    return {'ok': True, 'status': status()}
+
+
 def save_keys(secret=None, webhook=None, publishable=None):
     """Owner-only processor keys (Stripe slot). Stored encrypted;
     never returned, echoed or logged."""

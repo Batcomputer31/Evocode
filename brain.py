@@ -26,7 +26,8 @@ from guards import (_acronym_expansion_retry, _invented_url127,
                     _plain_knowledge, _no_tool_retry, _norm_url127,
                     _stale_topic_retry, _unavailable_guidance,
                     _unverified_date_retry, _machinery_retry,
-                    _cant_retry)
+                    _cant_retry, _length_retry,
+                    _cap_plain_reply)
 from facts import (FACT_REGISTRY, _EXTRA_TASK_RE, _FACT_CACHE,
                    _FACT_TTL, _INSTRUCTION_RE, _purge_fact_cache,
                    _opened_line_score, apk_version,
@@ -60,7 +61,9 @@ _CHAT_SYSTEM = (
     'conversation: use the recent turns for '
     'context, answer follow-ups and corrections '
     'directly, keep it short unless asked for '
-    'more. Work quietly and report outcome with '
+    'more: maximum 10 lines in plain chat, no '
+    'file names or line numbers unless technical '
+    'detail was asked. Work quietly and report outcome with '
     'proof at the end; never flood chat with '
     'tool or shell narration. Never invent a '
     'fact, file, edit or connection. If the '
@@ -2490,6 +2493,20 @@ Output: outcome first, short sharp chill, tidy writing. Proof/source detail only
                         self.messages.append({'role': 'user',
                                               'content': _retry})
                         continue
+                    _retry = _length_retry(prompt, _text)
+                    if _retry and _missing_retries < 3 and not _past_deadline120():
+                        _missing_retries += 1
+                        if self.messages and self.messages[-1] is message:
+                            self.messages.pop()
+                        self.messages.append({'role': 'user',
+                                              'content': _retry})
+                        continue
+                    if _retry:
+                        final = _cap_plain_reply(prompt, _text)
+                        self.messages[-1] = {'role': 'assistant',
+                                             'content': final}
+                        self.emit('final', final)
+                        return
                     if re.search(r'ERROR: HTTPError|'
                                  r'I could not load https?://'
                                  r'[^ ]+.*ERROR', _text) \

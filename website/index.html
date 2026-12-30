@@ -96,6 +96,23 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .donate-note{color:#9db8a6;font-size:12.5px;line-height:1.35;min-height:1em}
 .donate-back{align-self:flex-start;background:none;border:0;color:#b08d2e;
   font-weight:700;font-size:13px;padding:2px}
+
+/* donations setup inline in chat: name, number, Save */
+.donate-setup{width:min(88%,420px);padding:14px;border-radius:14px;
+  background:#062213;border:1px solid #b08d2e;color:#cfd8d2}
+.donate-setup h3{margin:0 0 4px;color:#b08d2e;font-size:16px}
+.donate-setup p{margin:0 0 10px;font-size:13.5px;line-height:1.45}
+.donate-setup label{display:block;font-size:12.5px;font-weight:700;margin:8px 0 4px}
+.donate-setup input{width:100%;box-sizing:border-box;padding:11px 12px;
+  border-radius:9px;border:1px solid #b08d2e;background:#03140a;
+  color:#cfd8d2;font-size:16px}
+.donate-setup button{width:100%;margin-top:12px;padding:12px;border-radius:10px;
+  border:1px solid #b08d2e;background:#062213;color:#cfd8d2;
+  font-size:15px;font-weight:800;cursor:pointer}
+.donate-setup button:disabled{opacity:.55;cursor:wait}
+.donate-setup-status{margin-top:10px;font-size:13.5px;line-height:1.45}
+.donate-setup-status a{color:#b08d2e;font-weight:800}
+
 .signin-bottom .primary{background:linear-gradient(180deg,#072716,#072716);border:1px solid var(--gold);
   color:#9a7a24;box-shadow:0 12px 30px rgba(0,0,0,.55),inset 0 1px 0 rgba(157,184,166,.18)}
 .signin-bottom .primary:hover{filter:brightness(1.12)}
@@ -2175,7 +2192,59 @@ async function addEvoCards(bubble,text){
   }
 }
 
+function donationsSetupEl(msg) {
+  const row = document.createElement('div');
+  row.className = 'msg-row evo';
+  const card = document.createElement('div');
+  card.className = 'donate-setup';
+  const live = '<b>Donations live.</b><br>' +
+    '<a href="https://evonation.net/" target="_blank" rel="noopener">' +
+    'evonation.net</a> — tap Donate bottom-right.';
+  card.innerHTML = '<h3>Set up donations</h3>' +
+    '<p>Bank transfer, straight to you. Saved encrypted in ' +
+    'Evo\'s vault, shown on the donate page for donors.</p>' +
+    '<label>Bank account name</label>' +
+    '<input class="ds-name" autocomplete="off" placeholder="Account name">' +
+    '<label>Bank account number</label>' +
+    '<input class="ds-number" autocomplete="off" inputmode="numeric" ' +
+    'placeholder="00-0000-0000000-000">' +
+    '<button type="button">Save</button>' +
+    '<div class="donate-setup-status" role="status">' +
+    (msg.done ? live : '') + '</div>';
+  const nameEl = card.querySelector('.ds-name');
+  const numEl = card.querySelector('.ds-number');
+  const btn = card.querySelector('button');
+  const status = card.querySelector('.donate-setup-status');
+  if (msg.done) { nameEl.disabled = numEl.disabled = btn.disabled = true; }
+  btn.onclick = async () => {
+    const bank_name = nameEl.value.trim();
+    const bank_number = numEl.value.trim();
+    if (!bank_name || !bank_number) {
+      status.textContent = 'Put the account name and number in first.';
+      return;
+    }
+    btn.disabled = true; status.textContent = 'Saving…';
+    try {
+      const out = await api('/payments', {method:'POST',
+        body: JSON.stringify({action:'save_settings',
+          bank_name, bank_number})});
+      if (!out.status || !out.status.bank_configured)
+        throw new Error('Save did not switch donations on.');
+      msg.done = true; saveChats();
+      nameEl.disabled = numEl.disabled = true;
+      status.innerHTML = live;
+      addMessage('evo', 'Donations live. https://evonation.net/ ' +
+        '— tap Donate bottom-right.');
+    } catch (e) {
+      btn.disabled = false;
+      status.textContent = e.message;
+    }
+  };
+  row.appendChild(card);
+  return row;
+}
 function messageEl(msg) {
+  if (msg.role === 'donations-setup') return donationsSetupEl(msg);
   if (msg.role === 'status') {
     const el = document.createElement('div');
     el.className = 'agent-status-msg';
@@ -2420,6 +2489,16 @@ async function ask(text, opts={}) {
     addMessage('evo', colourAsk[1].toLowerCase() + ' it is. Theme generated.');
     return;
   }
+  if (/\b(set ?up|live|turn on|enable|make)\b[^.]*\bdonat/i.test(prompt)
+      || /\bdonat\w*\b[^.]*\b(set ?up|live|turn on|enable)\b/i.test(prompt)) {
+    $('prompt').value = ''; showView('chat');
+    addMessage('me', prompt);
+    if (userRole !== 'owner')
+      addMessage('evo', 'Donations setup is owner only.');
+    else
+      addMessage('donations-setup', 'Set up donations');
+    return;
+  }
   const pending = (text === undefined || text === null) ? pendingAttachments.slice() : [];
   if ((!prompt && !pending.length) || busy) return;
   showView('chat');
@@ -2456,7 +2535,7 @@ async function ask(text, opts={}) {
     renderChats(); renderAgents(); renderThread();
   }
   const prior = (activeChat() ? activeChat().messages : [])
-    .filter(m => !/^(Could not reach EVO:|Error:|About agent \[|Task agent .*completed)/.test(m.text))
+    .filter(m => m.role !== 'donations-setup' && !/^(Could not reach EVO:|Error:|About agent \[|Task agent .*completed)/.test(m.text))
     .slice(-12)
     .map(m => ({role:m.role === 'me' ? 'user' : 'assistant',
                 text:String(m.text || '').slice(0, 2000)}));

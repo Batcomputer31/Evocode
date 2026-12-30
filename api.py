@@ -2219,6 +2219,8 @@ def serve(agent_factory, port=8765, workspace=None):
                             data.get('bank_name'),
                             data.get('bank_number'),
                             data.get('bank_reference'))
+                    elif action == 'clear_bank':
+                        out = _pay.clear_bank_settings()
                     elif action == 'record_bank':
                         out = _pay.record_bank_donation(
                             data.get('amount'), data.get('email'),

@@ -963,6 +963,22 @@ def gate_offline():
             == '123456',
             'cant guard: bare cant retries, blocker+step and '
             'hard stop pass, fb code parse'))
+        _wall = '\n'.join(
+            f'Point {i} (emails.py line {i}-{i + 2}).'
+            for i in range(1, 16))
+        checks.append((
+            _g._length_retry('how is email going', _wall)
+            and not _g._length_retry(
+                'technical detail with line numbers', _wall)
+            and not _g._length_retry('how is email going',
+                                     'All good.\nInbox works.')
+            and len([ln for ln in _g._cap_plain_reply(
+                'how is email going', _wall).splitlines()
+                if ln.strip()]) == 10
+            and 'emails.py' not in _g._cap_plain_reply(
+                'how is email going', _wall),
+            'length guard: plain wall retries/caps at 10, '
+            'technical ask and short reply pass'))
     except Exception as _e_fb:
         checks.append((False, f'facebook browser smoke: {_e_fb}'))
     try:

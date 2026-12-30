@@ -336,6 +336,55 @@ def _machinery_retry(prompt, text):
             'exactly as it was; change only the presentation. '
             'Latest request: ' + p[:500])
 
+def _technical_ask(prompt):
+    return bool(re.search(
+        r'\b(technical|line numbers?|file:line|show (?:me )?(?:the )?code|'
+        r'full detail|detailed|in detail|audit|report|write|build|fix|'
+        r'edit|debug|script|function|\.py\b|codebase)\b',
+        str(prompt or ''), re.I))
+
+
+def _length_retry(prompt, text):
+    """Ra rule: plain chat max ~10 lines, no file/line-number
+    walls unless technical detail was asked. Prompt alone failed
+    (2026-12-30 email wall with emails.py line refs), so code
+    retries a wall and caps it if the model relapses."""
+    if _technical_ask(prompt):
+        return None
+    t = str(text or '')
+    body = re.sub(r'```.*?```', '', t, flags=re.S)
+    lines = [ln for ln in body.splitlines() if ln.strip()]
+    refs = re.findall(
+        r'\b[\w.-]+\.(?:py|js|html|md)\b[^\n]{0,40}\blines?\b|'
+        r'\blines?\s+\d+\s*[-–]\s*\d+', body, re.I)
+    if len(lines) <= 10 and len(refs) < 2:
+        return None
+    return ('That reply was a wall (' + str(len(lines)) + ' lines'
+            + (', file/line references' if refs else '')
+            + '). Rewrite it plain and short: maximum 10 lines, '
+            'short sentences or tidy bullets, no file names, no '
+            'line numbers, no machinery. Keep the answer and any '
+            'exact step Ra must do. Latest request: '
+            + str(prompt or '')[:500])
+
+
+def _cap_plain_reply(prompt, text):
+    """Last-resort cap after length retries: first 10 non-empty
+    lines, file/line parentheticals stripped."""
+    if _technical_ask(prompt):
+        return text
+    t = re.sub(r'\s*\([\w./-]+\.(?:py|js|html|md)[^()]*\)', '',
+               str(text or ''))
+    kept, count = [], 0
+    for ln in t.splitlines():
+        if ln.strip():
+            count += 1
+            if count > 10:
+                break
+        kept.append(ln)
+    return '\n'.join(kept).strip()
+
+
 def _cant_retry(prompt, text, tools_used=None):
     """Ra rule: never say no/can't as the first answer. A bare
     can't/cannot/unable/no-access reply to an action ask retries:
