@@ -1164,12 +1164,12 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
         <p id="email-key-note"></p></div>
       <div class="card owner-only" id="donations-settings-card" style="margin-bottom:14px"><h3>Evo Donations</h3>
         <p id="donations-status">Checking…</p>
-        <p><strong>Bank transfer</strong> — enter your account details here. They are stored encrypted and shown on the donate panel so people can pay you direct. Never put them in chat.</p>
+        <p>Bank transfer donations, direct to you.</p>
         <div class="row"><input class="field" id="donations-bank-name" placeholder="Bank account name" autocomplete="off">
         <input class="field" id="donations-bank-number" placeholder="Bank account number" autocomplete="off">
-        <input class="field" id="donations-bank-reference" placeholder="Reference (EVO-DONATE)" autocomplete="off">
-        <button class="btn green" id="donations-bank-save" type="button">Save bank details</button></div>
-        <p><strong>Card donations</strong> — Evo cannot process Visa/Mastercard itself, that needs a payment processor underneath. Evo Donations is the front and the records; pick the processor:</p>
+        <input id="donations-bank-reference" type="hidden" value="EVO-DONATE">
+        <button class="btn green" id="donations-bank-save" type="button">Save</button></div>
+        <details><summary>Advanced — card donations and records</summary><p><strong>Card donations</strong> — Evo cannot process Visa/Mastercard itself, that needs a payment processor underneath. Evo Donations is the front and the records; pick the processor:</p>
         <div class="row"><select class="field" id="donations-processor" style="max-width:220px">
           <option value="stripe">Stripe</option>
           <option value="windcave">Windcave (not wired yet)</option>
@@ -1185,7 +1185,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
         <div class="row"><input class="field" id="donations-record-amount" type="number" min="1" step="0.50" placeholder="Amount NZ$">
         <input class="field" id="donations-record-email" type="email" placeholder="Donor email for thank-you (optional)">
         <button class="btn" id="donations-record-bank" type="button">Record + thank</button></div>
-        <p id="donations-note"></p>
+        </details><p id="donations-note"></p>
         <p id="donations-total"></p></div>
       <div class="card owner-only" id="owner-connect-card" style="margin-bottom:14px"><h3>Facebook / Messenger</h3>
       
