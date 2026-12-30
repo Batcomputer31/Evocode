@@ -1837,6 +1837,9 @@ def serve(agent_factory, port=8765, workspace=None):
                 return self._send(404, {'error': 'download missing'})
             if path == '/health':
                 return self._send(200, {'ok': True, 'name': 'EVO'})
+            if path == '/donate/status':
+                import payments as _pay
+                return self._send(200, _pay.public_status())
             if path == '/me':
                 role, invite = self._role()
                 out = {'logged_in': bool(role), 'role': role}
@@ -1882,6 +1885,11 @@ def serve(agent_factory, port=8765, workspace=None):
                 return self._send(200, _em.list_messages(
                     query.get('limit') or 100,
                     folder=query.get('folder')))
+            if path == '/payments':
+                if role != 'owner':
+                    return self._send(403, {'error': 'owner only'})
+                import payments as _pay
+                return self._send(200, _pay.list_donations())
             if role == 'guest' and path in ('/agents',):
                 return self._send(403, {'error': 'guest sandbox: owner only'})
             try:
@@ -2058,6 +2066,24 @@ def serve(agent_factory, port=8765, workspace=None):
             return self._send(404, {'error': 'not found'})
 
         def do_POST(self):
+            if self.path == '/payments/webhook':
+                # Stripe signed webhook: raw body, signature is
+                # the auth. Never JSON-parsed before verifying.
+                try:
+                    length = int(self.headers.get('Content-Length') or 0)
+                except ValueError:
+                    length = -1
+                if length < 0 or length > 262144:
+                    return self._send(413, {'error': 'too large'})
+                payload = self.rfile.read(length) if length else b''
+                import payments as _pay
+                try:
+                    out = _pay.handle_webhook(
+                        payload,
+                        self.headers.get('Stripe-Signature', ''))
+                except ValueError as e:
+                    return self._send(400, {'error': str(e)[:200]})
+                return self._send(200, out)
             if self.path == '/csp-report':
                 # Browser CSP reports: no auth (report-uri sends no
                 # usable credentials), size + rate capped, directive
@@ -2156,9 +2182,53 @@ def serve(agent_factory, port=8765, workspace=None):
                 _drop_session(self._session())
                 return self._send(200, {'ok': True},
                     cookie='evo_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0')
+            if self.path == '/donate':
+                # Public: anyone can start a donation. Card
+                # details go to Stripe hosted Checkout only.
+                ip, fails, now = self._login_bucket('donate')
+                if len(fails) >= 20:
+                    return self._send(429, {
+                        'error': 'too many tries — wait 5 minutes'})
+                fails.append(now)
+                import payments as _pay
+                try:
+                    out = _pay.create_checkout(
+                        data.get('amount'), data.get('email'))
+                except ValueError as e:
+                    return self._send(400, {'error': str(e)[:400]})
+                return self._send(200, out)
             if not self._authed():
                 return self._send(401, {'error': 'unauthorized — log in first'})
             role, invite = self._role()
+            if self.path == '/payments':
+                if role != 'owner':
+                    return self._send(403, {'error': 'owner only'})
+                import payments as _pay
+                action = str(data.get('action') or 'status')
+                try:
+                    if action == 'save_keys':
+                        out = _pay.save_keys(
+                            data.get('secret_key'),
+                            data.get('webhook_secret'),
+                            data.get('publishable_key'))
+                    elif action == 'test_key':
+                        out = _pay.test_key()
+                    elif action == 'save_settings':
+                        out = _pay.save_settings(
+                            data.get('processor'),
+                            data.get('bank_name'),
+                            data.get('bank_number'),
+                            data.get('bank_reference'))
+                    elif action == 'record_bank':
+                        out = _pay.record_bank_donation(
+                            data.get('amount'), data.get('email'),
+                            data.get('name'))
+                    else:
+                        out = {'ok': True, 'status': _pay.status()}
+                except ValueError as e:
+                    return self._send(400, {'error': str(e)[:300]})
+                out['donations'] = _pay.list_donations()['donations']
+                return self._send(200, out)
             if self.path == '/guest-invites':
                 if role != 'owner':
                     return self._send(403, {'error': 'owner only'})

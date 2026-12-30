@@ -609,6 +609,29 @@ def keeper(write=True, restart=True, services=SERVICES,
         except Exception as e:
             failures.append(f'email status check error: {e}')
 
+    try:
+        import payments
+        pst = payments.status()
+        checks['payments_configured'] = bool(pst.get('configured'))
+        checks['payments_card'] = bool(pst.get('card_configured'))
+        checks['payments_bank'] = bool(pst.get('bank_configured'))
+        checks['payments_processor'] = pst.get('processor')
+        if not pst.get('configured'):
+            notices['payments'] = (
+                'Evo Donations not configured: no bank details '
+                'and no card processor key (Connectors -> Evo '
+                'Donations) - Ra step, keeper never creates '
+                'accounts or charges')
+        elif pst.get('card_configured') and not (
+                pst.get('processor_status') or {}).get(
+                'webhook_configured', True):
+            notices['payments'] = (
+                'Evo Donations card on but webhook secret '
+                'missing: card donations will not be '
+                'recorded/thanked')
+    except Exception as e:
+        failures.append(f'payments status check error: {e}')
+
     for mount in ('/', '/mnt/big'):
         try:
             if Path(mount).exists():

@@ -966,6 +966,128 @@ def gate_offline():
     except Exception as _e_fb:
         checks.append((False, f'facebook browser smoke: {_e_fb}'))
     try:
+        # Evo Donations: amounts, processor plug-in checkout shape
+        # at a mocked HTTP boundary (code test only, no live
+        # charge), webhook signature, record+thank idempotent,
+        # bank record, stub processor honest, not-configured honest.
+        import hashlib as _hl_pay, hmac as _hm_pay
+        import io as _io_pay, json as _js_pay
+        import tempfile as _tf_pay, time as _tm_pay
+        import urllib.parse as _up_pay
+        import payments as _pay
+        _old_store_pay, _old_vault_pay = _pay.STORE, _pay._vault
+        _pay.STORE = Path(_tf_pay.mkdtemp()) / 'donations.json'
+        _keys_pay = {'STRIPE_SECRET_KEY': 'sk_test_' + 'a' * 24,
+                     'STRIPE_WEBHOOK_SECRET': 'whsec_' + 'b' * 24,
+                     'EVO_DONATION_PROCESSOR': 'stripe'}
+        _pay._vault = lambda n: _keys_pay.get(n)
+        try:
+            _amt_ok = (_pay.amount_cents('10') == 1000
+                       and _pay.amount_cents(25.50) == 2550)
+            for _bad_amt in ('0', '0.50', '10001', 'abc', '1.005'):
+                try:
+                    _pay.amount_cents(_bad_amt)
+                    _amt_ok = False
+                except ValueError:
+                    pass
+            _seen_pay = {}
+            def _fake_open_pay(req, timeout=0):
+                _seen_pay['url'] = req.full_url
+                _seen_pay['form'] = dict(_up_pay.parse_qsl(
+                    req.data.decode()))
+                _seen_pay['auth'] = req.headers.get('Authorization')
+                return _io_pay.BytesIO(_js_pay.dumps({
+                    'id': 'cs_test_1',
+                    'url': 'https://checkout.stripe.com/c/pay/x'}
+                ).encode())
+            _co = _pay.create_checkout(
+                10, 'donor@example.com', opener=_fake_open_pay)
+            _form = _seen_pay.get('form') or {}
+            _co_ok = (_co['url'].startswith(
+                          'https://checkout.stripe.com/')
+                      and _co.get('processor') == 'stripe'
+                      and _form.get('mode') == 'payment'
+                      and _form.get(
+                          'line_items[0][price_data][currency]')
+                          == 'nzd'
+                      and _form.get(
+                          'line_items[0][price_data][unit_amount]')
+                          == '1000'
+                      and _form.get('customer_email')
+                          == 'donor@example.com')
+            _payload_pay = _js_pay.dumps({
+                'type': 'checkout.session.completed',
+                'data': {'object': {
+                    'id': 'cs_test_1', 'payment_status': 'paid',
+                    'amount_total': 1000, 'currency': 'nzd',
+                    'created': int(_tm_pay.time()),
+                    'customer_details': {
+                        'email': 'donor@example.com',
+                        'name': 'Donor'}}}}).encode()
+            _stamp_pay = int(_tm_pay.time())
+            _sig_pay = _hm_pay.new(
+                _keys_pay['STRIPE_WEBHOOK_SECRET'].encode(),
+                str(_stamp_pay).encode() + b'.' + _payload_pay,
+                _hl_pay.sha256).hexdigest()
+            _hdr_pay = f't={_stamp_pay},v1={_sig_pay}'
+            _sig_ok = (_pay.verify_webhook(_payload_pay, _hdr_pay)
+                       and not _pay.verify_webhook(
+                           _payload_pay, f't={_stamp_pay},v1=deadbeef')
+                       and not _pay.verify_webhook(
+                           _payload_pay,
+                           f't={_stamp_pay - 9999},v1={_sig_pay}'))
+            import emails as _em_pay
+            _old_send_pay = _em_pay.send
+            _sent_pay = []
+            _em_pay.send = lambda to, subject, body, kind='mail': (
+                _sent_pay.append((to, subject, kind))
+                or {'state': 'sent'})
+            try:
+                _wh1 = _pay.handle_webhook(_payload_pay, _hdr_pay)
+                _wh2 = _pay.handle_webhook(_payload_pay, _hdr_pay)
+                _bk = _pay.record_bank_donation(
+                    20, 'bank@example.com', 'Bank Donor')
+            finally:
+                _em_pay.send = _old_send_pay
+            _rows_pay = _pay.list_donations()['donations']
+            _wh_ok = (_wh1.get('recorded') and _wh2.get('duplicate')
+                      and _bk.get('recorded')
+                      and len(_rows_pay) == 2
+                      and {r['method'] for r in _rows_pay}
+                          == {'card', 'bank'}
+                      and all(r['thanked'] for r in _rows_pay)
+                      and len(_sent_pay) == 2
+                      and all(k == 'agent'
+                              for _, _, k in _sent_pay)
+                      and oct(_pay.STORE.stat().st_mode)[-3:]
+                          == '600')
+            _keys_pay['EVO_DONATION_PROCESSOR'] = 'windcave'
+            try:
+                _pay.create_checkout(10)
+                _stub_ok = False
+            except ValueError as _e_stub:
+                _stub_ok = 'not wired' in str(_e_stub)
+            _pay._vault = lambda n: None
+            _st_pay = _pay.status()
+            _pub_pay = _pay.public_status()
+            try:
+                _pay.create_checkout(10)
+                _nc_ok = False
+            except ValueError as _e_nc:
+                _nc_ok = 'not set up' in str(_e_nc)
+            checks.append((
+                _amt_ok and _co_ok and _sig_ok and _wh_ok
+                and _stub_ok and not _st_pay['configured']
+                and not _st_pay['bank_configured']
+                and 'bank' not in _pub_pay and _nc_ok,
+                'evo donations: amounts, plug-in checkout shape, '
+                'webhook signature, card+bank record/thank, '
+                'stub + not-configured honest'))
+        finally:
+            _pay.STORE, _pay._vault = _old_store_pay, _old_vault_pay
+    except Exception as _e_pay:
+        checks.append((False, f'evo donations smoke: {_e_pay}'))
+    try:
         # 491520 bytes by a capped write and the CLI was
         # dead for a full round while services stayed up
         # on prior in-memory code. Every module must

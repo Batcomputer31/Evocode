@@ -1763,6 +1763,20 @@ Output: outcome first, short sharp chill, tidy writing. Proof/source detail only
                         + _ref.read_text(encoding='utf-8')[:4000])
             except Exception:
                 pass
+        if re.search(r'\b(donate|donation|donations|stripe|'
+                     r'windcave|paypal|payment|payments|'
+                     r'credit card|checkout|bank transfer)\b',
+                     _p204):
+            try:
+                _ref = (self.memory_path.parent / 'notes' /
+                        'skills' / 'payments.md')
+                if _ref.is_file():
+                    parts.append(
+                        'Evo Donations reference (read before '
+                        'donation/payment work):\n'
+                        + _ref.read_text(encoding='utf-8')[:4000])
+            except Exception:
+                pass
         if re.search(r'\b(facebook|marketing|social media|'
                      r'outreach|ai page|facebook page)\b',
                      _p204):

@@ -78,6 +78,19 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .signin-divider{display:flex;align-items:center;gap:12px;color:var(--faint);font-size:11px;letter-spacing:.18em;margin:8px 0 0}
 .signin-divider:before,.signin-divider:after{content:"";height:1px;flex:1;background:rgba(18,92,52,.55)}
 .signin-download{position:absolute;left:50%;transform:translateX(-50%);bottom:max(24px,env(safe-area-inset-bottom));z-index:2;color:#9a7a24;font-weight:700;text-decoration:none;font-size:14px}
+
+/* donate: Evo dark green, 1px darker gold, gate unchanged otherwise */
+.donate-toggle{background:none;border:0;color:#b08d2e;font-weight:700;
+  font-size:14px;padding:4px;letter-spacing:.04em}
+.donate-panel{background:#062213;border:1px solid #b08d2e;border-radius:10px;
+  padding:14px;display:flex;flex-direction:column;gap:10px;text-align:center}
+.donate-panel p{margin:0;color:#cfd8d2;font-size:14px;line-height:1.45}
+.donate-amounts{display:flex;gap:8px;justify-content:center}
+.donate-amounts button,.donate-go{background:#062213;color:#cfd8d2;
+  border:1px solid #b08d2e;border-radius:8px;padding:10px 0;flex:1;font-weight:800}
+.donate-amounts button.on{background:#0a3d24;color:#fff}
+.donate-panel .field{padding:11px 14px;border-radius:8px}
+.donate-note{color:#9db8a6;font-size:12.5px;min-height:1em}
 .signin-bottom .primary{background:linear-gradient(180deg,#072716,#072716);border:1px solid var(--gold);
   color:#9a7a24;box-shadow:0 12px 30px rgba(0,0,0,.55),inset 0 1px 0 rgba(157,184,166,.18)}
 .signin-bottom .primary:hover{filter:brightness(1.12)}
@@ -980,6 +993,20 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
     <input class="field guest-field" type="password" id="guest-code" placeholder="Guest code"
            aria-label="Guest code" autocomplete="off" autocapitalize="characters" spellcheck="false">
     <div id="gueststate" role="status"></div>
+    <button class="donate-toggle" id="donate-toggle" type="button">Donate to Evo Nation</button>
+    <div class="donate-panel" id="donate-panel" hidden>
+      <p>Evo is free and runs local for the community. If it helps you, chip in what you can.</p>
+      <div class="donate-amounts">
+        <button type="button" data-donate-amount="5">$5</button>
+        <button type="button" data-donate-amount="10" class="on">$10</button>
+        <button type="button" data-donate-amount="20">$20</button>
+      </div>
+      <input class="field" id="donate-custom" type="number" min="1" max="10000" step="0.50" placeholder="Custom amount NZ$" aria-label="Custom donation amount in NZD">
+      <input class="field" id="donate-email" type="email" placeholder="Email for thank-you (optional)" aria-label="Email for thank-you, optional" autocomplete="email">
+      <button class="donate-go" id="donate-go" type="button">Donate by card</button>
+      <div class="donate-note" id="donate-bank" hidden></div>
+      <div class="donate-note" id="donate-note" role="status">Secure card checkout. Evo never sees your card.</div>
+    </div>
     <input type="hidden" id="base" value="">
     <input type="hidden" id="token" value="">
     <button id="save-connection" type="button" hidden></button>
@@ -1132,6 +1159,31 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
         <button class="btn" id="email-key-test" type="button">Test</button></div>
         <p>Easy way: put <code>RESEND_API_KEY=re_...</code> in <code>~/.config/evocode/env</code> — Evo reads that file fresh, no restart. Or paste above; saved encrypted in Evo vault. Never shown again.</p>
         <p id="email-key-note"></p></div>
+      <div class="card owner-only" style="margin-bottom:14px"><h3>Evo Donations</h3>
+        <p id="donations-status">Checking…</p>
+        <p><strong>Bank transfer</strong> — enter your account details here. They are stored encrypted and shown on the donate panel so people can pay you direct. Never put them in chat.</p>
+        <div class="row"><input class="field" id="donations-bank-name" placeholder="Bank account name" autocomplete="off">
+        <input class="field" id="donations-bank-number" placeholder="Bank account number" autocomplete="off">
+        <input class="field" id="donations-bank-reference" placeholder="Reference (EVO-DONATE)" autocomplete="off">
+        <button class="btn green" id="donations-bank-save" type="button">Save bank details</button></div>
+        <p><strong>Card donations</strong> — Evo cannot process Visa/Mastercard itself, that needs a payment processor underneath. Evo Donations is the front and the records; pick the processor:</p>
+        <div class="row"><select class="field" id="donations-processor" style="max-width:220px">
+          <option value="stripe">Stripe</option>
+          <option value="windcave">Windcave (not wired yet)</option>
+          <option value="paypal">PayPal (not wired yet)</option>
+        </select>
+        <button class="btn" id="donations-processor-save" type="button">Save processor</button></div>
+        <div class="row"><input class="field" id="donations-secret-key" type="password" placeholder="Paste processor secret/restricted key" autocomplete="off"></div>
+        <div class="row"><input class="field" id="donations-webhook-secret" type="password" placeholder="Paste webhook signing secret" autocomplete="off">
+        <button class="btn green" id="donations-key-save" type="button">Save keys</button>
+        <button class="btn" id="donations-key-test" type="button">Test</button></div>
+        <p>Easy way: keys in <code>~/.config/evocode/env</code> with the other API keys. Webhook URL: <code>https://evonation.net/payments/webhook</code></p>
+        <p><strong>Record a bank donation</strong> that landed:</p>
+        <div class="row"><input class="field" id="donations-record-amount" type="number" min="1" step="0.50" placeholder="Amount NZ$">
+        <input class="field" id="donations-record-email" type="email" placeholder="Donor email for thank-you (optional)">
+        <button class="btn" id="donations-record-bank" type="button">Record + thank</button></div>
+        <p id="donations-note"></p>
+        <p id="donations-total"></p></div>
       <div class="card owner-only" id="owner-connect-card" style="margin-bottom:14px"><h3>Facebook / Messenger</h3>
       
       <div class="row" style="align-items:center">
@@ -1780,7 +1832,7 @@ function showView(name) {
   if (document.body.classList.contains('guest') &&
       (name === 'settings' || name === 'tasks' || name === 'emails')) name = 'chat';
   if (name === 'emails') loadEmails();
-  if (name === 'connectors' && userRole === 'owner') loadEmailKeyStatus();
+  if (name === 'connectors' && userRole === 'owner') { loadEmailKeyStatus(); loadDonationsStatus(); }
   currentView = name;
   document.querySelectorAll('.view').forEach(v =>
     v.classList.toggle('active', v.id === 'view-' + name));
@@ -3177,14 +3229,98 @@ $('email-key-save').onclick = () => {
 };
 $('email-key-test').onclick = () => emailKeyAction({action:'test_key'});
 $('email-key-goto').onclick = () => showView('connectors');
-async function loadEmailKeyStatus() {
+
+/* ---------- donations (Evo payments, Stripe hosted) ---------- */
+let donateAmount = 10;
+$('donate-toggle').onclick = () => {
+  const panel = $('donate-panel');
+  panel.hidden = !panel.hidden;
+  if (!panel.hidden) loadDonatePanel();
+};
+for (const b of document.querySelectorAll('[data-donate-amount]')) {
+  b.onclick = () => {
+    donateAmount = Number(b.dataset.donateAmount);
+    $('donate-custom').value = '';
+    for (const x of document.querySelectorAll('[data-donate-amount]'))
+      x.classList.toggle('on', x === b);
+  };
+}
+$('donate-go').onclick = async () => {
+  const custom = $('donate-custom').value.trim();
+  const amount = custom ? Number(custom) : donateAmount;
+  $('donate-note').textContent = 'Opening secure card checkout…';
   try {
-    const d = await api('/emails');
+    const d = await api('/donate', {method:'POST',
+      body:JSON.stringify({amount:amount,
+        email:$('donate-email').value.trim()})});
+    location.href = d.url;
+  } catch (e) { $('donate-note').textContent = e.message; }
+};
+if (new URLSearchParams(location.search).get('donation') === 'thanks') {
+  $('donate-panel').hidden = false;
+  $('donate-note').textContent = 'Thank you. Your donation helps keep Evo free and local.';
+}
+async function donationsAction(payload) {
+  $('donations-note').textContent = 'Working…';
+  try {
+    const d = await api('/payments', {method:'POST',
+      body:JSON.stringify(payload)});
+    $('donations-note').textContent = d.note || 'Done';
+    loadDonationsStatus();
+  } catch (e) { $('donations-note').textContent = 'Error: ' + e.message; }
+}
+$('donations-bank-save').onclick = () => {
+  const payload = {action:'save_settings',
+    bank_name:$('donations-bank-name').value.trim(),
+    bank_number:$('donations-bank-number').value.trim(),
+    bank_reference:$('donations-bank-reference').value.trim()};
+  $('donations-bank-number').value = '';
+  donationsAction(payload);
+};
+$('donations-processor-save').onclick = () =>
+  donationsAction({action:'save_settings',
+    processor:$('donations-processor').value});
+$('donations-key-save').onclick = () => {
+  const secret = $('donations-secret-key').value;
+  const webhook = $('donations-webhook-secret').value;
+  $('donations-secret-key').value = '';
+  $('donations-webhook-secret').value = '';
+  donationsAction({action:'save_keys', secret_key:secret,
+    webhook_secret:webhook});
+};
+$('donations-key-test').onclick = () =>
+  donationsAction({action:'test_key'});
+$('donations-record-bank').onclick = () =>
+  donationsAction({action:'record_bank',
+    amount:$('donations-record-amount').value,
+    email:$('donations-record-email').value.trim()});
+async function loadDonationsStatus() {
+  try {
+    const d = await api('/payments');
     const st = (d && d.status) || {};
-    $('email-key-status').textContent = st.resend_key_configured
-      ? 'Key configured — saved encrypted in the vault. Paste a new one to replace it.'
-      : 'No key saved yet — paste your Resend API key to turn sending on.';
-  } catch (e) { $('email-key-status').textContent = 'Error: ' + e.message; }
+    $('donations-status').textContent = st.note || '';
+    if (st.processor) $('donations-processor').value = st.processor;
+    $('donations-total').textContent = st.donations_count
+      ? st.donations_count + ' donation(s), NZ$'
+        + Number(st.donations_total_nzd).toFixed(2) + ' total.'
+      : 'No donations recorded yet.';
+  } catch (e) { $('donations-status').textContent = 'Error: ' + e.message; }
+}
+async function loadDonatePanel() {
+  try {
+    const d = await api('/donate/status');
+    const bank = $('donate-bank');
+    if (d.bank_configured && d.bank) {
+      bank.hidden = false;
+      bank.textContent = 'Or bank transfer: ' + d.bank.name
+        + ' · ' + d.bank.number
+        + ' · reference ' + d.bank.reference;
+    } else { bank.hidden = true; }
+    if (!d.card_configured)
+      $('donate-note').textContent = d.bank_configured
+        ? 'Card donations are not set up yet — bank transfer above works now.'
+        : 'Donations are not set up yet. Check back soon.';
+  } catch (e) {}
 }
 
 function renderConnectors() {
