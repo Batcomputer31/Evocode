@@ -20,7 +20,8 @@ encrypted vault via Connectors; never echoed/logged):
   STRIPE_SECRET_KEY        sk_/rk_   (processor: stripe)
   STRIPE_WEBHOOK_SECRET    whsec_    (processor: stripe)
   STRIPE_PUBLISHABLE_KEY   pk_       (optional)
-  EVO_DONATION_BANK_NAME / _BANK_NUMBER / _BANK_REFERENCE
+  DONATION_BANK_NAME= / DONATION_BANK_ACCOUNT=  (env file, wins)
+  EVO_DONATION_BANK_NAME / _BANK_NUMBER / _BANK_REFERENCE (vault)
 No processor key and no bank details = honest 'not configured'
 status with the exact Ra step, never pretend payments work.
 
@@ -82,9 +83,14 @@ def processor_name():
 
 
 def _bank():
+    # Env file first (DONATION_BANK_* read fresh, like Resend key),
+    # then vault EVO_DONATION_BANK_* from Connectors/card.
+    import emails
     return {
-        'name': _vault('EVO_DONATION_BANK_NAME') or '',
-        'number': _vault('EVO_DONATION_BANK_NUMBER') or '',
+        'name': emails._env_file('DONATION_BANK_NAME')
+                or _vault('EVO_DONATION_BANK_NAME') or '',
+        'number': emails._env_file('DONATION_BANK_ACCOUNT')
+                  or _vault('EVO_DONATION_BANK_NUMBER') or '',
         'reference': _vault('EVO_DONATION_BANK_REFERENCE')
                      or 'EVO-DONATE',
     }
