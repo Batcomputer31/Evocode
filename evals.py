@@ -926,6 +926,31 @@ def gate_offline():
     except Exception as _e_vid:
         checks.append((False, f'video smoke: {_e_vid}'))
     try:
+        import browser as _fb, tools_registry as _tr2
+        from security import needs_approval as _na
+        _lane_fb = _tr2._routed_tools([{'role': 'user', 'content':
+            'create a Facebook page for Evo Nation using your browser'}])
+        _names_fb = {t['function']['name'] for t in _lane_fb}
+        checks.append((
+            _fb._fb_classify('https://www.facebook.com/login',
+                             (), (), 'Log in to Facebook',
+                             [{'type': 'password', 'label': ''}]) == 'login'
+            and _fb._fb_classify('https://www.facebook.com/pages/create',
+                                 ('c_user',), (), 'Create a Page',
+                                 [{'type': 'text',
+                                   'label': 'Page name'}]) == 'page_create'
+            and _fb._fb_classify('https://www.facebook.com/checkpoint/',
+                                 (), (), '', []) == 'checkpoint'
+            and _fb._fb_classify('https://www.facebook.com/reg/',
+                                 (), (), '', []) == 'signup'
+            and 'facebook_page' in _names_fb and len(_lane_fb) <= 9
+            and not any(n.startswith('vpn_') for n in _names_fb)
+            and _na('facebook_page', {'action': 'create'})
+            and not _na('facebook_page', {'action': 'status'}),
+            'facebook: browser-route classify, lean lane, create gated'))
+    except Exception as _e_fb:
+        checks.append((False, f'facebook browser smoke: {_e_fb}'))
+    try:
         # 491520 bytes by a capped write and the CLI was
         # dead for a full round while services stayed up
         # on prior in-memory code. Every module must

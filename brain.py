@@ -3193,6 +3193,22 @@ def shed_run(agent, name, args):
                                   steps=args.get('steps') or 4,
                                   size=args.get('size') or 512,
                                   seed=args.get('seed'), out_dir=_out)
+    if name == 'facebook_page':
+        if getattr(agent, 'guest', False):
+            return 'Facebook browser work is owner-only.'
+        _fb_action = str(args.get('action') or 'status').strip().lower()
+        if _fb_action == 'create' and not agent.approve(
+                name, {'action': 'create',
+                       'name': args.get('name') or 'Evo Nation AI',
+                       'bio': args.get('bio') or '(default Evo bio)'}):
+            return ACTION_DENIED
+        agent.check()
+        import browser as _browser
+        _fb_kw = {'name': args.get('name') or 'Evo Nation AI'}
+        if args.get('bio'):
+            _fb_kw['bio'] = args['bio']
+        return _browser.facebook_page(
+            _fb_action, agent.workspace, **_fb_kw)
     if name == 'credential_window':
         agent.check()
         if getattr(agent, 'guest', False):

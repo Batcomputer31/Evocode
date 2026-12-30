@@ -104,6 +104,7 @@ TOOLS = [
     tool('sandbox_run', 'Run untrusted Python boxed: temp dir, no network/subprocess, secrets stripped, limits. Approval required.', {'code': 'Python code to run in sandbox'}, ['code']),
     tool('video_watch', 'Watch a YouTube video fast: captions/transcript skim with timestamps, cached, notes saved workspace/videos. No browser popup, no login. Answer from transcript; browser visual only if asked to see/open.', {'url': 'YouTube URL or video id', 'question': 'Optional question to focus the skim'}, ['url']),
     tool('video_produce', 'Produce a video locally: script -> voice -> Evo dark green/gold slides -> MP4 + SRT captions + thumbnail in workspace/videos. Approval required. Never uploads; name MP4 path in reply for preview card.', {'title': 'Video title', 'script': 'Spoken script, sentences; 90-150 words = 30-60s', 'voice': 'Optional voice name, default george (fast)'}, ['title', 'script']),
+    tool('facebook_page', 'Facebook through Evo own browser, no API/OAuth needed. action=status|open|signup opens facebook.com/pages/create (or /reg) with long patience, detects logged_in/login/signup/checkpoint/page_create, screenshot proof in workspace/facebook, exact next step. action=create (approval required): only in a logged-in session, fills Page name/bio and clicks Create, verified by URL. Never decline a Facebook page ask as no API access; use this tool. Login/password/verification are Ra step in the browser panel, never typed/stored. Owner only.', {'action':'status, open, create or signup','name':'Optional Page name, default Evo Nation AI','bio':'Optional Page bio'}, ['action']),
     tool('eval_gate', 'Evals gate: compile, tools, hard-stop, sandbox, semantic memory checks. PASS/FAIL. Read-only.', {}, []),
 ]
 
@@ -166,6 +167,9 @@ _TOOL_GROUPS = {
  'email': ('email_', 'credential_window'),
  'voice': ('voice_speak',),
  'video': ('video_watch', 'video_produce'),
+ 'facebook': ('facebook_page', 'browser_open', 'browser_text',
+              'browser_click', 'browser_type',
+              'browser_screenshot', 'credential_window'),
  'image': ('image_generate', 'image_edit', 'vision_describe'),
  'network': ('wifi_status', 'bluetooth_status', 'vpn_'),
  'tasks': ('add_task', 'list_tasks', 'update_task', 'task_agent',
@@ -228,7 +232,8 @@ TOOL_GROUP_INDEX = (
     'Resend inbox), voice, image (image_generate, image_edit, '
     'vision_describe), network (wifi_status/bluetooth_status/vpn), '
     'tasks, background (background_task, spawn_agent), '
-    'schedule/goals/skills, website, video (video_watch '
+    'schedule/goals/skills, website, facebook '
+    '(facebook_page browser route, no API needed), video (video_watch '
     'transcript skim, video_produce MP4), files (sign_pdf, '
     'edit_document, archive_extract, audio_transcribe, '
     'sandbox_run, search_code), delete_file, connectors '
@@ -350,6 +355,20 @@ _GUEST_ALLOWED_TOOLS = {
     'quarantine_save', 'video_watch'}
 
 
+def _facebook_lane_ask(prompt):
+    """Facebook ask: lean lane, not 40 browser schemas.
+
+    Measured 2026-12-30: 'create a Facebook page' routed 40
+    tools/11,467 chars and Evo declined claiming no API access,
+    though its own browser is the route. facebook_page plus the
+    few browser actions a form needs is the whole job."""
+    text = re.sub(r'^\[Web quiet mode:[^\]]*\]\s*', '',
+                  str(prompt or ''))
+    if len(text) > 900:
+        return False
+    return bool(re.search(r'\bfacebook\b', text, re.I))
+
+
 def _routed_tools(messages, guest=False):
     """Send only core + task-relevant tool schemas. Every registered
     schema each round would cost several times the routed core set;
@@ -388,6 +407,13 @@ def _routed_tools(messages, guest=False):
                 'Your last reply', 'Your last response')):
             _ask206 = _u206
             break
+    if _facebook_lane_ask(_ask206) and not guest:
+        _keep_fb = ({'facebook_page', 'browser_open', 'browser_text',
+                     'browser_click', 'browser_type',
+                     'browser_screenshot', 'credential_window',
+                     'read_file', 'write_file'} | used)
+        return [t for t in _wire_tools()
+                if t['function']['name'] in _keep_fb]
     if _video_lane_ask(_ask206):
         _keep_vid = ({'video_watch', 'video_produce', 'read_webpage',
                       'write_file', 'read_file'} | used)

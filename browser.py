@@ -599,6 +599,228 @@ def _b_loc(p, target):
     return p.locator('[data-evo-ref="%s"]' % t).first if re.fullmatch(r'\d+', t) else p.locator(t).first
 
 
+def _fb_classify(url, cookie_names=(), signals=(), text='',
+                 inputs=()):
+    """Pure Facebook state detection. A browser route exists, so
+    'no API access' is never the answer: the state is logged_in,
+    login, signup, checkpoint, page_create or still_loading."""
+    u = urllib.parse.urlparse(url or '')
+    path = (u.path or '/').lower()
+    low = (text or '').lower()
+    kinds = {str(i.get('type') or '').lower() for i in inputs
+             if isinstance(i, dict)}
+    labels = ' '.join(str(i.get('label') or '').lower()
+                      for i in inputs if isinstance(i, dict))
+    if any(x in path for x in ('/checkpoint', '/two_step',
+                               '/two-factor', '/authentication')) \
+            or 'security check' in low or 'confirm your identity' in low \
+            or 'enter the code' in low and 'facebook' in low:
+        return 'checkpoint'
+    logged = _facebook_logged_in(url, cookie_names, signals)
+    if '/reg' in path or 'create new account' in low and 'date of birth' in low:
+        return 'signup'
+    if logged and ('/pages/create' in path or '/pages/creation' in path
+                   or 'create a page' in low or 'page name' in labels):
+        return 'page_create'
+    if logged:
+        return 'logged_in'
+    if '/login' in path or 'password' in kinds \
+            or 'log in to facebook' in low or 'logged in on your phone' in low:
+        return 'login'
+    return 'still_loading'
+
+
+def _fb_probe(p):
+    try:
+        names = [c.get('name', '') for c in p.context.cookies(
+            _service_cookie_urls('facebook', p.url))]
+    except Exception:
+        names = []
+    try:
+        signals = p.evaluate(_CONNECT_SIGNALS_JS)
+    except Exception:
+        signals = []
+    try:
+        info = p.evaluate("""() => ({
+          ready: document.readyState,
+          text: document.body ? document.body.innerText.slice(0, 4000) : '',
+          inputs: [...document.querySelectorAll('input,textarea')].slice(0, 20).map(e => ({
+            type: e.type || e.tagName.toLowerCase(),
+            label: e.getAttribute('aria-label') || e.placeholder || e.name || ''})),
+          buttons: [...document.querySelectorAll('button,[role=button]')]
+            .map(e => (e.innerText || e.getAttribute('aria-label') || '').trim())
+            .filter(Boolean).slice(0, 20)})""")
+    except Exception:
+        info = {'ready': '', 'text': '', 'inputs': [], 'buttons': []}
+    state = _fb_classify(p.url, names, signals, info.get('text', ''),
+                         info.get('inputs', []))
+    return {'state': state, 'url': p.url, 'title': p.title(),
+            'ready': info.get('ready', ''),
+            'body_chars': len(info.get('text', '')),
+            'inputs': info.get('inputs', []),
+            'buttons': info.get('buttons', []),
+            'cookie_names': sorted(set(names)), 'signals': signals}
+
+
+def facebook_page(action='status', ws=None, name='Evo Nation AI',
+                  bio='Evo is a local AI agent at evonation.net, '
+                      'built from scratch and running on its '
+                      'owner\'s own machine. Local, free, and '
+                      'here to help the community.'):
+    """Facebook through Evo's own browser — no API/OAuth needed.
+
+    status/open: open the Page creation flow and report the real
+    state (logged_in/login/signup/checkpoint/still_loading) with a
+    screenshot proof. Facebook streams its login HTML for ~30s on
+    this connection (measured 2026-12-30: 373KB in 29s, IPv6 dead),
+    so this waits up to 75s instead of the normal ~13s settle that
+    saw a blank page and made Evo decline. create: only when a
+    logged-in session exists; fills name/bio and clicks Create,
+    then verifies by URL. Login/signup/password/verification are
+    Ra's step in the browser panel — never typed or stored here.
+    A login screenshot can show a QR login code: private proof,
+    never share it."""
+    action = str(action or 'status').strip().lower()
+    if action not in ('status', 'open', 'create', 'signup'):
+        raise ValueError('facebook_page action: status|open|create|signup')
+    if takeover_status()['active']:
+        return ('Browser paused: Ra is logging in from his phone. '
+                'Wait for the login to finish, then retry.')
+    url = ('https://www.facebook.com/reg/' if action == 'signup'
+           else 'https://www.facebook.com/pages/create')
+    _b_check_url(url)
+    ws = Path(ws or Path.cwd())
+    shot_dir = ws / 'facebook'
+    shot_dir.mkdir(parents=True, exist_ok=True)
+    _live_activity('facebook_page', True)
+    def f(page):
+        p = page(); t0 = time.time()
+        resp, _settled = _b_goto(p, url, timeout_ms=30000,
+                                 settle_ms=2500)
+        probe = _fb_probe(p)
+        # No c_user cookie = not logged in, proved at commit.
+        # Facebook then drips the login form for ~75s; waiting
+        # for inputs to confirm what the cookie already proved
+        # is the slowness Ra hates. Logged-in sessions get the
+        # full wait for the creation form to render.
+        deadline = t0 + (75 if 'c_user' in probe['cookie_names']
+                         else 20)
+        while probe['state'] == 'still_loading' and time.time() < deadline:
+            p.wait_for_timeout(2500)
+            probe = _fb_probe(p)
+        if probe['state'] == 'still_loading' \
+                and 'c_user' not in probe['cookie_names']:
+            probe['state'] = 'login'
+        created = ''
+        if action == 'create' and probe['state'] in ('logged_in',
+                                                     'page_create'):
+            if probe['state'] == 'logged_in':
+                _b_goto(p, 'https://www.facebook.com/pages/create',
+                        timeout_ms=30000, settle_ms=2500)
+                d2 = time.time() + 60
+                probe = _fb_probe(p)
+                while probe['state'] == 'still_loading' \
+                        and time.time() < d2:
+                    p.wait_for_timeout(2500)
+                    probe = _fb_probe(p)
+            filled = []
+            for label_hint, value in (('page name', name),
+                                      ('name', name),
+                                      ('bio', bio),
+                                      ('description', bio)):
+                try:
+                    loc = p.locator(
+                        'input[aria-label*="%s" i], '
+                        'textarea[aria-label*="%s" i], '
+                        'input[placeholder*="%s" i], '
+                        'textarea[placeholder*="%s" i]'
+                        % (label_hint, label_hint,
+                           label_hint, label_hint)).first
+                    if loc.count() and loc.is_visible() \
+                            and not loc.input_value():
+                        loc.fill(value)
+                        filled.append(label_hint)
+                except Exception:
+                    pass
+            clicked = False
+            for btn in ('Create Page', 'Create page', 'Create'):
+                try:
+                    loc = p.get_by_role('button', name=btn).first
+                    if loc.count() and loc.is_visible():
+                        loc.click(timeout=5000)
+                        clicked = True
+                        break
+                except Exception:
+                    pass
+            if clicked:
+                p.wait_for_timeout(6000)
+                probe = _fb_probe(p)
+                created = (' Create clicked (filled: %s); now at %s.'
+                           % (', '.join(filled) or 'nothing',
+                              probe['url']))
+            else:
+                created = (' Logged in but no Create button found '
+                           '(filled: %s; buttons seen: %s). Exact '
+                           'blocker, not done.'
+                           % (', '.join(filled) or 'nothing',
+                              ', '.join(probe['buttons'][:8]) or 'none'))
+        if probe['state'] in ('logged_in', 'page_create'):
+            _mark_browser_session('facebook')
+        shot = shot_dir / ('facebook-%s.png' % probe['state'])
+        shot_note = ''
+        try:
+            _b_shot(p, path=shot, timeout_ms=6000)
+            shot_note = ' Screenshot proof: %s (%d bytes).' % (
+                shot, shot.stat().st_size)
+            if probe['state'] in ('login', 'signup', 'checkpoint'):
+                shot_note += (' Private: may show a QR login code, '
+                              'do not share.')
+        except Exception as e:
+            shot_note = ' Screenshot failed: %s.' % type(e).__name__
+        nxt = {
+            'login': ('Next step is Ra\'s: open Connectors in Evo, '
+                      'tap Facebook connect, and log in himself in '
+                      'the Evo browser panel (phone takeover). '
+                      'Password/2FA stay his, never typed or stored '
+                      'by Evo. Or sign up with evo@evonation.net — '
+                      'Ra enters name/date of birth/password and '
+                      'any verification code; Evo reads no code '
+                      'from chat. Once logged in, ask again and Evo '
+                      'creates the page in this same browser.'),
+            'signup': ('Signup form open. Ra enters his own details, '
+                       'password and any phone/email verification '
+                       'himself; Evo never invents identity or date '
+                       'of birth. Use evo@evonation.net if this is '
+                       'Evo\'s account.'),
+            'checkpoint': ('Facebook checkpoint/verification. Stop '
+                           'here: Ra completes it himself in the Evo '
+                           'browser panel. Never push through it.'),
+            'still_loading': ('Facebook still streaming after 75s on '
+                              'this connection (login HTML measured '
+                              '~29s, IPv6 dead). Retry; do not claim '
+                              'no access.'),
+            'logged_in': ('Logged in. Ask Evo to create the page and '
+                          'it fills name/bio and clicks Create here.'),
+            'page_create': ('Page creation form reachable. Create '
+                            'fills name/bio and clicks Create; first '
+                            'post still held for Ra approval.'),
+        }[probe['state']]
+        return ('Facebook browser state: %s | %s | %s | HTTP %s | '
+                '%.1fs | inputs=%s buttons=%s.%s%s %s'
+                % (probe['state'], probe['url'], probe['title'],
+                   resp.status if resp else 'no response',
+                   time.time() - t0,
+                   [i.get('label') or i.get('type')
+                    for i in probe['inputs'][:8]],
+                   probe['buttons'][:8], shot_note, created, nxt))
+    _b_skip_restore[0] = True
+    try:
+        return _b_call(f, timeout=240)
+    finally:
+        _b_skip_restore[0] = False
+        _live_activity('facebook_page', False)
+
+
 def browser_signup_gmail(first='EVO', last='Agent', username=''):
     """Guided Gmail signup in EVO own headed browser. Fills name/username,
     then PAUSES: Bat enters password/phone/captcha himself in the browser.

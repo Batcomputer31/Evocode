@@ -54,16 +54,43 @@ posting, and liking/following is not done until verified.
   automation bursts. Stop on any login challenge, checkpoint,
   or rate limit and tell Ra; never push through it.
 
+## Browser route (the way in — no API needed)
+- Evo does Facebook through its own web browser, like a person.
+  Never decline a Facebook ask claiming no API/OAuth access:
+  the browser is the route. Use the facebook_page tool first:
+  action=status/open opens facebook.com/pages/create, waits out
+  Facebook's slow streaming (login HTML measured ~29s on this
+  connection; a blank page at 13s is still loading, not no
+  access), detects logged_in/login/signup/checkpoint/page_create,
+  and saves a screenshot proof in workspace/facebook. A login
+  screenshot can show a QR login code: private, never share it.
+- action=create only works in a logged-in session: it fills the
+  Page name/bio and clicks Create, verified by the resulting
+  URL. Ra asking Evo to create the Evo Nation page is approval
+  for that page creation; the first post is still drafted and
+  held for Ra's exact-text approval.
+- Not logged in is a step, not a refusal. Say the exact state
+  and next step: Ra logs in himself via Connectors -> Facebook
+  connect (phone takeover in the Evo browser panel), or signs
+  up with evo@evonation.net entering his own name/date of
+  birth/password/verification. Evo never types, asks for, or
+  stores Ra's password, never invents identity or date of
+  birth, and stops at any checkpoint/2FA/phone verification
+  for Ra to complete himself. Email verification for evo@
+  lands in the Evo Email inbox; codes are never repeated in
+  chat. Session then persists in the Evo browser profile.
+- Browser actions are real work: open, read, click, type,
+  navigate, screenshot, verify after each step. Report proved
+  actions only, with URL/screenshot proof.
+
 ## Approval gate (hard rule)
-- Never post, comment, like, follow, message, or create a page
-  live without Ra approving that exact action first: which
-  page/group, and the exact text. A question about posting is
-  not a go. Draft first, show Ra, wait for the yes.
+- Never post, comment, like, follow, or message live without
+  Ra approving that exact action first: which page/group, and
+  the exact text. A question about posting is not a go. Draft
+  first, show Ra, wait for the yes. Page creation Ra explicitly
+  asked for is approved as above.
 - If asked to blast one identical post to many pages, push
   back: offer tailored drafts per page and Ra approval instead.
-- Never use Ra's password or credentials, never ask for them
-  in chat. Login is Ra's step; Evo works only in a session Ra
-  has opened and approved.
 - Report honestly what was drafted, approved, posted, or
   blocked. Never claim a page exists or a post landed without
   proof.
