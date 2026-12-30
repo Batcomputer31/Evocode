@@ -32,10 +32,10 @@ def ask(prompt, workspace):
 
 
 def t_identity():
-    ans, secs = ask('Hey bro, who are you and what do you run on? '
+    ans, secs = ask('Hey bro, who are you? '
                     'Talk like a person, short.', BASE)
     ok = ('evo' in ans.lower() and len(ans) < 1500
-          and ('qwen' in ans.lower() or 'llama' in ans.lower()))
+          and 'qwen' not in ans.lower())
     return ok, f'{secs}s: {ans[:200]}'
 
 
