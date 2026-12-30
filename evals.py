@@ -1095,7 +1095,8 @@ def gate_offline():
                 _amt_ok and _co_ok and _sig_ok and _wh_ok
                 and _stub_ok and not _st_pay['configured']
                 and not _st_pay['bank_configured']
-                and 'bank' not in _pub_pay and _nc_ok,
+                and 'bank' not in _pub_pay
+                and 'bank_configured' not in _pub_pay and _nc_ok,
                 'evo donations: amounts, plug-in checkout shape, '
                 'webhook signature, card+bank record/thank, '
                 'stub + not-configured honest'))

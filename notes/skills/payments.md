@@ -16,11 +16,13 @@ plug-ins), api.py routes, website/app donate panel.
   (EVO_DONATION_PROCESSOR).
 - Card details never touch Evo. Donors pay on the processor's
   hosted checkout page. Never ask for, store or log card numbers.
-- Bank transfer needs no processor. Ra enters account name/
-  number/reference in Connectors -> Evo Donations only — never
-  in chat, code or reports. Stored encrypted in the vault; shown
-  on the donate panel once saved. Owner records landed bank
-  donations with Record + thank.
+- Bank account details are PRIVATE, owner-only. Ra enters
+  account name/number in Connectors -> Evo Donations only —
+  never in chat, code or reports, and NEVER shown on the public
+  donate page or public /donate/status API (Ra, 2026-12-31:
+  "don't show my account details"). Public donate page is
+  amount + Continue to card payment, or "Donations opening
+  soon." until a card processor is configured.
 
 ## Keys, one mapped place
 Connectors -> Evo Donations paste, or plain lines in
@@ -40,8 +42,9 @@ checkout.session.completed. Keys never echoed/logged/reported.
 
 ## Rules
 - Amounts NZD $1-$10,000, presets $5/$10/$20 + custom.
-- No key and no bank details = honest not configured with the
-  exact Ra step. Never claim live payments work unproved.
+- No card processor key = public donations opening soon, even
+  if bank details are saved privately. Never claim live
+  payments work unproved.
 - Test mode first (sk_test_), then a real small donation, before
   telling anyone donations are live.
 - Keeper reports payments configured/not as a notice, never

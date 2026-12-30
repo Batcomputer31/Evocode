@@ -8,11 +8,12 @@ legally or practically process Visa/Mastercard itself — that
 needs an acquiring bank / payment processor. Card details never
 touch Evo; donors pay on the processor's hosted checkout page.
 
-Bank transfer needs no processor: Ra enters account details in
+Bank account details are private, owner-only: Ra enters them in
 Connectors -> Evo Donations (stored encrypted in the vault,
-never in chat/code/reports). Once saved they show on the donate
-panel so donors can pay direct. Currently not configured until
-Ra enters them.
+never in chat/code/reports) and they are NEVER shown on the
+public donate page or public status API. Public donations are
+card payment only; until a card processor is configured the
+donate page honestly says donations are opening soon.
 
 Keys/settings (env file ~/.config/evocode/env read fresh, or
 encrypted vault via Connectors; never echoed/logged):
@@ -113,15 +114,13 @@ def status():
                 if str(r.get('currency') or 'nzd').lower() == 'nzd')
     card = bool(pstat['configured'])
     bank = bank_configured()
-    if card and bank:
+    if card:
         note = ('Evo Donations on: card via ' + proc.label
-                + ' hosted checkout, plus direct bank transfer.')
-    elif card:
-        note = ('Evo Donations on: card via ' + proc.label
-                + ' hosted checkout. Bank transfer not set up yet.')
+                + ' hosted checkout.')
     elif bank:
-        note = ('Evo Donations on: direct bank transfer. Card '
-                'processor not set up yet.')
+        note = ('Bank details saved privately (owner only, never '
+                'shown publicly). Card processor not set up yet, '
+                'so public donations are opening soon.')
     else:
         note = ('not configured — Ra step: in Connectors -> Evo '
                 'Donations either enter bank account details for '
@@ -129,7 +128,7 @@ def status():
                 'Evo cannot process Visa/Mastercard itself; card '
                 'payments need a processor underneath.')
     return {
-        'configured': card or bank,
+        'configured': card,
         'card_configured': card,
         'bank_configured': bank,
         'processor': processor_name(),
@@ -144,16 +143,13 @@ def status():
 
 
 def public_status():
-    """What the donate panel may show. Bank details appear here
-    only because Ra saved them for donors to pay into."""
+    """What the public donate panel may show: card payment only.
+    Bank name/number/reference are private, owner settings only,
+    and never appear here."""
     st = status()
-    out = {'configured': st['configured'],
-           'card_configured': st['card_configured'],
-           'bank_configured': st['bank_configured'],
-           'presets_nzd': st['presets_nzd']}
-    if st['bank_configured']:
-        out['bank'] = _bank()
-    return out
+    return {'configured': st['card_configured'],
+            'card_configured': st['card_configured'],
+            'presets_nzd': st['presets_nzd']}
 
 
 def save_settings(processor=None, bank_name=None, bank_number=None,
@@ -184,8 +180,7 @@ def save_settings(processor=None, bank_name=None, bank_number=None,
         store_credential('EVO_DONATION_BANK_NUMBER', bank_number)
         store_credential('EVO_DONATION_BANK_REFERENCE',
                          bank_reference or 'EVO-DONATE')
-        saved.append('bank transfer details (shown on the donate '
-                     'panel for donors)')
+        saved.append('bank details (private, owner only)')
     if not saved:
         raise ValueError('nothing to save')
     return {'ok': True, 'note': 'Evo Donations ' + ', '.join(saved)

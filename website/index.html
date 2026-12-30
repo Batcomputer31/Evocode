@@ -105,14 +105,6 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   border:1px solid #d9a92c;border-radius:8px;padding:11px 0;font-weight:800}
 .donate-panel .field{padding:11px 14px;border-radius:8px}
 .donate-note{color:#9db8a6;font-size:12.5px;line-height:1.35;min-height:1em}
-.donate-bankbox{background:#000;border:1px solid #d9a92c;border-radius:10px;padding:12px 14px;text-align:left;display:flex;flex-direction:column;gap:7px}
-.donate-bankbox .row{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
-.donate-bankbox .lbl{font-size:10.5px;letter-spacing:.12em;color:#d9a92c;font-weight:800;flex:0 0 auto}
-.donate-bankbox .val{color:#ffffff;font-size:15px;font-weight:700;text-align:right;white-space:nowrap}
-.donate-bankbox .val.num{font-size:13.5px;letter-spacing:.01em}
-.donate-bankbox .actions{display:flex;gap:8px;margin-top:4px}
-.donate-bankbox .actions button{flex:1;background:#063d22;border:1px solid #d9a92c;border-radius:8px;color:#ffffff;font-size:13px;font-weight:800;padding:9px 6px}
-.donate-bankbox .actions button.small{flex:0 0 auto;color:#d9a92c;font-size:12px;padding:9px 12px}
 .donate-back{align-self:flex-start;background:none;border:0;color:#d9a92c;
   font-weight:700;font-size:13px;padding:2px}
 
@@ -1045,9 +1037,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
       <h2>Donate to Evo</h2>
       <p>Chip in to keep Evo free and local.</p>
       <input class="field" id="donate-custom" type="number" inputmode="decimal" min="1" max="10000" step="0.50" placeholder="Your amount NZ$" aria-label="Donation amount in NZD">
-      <button class="donate-go" id="donate-go" type="button">Continue</button>
-      <div class="donate-bankbox" id="donate-bank" hidden></div>
-      <button class="donate-go" id="donate-card" type="button" hidden>Pay by card</button>
+      <button class="donate-go" id="donate-go" type="button">Continue to card payment</button>
       <div class="donate-note" id="donate-note" role="status"></div>
      </div>
     </div>
@@ -2254,8 +2244,8 @@ function donationsSetupEl(msg) {
     '<a href="https://evonation.net/" target="_blank" rel="noopener">' +
     'evonation.net</a> — tap Donate bottom-right.';
   card.innerHTML = '<h3>Set up donations</h3>' +
-    '<p>Bank transfer, straight to you. Saved encrypted in ' +
-    'Evo\'s vault, shown on the donate page for donors.</p>' +
+    '<p>Private, owner only. Saved encrypted in Evo\'s vault, ' +
+    'never shown on the public donate page.</p>' +
     '<label>Bank account name</label>' +
     '<input class="ds-name" autocomplete="off" placeholder="Account name">' +
     '<label>Bank account number</label>' +
@@ -3395,50 +3385,6 @@ $('donate-toggle').onclick = () => {
 };
 $('donate-back').onclick = () => { $('donate-panel').hidden = true; };
 let donateStatus = null;
-function copyDonate(text, btn) {
-  const label = btn.textContent;
-  const done = () => { btn.textContent = 'Copied';
-    setTimeout(() => btn.textContent = label, 1600); };
-  if (navigator.clipboard)
-    navigator.clipboard.writeText(text).then(done).catch(done);
-  else done();
-}
-function showBankDetails(amount) {
-  const bank = donateStatus.bank, box = $('donate-bank');
-  box.replaceChildren();
-  const rows = [['AMOUNT', 'NZ$' + amount.toFixed(2), ''],
-    ['ACCOUNT NAME', bank.name, ''],
-    ['ACCOUNT NO.', bank.number, 'num'],
-    ['REFERENCE', bank.reference, '']];
-  for (const [lbl, val, cls] of rows) {
-    const r = document.createElement('div'); r.className = 'row';
-    const l = document.createElement('span');
-    l.className = 'lbl'; l.textContent = lbl;
-    const v = document.createElement('span');
-    v.className = 'val' + (cls ? ' ' + cls : '');
-    v.textContent = val;
-    r.append(l, v); box.append(r);
-  }
-  const actions = document.createElement('div');
-  actions.className = 'actions';
-  const all = document.createElement('button');
-  all.type = 'button'; all.textContent = 'Copy all';
-  all.onclick = () => copyDonate(
-    'Amount: NZ$' + amount.toFixed(2) +
-    '\nAccount name: ' + bank.name +
-    '\nAccount number: ' + bank.number +
-    '\nReference: ' + bank.reference, all);
-  const num = document.createElement('button');
-  num.type = 'button'; num.className = 'small';
-  num.textContent = 'Copy number';
-  num.onclick = () => copyDonate(bank.number, num);
-  actions.append(all, num); box.append(actions);
-  box.hidden = false;
-  $('donate-note').textContent =
-    'Pay from your banking app. Thank you.';
-  $('donate-card').hidden = !donateStatus.card_configured;
-}
-$('donate-card').onclick = () => cardCheckout();
 async function cardCheckout() {
   const amount = Number($('donate-custom').value.trim());
   $('donate-note').textContent = 'Opening secure card checkout…';
@@ -3459,10 +3405,7 @@ $('donate-go').onclick = async () => {
     return;
   }
   if (!donateStatus) await loadDonatePanel();
-  if (donateStatus && donateStatus.bank_configured
-      && donateStatus.bank)
-    showBankDetails(amount);
-  else if (donateStatus && donateStatus.card_configured)
+  if (donateStatus && donateStatus.card_configured)
     cardCheckout();
   else $('donate-note').textContent = 'Donations opening soon.';
 };
@@ -3519,12 +3462,8 @@ async function loadDonationsStatus() {
 async function loadDonatePanel() {
   try {
     donateStatus = await api('/donate/status');
-    $('donate-bank').hidden = true;
-    $('donate-card').hidden = true;
-    $('donate-go').textContent = (donateStatus.card_configured
-      && !donateStatus.bank_configured)
-      ? 'Continue to card payment' : 'Continue';
-    $('donate-note').textContent = donateStatus.configured
+    $('donate-go').textContent = 'Continue to card payment';
+    $('donate-note').textContent = donateStatus.card_configured
       ? '' : 'Donations opening soon.';
   } catch (e) {
     $('donate-note').textContent = 'Donations opening soon.';
@@ -4560,7 +4499,7 @@ if ('serviceWorker' in navigator &&
     location.reload();
   });
   if (window.caches) caches.keys().then(keys => Promise.all(
-    keys.filter(k => k !== 'evo-shell-v12')
+    keys.filter(k => k !== 'evo-shell-v13')
       .map(k => caches.delete(k)))).catch(() => {});
   navigator.serviceWorker.register('/sw.js?v=11',
       {updateViaCache: 'none'})
