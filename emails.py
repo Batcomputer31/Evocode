@@ -740,15 +740,31 @@ def _auto_reply_quiet(mid):
 # Cloudflare Email Worker source (deployed as evo-email-inbound).
 # Binding EVO_INBOUND_SECRET must match vault EVO_EMAIL_INBOUND_SECRET.
 EMAIL_WORKER_JS = r"""
-function decodeBytes(bytes){return new TextDecoder('utf-8',{fatal:false}).decode(bytes)}
-function decodeB64(t){const bin=atob(t.replace(/\s/g,''));const b=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)b[i]=bin.charCodeAt(i);return decodeBytes(b)}
-function decodeQP(t){const bytes=[];const s=t.replace(/=\r?\n/g,'');for(let i=0;i<s.length;i++){if(s[i]==='='&&/^[0-9A-Fa-f]{2}$/.test(s.slice(i+1,i+3))){bytes.push(parseInt(s.slice(i+1,i+3),16));i+=2}else{for(const b of new TextEncoder().encode(s[i]))bytes.push(b)}}return decodeBytes(new Uint8Array(bytes))}
+function decodeBytes(bytes,charset){
+  try{return new TextDecoder(charset||'utf-8',{fatal:false}).decode(bytes)}
+  catch(e){return new TextDecoder('utf-8',{fatal:false}).decode(bytes)}
+}
+function charsetOf(head){
+  const m=/charset\s*=\s*"?([\w.-]+)"?/i.exec(head||'');
+  return m?m[1].toLowerCase():'utf-8';
+}
+function decodeB64(t,charset){const bin=atob(t.replace(/\s/g,''));const b=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)b[i]=bin.charCodeAt(i);return decodeBytes(b,charset)}
+function decodeQP(t,charset){const bytes=[];const s=t.replace(/=\r?\n/g,'');for(let i=0;i<s.length;i++){if(s[i]==='='&&/^[0-9A-Fa-f]{2}$/.test(s.slice(i+1,i+3))){bytes.push(parseInt(s.slice(i+1,i+3),16));i+=2}else bytes.push(s.charCodeAt(i)&0xff)}return decodeBytes(new Uint8Array(bytes),charset)}
 function partText(chunk){
   const pp=chunk.split(/\r?\n\r?\n/);const head=pp.shift()||'';let body=pp.join('\n\n');
   if(/content-disposition:\s*attachment/i.test(head))return '';
-  if(!/text\/(plain|html)/i.test(head))return '';
-  if(/base64/i.test(head)){try{body=decodeB64(body)}catch(e){return ''}}
-  else if(/quoted-printable/i.test(head)){body=decodeQP(body)}
+  // No Content-Type header = text/plain by RFC default; keep the body.
+  const hasType=/content-type:/i.test(head);
+  if(hasType&&!/text\/(plain|html)/i.test(head))return '';
+  const charset=charsetOf(head);
+  if(/content-transfer-encoding:\s*base64/i.test(head)){try{body=decodeB64(body,charset)}catch(e){return ''}}
+  else if(/content-transfer-encoding:\s*quoted-printable/i.test(head)){body=decodeQP(body,charset)}
+  else{
+    // Raw 7/8bit body: bytes ride in as latin1 chars, decode by charset.
+    const b=new Uint8Array(body.length);
+    for(let i=0;i<body.length;i++)b[i]=body.charCodeAt(i)&0xff;
+    body=decodeBytes(b,charset);
+  }
   if(/text\/html/i.test(head)){body=body.replace(/<style[\s\S]*?<\/style>/gi,' ').replace(/<[^>]+>/g,' ')}
   return body.replace(/\r/g,'').trim();
 }
@@ -765,7 +781,11 @@ function bodyText(raw){
 }
 export default {
   async email(message, env, ctx) {
-    const raw = await new Response(message.raw).text();
+    const buf = await new Response(message.raw).arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    let raw = '';
+    for (let i = 0; i < bytes.length; i += 8192)
+      raw += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
     const payload = {from: message.headers.get('from') || message.from, to: message.to,
       subject: message.headers.get('subject') || '',
       body: bodyText(raw.slice(0,200000))};

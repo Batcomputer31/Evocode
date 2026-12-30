@@ -1109,6 +1109,66 @@ def gate_offline():
     except Exception as _e_pay:
         checks.append((False, f'evo donations smoke: {_e_pay}'))
     try:
+        # Audit fixes: MIME worker (no Content-Type kept, charset
+        # honoured), check-youtube-video routing, standalone
+        # registry_audit stale-free, honest connector tiles.
+        import emails as _em_audit, json as _json_audit
+        import shutil as _sh_audit, subprocess as _sp_audit
+        _js = _em_audit.EMAIL_WORKER_JS.split('export default')[0]
+        _latin = 'Caf\xe9 ferm\xe9 \xa35'.encode('iso-8859-1')
+        import base64 as _b64_audit
+        _cases = {
+            'noctype': 'From: a@b.nz\nSubject: hi\n\nplain body kept',
+            'latin_qp': ('Content-Type: text/plain; charset=iso-8859-1\n'
+                         'Content-Transfer-Encoding: quoted-printable\n\n'
+                         'Caf=E9 ferm=E9 =A35'),
+            'latin_b64': ('Content-Type: text/plain; charset=iso-8859-1\n'
+                          'Content-Transfer-Encoding: base64\n\n'
+                          + _b64_audit.b64encode(_latin).decode()),
+            'latin_raw': ('Content-Type: text/plain; charset=iso-8859-1\n\n'
+                          + _latin.decode('iso-8859-1')),
+            'attach': ('Content-Type: application/pdf\n'
+                       'Content-Disposition: attachment\n\nJVBERi'),
+        }
+        _harness = (_js + '\nconst cases=' + _json_audit.dumps(_cases)
+                    + ';const out={};for(const k in cases)out[k]=bodyText(cases[k]);'
+                    + 'console.log(JSON.stringify(out));')
+        _node = _sh_audit.which('node')
+        _mime_ok = False
+        if _node:
+            _r = _sp_audit.run([_node, '-e', _harness],
+                               capture_output=True, text=True, timeout=30)
+            _out = _json_audit.loads(_r.stdout or '{}')
+            _mime_ok = (_out.get('noctype') == 'plain body kept'
+                        and _out.get('latin_qp') == 'Caf\xe9 ferm\xe9 \xa35'
+                        and _out.get('latin_b64') == 'Caf\xe9 ferm\xe9 \xa35'
+                        and _out.get('latin_raw') == 'Caf\xe9 ferm\xe9 \xa35'
+                        and _out.get('attach') == '')
+        import tools_registry as _tr_audit
+        _routed = [t['function']['name'] for t in _tr_audit._routed_tools(
+            [{'role': 'user', 'content': 'check youtube video'}])]
+        _audit_r = _sp_audit.run(
+            ['python3', '-c',
+             'import tools_registry as t,json;print(json.dumps(t.registry_audit()))'],
+            capture_output=True, text=True, timeout=60, cwd=str(BASE))
+        _audit = _json_audit.loads((_audit_r.stdout or '{}').strip().splitlines()[-1])
+        _tiles = (BASE / 'website/index.html').read_text(encoding='utf-8')
+        _tiles_ok = ('data-conn="Hugging Face"' in _tiles
+                     and 'data-conn="Gemini"' not in _tiles
+                     and 'Cloudflare — setup' in _tiles
+                     and 'GitHub — browser' in _tiles
+                     and 'YouTube — browser' in _tiles
+                     and 'Tailscale — on tailnet' in _tiles
+                     and _tiles.count('class="conn-tile"') == 12)
+        checks.append((
+            _mime_ok and 'video_watch' in _routed
+            and not _audit.get('stale_read_only')
+            and not _audit.get('stale_routes') and _tiles_ok,
+            'audit-fixes smoke: MIME no-type/charset, video route, '
+            'registry audit, honest tiles'))
+    except Exception as _e_audit:
+        checks.append((False, f'audit-fixes smoke: {_e_audit}'))
+    try:
         # 491520 bytes by a capped write and the CLI was
         # dead for a full round while services stayed up
         # on prior in-memory code. Every module must

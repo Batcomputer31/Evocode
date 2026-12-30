@@ -615,8 +615,18 @@ def keeper(write=True, restart=True, services=SERVICES,
         checks['payments_configured'] = bool(pst.get('configured'))
         checks['payments_card'] = bool(pst.get('card_configured'))
         checks['payments_bank'] = bool(pst.get('bank_configured'))
+        _bsrc = payments.bank_sources()
+        checks['payments_bank_env'] = _bsrc['env']
+        checks['payments_bank_vault'] = _bsrc['vault']
         checks['payments_processor'] = pst.get('processor')
-        if not pst.get('configured'):
+        if not pst.get('configured') and pst.get('bank_configured'):
+            notices['payments'] = (
+                'Evo Donations: bank details saved privately '
+                '(owner only, never public), card processor not '
+                'set up yet so public donations are opening soon '
+                '- Ra step, keeper never creates accounts or '
+                'charges')
+        elif not pst.get('configured'):
             notices['payments'] = (
                 'Evo Donations not configured: no bank details '
                 'and no card processor key (Connectors -> Evo '

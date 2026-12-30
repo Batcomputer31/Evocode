@@ -110,6 +110,18 @@ def bank_configured():
     return bool(bank['name'] and bank['number'])
 
 
+def bank_sources():
+    """Where bank details actually live: env file and/or vault.
+    Booleans only, values never leave. Empty env + vault entry is
+    configured (Ra entered it in Evo), not a false flag."""
+    import emails
+    env = bool(emails._env_file('DONATION_BANK_NAME')
+               and emails._env_file('DONATION_BANK_ACCOUNT'))
+    vault = bool(_vault('EVO_DONATION_BANK_NAME')
+                 and _vault('EVO_DONATION_BANK_NUMBER'))
+    return {'env': env, 'vault': vault}
+
+
 def _processor():
     return _PROCESSOR_CLASSES[processor_name()]()
 

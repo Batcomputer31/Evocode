@@ -338,8 +338,8 @@ def _video_lane_ask(prompt):
         return True
     return bool(re.search(
         r'\b(youtube|video|transcript)\b', low) and re.search(
-        r'\b(watch|summar|transcript|produce|make|create|render|'
-        r'captions?)\b', low))
+        r'\b(watch|check|summar|transcript|produce|make|create|'
+        r'render|captions?)\b', low))
 
 
 _GUEST_ALLOWED_TOOLS = {
@@ -504,6 +504,18 @@ def registry_audit(read_only=None, core=None):
     Round 11: EVO named 'no tool registry' as its top gap; the registry
     existed (TOOLS) but nothing checked the hand lists against it."""
     names = [t['function']['name'] for t in TOOLS]
+    if not any(n.startswith('connector_') for n in names):
+        # Connector tools register via connectors.init_tools (brain
+        # calls it at startup). Audit called standalone (facts.py)
+        # must load them first, else it reports live tools stale.
+        try:
+            import connectors as _conn_audit
+            _conn_audit.init_tools(TOOLS)
+            global _WIRE_TOOLS
+            _WIRE_TOOLS = None
+            names = [t['function']['name'] for t in TOOLS]
+        except Exception:
+            pass
     known = set(names)
     ro = READ_ONLY_TOOLS if read_only is None else set(read_only)
     co = _CORE_TOOLS if core is None else set(core)

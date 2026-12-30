@@ -1764,7 +1764,7 @@ def serve(agent_factory, port=8765, workspace=None):
             path = parsed.path
             query = {k: v[0] for k, v in
                      urllib.parse.parse_qs(parsed.query).items()}
-            if path in ('/', '/index.html'):
+            if path in ('/', '/index.html', '/donate'):
                 page = BASE / 'website' / 'index.html'
                 if page.is_file():
                     body = page.read_bytes()
