@@ -1088,7 +1088,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
       <button class="icon-btn" id="menu-btn" type="button" aria-label="Open menu">
         <svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
-      <button class="evo-settings-btn" id="topbar-settings" type="button" aria-label="Settings" title="Settings"><span class="evo-badge" aria-hidden="true"><svg viewBox="0 0 48 48"><defs><linearGradient id="ebg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#cfd8d2"/><stop offset=".45" stop-color="#b08d2e"/><stop offset=".55" stop-color="#b08d2e"/><stop offset="1" stop-color="#b08d2e"/></linearGradient></defs><rect x="1.5" y="1.5" width="45" height="45" rx="11" fill="#030805" stroke="url(#ebg)" stroke-width="2"/><path d="M15 11h19v6H22v4h10v6H22v4h12v6H15z" fill="#125c34" stroke="url(#ebg)" stroke-width="1.4" stroke-linejoin="round"/></svg></span><span class="evo-lines" aria-hidden="true"><i></i><i></i><i></i></span></button>
+      <button class="evo-settings-btn" id="topbar-settings" type="button" aria-label="Settings" title="Settings"><span class="evo-badge" aria-hidden="true"><svg viewBox="0 0 48 48"><defs><linearGradient id="ebg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#cfd8d2"/><stop offset=".45" stop-color="#b08d2e"/><stop offset=".55" stop-color="#b08d2e"/><stop offset="1" stop-color="#b08d2e"/></linearGradient></defs><rect x="1.5" y="1.5" width="45" height="45" rx="11" fill="#030805" stroke="url(#ebg)" stroke-width="2"/><path d="M15 11h19v6H22v4h10v6H22v4h12v6H15z" fill="#125c34" stroke="url(#ebg)" stroke-width="1.4" stroke-linejoin="round"/></svg></span></button>
     </header>
 
     <section class="view active" id="view-chat" aria-label="Chat">
@@ -4497,15 +4497,15 @@ if ('serviceWorker' in navigator &&
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController) return;
     try {
-      if (sessionStorage.getItem('evo_sw_v25') === '1') return;
-      sessionStorage.setItem('evo_sw_v25', '1');
+      if (sessionStorage.getItem('evo_sw_v26') === '1') return;
+      sessionStorage.setItem('evo_sw_v26', '1');
     } catch {}
     location.reload();
   });
   if (window.caches) caches.keys().then(keys => Promise.all(
-    keys.filter(k => k !== 'evo-shell-v25')
+    keys.filter(k => k !== 'evo-shell-v26')
       .map(k => caches.delete(k)))).catch(() => {});
-  navigator.serviceWorker.register('/sw.js?v=25',
+  navigator.serviceWorker.register('/sw.js?v=26',
       {updateViaCache: 'none'})
     .then(r => r.update()).catch(() => {});
 }
@@ -4636,7 +4636,7 @@ aside,.topbar,.card,.list-item,.modal-card,#browser-panel{background:#000!import
 /* palette priority whole Evo: black most, then dark logo green, then gold, text white */
 :root{--text:#ffffff}
 body{color:#ffffff}
-/* top bar: hamburger left, shrunken E badge over three lines peeking under = settings button right, no EVO word */
+/* top bar: hamburger left, shrunken E badge alone = settings button top-right corner, no lines underneath, no EVO word */
 .evo-settings-btn{margin-left:auto;background:transparent;border:0;padding:2px 4px 0;cursor:pointer;display:flex;flex-direction:column;align-items:center;line-height:0}
 .topbar .evo-settings-btn .evo-badge{width:26px;height:26px;position:relative;z-index:1}
 .evo-lines{display:flex;flex-direction:column;gap:2px;margin-top:-5px;align-items:center}
