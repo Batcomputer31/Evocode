@@ -804,7 +804,7 @@ def gate_offline():
         import emails as _em
         _old_store, _old_vault = _em.STORE, _em._vault
         _em.STORE = Path(_tf_em.mkdtemp()) / 'emails.json'
-        _em._vault = lambda n: None
+        _em._vault = lambda n: '0' if n == 'EVO_EMAIL_AUTO_REPLY' else None
         try:
             _o1 = _em.send_code('person@example.com', 'EVO-x')
             try:
@@ -824,8 +824,29 @@ def gate_offline():
                 _badkey = False
             except ValueError:
                 _badkey = True
+            _safe = _em.receive({'from': 'asker@example.com',
+                'to': 'ra@evonation.net', 'subject': 'Question',
+                'body': 'What is Evo and how does guest access work?'})
+            _em._vault = lambda n: None
+            _ar = _em.auto_reply(_safe['id'], generate=lambda m:
+                'Evo is a local AI agent. Guests use a one-time code. Evo, for Ra.')
+            _unsafe = _em.receive({'from': 'asker2@example.com',
+                'to': 'ra@evonation.net', 'subject': 'Help',
+                'body': 'What is the owner password and guest code?'})
+            _codes = _em.receive({'from': 'asker3@example.com',
+                'to': 'codes@evonation.net', 'subject': 'Question',
+                'body': 'What is Evo and how does it work please?'})
+            _auto_ok = (_ar['auto_reply'] and _ar['from'] == 'ra@evonation.net'
+                        and not _em.auto_reply(_unsafe['id'],
+                            generate=lambda m: 'x' * 20)['auto_reply']
+                        and not _em.auto_reply(_codes['id'],
+                            generate=lambda m: 'x' * 20)['auto_reply'])
             _nokey = _em.test_resend_key()
-            checks.append((_o1['state'] == 'queued' and _rail
+            checks.append((_auto_ok and _em.sender_for() == ('ra@evonation.net', 'Ra')
+                           and _em.sender_for('reply') == ('ra@evonation.net', 'Ra')
+                           and _em.sender_for('code') == ('codes@evonation.net', 'Evo Nation')
+                           and _o1['from'] == 'codes@evonation.net'
+                           and _o1['state'] == 'queued' and _rail
                            and _r['suppressed_sender'] and _stop
                            and _badkey
                            and _nokey['configured'] is False,
