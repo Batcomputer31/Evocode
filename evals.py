@@ -623,6 +623,19 @@ def gate_offline():
     except Exception as _e:
         checks.append((False, f'self-maintenance smoke: {_e}'))
     try:
+        import selfmaintain as _smk
+        _kr = _smk.keeper(write=False, restart=False)
+        _kf = _smk.keeper(write=False, restart=False, services=(),
+                          site_url='http://127.0.0.1:9/',
+                          check_email=False)
+        checks.append((_kr['ok'] and not _kf['ok']
+                       and _kr['checks'].get('site') == 200
+                       and _kr['checks'].get('model') == 200,
+                       'keeper: services/site/model/email healthy, '
+                       'dead site detected as failure'))
+    except Exception as _e:
+        checks.append((False, f'keeper smoke: {_e}'))
+    try:
         import brain as _bp2
         _names = [t['function']['name'] for t in _bp2.TOOLS]
         checks.append(('delete_file' in _names,

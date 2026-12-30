@@ -23,6 +23,9 @@ BASE = Path(__file__).resolve().parent
 STATE = BASE / 'data' / 'selfmaintain.json'
 SERVICES = ('evo.service', 'evo-api.service')
 RESTART_COOLDOWN = 1800
+KEEPER_STATE = BASE / 'data' / 'keeper.json'
+KEEPER_LOG = BASE / 'data' / 'keeper.log'
+KEEPER_COOLDOWN = 300
 GUEST_RETENTION_DAYS = 7
 
 
@@ -373,6 +376,128 @@ def app_sync_state(base=None):
                        '(run: evo --sync-app)')
 
 
+
+def _http_status(url, timeout=5):
+    import urllib.error
+    import urllib.request
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as r:
+            return r.status, r.read(200).decode(errors='replace')
+    except urllib.error.HTTPError as e:
+        return e.code, ''
+    except Exception as e:
+        return 0, str(e)
+
+
+def keeper(write=True, restart=True, services=SERVICES,
+           site_url='http://127.0.0.1:80/',
+           model_url='http://100.78.102.99:8081/health',
+           check_email=True):
+    """Fast self-look-after pass (timer: every 5 min).
+
+    Checks the things that must stay alive -- Evo services, the
+    website, the model, email -- restarts a dead user service
+    (5-min cooldown, verified), and stays silent when green:
+    no memory writes, no log spam. Fixes/failures are logged to
+    data/keeper.log; a NEW failure signature escalates once to
+    MEMORY.md Open items, repeats do not spam. Never edits code,
+    never sends email, never needs sudo (system units evo-llama/
+    cloudflared are checked via site/model health and only
+    reported, since restarting them needs sudo = Ra's call).
+    """
+    now = datetime.datetime.now().astimezone()
+    checks, actions, failures = {}, [], []
+    try:
+        state = json.loads(KEEPER_STATE.read_text()) \
+            if KEEPER_STATE.is_file() else {}
+    except Exception:
+        state = {}
+
+    for unit in services:
+        try:
+            st = _svc_state(unit)
+            checks[unit] = st
+            if st != 'active':
+                last = float(state.get('restart_' + unit, 0))
+                if restart and time.time() - last >= KEEPER_COOLDOWN:
+                    subprocess.run(['systemctl', '--user', 'restart',
+                                    unit], timeout=30,
+                                   capture_output=True)
+                    state['restart_' + unit] = time.time()
+                    time.sleep(2)
+                    st2 = _svc_state(unit)
+                    checks[unit] = st2
+                    actions.append(f'restarted {unit}: {st}->{st2}')
+                    if st2 != 'active':
+                        failures.append(f'{unit} still {st2} '
+                                        'after keeper restart')
+                else:
+                    failures.append(f'{unit} is {st} '
+                                    '(keeper cooldown/dry-run)')
+        except Exception as e:
+            failures.append(f'{unit} keeper check error: {e}')
+
+    code, _ = _http_status(site_url)
+    checks['site'] = code
+    if code != 200:
+        failures.append(f'website {site_url} HTTP {code}')
+
+    code, body = _http_status(model_url)
+    checks['model'] = code
+    if code != 200 or '"ok"' not in body:
+        failures.append(f'model health HTTP {code} '
+                        '(evo-llama needs Ra/sudo if down)')
+
+    if check_email:
+        try:
+            import emails
+            st = emails.status()
+            checks['email_sending'] = bool(st.get('sending_configured'))
+            checks['email_receiving'] = st.get('receiving')
+            if not st.get('sending_configured'):
+                failures.append('email sending not configured')
+            if 'ready' not in str(st.get('receiving', '')):
+                failures.append(f"email receiving: {st.get('receiving')}")
+        except Exception as e:
+            failures.append(f'email status check error: {e}')
+
+    for mount in ('/', '/mnt/big'):
+        try:
+            if Path(mount).exists():
+                u = shutil.disk_usage(mount)
+                free_pct = round(100 * u.free / u.total, 1)
+                checks[f'disk{mount}_free_pct'] = free_pct
+                if free_pct < 5:
+                    failures.append(f'disk {mount} only '
+                                    f'{free_pct}% free')
+        except Exception as e:
+            failures.append(f'disk {mount} check error: {e}')
+
+    result = {'at': now.isoformat(timespec='seconds'),
+              'checks': checks, 'actions': actions,
+              'failures': failures, 'ok': not failures}
+    if write:
+        KEEPER_STATE.parent.mkdir(parents=True, exist_ok=True)
+        sig = '; '.join(sorted(failures))
+        if actions or failures:
+            with open(KEEPER_LOG, 'a') as f:
+                f.write(json.dumps(result) + '\n')
+        if failures and sig != state.get('failure_sig'):
+            try:
+                import memory as mem
+                for f in failures:
+                    mem.append_memory(
+                        BASE / 'MEMORY.md',
+                        f'Keeper failure: {f} ({result["at"]})',
+                        section='Open items')
+            except Exception:
+                pass
+        state['failure_sig'] = sig
+        state['latest'] = result
+        KEEPER_STATE.write_text(json.dumps(state, indent=1))
+    return result
+
+
 def latest():
     try:
         return json.loads(STATE.read_text()).get('latest')
@@ -384,6 +509,16 @@ if __name__ == '__main__':
     import sys
     from commands import load_env
     load_env()
+    if 'keeper' in sys.argv or '--keeper' in sys.argv:
+        r = keeper(write='--no-write' not in sys.argv,
+                   restart='--no-restart' not in sys.argv)
+        for a in r['actions']:
+            print('FIX  ' + a)
+        for f in r['failures']:
+            print('FAIL ' + f)
+        print('Keeper: ' + ('HEALTHY ' + str(r['checks'])
+                             if r['ok'] else 'FAILURES ESCALATED'))
+        sys.exit(0 if r['ok'] else 1)
     r = run(write='--no-write' not in sys.argv,
             restart='--no-restart' not in sys.argv)
     for a in r['actions']:
