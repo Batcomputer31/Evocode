@@ -1162,7 +1162,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
         <button class="btn" id="email-key-test" type="button">Test</button></div>
         <p>Easy way: put <code>RESEND_API_KEY=re_...</code> in <code>~/.config/evocode/env</code> — Evo reads that file fresh, no restart. Or paste above; saved encrypted in Evo vault. Never shown again.</p>
         <p id="email-key-note"></p></div>
-      <div class="card owner-only" style="margin-bottom:14px"><h3>Evo Donations</h3>
+      <div class="card owner-only" id="donations-settings-card" style="margin-bottom:14px"><h3>Evo Donations</h3>
         <p id="donations-status">Checking…</p>
         <p><strong>Bank transfer</strong> — enter your account details here. They are stored encrypted and shown on the donate panel so people can pay you direct. Never put them in chat.</p>
         <div class="row"><input class="field" id="donations-bank-name" placeholder="Bank account name" autocomplete="off">
@@ -1734,7 +1734,8 @@ async function enterApp(role='owner') {
   if (!chats.some(c => c.id === activeId)) activeId = chats[0].id;
   // No seeded greeting: onboarding opens the conversation itself,
   // so the guest is never greeted twice or re-asked their name.
-  renderChats(); renderAgents(); renderThread(); showView('chat');
+  renderChats(); renderAgents(); renderThread();
+  if (!openDonationsSettings()) showView('chat');
   if (guest) refreshGuestIdentity();
   await refreshDashboard();
   resumePendingJob();
@@ -1849,6 +1850,17 @@ function showView(name) {
   if (name === 'chat' && window.innerWidth > 900)
     setTimeout(() => $('prompt').focus({preventScroll:true}), 80);
 }
+function openDonationsSettings() {
+  if (userRole !== 'owner' || location.hash !== '#donations-settings')
+    return false;
+  showView('connectors');
+  setTimeout(() => {
+    $('donations-settings-card')?.scrollIntoView({block:'start'});
+    $('donations-bank-name')?.focus({preventScroll:true});
+  }, 80);
+  return true;
+}
+window.addEventListener('hashchange', openDonationsSettings);
 document.querySelectorAll('#side-nav .nav-btn').forEach(b =>
   b.onclick = () => showView(b.dataset.view));
 $('menu-btn').onclick = () => document.body.classList.add('drawer-open');
@@ -3232,6 +3244,15 @@ $('email-key-save').onclick = () => {
 };
 $('email-key-test').onclick = () => emailKeyAction({action:'test_key'});
 $('email-key-goto').onclick = () => showView('connectors');
+async function loadEmailKeyStatus() {
+  try {
+    const d = await api('/emails');
+    const st = (d && d.status) || {};
+    $('email-key-status').textContent = st.resend_key_configured
+      ? 'Key configured — saved encrypted in the vault. Paste a new one to replace it.'
+      : 'No key saved yet — paste your Resend API key to turn sending on.';
+  } catch (e) { $('email-key-status').textContent = 'Error: ' + e.message; }
+}
 
 /* ---------- donations (Evo payments, Stripe hosted) ---------- */
 $('donate-toggle').onclick = () => {
