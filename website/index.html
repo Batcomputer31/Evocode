@@ -691,10 +691,9 @@ svg.ico,.bottom-nav svg{shape-rendering:geometricPrecision}
 .composer-wrap{position:relative;z-index:70}
 .bottom-nav{display:flex;justify-content:space-around;align-items:center;position:relative;z-index:20;
   padding:6px 18px calc(8px + env(safe-area-inset-bottom));background:transparent}
-.bottom-nav button{background:none;border:none;padding:12px 20px;min-width:56px;min-height:48px;cursor:pointer;touch-action:manipulation}
+.bottom-nav button{background:none;border:none;padding:12px 20px;min-width:56px;min-height:48px;cursor:pointer;touch-action:manipulation;color:#125c34;line-height:0;-webkit-tap-highlight-color:transparent}
 .bottom-nav svg,.nav-btn svg{pointer-events:none}
-  color:#b08d2e;line-height:0;-webkit-tap-highlight-color:transparent}
-.bottom-nav button:active{color:#d8b95c;transform:scale(.94)}
+.bottom-nav button:active{color:#125c34;transform:scale(.94)}
 .bottom-nav svg{width:25px;height:25px;fill:none;stroke:currentColor;
   stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 body.guest .bottom-nav .owner-only{display:none!important}
@@ -800,13 +799,6 @@ input[type="range"]{width:100%;accent-color:var(--green)}
   border:1px solid var(--line);border-radius:14px;padding:15px;margin-top:14px;
   font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13.5px;line-height:1.55}
 .result-box img{max-width:100%;border-radius:10px;display:block;margin-top:12px}
-#toast{
-  position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translate(-50%,18px);
-  max-width:min(520px,calc(100vw - 32px));padding:12px 16px;border-radius:13px;z-index:80;
-  background:var(--raise);border:1px solid var(--gold);box-shadow:var(--shadow);
-  opacity:0;pointer-events:none;transition:all .25s;text-align:center;font-weight:700;
-}
-#toast.on{opacity:1;transform:translate(-50%,0)}
 .modal{position:fixed;inset:0;z-index:70;display:grid;place-items:center;padding:18px;
   background:rgba(0,0,0,.62);backdrop-filter:blur(6px)}
 .modal-card{width:min(820px,100%);max-height:min(82dvh,900px);display:flex;flex-direction:column;
@@ -1078,7 +1070,6 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
       <button class="action-btn" data-action="markets" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-8M22 19H2"/></svg><span>Markets</span></button>
     </div>
     <div class="side-foot">
-      <div class="status-line"><span class="dot"></span><span id="login-pill">Signed in</span></div>
       <button class="logout" id="logout" type="button">Sign out</button>
     </div>
   </aside>
@@ -1515,7 +1506,6 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
   </div>
 </div>
 
-<div id="toast" role="status"></div>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -1673,12 +1663,7 @@ async function api(path, opts={}) {
   if (!r.ok) throw new Error(data.error || ('EVO said ' + r.status));
   return data;
 }
-let toastTimer = 0;
-function toast(text) {
-  const el = $('toast'); el.textContent = text; el.classList.add('on');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('on'), 3400);
-}
+function toast(text) { /* quiet UI: no popup labels/toasts */ }
 function fmtTime(ts) {
   if (!ts) return '';
   const d = new Date(ts);
@@ -1756,7 +1741,6 @@ async function enterApp(role='owner') {
   const codeOpt = document.querySelector('#file-root option[value="code"]');
   if (codeOpt) codeOpt.hidden = guest;
   if (guest && $('file-root').value === 'code') $('file-root').value = 'workspace';
-  $('login-pill').textContent = guest ? 'Guest' : 'Signed in';
   if (!chats.length) newChat(false);
   if (!chats.some(c => c.id === activeId)) activeId = chats[0].id;
   // No seeded greeting: onboarding opens the conversation itself,
@@ -2730,8 +2714,6 @@ async function refreshDashboard(note=true) {
     $('task-count').hidden = !open; $('task-count').textContent = open;
     $('side-status').textContent = 'Evo' +
       (settings.quiet ? ' · quiet' : ' · verbose');
-    $('login-pill').textContent = userRole === 'guest' ? 'Guest'
-      : 'Signed in';
     if (userRole === 'owner') refreshGuestInvites();
   } catch (e) {
     if (note) toast('Dashboard: ' + e.message);
@@ -4497,15 +4479,15 @@ if ('serviceWorker' in navigator &&
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController) return;
     try {
-      if (sessionStorage.getItem('evo_sw_v27') === '1') return;
-      sessionStorage.setItem('evo_sw_v27', '1');
+      if (sessionStorage.getItem('evo_sw_v30') === '1') return;
+      sessionStorage.setItem('evo_sw_v30', '1');
     } catch {}
     location.reload();
   });
   if (window.caches) caches.keys().then(keys => Promise.all(
-    keys.filter(k => k !== 'evo-shell-v27')
+    keys.filter(k => k !== 'evo-shell-v30')
       .map(k => caches.delete(k)))).catch(() => {});
-  navigator.serviceWorker.register('/sw.js?v=27',
+  navigator.serviceWorker.register('/sw.js?v=30',
       {updateViaCache: 'none'})
     .then(r => r.update()).catch(() => {});
 }
@@ -4622,15 +4604,15 @@ aside,.topbar,.card,.list-item,.modal-card,#browser-panel{background:#000!import
 
 /* gate: black bg, green writing + sign-in button only */
 .signin-bottom{bottom:max(104px,calc(env(safe-area-inset-bottom) + 88px))!important}
-.signin-bottom .field,.signin-bottom .field:focus,.signin-bottom .field:active{color:#7fd4a8!important}
-.signin-bottom .field::placeholder{color:#2a7a4a!important}
-#password:-webkit-autofill,#guest-code:-webkit-autofill{-webkit-text-fill-color:#7fd4a8!important;color:#7fd4a8!important;caret-color:#7fd4a8!important}
-/* gate final: subtle thin gold border on password + guest rectangles only,
+.signin-bottom .field,.signin-bottom .field:focus,.signin-bottom .field:active{color:#cfd8d2!important}
+.signin-bottom .field::placeholder{color:#5f6d63!important;opacity:1!important}
+#password:-webkit-autofill,#guest-code:-webkit-autofill{-webkit-text-fill-color:#cfd8d2!important;color:#cfd8d2!important;caret-color:#cfd8d2!important}
+/* gate quiet original: thin flat original gold border, no glow/shine halo,
    no border on whole sign-in square, same on focus/autofill (never doubled) */
 .signin-bottom{border:0!important;box-shadow:none!important;background:transparent!important}
-.signin-bottom .field{background:#000!important;border:1px solid #d9a92c!important;transition:none!important;box-shadow:0 0 7px rgba(217,169,44,.38),inset 0 0 4px rgba(217,169,44,.18)!important}
-.signin-bottom .field:focus,.signin-bottom .field:active{background:#000!important;border:1px solid #d9a92c!important;box-shadow:0 0 7px rgba(217,169,44,.38),inset 0 0 4px rgba(217,169,44,.18)!important;outline:none!important}
-#password:-webkit-autofill,#password:-webkit-autofill:hover,#password:-webkit-autofill:focus,#password:-webkit-autofill:active,#guest-code:-webkit-autofill,#guest-code:-webkit-autofill:hover,#guest-code:-webkit-autofill:focus,#guest-code:-webkit-autofill:active{border:1px solid #d9a92c!important;-webkit-box-shadow:0 0 0 1000px #000 inset!important;box-shadow:0 0 0 1000px #000 inset!important}
+.signin-bottom .field{background:#000!important;border:1px solid #b08d2e!important;transition:none!important;box-shadow:none!important}
+.signin-bottom .field:focus,.signin-bottom .field:active{background:#000!important;border:1px solid #b08d2e!important;box-shadow:none!important;outline:none!important}
+#password:-webkit-autofill,#password:-webkit-autofill:hover,#password:-webkit-autofill:focus,#password:-webkit-autofill:active,#guest-code:-webkit-autofill,#guest-code:-webkit-autofill:hover,#guest-code:-webkit-autofill:focus,#guest-code:-webkit-autofill:active{border:1px solid #b08d2e!important;-webkit-box-shadow:0 0 0 1000px #000 inset!important;box-shadow:0 0 0 1000px #000 inset!important}
 /* green Sign in button: thin light grey gunmetal border, stands out ever so slightly, same hover/focus */
 .signin-bottom .primary,.signin-bottom .primary:hover,.signin-bottom .primary:focus,.signin-bottom .primary:active{background:#062213!important;border:1px solid #9aa1a8!important;color:#ffffff!important;box-shadow:none!important;outline:none!important;filter:none!important}
 /* palette priority whole Evo: black most, then dark logo green, then gold, text white */
