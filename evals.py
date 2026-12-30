@@ -630,9 +630,15 @@ def gate_offline():
                           check_email=False)
         checks.append((_kr['ok'] and not _kf['ok']
                        and _kr['checks'].get('site') == 200
-                       and _kr['checks'].get('model') == 200,
+                       and _kr['checks'].get('model') == 200
+                       and isinstance(_kr.get('notices'), dict)
+                       and 'git_head' in _kr['checks']
+                       and 'updates_pending' in _kr['checks']
+                       and 'reboot_required' in _kr['checks']
+                       and 'untracked' in _kr['checks'],
                        'keeper: services/site/model/email healthy, '
-                       'dead site detected as failure'))
+                       'dead site detected, update/new-file '
+                       'notices checked'))
     except Exception as _e:
         checks.append((False, f'keeper smoke: {_e}'))
     try:

@@ -14,8 +14,10 @@ import hashlib
 import json
 import py_compile
 import re
+import platform
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -389,30 +391,176 @@ def _http_status(url, timeout=5):
         return 0, str(e)
 
 
+def _git_state(base):
+    """(head, porcelain_lines, untracked) read-only, cheap."""
+    try:
+        head = subprocess.run(
+            ['git', '-C', str(base), 'rev-parse', 'HEAD'],
+            capture_output=True, text=True, timeout=10).stdout.strip()
+        out = subprocess.run(
+            ['git', '-C', str(base), 'status', '--porcelain'],
+            capture_output=True, text=True, timeout=10).stdout
+    except Exception:
+        return '', [], []
+    lines = [ln for ln in out.splitlines() if ln.strip()]
+    untracked = [ln[3:].strip() for ln in lines
+                 if ln.startswith('?? ')]
+    return head, lines, untracked
+
+
+def _system_updates(updates_file, reboot_flag):
+    """(pending, security, reboot_required) read-only, no sudo.
+
+    Reads update-notifier's cached count and the reboot flag;
+    never runs apt, never installs anything."""
+    pending = security = 0
+    try:
+        text = Path(updates_file).read_text(errors='replace')
+        m = re.search(r'(\d+) updates can be applied', text)
+        if m:
+            pending = int(m.group(1))
+        m = re.search(r'(\d+) of these updates are .*security', text)
+        if m:
+            security = int(m.group(1))
+    except OSError:
+        pass
+    return pending, security, Path(reboot_flag).exists()
+
+
+def _unit_hash(home):
+    """Hash of Evo service/timer unit files (user + system)."""
+    h = hashlib.sha256()
+    paths = sorted((Path(home) / '.config' / 'systemd' / 'user')
+                   .glob('evocode-*'))
+    paths += [Path('/etc/systemd/system/evo-llama.service'),
+              Path('/etc/systemd/system/cloudflared.service')]
+    for f in paths:
+        try:
+            h.update(f.name.encode())
+            h.update(f.read_bytes())
+        except OSError:
+            continue
+    return h.hexdigest()
+
+
+def _verify_code(base):
+    """Compile every module + eval gate, once per changed HEAD.
+
+    Runs the gate in a subprocess (same interpreter) so a broken
+    edit cannot take the keeper down with it. The gate's own
+    keeper smoke is write=False, so it never recurses into
+    verification."""
+    bad = []
+    for f in sorted(Path(base).glob('*.py')):
+        try:
+            py_compile.compile(str(f), doraise=True)
+        except Exception as e:
+            bad.append(f'{f.name}: {e}')
+    if bad:
+        return False, 'compile failed: ' + '; '.join(bad[:3])
+    if not (Path(base) / 'evals.py').is_file():
+        return True, 'compile ok (no evals.py)'
+    try:
+        r = subprocess.run(
+            [sys.executable, '-c',
+             'import evals,sys; ok,rep=evals.gate_offline(); '
+             'print(rep.splitlines()[0] if rep else ""); '
+             'sys.exit(0 if ok else 1)'],
+            cwd=str(base), capture_output=True, text=True,
+            timeout=900)
+    except Exception as e:
+        return False, f'eval gate error: {e}'
+    tail = (r.stdout or r.stderr or '').strip().splitlines()
+    detail = tail[-1] if tail else f'rc={r.returncode}'
+    return r.returncode == 0, f'compile ok, eval gate: {detail}'
+
+
 def keeper(write=True, restart=True, services=SERVICES,
            site_url='http://127.0.0.1:80/',
            model_url='http://100.78.102.99:8081/health',
-           check_email=True):
-    """Fast self-look-after pass (timer: every 5 min).
+           check_email=True, base=None, home=None,
+           reboot_flag='/var/run/reboot-required',
+           updates_file='/var/lib/update-notifier/updates-available'):
+    """Continuous self-look-after pass (timer: every 5 min).
 
-    Checks the things that must stay alive -- Evo services, the
-    website, the model, email -- restarts a dead user service
-    (5-min cooldown, verified), and stays silent when green:
-    no memory writes, no log spam. Fixes/failures are logged to
-    data/keeper.log; a NEW failure signature escalates once to
-    MEMORY.md Open items, repeats do not spam. Never edits code,
-    never sends email, never needs sudo (system units evo-llama/
-    cloudflared are checked via site/model health and only
-    reported, since restarting them needs sudo = Ra's call).
+    Not a one-at-a-time script: every run cheaply checks the
+    things that must stay alive (services, website, model,
+    email, disk) AND whether anything changed since last run --
+    evocode HEAD/dirty state, pending system updates, reboot
+    flag, Python version, service unit files, extra/new files
+    (untracked in evocode, summary scraps in home). A code
+    change is verified once for that HEAD (compile + eval
+    gate), never re-run while unchanged; health is re-verified
+    in the same run after any change. Pending updates/reboot/
+    new files are notices: logged and escalated to MEMORY Open
+    items once per signature, repeats stay silent. Never
+    installs updates, never reboots, never deletes new files,
+    never sudo -- those stay Ra's call. Silence when green.
     """
+    base = Path(base) if base else BASE
+    home = Path(home) if home else Path.home()
+    state_path = KEEPER_STATE if base == BASE else \
+        base / 'data' / 'keeper.json'
+    log_path = KEEPER_LOG if base == BASE else \
+        base / 'data' / 'keeper.log'
     now = datetime.datetime.now().astimezone()
     checks, actions, failures = {}, [], []
+    notices = {}
     try:
-        state = json.loads(KEEPER_STATE.read_text()) \
-            if KEEPER_STATE.is_file() else {}
+        state = json.loads(state_path.read_text()) \
+            if state_path.is_file() else {}
     except Exception:
         state = {}
 
+    # --- change signals (cheap, read-only) ---
+    head, porcelain, untracked = _git_state(base)
+    scraps = sorted(f.name for f in home.glob('summary*.txt')
+                    if f.is_file())
+    new_files = untracked + [f'~/{n}' for n in scraps]
+    pending, security, reboot = _system_updates(updates_file,
+                                                reboot_flag)
+    pyver = platform.python_version()
+    units = _unit_hash(home)
+    dirty_sig = hashlib.sha256(
+        '\n'.join(porcelain).encode()).hexdigest()[:12]
+    verify_sig = f'{head}|{dirty_sig}|{pyver}'
+    code_changed = bool(head) and \
+        verify_sig != state.get('verified_sig')
+    unit_changed = bool(state.get('units_hash')) and \
+        units != state.get('units_hash')
+    py_changed = bool(state.get('python')) and \
+        pyver != state.get('python')
+    checks.update({
+        'git_head': head[:7], 'dirty': len(porcelain),
+        'untracked': untracked, 'home_scraps': scraps,
+        'updates_pending': pending, 'security_updates': security,
+        'reboot_required': reboot, 'python': pyver,
+        'units_hash': units[:12],
+        'code_changed': code_changed})
+    if unit_changed:
+        actions.append('service unit files changed since last '
+                       'keeper run')
+    if py_changed:
+        actions.append(f"python changed {state.get('python')} "
+                       f'-> {pyver}')
+    if pending:
+        notices['updates'] = (
+            f'{pending} system updates pending ({security} '
+            'security) - installing is Ra/sudo call, keeper '
+            'never installs')
+    if reboot:
+        notices['reboot'] = ('reboot required after system '
+                             'update - Ra call, keeper never '
+                             'reboots')
+    if new_files:
+        shown = ', '.join(new_files[:10])
+        if len(new_files) > 10:
+            shown += f' (+{len(new_files) - 10} more)'
+        notices['new_files'] = (
+            'extra/new file(s) present, not deleted (Ra '
+            f'say-so): {shown}')
+
+    # --- health (every run; re-verifies after any change) ---
     for unit in services:
         try:
             st = _svc_state(unit)
@@ -473,30 +621,81 @@ def keeper(write=True, restart=True, services=SERVICES,
         except Exception as e:
             failures.append(f'disk {mount} check error: {e}')
 
+    # --- verify a code change once, then remember that HEAD ---
+    if code_changed and write:
+        ok, detail = _verify_code(base)
+        checks['code_verify'] = detail
+        state['verified_sig'] = verify_sig
+        state['verified_ok'] = ok
+        state['verified_detail'] = detail
+        state['verified_at'] = now.isoformat(timespec='seconds')
+        if ok:
+            actions.append(f'code changed (HEAD {head[:7]}, '
+                           f'dirty={len(porcelain)}) verified: '
+                           f'{detail}')
+        else:
+            failures.append(f'code verification failed for '
+                            f'HEAD {head[:7]}: {detail}')
+    elif code_changed:
+        checks['code_verify'] = 'pending (dry-run, not run)'
+    else:
+        checks['code_verify'] = state.get('verified_detail',
+                                         state.get('verified_ok'))
+        if head and state.get('verified_ok') is False:
+            # Known-bad HEAD stays a failure (gate not re-run,
+            # escalation/log stay once-per-signature).
+            failures.append(
+                f'code verification failed for HEAD {head[:7]}: '
+                f"{state.get('verified_detail', 'eval gate FAIL')}")
+
+    changed = code_changed or unit_changed or py_changed
+    if changed:
+        checks['health_reverified_after_change'] = not failures
+        if not failures:
+            actions.append('health re-verified after change: '
+                           'services/site/model/email/disk green')
+
     result = {'at': now.isoformat(timespec='seconds'),
               'checks': checks, 'actions': actions,
-              'failures': failures, 'ok': not failures}
+              'notices': notices, 'failures': failures,
+              'ok': not failures}
     if write:
-        KEEPER_STATE.parent.mkdir(parents=True, exist_ok=True)
+        state_path.parent.mkdir(parents=True, exist_ok=True)
         sig = '; '.join(sorted(failures))
-        if actions or failures:
-            with open(KEEPER_LOG, 'a') as f:
+        notice_sig = json.dumps(notices, sort_keys=True)
+        prev_notices = state.get('notices') or {}
+        new_notices = {k: v for k, v in notices.items()
+                       if prev_notices.get(k) != v}
+        cleared = [k for k in prev_notices if k not in notices]
+        for k in cleared:
+            actions.append(f'notice cleared: {k}')
+        if actions or sig != state.get('failure_sig') or \
+                notice_sig != state.get('notice_sig'):
+            with open(log_path, 'a') as f:
                 f.write(json.dumps(result) + '\n')
+        escalate = []
         if failures and sig != state.get('failure_sig'):
+            escalate += [f'Keeper failure: {f}' for f in failures]
+        escalate += [f'Keeper notice: {v}'
+                     for v in new_notices.values()]
+        if escalate:
             try:
                 import memory as mem
-                for f in failures:
+                for note in escalate:
                     mem.append_memory(
-                        BASE / 'MEMORY.md',
-                        f'Keeper failure: {f} ({result["at"]})',
+                        base / 'MEMORY.md',
+                        f'{note} ({result["at"]})',
                         section='Open items')
             except Exception:
                 pass
         state['failure_sig'] = sig
+        state['notice_sig'] = notice_sig
+        state['notices'] = notices
+        state['units_hash'] = units
+        state['python'] = pyver
         state['latest'] = result
-        KEEPER_STATE.write_text(json.dumps(state, indent=1))
+        state_path.write_text(json.dumps(state, indent=1))
     return result
-
 
 def latest():
     try:
@@ -516,6 +715,8 @@ if __name__ == '__main__':
             print('FIX  ' + a)
         for f in r['failures']:
             print('FAIL ' + f)
+        for v in (r.get('notices') or {}).values():
+            print('NOTE ' + v)
         print('Keeper: ' + ('HEALTHY ' + str(r['checks'])
                              if r['ok'] else 'FAILURES ESCALATED'))
         sys.exit(0 if r['ok'] else 1)
