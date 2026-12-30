@@ -1090,7 +1090,7 @@ def gate_offline():
                 _pay.create_checkout(10)
                 _nc_ok = False
             except ValueError as _e_nc:
-                _nc_ok = 'not set up' in str(_e_nc)
+                _nc_ok = str(_e_nc) == 'Donations opening soon.'
             checks.append((
                 _amt_ok and _co_ok and _sig_ok and _wh_ok
                 and _stub_ok and not _st_pay['configured']

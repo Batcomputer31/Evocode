@@ -467,10 +467,7 @@ class StripeProcessor:
 
     def create_checkout(self, cents, email, opener=None):
         if not self._secret():
-            raise ValueError(
-                'Card donations are not set up yet — Ra step: '
-                'paste a processor key in Connectors -> Evo '
-                'Donations, or use bank transfer.')
+            raise ValueError('Donations opening soon.')
         form = {
             'mode': 'payment',
             'success_url': SITE + '/?donation=thanks',
