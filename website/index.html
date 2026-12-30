@@ -105,10 +105,14 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   border:1px solid #d9a92c;border-radius:8px;padding:11px 0;font-weight:800}
 .donate-panel .field{padding:11px 14px;border-radius:8px}
 .donate-note{color:#9db8a6;font-size:12.5px;line-height:1.35;min-height:1em}
-.donate-bankbox{display:flex;flex-direction:column;gap:8px;text-align:left}
-.donate-bankbox .lbl{font-size:11px;letter-spacing:.14em;color:#d9a92c;font-weight:800}
-.donate-bankbox .val{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#000;border:1px solid #d9a92c;border-radius:8px;padding:10px 12px;color:#ffffff;font-size:17px;font-weight:700;word-break:break-all}
-.donate-bankbox .val button{background:#063d22;border:1px solid #d9a92c;border-radius:999px;color:#d9a92c;font-size:11.5px;font-weight:700;padding:5px 10px;flex:0 0 auto}
+.donate-bankbox{background:#000;border:1px solid #d9a92c;border-radius:10px;padding:12px 14px;text-align:left;display:flex;flex-direction:column;gap:7px}
+.donate-bankbox .row{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.donate-bankbox .lbl{font-size:10.5px;letter-spacing:.12em;color:#d9a92c;font-weight:800;flex:0 0 auto}
+.donate-bankbox .val{color:#ffffff;font-size:15px;font-weight:700;text-align:right;white-space:nowrap}
+.donate-bankbox .val.num{font-size:13.5px;letter-spacing:.01em}
+.donate-bankbox .actions{display:flex;gap:8px;margin-top:4px}
+.donate-bankbox .actions button{flex:1;background:#063d22;border:1px solid #d9a92c;border-radius:8px;color:#ffffff;font-size:13px;font-weight:800;padding:9px 6px}
+.donate-bankbox .actions button.small{flex:0 0 auto;color:#d9a92c;font-size:12px;padding:9px 12px}
 .donate-back{align-self:flex-start;background:none;border:0;color:#d9a92c;
   font-weight:700;font-size:13px;padding:2px}
 
@@ -3392,8 +3396,9 @@ $('donate-toggle').onclick = () => {
 $('donate-back').onclick = () => { $('donate-panel').hidden = true; };
 let donateStatus = null;
 function copyDonate(text, btn) {
+  const label = btn.textContent;
   const done = () => { btn.textContent = 'Copied';
-    setTimeout(() => btn.textContent = 'Copy', 1600); };
+    setTimeout(() => btn.textContent = label, 1600); };
   if (navigator.clipboard)
     navigator.clipboard.writeText(text).then(done).catch(done);
   else done();
@@ -3401,20 +3406,33 @@ function copyDonate(text, btn) {
 function showBankDetails(amount) {
   const bank = donateStatus.bank, box = $('donate-bank');
   box.replaceChildren();
-  const rows = [['AMOUNT', 'NZ$' + amount.toFixed(2)],
-    ['ACCOUNT NAME', bank.name],
-    ['ACCOUNT NUMBER', bank.number],
-    ['REFERENCE', bank.reference]];
-  for (const [lbl, val] of rows) {
-    const l = document.createElement('div');
+  const rows = [['AMOUNT', 'NZ$' + amount.toFixed(2), ''],
+    ['ACCOUNT NAME', bank.name, ''],
+    ['ACCOUNT NO.', bank.number, 'num'],
+    ['REFERENCE', bank.reference, '']];
+  for (const [lbl, val, cls] of rows) {
+    const r = document.createElement('div'); r.className = 'row';
+    const l = document.createElement('span');
     l.className = 'lbl'; l.textContent = lbl;
-    const v = document.createElement('div'); v.className = 'val';
-    const t = document.createElement('span'); t.textContent = val;
-    const b = document.createElement('button');
-    b.type = 'button'; b.textContent = 'Copy';
-    b.onclick = () => copyDonate(val, b);
-    v.append(t, b); box.append(l, v);
+    const v = document.createElement('span');
+    v.className = 'val' + (cls ? ' ' + cls : '');
+    v.textContent = val;
+    r.append(l, v); box.append(r);
   }
+  const actions = document.createElement('div');
+  actions.className = 'actions';
+  const all = document.createElement('button');
+  all.type = 'button'; all.textContent = 'Copy all';
+  all.onclick = () => copyDonate(
+    'Amount: NZ$' + amount.toFixed(2) +
+    '\nAccount name: ' + bank.name +
+    '\nAccount number: ' + bank.number +
+    '\nReference: ' + bank.reference, all);
+  const num = document.createElement('button');
+  num.type = 'button'; num.className = 'small';
+  num.textContent = 'Copy number';
+  num.onclick = () => copyDonate(bank.number, num);
+  actions.append(all, num); box.append(actions);
   box.hidden = false;
   $('donate-note').textContent =
     'Pay from your banking app. Thank you.';
@@ -4542,7 +4560,7 @@ if ('serviceWorker' in navigator &&
     location.reload();
   });
   if (window.caches) caches.keys().then(keys => Promise.all(
-    keys.filter(k => k !== 'evo-shell-v11')
+    keys.filter(k => k !== 'evo-shell-v12')
       .map(k => caches.delete(k)))).catch(() => {});
   navigator.serviceWorker.register('/sw.js?v=11',
       {updateViaCache: 'none'})
