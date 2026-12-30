@@ -836,7 +836,10 @@ def gate_offline():
             _codes = _em.receive({'from': 'asker3@example.com',
                 'to': 'codes@evonation.net', 'subject': 'Question',
                 'body': 'What is Evo and how does it work please?'})
+            _ar_body = str((_em.get_message(_ar['id']) or {}).get('body') or '')
             _auto_ok = (_ar['auto_reply'] and _ar['from'] == 'ra@evonation.net'
+                        and _ar_body.endswith('\n\nEvo')
+                        and 'for Ra' not in _ar_body
                         and not _em.auto_reply(_unsafe['id'],
                             generate=lambda m: 'x' * 20)['auto_reply']
                         and not _em.auto_reply(_codes['id'],

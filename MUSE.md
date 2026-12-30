@@ -49,3 +49,4 @@ verify live, never fake success, never reveal secrets.
 
 ## email auto-reply
 - [2026-12-30] 2026-12-30 task: ra@ personal mail + safe auto-reply. Mistake: all mail sent as codes@. Fix: sender_for kind split Ra/ra@ personal+reply, Evo Nation/codes@ code only; auto-reply ra@ safe questions only, no tools/memory, sensitive/action held for Ra, 3/sender/day. Proof: evals PASS, test send sent.
+- [2026-12-30] Task: remove "Evo, for Ra" auto-reply sign-off. Mistake: prompt said Sign: Evo, for Ra, and model could add Best/Regards. Fix: prompt Sign only: Evo, plus _plain_evo_signoff() in emails.py strips Evo/for Ra/Best/Regards variants in code and ends reply plain Evo. Proof: variant checks, live generate ended plain Evo, evals gate PASS.
