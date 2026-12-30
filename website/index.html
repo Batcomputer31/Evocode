@@ -1088,7 +1088,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
       <button class="icon-btn" id="menu-btn" type="button" aria-label="Open menu">
         <svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
-      <span class="evo-badge" aria-hidden="true"><svg viewBox="0 0 48 48"><defs><linearGradient id="ebg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#cfd8d2"/><stop offset=".45" stop-color="#b08d2e"/><stop offset=".55" stop-color="#b08d2e"/><stop offset="1" stop-color="#b08d2e"/></linearGradient></defs><rect x="1.5" y="1.5" width="45" height="45" rx="11" fill="#030805" stroke="url(#ebg)" stroke-width="2"/><path d="M15 11h19v6H22v4h10v6H22v4h12v6H15z" fill="#125c34" stroke="url(#ebg)" stroke-width="1.4" stroke-linejoin="round"/></svg></span><div class="topbar-title"><strong id="topbar-name">EVO</strong><small id="topbar-sub"></small></div>
+      <button class="evo-settings-btn" id="topbar-settings" type="button" aria-label="Settings" title="Settings"><span class="evo-badge" aria-hidden="true"><svg viewBox="0 0 48 48"><defs><linearGradient id="ebg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#cfd8d2"/><stop offset=".45" stop-color="#b08d2e"/><stop offset=".55" stop-color="#b08d2e"/><stop offset="1" stop-color="#b08d2e"/></linearGradient></defs><rect x="1.5" y="1.5" width="45" height="45" rx="11" fill="#030805" stroke="url(#ebg)" stroke-width="2"/><path d="M15 11h19v6H22v4h10v6H22v4h12v6H15z" fill="#125c34" stroke="url(#ebg)" stroke-width="1.4" stroke-linejoin="round"/></svg></span><span class="evo-lines" aria-hidden="true"><i></i><i></i><i></i></span></button>
     </header>
 
     <section class="view active" id="view-chat" aria-label="Chat">
@@ -1180,8 +1180,8 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
     </div></div></section>
 
     <section class="view" id="view-connectors"><div class="panel-scroll"><div class="panel">
-      <div class="panel-head"><div><h2>Connectors</h2><p>Top ten first — sign in privately, EVO never sees your password.</p></div>
-      <div class="spacer"></div><button class="btn" data-refresh type="button">Refresh</button></div>
+      <div class="panel-head"><div><h2>Connectors</h2><p>Top 12 first — sign in privately, EVO never sees your password.</p></div>
+      <div class="spacer"></div><button class="btn" data-refresh type="button">Refresh</button></div><div class="conn-tiles" id="conn-tiles"><button class="conn-tile" type="button" data-conn="Evo" data-view-link="chat" aria-label="Evo — live"><span class="conn-icon">E</span><span class="conn-name">Evo</span><span class="conn-status">live</span></button><button class="conn-tile" type="button" data-conn="Muse" data-view-link="" aria-label="Muse — connected"><span class="conn-icon">M</span><span class="conn-name">Muse</span><span class="conn-status">connected</span></button><button class="conn-tile" type="button" data-conn="Cloudflare" data-view-link="" aria-label="Cloudflare — live"><span class="conn-icon">☁</span><span class="conn-name">Cloudflare</span><span class="conn-status">live</span></button><button class="conn-tile" type="button" data-conn="GitHub" data-view-link="" aria-label="GitHub — working"><span class="conn-icon">GH</span><span class="conn-name">GitHub</span><span class="conn-status">working</span></button><button class="conn-tile" type="button" data-conn="Email" data-view-link="emails" aria-label="Email — live"><span class="conn-icon">✉</span><span class="conn-name">Email</span><span class="conn-status">live</span></button><button class="conn-tile" type="button" data-conn="Stripe" data-view-link="" aria-label="Stripe — setup"><span class="conn-icon">S</span><span class="conn-name">Stripe</span><span class="conn-status">setup</span></button><button class="conn-tile" type="button" data-conn="Tailscale" data-view-link="" aria-label="Tailscale — live"><span class="conn-icon">•••</span><span class="conn-name">Tailscale</span><span class="conn-status">live</span></button><button class="conn-tile" type="button" data-conn="Facebook" data-view-link="" aria-label="Facebook — setup"><span class="conn-icon">f</span><span class="conn-name">Facebook</span><span class="conn-status">setup</span></button><button class="conn-tile" type="button" data-conn="YouTube" data-view-link="" aria-label="YouTube — working"><span class="conn-icon">▶</span><span class="conn-name">YouTube</span><span class="conn-status">working</span></button><button class="conn-tile" type="button" data-conn="ChatGPT" data-view-link="" aria-label="ChatGPT — add key"><span class="conn-icon">◎</span><span class="conn-name">ChatGPT</span><span class="conn-status">add key</span></button><button class="conn-tile" type="button" data-conn="Claude" data-view-link="" aria-label="Claude — add key"><span class="conn-icon">✳</span><span class="conn-name">Claude</span><span class="conn-status">add key</span></button><button class="conn-tile" type="button" data-conn="Gemini" data-view-link="" aria-label="Gemini — add key"><span class="conn-icon">✦</span><span class="conn-name">Gemini</span><span class="conn-status">add key</span></button></div><button class="add-connectors" id="add-connectors" type="button">Add connectors<span>Not in the top 12? Add a connector</span></button>
       <div class="card owner-only" style="margin-bottom:14px"><h3>Resend — email sending</h3>
         <p id="email-key-status">Checking…</p>
         <div class="row"><input class="field" id="email-key" type="password" placeholder="Paste Resend API key (re_…)" autocomplete="off">
@@ -1701,12 +1701,12 @@ function applyGuestIdentity(ob) {
     applyColourTheme(ob.theme_hex || ob.theme_colour, false);
   const name = ob.agent_name || 'Evo';
   $('brand-name').textContent = name;
-  $('topbar-name').textContent = name;
+  if ($('topbar-name')) $('topbar-name').textContent = name;
   document.title = name;
   const bits = [];
   if (ob.call_them && ob.call_them !== 'there') bits.push('for ' + ob.call_them);
   if (ob.theme_colour) bits.push(ob.theme_colour + ' theme');
-  $('topbar-sub').textContent = bits.join(' · ');
+  if ($('topbar-sub')) $('topbar-sub').textContent = bits.join(' · ');
   $('side-status').textContent = bits.join(' · ');
 }
 async function refreshGuestIdentity() {
@@ -1925,6 +1925,10 @@ window.addEventListener('hashchange', () => {
 document.querySelectorAll('#side-nav .nav-btn').forEach(b =>
   b.onclick = () => showView(b.dataset.view));
 $('menu-btn').onclick = () => document.body.classList.add('drawer-open');
+$('topbar-settings').onclick = () => showView('settings');
+document.querySelectorAll('.conn-tile').forEach(b=>b.onclick=()=>{const v=b.dataset.viewLink;if(v)showView(v);else document.getElementById('connector-search')?.scrollIntoView({behavior:'smooth'});});
+document.getElementById('add-connectors').onclick=()=>document.getElementById('connector-search')?.scrollIntoView({behavior:'smooth'});
+
 $('scrim').onclick = () => document.body.classList.remove('drawer-open');
 
 /* ---------- chats ---------- */
@@ -4493,15 +4497,15 @@ if ('serviceWorker' in navigator &&
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController) return;
     try {
-      if (sessionStorage.getItem('evo_sw_v21') === '1') return;
-      sessionStorage.setItem('evo_sw_v21', '1');
+      if (sessionStorage.getItem('evo_sw_v25') === '1') return;
+      sessionStorage.setItem('evo_sw_v25', '1');
     } catch {}
     location.reload();
   });
   if (window.caches) caches.keys().then(keys => Promise.all(
-    keys.filter(k => k !== 'evo-shell-v24')
+    keys.filter(k => k !== 'evo-shell-v25')
       .map(k => caches.delete(k)))).catch(() => {});
-  navigator.serviceWorker.register('/sw.js?v=24',
+  navigator.serviceWorker.register('/sw.js?v=25',
       {updateViaCache: 'none'})
     .then(r => r.update()).catch(() => {});
 }
@@ -4627,12 +4631,33 @@ aside,.topbar,.card,.list-item,.modal-card,#browser-panel{background:#000!import
 .signin-bottom .field{background:#000!important;border:1px solid #d9a92c!important;transition:none!important;box-shadow:0 0 7px rgba(217,169,44,.38),inset 0 0 4px rgba(217,169,44,.18)!important}
 .signin-bottom .field:focus,.signin-bottom .field:active{background:#000!important;border:1px solid #d9a92c!important;box-shadow:0 0 7px rgba(217,169,44,.38),inset 0 0 4px rgba(217,169,44,.18)!important;outline:none!important}
 #password:-webkit-autofill,#password:-webkit-autofill:hover,#password:-webkit-autofill:focus,#password:-webkit-autofill:active,#guest-code:-webkit-autofill,#guest-code:-webkit-autofill:hover,#guest-code:-webkit-autofill:focus,#guest-code:-webkit-autofill:active{border:1px solid #d9a92c!important;-webkit-box-shadow:0 0 0 1000px #000 inset!important;box-shadow:0 0 0 1000px #000 inset!important}
-/* green Sign in button: thin white border, same hover/focus */
-.signin-bottom .primary,.signin-bottom .primary:hover,.signin-bottom .primary:focus,.signin-bottom .primary:active{background:#062213!important;border:1px solid #ffffff!important;color:#ffffff!important;box-shadow:none!important;outline:none!important;filter:none!important}
+/* green Sign in button: thin light grey gunmetal border, stands out ever so slightly, same hover/focus */
+.signin-bottom .primary,.signin-bottom .primary:hover,.signin-bottom .primary:focus,.signin-bottom .primary:active{background:#062213!important;border:1px solid #9aa1a8!important;color:#ffffff!important;box-shadow:none!important;outline:none!important;filter:none!important}
 /* palette priority whole Evo: black most, then dark logo green, then gold, text white */
 :root{--text:#ffffff}
 body{color:#ffffff}
+/* top bar: hamburger left, shrunken E badge over three lines peeking under = settings button right, no EVO word */
+.evo-settings-btn{margin-left:auto;background:transparent;border:0;padding:2px 4px 0;cursor:pointer;display:flex;flex-direction:column;align-items:center;line-height:0}
+.topbar .evo-settings-btn .evo-badge{width:26px;height:26px;position:relative;z-index:1}
+.evo-lines{display:flex;flex-direction:column;gap:2px;margin-top:-5px;align-items:center}
+.evo-lines i{display:block;height:2px;border-radius:2px;background:#b08d2e}
+.evo-lines i:nth-child(1){width:22px}.evo-lines i:nth-child(2){width:17px}.evo-lines i:nth-child(3){width:12px}
 .msg.evo,.msg.me,.msg.evo p,.msg.me p,.msg.evo li,.msg.me li,.msg.evo strong,.msg.me strong,.msg.evo em,.msg.me em{color:#ffffff!important}
+/* one matching border gold across pages: exact gate shiny gold #d9a92c (chat was #b08d2e) */
+:root{--gold:#d9a92c;--gold2:#d9a92c}
+.msg.evo{border:1px solid #d9a92c!important}
+aside,.topbar,.card,.list-item,.modal-card,#browser-panel{border-color:#d9a92c!important}
+.evo-lines i{background:#d9a92c}
+/* connectors: tight 3x4 tiles like Ra phone AI folder, black, thin matching gold #d9a92c, white names */
+#view-connectors .panel{background:#000!important}
+.conn-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 10px;max-width:430px;margin:10px auto 22px;padding:0 6px}
+.conn-tile{background:transparent;border:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:5px;padding:0;color:#fff}
+.conn-icon{width:64px;height:64px;border-radius:17px;background:#050505;border:1px solid #d9a92c;display:grid;place-items:center;font-size:24px;font-weight:700;color:#fff}
+.conn-tile[data-conn=Evo] .conn-icon{background:#062213;color:#d9a92c}
+.conn-name{font-size:14px;color:#fff;line-height:1.1}
+.conn-status{font-size:10.5px;color:#9aa1a8;line-height:1;text-transform:uppercase;letter-spacing:.06em}
+.add-connectors{display:flex;flex-direction:column;align-items:center;gap:2px;margin:0 auto 18px;background:#000;border:1px solid #d9a92c;border-radius:14px;color:#fff;padding:12px 22px;font-size:16px;cursor:pointer}
+.add-connectors span{font-size:12px;color:#9aa1a8}
 </style>
 </body>
 </html>
