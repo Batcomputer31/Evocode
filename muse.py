@@ -14,6 +14,7 @@ TOPICS = {
     'split': ('split', 'refactor', 'module', 'tidy code', 'file structure'),
     'greeting': ('greeting', 'hardcoded', 'canned', 'welcome bubble'),
     'tools': ('tool', 'tools', 'routing', 'registry', 'cleanup'),
+    'apk': ('apk', 'android', 'download', 'versioncode', 'gradle'),
 }
 
 def lessons_block(query='', root=None):
