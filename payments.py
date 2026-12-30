@@ -58,6 +58,14 @@ def _vault(name):
     return emails._vault(name)
 
 
+def _key(name):
+    # Stripe keys: ~/.config/evocode/env read fresh every use
+    # (STRIPE_SECRET_KEY= / STRIPE_WEBHOOK_SECRET=), vault fallback.
+    # Empty template line = not configured, honest status.
+    import emails
+    return emails._env_file(name) or _vault(name)
+
+
 def _load():
     try:
         data = json.loads(STORE.read_text(encoding='utf-8'))
@@ -400,7 +408,7 @@ class StripeProcessor:
     name = 'stripe'
 
     def _secret(self):
-        return _vault('STRIPE_SECRET_KEY')
+        return _key('STRIPE_SECRET_KEY')
 
     def _mode(self):
         secret = self._secret()
@@ -417,9 +425,9 @@ class StripeProcessor:
             'configured': bool(self._secret()),
             'secret_key_configured': bool(self._secret()),
             'webhook_configured': bool(
-                _vault('STRIPE_WEBHOOK_SECRET')),
+                _key('STRIPE_WEBHOOK_SECRET')),
             'publishable_configured': bool(
-                _vault('STRIPE_PUBLISHABLE_KEY')),
+                _key('STRIPE_PUBLISHABLE_KEY')),
             'mode': self._mode(),
         }
 

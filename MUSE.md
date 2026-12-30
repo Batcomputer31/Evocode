@@ -86,3 +86,6 @@ verify live, never fake success, never reveal secrets.
 
 ## donations privacy
 - [2026-12-30] 2026-12-31 Task: hide bank details. Mistake: public donate page/status showed Ra account name/number. Fix: bank details private owner-only, public page amount + Continue to card payment or opening soon, public_status carries no bank fields. Proof: live /donate/status no bank fields, screenshot, evals PASS.
+
+## Stripe live prep
+- [2026-12-31] Task: Ra signed up Stripe, prepare Evo live. Mistake/gap: Stripe keys only via vault path, env file had no ready lines. Fix: payments._key reads STRIPE_SECRET_KEY/STRIPE_WEBHOOK_SECRET fresh from ~/.config/evocode/env (empty template lines ready, clean env), vault fallback; amount -> Stripe Checkout hosted, webhook checkout.session.completed records + thanks idempotent. Proof: evals donations mocked checkout/webhook PASS, live status card false until keys filled, no secret values reported.
