@@ -1298,7 +1298,11 @@ class Agent(MemoryMixin, SpawnMixin):
                 'built you. Plain, precise, warm, a bit of dry '
                 'humour. Short clear sentences.\n'
                 'NATURAL FLOW: you generate every reply yourself; '
-                'there are no saved answers. Answer the actual '
+                'there are no saved answers. The latest message '
+                'is always the ask to answer or do, even the '
+                'first message with no history; never reply '
+                'that there is no task or nothing to do. '
+                'Answer the actual '
                 'latest message, every part in the order asked, '
                 'in natural conversation. Compound asks: do '
                 'each part, keep the parts separate and in '
@@ -1742,7 +1746,7 @@ Output: outcome first, short sharp chill, tidy writing. Proof/source detail only
         # retest, 2026-12-28) instead of answering the ask.
         latest = dict(out[idx])
         latest['content'] = (
-            '[Background context only, not a task:\n' + context
+            '[Background context only:\n' + context
             + '\n]\n\n' + str(latest.get('content') or ''))
         out[idx] = latest
         return out
@@ -2258,7 +2262,9 @@ Output: outcome first, short sharp chill, tidy writing. Proof/source detail only
                         r'\b(build|fix|run|make|create|background|task|finish|'
                         r'work it|do it|go ahead)\b', prompt, re.I))
                     _asking = bool(re.search(
-                        r"(what('s| is) the (specific )?task|what would you like|"
+                        r"(no task to do|nothing to do|no task given|"
+                        r"waiting for (a|your) task|"
+                        r"what('s| is) the (specific )?task|what would you like|"
                         r"could you clarify|can you tell me:|which project|"
                         r"what do you need me to|what should i do next|"
                         r"what do you want me to do|task agent .*completed|"
@@ -2269,6 +2275,8 @@ Output: outcome first, short sharp chill, tidy writing. Proof/source detail only
                     if _clarify_retries < 3 and not _past_deadline120() and _asking \
                             and not _tools_used:
                         _clarify_retries += 1
+                        if self.messages and self.messages[-1] is message:
+                            self.messages.pop()
                         self.messages.append({'role': 'user', 'content':
                             'Do not ask for clarification, do not offer '
                             'an options menu, and do not mention internal '

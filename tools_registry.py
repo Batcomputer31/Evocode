@@ -328,7 +328,15 @@ def _routed_tools(messages, guest=False):
     core+file/code set, never an empty toolbox."""
     # Latest user message only: old keywords in history kept flipping
     # the tool set and busting the prompt cache every turn.
-    _users = [str(m.get('content') or '') for m in messages
+    # Route on the real ask only. The merged background-context
+    # block and quiet-mode prefix are not the ask: their words
+    # ('background', 'task', 'files') routed spawn/task tools
+    # into a fresh guest riddle and primed 'No task to do.'
+    def _ask_only(_t):
+        _t = re.sub(r'^\[Background context only[^\n]*\n.*?\n\]\n\n',
+                    '', _t, flags=re.S)
+        return re.sub(r'^\[Web quiet mode:[^\]]*\]\s*', '', _t)
+    _users = [_ask_only(str(m.get('content') or '')) for m in messages
               if m.get('role') == 'user']
     text = (_users[-1] if _users else '').lower()
     used = {c.get('function', {}).get('name', '') for m in messages
