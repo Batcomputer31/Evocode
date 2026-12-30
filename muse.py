@@ -13,6 +13,7 @@ TOPICS = {
     'dns': ('dns', 'cloudflare', 'dkim', 'spf', 'dmarc', 'domain'),
     'split': ('split', 'refactor', 'module', 'tidy code', 'file structure'),
     'greeting': ('greeting', 'hardcoded', 'canned', 'welcome bubble'),
+    'tools': ('tool', 'tools', 'routing', 'registry', 'cleanup'),
 }
 
 def lessons_block(query='', root=None):

@@ -9,23 +9,22 @@ import urllib.request
 
 # Tools that never write/send/run/change state, whatever the args.
 # Honest classification (audit): browser navigation mutates the live
-# browser (tabs/history/cookies), notify pops UI on Bat's desktop,
-# agent_board claim/post/release writes coordination state,
-# market_check stores history + can alert, browser_screenshot and
+# browser (tabs/history/cookies), agent_board claim/post/release
+# writes coordination state, browser_screenshot and
 # vision/audio read owner files -- none of those are read-only here;
 # they are action-safe or approval-gated in ACTION_SAFE below.
 READ_ONLY_TOOLS = {
     'web_search', 'read_webpage', 'system_info', 'read_memory', 'list_files',
     'read_file', 'find_files', 'search_in_files', 'browser_text',
     'browser_tabs', 'browser_search', 'browser_reader',
-    'browser_summarize', 'browser_watch_check', 'browser_whereami',
+    'browser_summarize', 'browser_watch_check', 
     'vpn_status', 'process_output', 'list_tasks',
     'connector_status', 'connector_system', 'search_memory', 'search_code',
     'connector_catalog', 'connector_api', 'email_inbox', 'email_read', 'list_schedules',
     'goal_list', 'skill_list', 'skill_run', 'doctor',
-    'market_patterns', 'background_list', 'background_status',
-    'learn_lessons', 'eval_history', 'eval_gate', 'trace_search',
-    'plugin_list', 'cache_stats', 'bluetooth_status', 'wifi_status',
+    'background_list', 'background_status',
+    'learn_lessons', 'eval_gate', 
+    'bluetooth_status', 'wifi_status',
     'caretaker_status',
 }
 
@@ -38,21 +37,21 @@ ACTION_SAFE = {
     'browser_open': None, 'browser_back': None, 'browser_close': None,
     'browser_tab_open': None, 'browser_tab_switch': None,
     'browser_block_ads': {'status'}, 'browser_screenshot': None,
-    'browser_screenshot_diff': None, 'notify': None,
-    'agent_board': {'read'}, 'market_check': None,
+    'agent_board': {'read'},
     'vision_describe': None, 'audio_transcribe': None,
     'spawn_agent': None, 'http_request': 'get',
     'problem_solve': {'check_reply', 'system_scan'},
     'routine': {'find', 'list'}, 'task_agent': {'status'},
     'website': {'status', 'inspect', 'preview', 'verify'},
-    'browser_watch': {'list'}, 'tor_mode': {'status'},
-    'browser_privacy': {'status'}, 'market_watch': {'list'},
+    'browser_watch': {'list'},
 }
 
 def needs_approval(name: str, values: dict | None = None) -> bool:
     """True unless the tool/action is classified read-only/action-safe.
     Default-deny: unclassified (new) tools require approval."""
     values = values or {}
+    if name == 'email_send' and str(values.get('dry_run') or '').strip().lower() in ('1', 'true', 'yes'):
+        return False
     if name in READ_ONLY_TOOLS:
         return False
     if name not in ACTION_SAFE:

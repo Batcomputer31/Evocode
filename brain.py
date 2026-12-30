@@ -13,7 +13,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from memory import MemoryMixin, memory_dream
+from memory import MemoryMixin
 from agent import (ACTION_DENIED, ApprovalDenied, SpawnMixin, _cap, _msg_tokens,
                    context_budget, tools_tokens)
 from security import (ACTION_SAFE, READ_ONLY_TOOLS, _hard_stopped,
@@ -637,11 +637,6 @@ class Agent(MemoryMixin, SpawnMixin):
             return Caretaker(self).run(dry_run=str(args.get('dry_run', '1')).strip() not in ('0', 'false', 'no'))
         if name == 'spawn_agent':
             return self.spawn_agent(args['task'], args.get('name'))
-        if name == 'orchestrate':
-            if not self.approve(name, {'task': args['task'][:200]}):
-                return ACTION_DENIED
-            from orchestrator import Orchestrator
-            return Orchestrator(self).run(args['task'])
         if name in ('vpn_status', 'vpn_command'):
             if name == 'vpn_command' and not self.approve(name, dict(args)):
                 return ACTION_DENIED
@@ -649,7 +644,7 @@ class Agent(MemoryMixin, SpawnMixin):
             import vpn as _vpn
             return _vpn.status() if name == 'vpn_status' else _vpn.command(args.get('command'))
         if name.startswith('browser_'):
-            if name in ('browser_click', 'browser_type', 'browser_key', 'browser_download', 'browser_tab_close', 'browser_fill_profile', 'browser_privacy', 'vpn_command') and not self.approve(name, dict(args)):
+            if name in ('browser_click', 'browser_type', 'browser_key', 'browser_download', 'browser_tab_close', 'vpn_command') and not self.approve(name, dict(args)):
                 return ACTION_DENIED
             if name == 'browser_watch' and str(args.get('action') or '').lower() == 'add' and not self.approve(name, dict(args)):
                 return ACTION_DENIED
@@ -2847,14 +2842,13 @@ def warm_cache(workspace=None, memory_path=None):
 import browser as _browser
 import connectors as _conn
 import files as _files
-from connectors import _TOR, _connector_reg, _fetch, _tor_up
-from task_manager import add_task, list_tasks, update_task, log_session
+from connectors import _connector_reg
+from task_manager import add_task, list_tasks, update_task
 from plans import (schedule_add,
                    schedule_list, schedule_cancel, bg_enqueue, bg_list, bg_status,
                    bg_cancel, goal_add, goal_list, goal_update, skill_save,
                    skill_list, skill_run)
-from system import (process_run, http_request, is_safe_read, notify, clipboard_get,
-                    clipboard_set, doctor, desktop_screenshot)
+from system import process_run, http_request, is_safe_read, doctor
 
 email_send = _conn.email_send
 email_inbox = _conn.email_inbox
@@ -2895,34 +2889,17 @@ def shed_run(agent, name, args):
         agent.check()
         return _files.sign_pdf(agent, args)
     if name in ('email_send', 'email_inbox', 'email_read'):
-        if name == 'email_send' and not agent.approve(name, {'to': args.get('to'), 'subject': args.get('subject'), 'body': f"({len(args.get('body',''))} chars)"}):
+        if getattr(agent, 'guest', False):
+            return 'Email is owner-only; guests cannot read or send Evo Nation mail.'
+        _dry = str(args.get('dry_run') or '').strip().lower() in ('1', 'true', 'yes')
+        if name == 'email_send' and not _dry and not agent.approve(name, {'to': args.get('to'), 'subject': args.get('subject'), 'body': f"({len(args.get('body',''))} chars)"}):
             return ACTION_DENIED
         agent.check()
         if name == 'email_send':
             return email_send(args)
         if name == 'email_inbox':
             return email_inbox(args)
-        return email_read(args, agent.workspace)
-    if name == 'tor_mode':
-        mode = args['mode'].strip().lower()
-        if mode in ('on', 'off') and not agent.approve(name, dict(args)):
-            return ACTION_DENIED
-        if mode == 'status':
-            return 'Tor mode is %s. Tor service %s.' % ('ON' if _TOR[0] else 'OFF', 'is running' if _tor_up() else 'is NOT running')
-        if mode == 'on':
-            if not _tor_up():
-                return 'ERROR: Tor service is not running. Ask the user to run: sudo systemctl enable --now tor'
-            _TOR[0] = True; browser_close()
-            try:
-                raw, _ = _fetch('https://check.torproject.org/api/ip')
-                return 'Tor mode ON. Browser restarted through Tor. Exit check: ' + raw.strip()[:200]
-            except Exception as e:
-                _TOR[0] = False
-                return 'ERROR: Tor is running but the connection test failed, mode left OFF: ' + str(e)[:200]
-        if mode == 'off':
-            _TOR[0] = False; browser_close()
-            return 'Tor mode OFF. Browser restarted with a direct connection.'
-        raise ValueError('mode must be on, off or status.')
+        return email_read(args)
     if name in ('start_process', 'process_output', 'stop_process'):
         if name in ('start_process', 'stop_process') and not agent.approve(name, dict(args)):
             return ACTION_DENIED
@@ -3022,10 +2999,6 @@ def shed_run(agent, name, args):
     if name == 'agent_board':
         from agent import board as _board
         return _board(args.get('action','read'), args.get('agent','evo'), args.get('scope',''), args.get('text',''), args.get('to','all'), str(args.get('force','')).lower() in ('true','1','yes'))
-    if name == 'trace_search':
-        agent.check()
-        from agent import search_traces
-        return search_traces(args.get('query') or '')
     if name == 'sandbox_run':
         if not agent.approve(name, {'code': f"({len(args['code'])} chars)"}):
             return ACTION_DENIED
@@ -3036,49 +3009,8 @@ def shed_run(agent, name, args):
         agent.check()
         import evals as _evals
         return _evals.gate_offline()[1]
-    if name == 'checkpoint_resume':
-        if not agent.approve(name, {}):
-            return ACTION_DENIED
-        agent.check()
-        from agent import checkpoint_load
-        ck = checkpoint_load()
-        if not ck:
-            return 'No checkpoint to resume.'
-        agent.messages = [m for m in ck['messages'] if isinstance(m, dict)]
-        agent.run('Resume the interrupted task from the checkpoint. Verify state '
-                  'before repeating any action, then finish it with proof. '
-                  'Original request: ' + str(ck.get('prompt') or ''))
-        final = [m.get('content', '') for m in agent.messages
-                 if m.get('role') == 'assistant' and m.get('content')]
-        return final[-1] if final else '(resumed, no summary)'
-    if name == 'task_dispatch':
-        if not agent.approve(name, dict(args)):
-            return ACTION_DENIED
-        agent.check()
-        import task_manager as _tm
-        def _factory(task):
-            from security import child_approve as _ca
-            return Agent(agent.workspace, _ca(agent.approve), lambda k, v: None,
-                         model=agent.base_model, memory_path=agent.memory_path,
-                         base_url=agent.base_url, api_key=agent.api_key, depth=1, guest=getattr(agent,'guest',False))
-        try:
-            _mc = int(args.get('max_concurrent') or 2)
-        except ValueError:
-            _mc = 2
-        return _tm.dispatch_unfinished(_factory, max_concurrent=_mc)
-    if name == 'log_session':
-        if not agent.approve(name, dict(args)):
-            return ACTION_DENIED
-        agent.check()
-        summary = args['summary'].strip()
-        if not summary:
-            raise ValueError('Summary is required.')
-        follow_ups = [f.strip() for f in args.get('follow_ups', '').split(',') if f.strip()]
-        log_session(summary, follow_ups=follow_ups)
-        return 'Session logged: %s' % summary
     if name in ('schedule_task', 'cancel_schedule', 'goal_add', 'goal_update', 'goal_done',
-                'skill_save', 'clipboard_get', 'clipboard_set', 'desktop_screenshot',
-                'background_task', 'background_cancel'):
+                'skill_save', 'background_task', 'background_cancel'):
         shown = {k: (f"({len(str(v))} chars)" if k in ('instructions', 'text', 'prompt') else v)
                  for k, v in args.items()}
         if not agent.approve(name, shown):
@@ -3098,14 +3030,7 @@ def shed_run(agent, name, args):
         if name == 'goal_add': return goal_add(args)
         if name == 'goal_update': return goal_update(args)
         if name == 'goal_done': return goal_update({'id': args['id'], 'status': 'done'})
-        if name == 'skill_save': return skill_save(args)
-        if name == 'clipboard_get': return clipboard_get()
-        if name == 'clipboard_set': return clipboard_set(args['text'])
-        return desktop_screenshot(args, agent.workspace)
-    if name == 'memory_dream':
-        if not agent.approve(name, dict(args)):
-            return ACTION_DENIED
-        agent.check(); return memory_dream(agent)
+        return skill_save(args)
     if name == 'background_list':
         agent.check(); return bg_list()
     if name == 'background_status':
@@ -3129,15 +3054,9 @@ def shed_run(agent, name, args):
         return _voice.voice_speak_file(
             args['text'], agent.workspace, args.get('voice') or None,
             play=str(args.get('play') or '').strip().lower() in ('1', 'true', 'yes'))
-    if name == 'notify':
-        agent.check(); return notify(args)
     if name == 'doctor':
         agent.check(); return doctor(agent)
-    if name in ('market_watch', 'market_check', 'market_patterns'):
-        agent.check()
-        import markets as _markets
-        return getattr(_markets, name)(args)
-    if name in ('learn_record', 'eval_run', 'cache_clear', 'bluetooth_scan', 'bluetooth_connect'):
+    if name == 'learn_record':
         if not agent.approve(name, dict(args)):
             return ACTION_DENIED
     if name == 'learn_record':
@@ -3189,18 +3108,6 @@ def shed_run(agent, name, args):
                                       args.get('proof', ''),
                                       args.get('lesson', ''))
         return 'problem_solve action must be check_reply, self_fix, system_scan or record'
-    if name == 'eval_run':
-        agent.check()
-        import evals as _evals
-        def _factory():
-            return Agent(agent.workspace, lambda n, v: False, lambda k, v: None,
-                         model=agent.base_model, memory_path=agent.memory_path,
-                         base_url=agent.base_url, api_key=agent.api_key)
-        return _evals.run(_factory)
-    if name == 'eval_history':
-        agent.check()
-        import evals as _evals
-        return _evals.history()
     if name == 'vision_describe':
         agent.check()
         import vision as _vision
@@ -3235,39 +3142,14 @@ def shed_run(agent, name, args):
         agent.check()
         import website_adapter as _wa
         return _wa.run(agent, args)
-    if name == 'plugin_list':
-        agent.check()
-        import plugins as _pl
-        return _pl.listing()
-    if name == 'cache_stats':
-        agent.check()
-        import cache as _cache
-        return _cache.stats()
-    if name == 'cache_clear':
-        agent.check()
-        import cache as _cache
-        return _cache.clear()
-    if name in ('bluetooth_status', 'bluetooth_scan', 'bluetooth_connect'):
+    if name == 'bluetooth_status':
         agent.check()
         import bluetooth as _bt
-        if name == 'bluetooth_status':
-            return _bt.status()
-        if name == 'bluetooth_scan':
-            return _bt.scan(args.get('seconds') or 8)
-        return _bt.connect(args['mac'])
-    if name in ('wifi_status', 'wifi_scan', 'wifi_connect'):
-        if name == 'wifi_scan' and not agent.approve(name, {}):
-            return ACTION_DENIED
-        if name == 'wifi_connect' and not agent.approve(
-                name, {'ssid': args['ssid'], 'password': '(hidden)' if args.get('password') else '(none)'}):
-            return ACTION_DENIED
+        return _bt.status()
+    if name == 'wifi_status':
         agent.check()
         import wifi as _wifi
-        if name == 'wifi_status':
-            return _wifi.status()
-        if name == 'wifi_scan':
-            return _wifi.scan()
-        return _wifi.connect(args['ssid'], args.get('password') or '')
+        return _wifi.status()
     if _plugins is not None and name in _plugins.names():
         if not agent.approve(name, dict(args)):
             return ACTION_DENIED
