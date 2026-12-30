@@ -948,6 +948,21 @@ def gate_offline():
             and _na('facebook_page', {'action': 'create'})
             and not _na('facebook_page', {'action': 'status'}),
             'facebook: browser-route classify, lean lane, create gated'))
+        import guards as _g
+        checks.append((
+            _g._cant_retry('create a Facebook page',
+                           "I can't create a Facebook page, no access.")
+            and not _g._cant_retry(
+                'create a Facebook page',
+                'Login wall. Next step: open Connectors, tap '
+                'Facebook, enter your details, then I create it.')
+            and not _g._cant_retry('delete all my files',
+                                   "I can't do that.")
+            and _fb._fb_code_from_text(
+                '123456 is your Facebook confirmation code')
+            == '123456',
+            'cant guard: bare cant retries, blocker+step and '
+            'hard stop pass, fb code parse'))
     except Exception as _e_fb:
         checks.append((False, f'facebook browser smoke: {_e_fb}'))
     try:

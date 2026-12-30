@@ -662,6 +662,38 @@ def _fb_probe(p):
             'cookie_names': sorted(set(names)), 'signals': signals}
 
 
+
+def _fb_code_from_text(text):
+    """Facebook confirmation code from an email subject/body.
+    Pure helper; the code itself is never reported in chat."""
+    m = re.search(r'\b(\d{5,8})\b[^.]{0,40}facebook|'
+                  r'facebook[^.]{0,40}\b(\d{5,8})\b',
+                  str(text or ''), re.I)
+    if m:
+        return m.group(1) or m.group(2)
+    m = re.search(r'(?:code|confirmation)[^0-9]{0,20}(\d{5,8})',
+                  str(text or ''), re.I)
+    return m.group(1) if m else ''
+
+
+def _fb_email_code():
+    """Newest Facebook verification code in Evo's own inbox
+    (evo@evonation.net). Internal use only, never reported."""
+    try:
+        import emails as _em
+        for msg in _em.list_messages(limit=30):
+            blob = '%s %s %s' % (msg.get('from', ''),
+                                 msg.get('subject', ''),
+                                 msg.get('body', ''))
+            if 'facebook' in blob.lower():
+                code = _fb_code_from_text(blob)
+                if code:
+                    return code
+    except Exception:
+        pass
+    return ''
+
+
 def facebook_page(action='status', ws=None, name='Evo Nation AI',
                   bio='Evo is a local AI agent at evonation.net, '
                       'built from scratch and running on its '
@@ -697,21 +729,99 @@ def facebook_page(action='status', ws=None, name='Evo Nation AI',
         p = page(); t0 = time.time()
         resp, _settled = _b_goto(p, url, timeout_ms=30000,
                                  settle_ms=2500)
+        if os.environ.get('EVO_FB_DEBUG'):
+            print('fb goto done', p.url, flush=True)
         probe = _fb_probe(p)
+        if os.environ.get('EVO_FB_DEBUG'):
+            print('fb probe', probe['state'], len(probe['inputs']), probe['body_chars'], probe['buttons'][:5], flush=True)
         # No c_user cookie = not logged in, proved at commit.
         # Facebook then drips the login form for ~75s; waiting
         # for inputs to confirm what the cookie already proved
         # is the slowness Ra hates. Logged-in sessions get the
         # full wait for the creation form to render.
-        deadline = t0 + (75 if 'c_user' in probe['cookie_names']
+        deadline = t0 + (50 if action == 'signup' else 75 if 'c_user' in probe['cookie_names']
                          else 20)
-        while probe['state'] == 'still_loading' and time.time() < deadline:
+        while (probe['state'] == 'still_loading'
+               or (action == 'signup' and not probe['inputs'])) \
+                and time.time() < deadline:
             p.wait_for_timeout(2500)
             probe = _fb_probe(p)
         if probe['state'] == 'still_loading' \
                 and 'c_user' not in probe['cookie_names']:
             probe['state'] = 'login'
-        created = ''
+        created = ''; _fb_filled = []
+        if action == 'signup' and probe['state'] == 'signup':
+            # Evo's own account: evo@evonation.net + generated
+            # password stored only in the encrypted vault, never
+            # reported. Name/DOB/gender are truthful personal
+            # details only Ra can supply; Evo never invents them.
+            filled = []
+            try:
+                from memory import get_credential, store_credential
+                _pw = get_credential('FACEBOOK_EVO_PASSWORD')
+                if not _pw:
+                    _pw = secrets.token_urlsafe(24)
+                    store_credential('FACEBOOK_EVO_PASSWORD', _pw)
+            except Exception:
+                _pw = ''
+            for sels, value, label in (
+                    (('input[name="reg_email__"]', 'input[type="email"]',
+                      'input[placeholder*="email" i]'),
+                     'evo@evonation.net', 'email evo@evonation.net'),
+                    (('input[name="reg_passwd__"]',
+                      'input[type="password"]'), _pw,
+                     'password (generated, vault only)')):
+                if not value:
+                    continue
+                for sel in sels:
+                    try:
+                        # JS fill: locator.fill waits for
+                        # actionability and hung 240s on
+                        # Facebook's streaming signup page.
+                        ok = p.evaluate(
+                            """([sel, val]) => { const e =
+                              document.querySelector(sel);
+                              if (!e) return false;
+                              e.focus(); e.value = val;
+                              e.dispatchEvent(new Event('input',
+                                {bubbles: true}));
+                              e.dispatchEvent(new Event('change',
+                                {bubbles: true}));
+                              return e.value === val; }""",
+                            [sel, value])
+                        if ok:
+                            filled.append(label); break
+                    except Exception:
+                        pass
+            # Email verification code, if Facebook already sent
+            # one to evo@ and a code field is showing: fill it
+            # internally, never report the code.
+            _code = _fb_email_code()
+            if _code:
+                for sel in ('input[name="code"]',
+                            'input[placeholder*="code" i]',
+                            'input[aria-label*="code" i]'):
+                    try:
+                        ok = p.evaluate(
+                            """([sel, val]) => { const e =
+                              document.querySelector(sel);
+                              if (!e) return false;
+                              e.focus(); e.value = val;
+                              e.dispatchEvent(new Event('input',
+                                {bubbles: true}));
+                              return e.value === val; }""",
+                            [sel, _code])
+                        if ok:
+                            filled.append('email verification code')
+                            break
+                    except Exception:
+                        pass
+            _fb_filled = filled
+            created = (' Signup filled: %s.' % (', '.join(filled)
+                       or 'nothing - form fields not found'))
+            probe = _fb_probe(p)
+            if os.environ.get('EVO_FB_DEBUG'):
+                print('fb signup filled', filled, probe['state'], flush=True)
         if action == 'create' and probe['state'] in ('logged_in',
                                                      'page_create'):
             if probe['state'] == 'logged_in':
@@ -769,9 +879,15 @@ def facebook_page(action='status', ws=None, name='Evo Nation AI',
         shot = shot_dir / ('facebook-%s.png' % probe['state'])
         shot_note = ''
         try:
-            _b_shot(p, path=shot, timeout_ms=6000)
-            shot_note = ' Screenshot proof: %s (%d bytes).' % (
-                shot, shot.stat().st_size)
+            # CDP shot: Playwright screenshot hangs on webfont
+            # wait on Facebook's still-streaming pages.
+            import base64 as _b64
+            _cdp = p.context.new_cdp_session(p)
+            _png = _cdp.send('Page.captureScreenshot',
+                             {'format': 'png'})
+            shot.write_bytes(_b64.b64decode(_png['data']))
+            shot_note = (' Screenshot proof: %s (%d bytes, CDP).'
+                         % (shot, shot.stat().st_size))
             if probe['state'] in ('login', 'signup', 'checkpoint'):
                 shot_note += (' Private: may show a QR login code, '
                               'do not share.')
@@ -787,11 +903,26 @@ def facebook_page(action='status', ws=None, name='Evo Nation AI',
                       'any verification code; Evo reads no code '
                       'from chat. Once logged in, ask again and Evo '
                       'creates the page in this same browser.'),
-            'signup': ('Signup form open. Ra enters his own details, '
-                       'password and any phone/email verification '
-                       'himself; Evo never invents identity or date '
-                       'of birth. Use evo@evonation.net if this is '
-                       'Evo\'s account.'),
+            'signup': (('Evo signup: evo@evonation.net and a '
+                       'generated password stored only in the vault '
+                       'were filled in the form. '
+                       if _fb_filled else
+                       'Evo signup: the form did NOT render in '
+                       'this browser (Facebook stream stalls blank '
+                       'on this connection, body 0 chars, inputs '
+                       'none), so nothing was filled yet; the '
+                       'generated password is stored in the vault '
+                       'ready. Do not claim it was filled. ')
+                       + 'Exact step Ra must do: enter '
+                       'truthful first/last name, date of birth and '
+                       'gender in the Evo browser panel - Facebook '
+                       'personal accounts need real details and Evo '
+                       'never invents identity or date of birth. '
+                       'Then Evo clicks Sign Up, reads any email '
+                       'verification code from the evo@ inbox '
+                       'internally, and creates the Evo Nation AI '
+                       'page. Captcha/phone/checkpoint: stop, Ra '
+                       'completes it himself.'),
             'checkpoint': ('Facebook checkpoint/verification. Stop '
                            'here: Ra completes it himself in the Evo '
                            'browser panel. Never push through it.'),

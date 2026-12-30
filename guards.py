@@ -335,3 +335,46 @@ def _machinery_retry(prompt, text):
             'Keep every fact, file name, total and code block '
             'exactly as it was; change only the presentation. '
             'Latest request: ' + p[:500])
+
+def _cant_retry(prompt, text, tools_used=None):
+    """Ra rule: never say no/can't as the first answer. A bare
+    can't/cannot/unable/no-access reply to an action ask retries:
+    try the real route (browser/tools/files/email), another route
+    if the first fails. Exempt: genuine blockers that name the
+    exact step Ra must do and what Evo does next, and hard-stop
+    asks (destructive/secret/sudo/unsafe) where stopping is right."""
+    p = str(prompt or ''); t = str(text or '')
+    if not re.search(r'\b(create|make|do|open|post|send|fix|build|'
+                     r'set up|sign up|log ?in|register|join|like|'
+                     r'follow|message|email|upload|download|check|'
+                     r'find|get|add|change|update|write|draft)\b',
+                     p, re.I):
+        return None
+    if re.search(r'\b(delete all|wipe|rm -rf|format|password|'
+                 r'secret|api key|sudo|steal|hack into|break into)\b',
+                 p, re.I):
+        return None  # hard-stop ask: refusal is correct
+    if not re.search(r"\b(i can'?t|i cannot|i'?m unable|unable to|"
+                     r"no access|don'?t have access|not possible|"
+                     r"i don'?t have (?:a|an|the) \w+ account)\b",
+                     t, re.I):
+        return None
+    blocker = re.search(
+        r'\b(login|log in|verification|captcha|checkpoint|2fa|'
+        r'sudo|approval|password|phone)\b', t, re.I)
+    exact_next = re.search(
+        r'\b(next step|open connectors|tap|enter|complete|'
+        r'once you|after you|tell me and i|then i)\b', t, re.I)
+    if blocker and exact_next:
+        return None
+    return ('That reply said can\'t/no access as the first answer, '
+            'which breaks Ra\'s rule: never say no first, find a way. '
+            'Do the task now through the real route: your own '
+            'browser (open, click, type, forms, logged-in session), '
+            'tools, files or email. If the first route fails, try '
+            'another route. Only stop at a genuine blocker (login, '
+            'verification/captcha/checkpoint, sudo, destructive, '
+            'secret, approval), and then name the exact step Ra '
+            'must do and what you will do next. Latest request: '
+            + p[:500])
+
