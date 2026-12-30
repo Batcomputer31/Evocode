@@ -4497,15 +4497,15 @@ if ('serviceWorker' in navigator &&
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController) return;
     try {
-      if (sessionStorage.getItem('evo_sw_v26') === '1') return;
-      sessionStorage.setItem('evo_sw_v26', '1');
+      if (sessionStorage.getItem('evo_sw_v27') === '1') return;
+      sessionStorage.setItem('evo_sw_v27', '1');
     } catch {}
     location.reload();
   });
   if (window.caches) caches.keys().then(keys => Promise.all(
-    keys.filter(k => k !== 'evo-shell-v26')
+    keys.filter(k => k !== 'evo-shell-v27')
       .map(k => caches.delete(k)))).catch(() => {});
-  navigator.serviceWorker.register('/sw.js?v=26',
+  navigator.serviceWorker.register('/sw.js?v=27',
       {updateViaCache: 'none'})
     .then(r => r.update()).catch(() => {});
 }
@@ -4639,15 +4639,11 @@ body{color:#ffffff}
 /* top bar: hamburger left, shrunken E badge alone = settings button top-right corner, no lines underneath, no EVO word */
 .evo-settings-btn{margin-left:auto;background:transparent;border:0;padding:2px 4px 0;cursor:pointer;display:flex;flex-direction:column;align-items:center;line-height:0}
 .topbar .evo-settings-btn .evo-badge{width:26px;height:26px;position:relative;z-index:1}
-.evo-lines{display:flex;flex-direction:column;gap:2px;margin-top:-5px;align-items:center}
-.evo-lines i{display:block;height:2px;border-radius:2px;background:#b08d2e}
-.evo-lines i:nth-child(1){width:22px}.evo-lines i:nth-child(2){width:17px}.evo-lines i:nth-child(3){width:12px}
 .msg.evo,.msg.me,.msg.evo p,.msg.me p,.msg.evo li,.msg.me li,.msg.evo strong,.msg.me strong,.msg.evo em,.msg.me em{color:#ffffff!important}
 /* one matching border gold across pages: exact gate shiny gold #d9a92c (chat was #b08d2e) */
 :root{--gold:#d9a92c;--gold2:#d9a92c}
 .msg.evo{border:1px solid #d9a92c!important}
 aside,.topbar,.card,.list-item,.modal-card,#browser-panel{border-color:#d9a92c!important}
-.evo-lines i{background:#d9a92c}
 /* connectors: tight 3x4 tiles like Ra phone AI folder, black, thin matching gold #d9a92c, white names */
 #view-connectors .panel{background:#000!important}
 .conn-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 10px;max-width:430px;margin:10px auto 22px;padding:0 6px}
