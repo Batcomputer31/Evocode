@@ -1540,6 +1540,9 @@ def _origin_allowed(origin, host, allowed=None):
         allowed = [x.strip() for x in
                    os.environ.get('EVO_ALLOWED_ORIGINS', '').split(',')
                    if x.strip()]
+    # Installed app (Capacitor) origin: its sign-in calls evonation.net.
+    if origin in ('https://localhost', 'capacitor://localhost'):
+        return True
     if origin in allowed:
         return True
     try:
@@ -1702,6 +1705,12 @@ def serve(agent_factory, port=8765, workspace=None):
                     self.headers.get('CF-Connecting-IP'):
                 return '; Secure'
             return ''
+
+        def _cookie_attrs(self):
+            origin = self.headers.get('Origin', '')
+            if origin in ('https://localhost', 'capacitor://localhost'):
+                return '; SameSite=None; Secure'
+            return '; SameSite=Strict' + self._cookie_secure()
 
         def _login_bucket(self, kind):
             ip = kind + ':' + self._client_ip()
@@ -2149,9 +2158,9 @@ def serve(agent_factory, port=8765, workspace=None):
                     return self._send(401, {'error': 'wrong password'})
                 _login_fails.pop(ip, None)
                 sid = _new_session('owner')
-                secure = self._cookie_secure()
+                attrs = self._cookie_attrs()
                 return self._send(200, {'ok': True, 'logged_in': True},
-                    cookie=f'evo_session={sid}; HttpOnly; SameSite=Strict; Path=/; Max-Age={SESSION_TTL}{secure}')
+                    cookie=f'evo_session={sid}; HttpOnly; Path=/; Max-Age={SESSION_TTL}{attrs}')
             if self.path == '/guest-login':
                 ip, fails, now = self._login_bucket('guest')
                 if len(fails) >= 5:
@@ -2164,10 +2173,10 @@ def serve(agent_factory, port=8765, workspace=None):
                 _login_fails.pop(ip, None)
                 ttl = max(60, float(inv['expires']) - now)
                 sid = _new_session('guest', invite_id, ttl=ttl)
-                secure = self._cookie_secure()
+                attrs = self._cookie_attrs()
                 return self._send(200, {'ok': True, 'logged_in': True,
                                         'role': 'guest'},
-                    cookie=f'evo_session={sid}; HttpOnly; SameSite=Strict; Path=/; Max-Age={int(ttl)}{secure}')
+                    cookie=f'evo_session={sid}; HttpOnly; Path=/; Max-Age={int(ttl)}{attrs}')
             if self.path == '/logout':
                 _drop_session(self._session())
                 return self._send(200, {'ok': True},

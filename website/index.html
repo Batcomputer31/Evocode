@@ -1007,7 +1007,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
 <!-- First screen: banner + password at the bottom, nothing else -->
 <section id="signin" aria-label="Sign in">
   <div class="signin-banner" aria-hidden="true">
-    <div class="logo" role="img" aria-label="EVO-CODE"><svg viewBox="0 0 640 118" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="wmg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a6d1f"/><stop offset=".35" stop-color="#d9a92c"/><stop offset=".5" stop-color="#f6e27a"/><stop offset=".65" stop-color="#d9a92c"/><stop offset="1" stop-color="#8a6d1f"/></linearGradient></defs><path d="M27 8 L97 8 L97 35 L54 35 L54 42.5 L89 42.5 L89 69.5 L54 69.5 L54 77 L97 77 L97 104 L27 104 Z" fill="#125c34" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3" stroke-linejoin="miter"/><path d="M105 8 L134 8 L140 65 L146 8 L175 8 L153.5 104 L126.5 104 Z" fill="#125c34" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3" stroke-linejoin="miter"/><path d="M183 8 L253 8 L253 104 L183 104 Z M210 35 L226 35 L226 77 L210 77 Z" fill="#125c34" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3" stroke-linejoin="miter"/><path d="M261 48 L301 48 L301 64 L261 64 Z" fill="url(#wmg)" stroke="url(#wmg)" stroke-width="3" stroke-linejoin="miter"/><path d="M379 8 L309 8 L309 104 L379 104 L379 77 L336 77 L336 35 L379 35 Z" fill="#125c34" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3" stroke-linejoin="miter"/><path d="M387 8 L457 8 L457 104 L387 104 Z M414 35 L430 35 L430 77 L414 77 Z" fill="#125c34" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3" stroke-linejoin="miter"/><path d="M465 8 L515 8 L535 28 L535 84 L515 104 L465 104 Z M492 35 L503 35 L508 47 L508 65 L503 77 L492 77 Z" fill="#125c34" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3" stroke-linejoin="miter"/><path d="M543 8 L613 8 L613 35 L570 35 L570 42.5 L605 42.5 L605 69.5 L570 69.5 L570 77 L613 77 L613 104 L543 104 Z" fill="#125c34" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3" stroke-linejoin="miter"/></svg></div>
+    <div class="logo" role="img" aria-label="EVO-CODE"><svg viewBox="0 0 640 118" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="wmg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a6d1f"/><stop offset=".35" stop-color="#d9a92c"/><stop offset=".5" stop-color="#f6e27a"/><stop offset=".65" stop-color="#d9a92c"/><stop offset="1" stop-color="#8a6d1f"/></linearGradient></defs><path d="M27 8 L97 8 L97 35 L54 35 L54 42.5 L89 42.5 L89 69.5 L54 69.5 L54 77 L97 77 L97 104 L27 104 Z" fill="#062213" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3" stroke-linejoin="miter"/><path d="M105 8 L134 8 L140 65 L146 8 L175 8 L153.5 104 L126.5 104 Z" fill="#062213" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3" stroke-linejoin="miter"/><path d="M183 8 L253 8 L253 104 L183 104 Z M210 35 L226 35 L226 77 L210 77 Z" fill="#062213" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3" stroke-linejoin="miter"/><path d="M261 48 L301 48 L301 64 L261 64 Z" fill="url(#wmg)" stroke="url(#wmg)" stroke-width="3" stroke-linejoin="miter"/><path d="M379 8 L309 8 L309 104 L379 104 L379 77 L336 77 L336 35 L379 35 Z" fill="#062213" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3" stroke-linejoin="miter"/><path d="M387 8 L457 8 L457 104 L387 104 Z M414 35 L430 35 L430 77 L414 77 Z" fill="#062213" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3" stroke-linejoin="miter"/><path d="M465 8 L515 8 L535 28 L535 84 L515 104 L465 104 Z M492 35 L503 35 L508 47 L508 65 L503 77 L492 77 Z" fill="#062213" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3" stroke-linejoin="miter"/><path d="M543 8 L613 8 L613 35 L570 35 L570 42.5 L605 42.5 L605 69.5 L570 69.5 L570 77 L613 77 L613 104 L543 104 Z" fill="#062213" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3" stroke-linejoin="miter"/></svg></div>
     <div class="goldline"></div><div class="gold2"></div><div class="gold3"></div>
   </div>
   <form class="signin-bottom" id="login-form">
@@ -1653,7 +1653,14 @@ settings.mood_color = store.get('evo_mood_color', '#2a7a4a');
 applyMood();
 
 function base() {
-  return ($('base').value.trim().replace(/\/$/, '')) || location.origin;
+  const saved = $('base').value.trim().replace(/\/$/, '');
+  if (saved) return saved;
+  // In the installed app the page origin is https://localhost, where
+  // no API lives: sign-in must go to evonation.net or it can never work.
+  if (location.hostname === 'localhost' ||
+      location.protocol === 'capacitor:')
+    return 'https://evonation.net';
+  return location.origin;
 }
 function headers(json=true) {
   const h = {};
@@ -4506,15 +4513,15 @@ if ('serviceWorker' in navigator &&
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController) return;
     try {
-      if (sessionStorage.getItem('evo_sw_v30') === '1') return;
-      sessionStorage.setItem('evo_sw_v30', '1');
+      if (sessionStorage.getItem('evo_sw_v34') === '1') return;
+      sessionStorage.setItem('evo_sw_v34', '1');
     } catch {}
     location.reload();
   });
   if (window.caches) caches.keys().then(keys => Promise.all(
-    keys.filter(k => k !== 'evo-shell-v33')
+    keys.filter(k => k !== 'evo-shell-v34')
       .map(k => caches.delete(k)))).catch(() => {});
-  navigator.serviceWorker.register('/sw.js?v=30',
+  navigator.serviceWorker.register('/sw.js?v=34',
       {updateViaCache: 'none'})
     .then(r => r.update()).catch(() => {});
 }
@@ -4666,7 +4673,7 @@ aside,.topbar,.card,.list-item,.modal-card,#browser-panel{border-color:#b08d2e!i
 .add-connectors{display:flex;flex-direction:column;align-items:center;gap:2px;margin:0 auto 18px;background:#000;border:1px solid #b08d2e;border-radius:14px;color:#fff;padding:12px 22px;font-size:16px;cursor:pointer}
 .add-connectors span{font-size:12px;color:#9aa1a8}
 /* EVO palette: single source, never drift (see MUSE.md Palette) */
-:root{--evo-green:#125c34;--evo-gold:#b08d2e;--evo-black:#000000;--evo-white:#cfd8d2}
+:root{--evo-green:#125c34;--evo-dark:#062213;--evo-gold:#b08d2e;--evo-black:#000000;--evo-white:#cfd8d2}
 /* bottom lines same approved gold var(--evo-gold): gate lines, chat composer/bottom nav, drawer, settings cards */
 .goldline,.gold2,.gold3{background:var(--evo-gold)!important}
 .bottom-nav{border-top:1px solid var(--evo-gold)!important}
@@ -4676,7 +4683,7 @@ aside{border-right:1px solid var(--evo-gold)!important}
 #view-settings .card,.card,.list-item,.modal-card{border-color:var(--evo-gold)!important}
 /* ONE green everywhere: exact E badge green var(--evo-green) (badge, composer, bottom icons, bubbles, buttons, gate) */
 :root{--green:var(--evo-green);--bright:var(--evo-green);--line:var(--evo-green);--line2:var(--evo-green)}
-.composer,.msg.evo,.btn.green,.signin-bottom .primary,.signin-bottom .primary:hover,.signin-bottom .primary:focus,.signin-bottom .primary:active,.donate-toggle,.donate-card,.donate-setup,.conn-tile[data-conn=Evo] .conn-icon,.mail-avatar,#mic{background:var(--evo-green)!important}
+.composer,.msg.evo,.btn.green,.signin-bottom .primary,.signin-bottom .primary:hover,.signin-bottom .primary:focus,.signin-bottom .primary:active,.donate-toggle,.donate-card,.donate-setup,.conn-tile[data-conn=Evo] .conn-icon,.mail-avatar,#mic{background:var(--evo-dark)!important}
 .msg.me{border:1px solid var(--evo-green)!important}
 .bottom-nav button,.bottom-nav button:active{color:var(--evo-green)!important}
 .email-tab svg,.email-tab small{background:var(--evo-green)!important}
@@ -4684,7 +4691,7 @@ aside{border-right:1px solid var(--evo-gold)!important}
 #view-emails .panel{max-width:760px}
 #view-emails .panel-head{align-items:center}
 #email-status{color:#cfd8d2}
-#email-refresh{background:var(--evo-green)!important;border:1px solid var(--evo-gold)!important;color:var(--evo-white)!important;border-radius:99px}
+#email-refresh{background:var(--evo-dark)!important;border:1px solid var(--evo-gold)!important;color:var(--evo-white)!important;border-radius:99px}
 .mail-search{border-radius:99px!important;border:1px solid var(--evo-gold)!important;background:var(--evo-black)!important;color:var(--evo-white)!important;padding:15px 22px!important;font-size:16px}
 .mail-search::placeholder{color:#cfd8d2}
 .mail-primary{color:#fff;font-size:19px;font-weight:700;margin:20px 4px 10px}
@@ -4692,17 +4699,17 @@ aside{border-right:1px solid var(--evo-gold)!important}
 .email-tabs{display:none!important}
 .drawer-folders{display:flex;flex-direction:column;gap:2px;margin:2px 0 6px 34px}
 .drawer-folder{background:none;border:0;color:#cfd8d2;font:inherit;font-size:14px;text-align:left;padding:7px 10px;border-radius:9px;cursor:pointer}
-.drawer-folder:hover,.drawer-folder:active{background:var(--evo-green);color:#fff}
+.drawer-folder:hover,.drawer-folder:active{background:var(--evo-dark);color:#fff}
 .email-row{width:100%;box-sizing:border-box;background:var(--evo-black)!important;border:1px solid var(--evo-gold)!important;border-radius:16px;margin:0 0 8px;padding:16px 14px!important;align-items:flex-start}
 .email-row.unread{background:var(--evo-black)!important}
-.mail-avatar,.mail-avatar.av1,.mail-avatar.av2,.mail-avatar.av3,.email-row.unread .mail-avatar{flex:0 0 48px;width:48px;height:48px;background:var(--evo-green)!important;border:1px solid var(--evo-gold)!important;color:var(--evo-white)!important;font-size:19px}
+.mail-avatar,.mail-avatar.av1,.mail-avatar.av2,.mail-avatar.av3,.email-row.unread .mail-avatar{flex:0 0 48px;width:48px;height:48px;background:var(--evo-dark)!important;border:1px solid var(--evo-gold)!important;color:var(--evo-white)!important;font-size:19px}
 .mail-who,.email-row.unread .mail-who{color:var(--evo-white)!important;font-size:17px;font-weight:700}
 .mail-subject,.email-row.unread .mail-subject{color:var(--evo-white)!important;font-size:16px;font-weight:650}
 .mail-snippet{color:var(--evo-white)!important;font-size:14px}
 .mail-time,.email-row.unread .mail-time{color:var(--evo-white)!important;font-size:13px}
 .mail-dot{background:var(--evo-gold)!important}
 .mail-star{color:var(--evo-gold);font-size:21px;line-height:1;margin-top:34px;flex:0 0 auto}
-.mail-compose-btn{position:fixed!important;right:18px;bottom:calc(84px + env(safe-area-inset-bottom));float:none;margin:0;background:var(--evo-green)!important;border:1px solid var(--evo-gold)!important;color:var(--evo-white)!important;border-radius:18px;padding:16px 24px;font-size:17px;z-index:30;box-shadow:0 12px 30px rgba(0,0,0,.6)}
+.mail-compose-btn{position:fixed!important;right:18px;bottom:calc(84px + env(safe-area-inset-bottom));float:none;margin:0;background:var(--evo-dark)!important;border:1px solid var(--evo-gold)!important;color:var(--evo-white)!important;border-radius:18px;padding:16px 24px;font-size:17px;z-index:30;box-shadow:0 12px 30px rgba(0,0,0,.6)}
 #view-emails .card{background:var(--evo-black)!important;border:1px solid var(--evo-gold)!important;border-radius:16px}
 .mail-small summary{color:var(--evo-gold)!important}
 </style>
