@@ -1703,6 +1703,11 @@ async function checkLogin() {
 }
 function showSignin(note, isError=false, focusId='password') {
   $('app').hidden = true; $('signin').hidden = false;
+  const settingsLink = location.hash === '#donations-settings';
+  $('donate-toggle').hidden = settingsLink;
+  $('donate-panel').hidden = true;
+  if (settingsLink && !note && !isError)
+    note = 'Sign in as owner \u2014 Evo Donations bank settings open straight after.';
   const guestErr = focusId === 'guest-code';
   const el = $(guestErr ? 'gueststate' : 'loginstate');
   const other = $(guestErr ? 'loginstate' : 'gueststate');
@@ -1853,6 +1858,7 @@ function showView(name) {
 function openDonationsSettings() {
   if (userRole !== 'owner' || location.hash !== '#donations-settings')
     return false;
+  $('donate-panel').hidden = true;
   showView('connectors');
   setTimeout(() => {
     $('donations-settings-card')?.scrollIntoView({block:'start'});
