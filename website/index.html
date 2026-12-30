@@ -90,10 +90,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .signin-divider:before,.signin-divider:after{content:"";height:1px;flex:1;background:rgba(10,61,36,.55)}
 .signin-download{position:absolute;left:50%;transform:translateX(-50%);bottom:max(24px,env(safe-area-inset-bottom));z-index:2;color:#d9a92c;font-weight:700;text-decoration:none;font-size:14px}
 
-/* donate: little side button -> donate page; dark green, 1px gold */
-.donate-toggle{position:static;align-self:flex-end;
+/* donate: free bottom-right of screen, outside login box; E badge colours */
+.donate-toggle{position:fixed;right:16px;bottom:max(16px,env(safe-area-inset-bottom));z-index:5;
   background:#063d22;border:1px solid #d9a92c;border-radius:999px;color:#d9a92c;
-  font-weight:700;font-size:11.5px;padding:6px 11px;letter-spacing:.04em;box-shadow:0 0 10px rgba(176,141,46,.25)}
+  font-weight:700;font-size:11.5px;padding:6px 11px;letter-spacing:.04em;box-shadow:0 0 10px rgba(217,169,44,.35)}
 .donate-panel{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.94);
   display:flex;align-items:center;justify-content:center;padding:20px}
 .donate-panel[hidden]{display:none}
@@ -1026,11 +1026,11 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
     <input class="field guest-field" type="password" id="guest-code" placeholder="Guest code"
            aria-label="Guest code" autocomplete="off" autocapitalize="characters" spellcheck="false">
     <div id="gueststate" role="status"></div>
-    <button class="donate-toggle" id="donate-toggle" type="button">Donate</button>
     <input type="hidden" id="base" value="">
     <input type="hidden" id="token" value="">
     <button id="save-connection" type="button" hidden></button>
   </form>
+  <button class="donate-toggle" id="donate-toggle" type="button">Donate</button>
     <div class="donate-panel" id="donate-panel" hidden>
      <div class="donate-card">
       <button class="donate-back" id="donate-back" type="button">&larr; Back</button>
@@ -4499,7 +4499,7 @@ if ('serviceWorker' in navigator &&
     location.reload();
   });
   if (window.caches) caches.keys().then(keys => Promise.all(
-    keys.filter(k => k !== 'evo-shell-v13')
+    keys.filter(k => k !== 'evo-shell-v14')
       .map(k => caches.delete(k)))).catch(() => {});
   navigator.serviceWorker.register('/sw.js?v=11',
       {updateViaCache: 'none'})
