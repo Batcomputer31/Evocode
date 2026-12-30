@@ -2216,14 +2216,17 @@ def serve(agent_factory, port=8765, workspace=None):
                         # One code, one email: create invite then send.
                         # If send rails refuse, revoke the fresh code
                         # so no orphan code floats around unsent.
+                        _hours = data.get('hours') or 168
+                        _maxm = data.get('max_messages') or 30
                         made = create_guest_invite(
                             data.get('label') or 'Email guest',
-                            data.get('hours') or 168,
-                            data.get('max_messages') or 30)
+                            _hours, _maxm)
                         try:
-                            out = _em.send_code(data.get('to'),
-                                                made['code'],
-                                                data.get('label'))
+                            out = _em.send_code(
+                                data.get('to'), made['code'],
+                                data.get('label'), hours=_hours,
+                                max_messages=_maxm,
+                                invite_id=made['id'])
                         except Exception:
                             revoke_guest_invite(made['id'])
                             raise

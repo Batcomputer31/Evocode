@@ -844,8 +844,37 @@ def gate_offline():
                             generate=lambda m: 'x' * 20)['auto_reply']
                         and not _em.auto_reply(_codes['id'],
                             generate=lambda m: 'x' * 20)['auto_reply'])
+            _tpl = _em.email_template('guest_invite', code='EVO-tpl-1',
+                                      hours=168, max_messages=30)
+            _try_tpl = _em.email_template('try_evo')
+            _em._vault = lambda n: '0' if n == 'EVO_EMAIL_AUTO_REPLY' else None
+            _try_in = _em.receive({'from': 'want@example.com',
+                'to': 'ra@evonation.net', 'subject': 'Try Evo',
+                'body': 'Hi, I want to try Evo, can I get a guest code?'})
+            _em._vault = lambda n: None
+            _try_ar = _em.auto_reply(_try_in['id'])
+            _try_body = str((_em.get_message(_try_ar['id']) or {})
+                            .get('body') or '')
+            _linked = _em.send_code('linked@example.com', 'EVO-link-1',
+                                    hours=168, max_messages=30,
+                                    invite_id='inv12345')
+            _linked_msg = _em.get_message(_linked['id']) or {}
+            _tpl_ok = ('EVO-tpl-1' in _tpl['body']
+                       and 'https://evonation.net' in _tpl['body']
+                       and 'within 7 days' in _tpl['body']
+                       and '30 messages' in _tpl['body']
+                       and 'STOP' in _tpl['body']
+                       and 'EVO-' not in _try_tpl['body']
+                       and _try_ar['auto_reply']
+                       and _try_ar['from'] == 'ra@evonation.net'
+                       and 'codes@evonation.net' in _try_body
+                       and 'EVO-' not in _try_body
+                       and _try_body.rstrip().endswith('Evo')
+                       and (_linked_msg.get('meta') or {})
+                           .get('invite_id') == 'inv12345'
+                       and 'within 7 days' in _linked_msg['body'])
             _nokey = _em.test_resend_key()
-            checks.append((_auto_ok and _em.sender_for() == ('ra@evonation.net', 'Ra')
+            checks.append((_auto_ok and _tpl_ok and _em.sender_for() == ('ra@evonation.net', 'Ra')
                            and _em.sender_for('reply') == ('ra@evonation.net', 'Ra')
                            and _em.sender_for('code') == ('codes@evonation.net', 'Evo Nation')
                            and _o1['from'] == 'codes@evonation.net'
@@ -853,7 +882,7 @@ def gate_offline():
                            and _r['suppressed_sender'] and _stop
                            and _badkey
                            and _nokey['configured'] is False,
-                           'emails: queued honest, one-code rail, '
+                           'emails: templates linked invite, try-Evo no-code, queued honest, one-code rail, '
                            'stop suppresses, bad key rejected, '
                            'no-key test honest'))
         finally:

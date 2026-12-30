@@ -1731,6 +1731,18 @@ Output: outcome first, short sharp chill, tidy writing. Proof/source detail only
                         + _ref.read_text(encoding='utf-8')[:4000])
             except Exception:
                 pass
+        if re.search(r'\b(email|inbox|guest code|invite|'
+                     r'resend|auto-reply|send mail)\b', _p204):
+            try:
+                _ref = (self.memory_path.parent / 'notes' /
+                        'skills' / 'email.md')
+                if _ref.is_file():
+                    parts.append(
+                        'Email reference (read before email '
+                        'work):\n'
+                        + _ref.read_text(encoding='utf-8')[:4000])
+            except Exception:
+                pass
         return '\n'.join(x for x in parts if x and x.strip())
 
     @staticmethod

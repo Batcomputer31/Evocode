@@ -355,7 +355,7 @@ def _resend_send(to, subject, body, kind='mail'):
     return str(out.get('id') or 'sent')
 
 
-def send(to, subject, body, kind='mail', draft_id=None):
+def send(to, subject, body, kind='mail', draft_id=None, meta=None):
     to = str(to or '').strip().lower()
     if not ADDR.match(to):
         raise ValueError('invalid recipient address')
@@ -380,6 +380,9 @@ def send(to, subject, body, kind='mail', draft_id=None):
                     'state': 'queued', 'folder': 'drafts',
                     'provider_id': None})
         msg.pop('deleted_at', None)
+        if isinstance(meta, dict) and meta:
+            msg['meta'] = {str(k)[:40]: str(v)[:80]
+                           for k, v in meta.items() if v}
         _save(data)
     try:
         provider_id = _resend_send(to, subject, body, kind)
@@ -424,13 +427,103 @@ def reply(mid, body, kind='reply'):
     return send(to, subject, body, kind=kind)
 
 
-def send_code(to, code, label=''):
-    body = ('Kia ora,\n\nHere is your one-time guest code for Evo:\n\n'
-            + str(code) + '\n\nGo to https://evonation.net and enter '
-            'it in the guest code box. It works once, then it is '
-            'gone.\n\nNot expecting this? Reply STOP and you will '
-            'not get another.\n')
-    return send(to, 'Your Evo guest code', body, kind='code')
+SITE = 'https://evonation.net'
+
+
+def _expiry_text(hours):
+    try:
+        hours = int(hours)
+    except Exception:
+        return ''
+    if hours <= 0:
+        return ''
+    if hours % 24 == 0:
+        days = hours // 24
+        return f' within {days} day' + ('s' if days != 1 else '')
+    return f' within {hours} hour' + ('s' if hours != 1 else '')
+
+
+def email_template(name, **fields):
+    """Proper email templates Evo reuses instead of improvising.
+
+    Templates carry facts only. A guest code is inserted only by
+    the owner code path (send_code); the try_evo template never
+    contains a code, because codes are owner-issued, not handed
+    to anyone who emails asking.
+    """
+    if name == 'guest_invite':
+        code = str(fields.get('code') or '').strip()
+        if not code:
+            raise ValueError('guest invite template needs a code')
+        limit = fields.get('max_messages')
+        limit_line = (f'You get {int(limit)} messages to try it.\n'
+                      if limit else '')
+        body = (
+            'Kia ora,\n\n'
+            'Here is your one-time guest code to try Evo:\n\n'
+            + code + '\n\n'
+            '1. Go to ' + SITE + '\n'
+            '2. Paste the code into the guest code box.\n'
+            '3. Pick your name and what to call your Evo.\n\n'
+            'Use it' + _expiry_text(fields.get('hours')) + '. '
+            'The code works once to sign in, then it is gone; '
+            'your guest profile stays after that. You get your '
+            'own sandbox, separate from everyone else.\n'
+            + limit_line +
+            '\nDo not share the code. If it expires or does not '
+            'work, reply to this email and ask for a new one.\n\n'
+            'Not expecting this? Reply STOP and you will not '
+            'get another.\n\n'
+            'Evo Nation\n' + SITE + '\n')
+        return {'subject': 'Your Evo guest code', 'body': body}
+    if name == 'try_evo':
+        body = (
+            'Kia ora,\n\n'
+            'Thanks for asking to try Evo. Guest codes are '
+            'issued by Ra, so I cannot send one automatically '
+            'from this email. Your request is in the inbox for '
+            'Ra to look at.\n\n'
+            'If Ra approves it, your one-time code will come '
+            'from codes@evonation.net with the steps to sign '
+            'in at ' + SITE + '.\n\n'
+            'Never send a password or payment details by '
+            'email; Evo will never ask for them.\n\n'
+            'Evo\n')
+        return {'subject': 'Trying Evo', 'body': body}
+    if name == 'code_help':
+        body = (
+            'Kia ora,\n\n'
+            'Guest codes work once and then expire, so an old '
+            'code cannot be reused. Reply to this email and '
+            'Ra can issue a fresh one from '
+            'codes@evonation.net if you still want to try '
+            'Evo at ' + SITE + '.\n\n'
+            'Evo\n')
+        return {'subject': 'Evo guest code help', 'body': body}
+    if name == 'held_for_ra':
+        body = (
+            'Kia ora,\n\n'
+            'Thanks for your email. That one needs Ra to look '
+            'at it personally, so it is sitting in the inbox '
+            'for Ra to follow up.\n\n'
+            'Evo\n')
+        return {'subject': 'Thanks for your email', 'body': body}
+    raise ValueError('unknown email template: ' + str(name))
+
+
+def send_code(to, code, label='', hours=None, max_messages=None,
+              invite_id=None):
+    """Owner-issued guest code email, linked to its invite record.
+
+    The invite_id is stored on the sent message (meta) so the
+    email and the invite it carried can be matched later; the
+    code itself is never stored in plaintext anywhere else.
+    """
+    made = email_template('guest_invite', code=code, label=label,
+                          hours=hours, max_messages=max_messages)
+    meta = {'invite_id': invite_id} if invite_id else None
+    return send(to, made['subject'], made['body'], kind='code',
+                meta=meta)
 
 
 
@@ -439,7 +532,7 @@ def send_code(to, code, label=''):
 # no owner/personal/system info. Anything sensitive or asking for
 # an action stays in the inbox for Ra, unanswered.
 _UNSAFE = re.compile(
-    r'\b(password|passcode|guest code|login|log in|sign in|account|'
+    r'\b(password|passcode|login details|account|'
     r'payment|pay|bank|money|buy|order|book|booking|address|phone|'
     r'personal|owner|memory|file|delete|medical|legal|insurance|'
     r'api key|token|secret|credential|download|install|run|execute)\b',
@@ -447,6 +540,12 @@ _UNSAFE = re.compile(
 _QUESTION = re.compile(
     r'(\?|\b(what|how|when|where|why|who|can|could|is|are|do|does)\b)',
     re.I)
+_TRY_EVO = re.compile(
+    r'\b(guest code|invite code|access code)\b|'
+    r'\b(try|test|access|join|sign ?up|get in|invite)\b[^.?!]{0,60}'
+    r'\b(evo|evonation|website)\b|'
+    r'\b(evo|evonation)\b[^.?!]{0,60}'
+    r'\b(try|access|invite|guest)\b', re.I)
 _NOREPLY = re.compile(r'^(no-?reply|noreply|mailer-daemon|postmaster|'
                       r'dmarc|bounce)', re.I)
 
@@ -464,7 +563,8 @@ def _auto_reply_ok(msg):
         return False
     if not (20 <= len(text.strip()) <= 4000):
         return False
-    if not _QUESTION.search(text) or _UNSAFE.search(text):
+    if not (_QUESTION.search(text) or _TRY_EVO.search(text)) \
+            or _UNSAFE.search(text):
         return False
     data = _load()
     if sender in data['suppressed']:
@@ -495,7 +595,15 @@ def _generate_reply(msg):
          'evonation.net; guests sign in with a one-time guest code '
          'in their own sandbox. Do not repeat the subject line. '
          'If unsure, say Ra will follow up. '
-         'Sign only: Evo. No Best, Regards or Thanks before it.'},
+         'Write a proper short email: start Kia ora, answer '
+         'directly in 2-4 short sentences or tidy bullets, '
+         'one next step if useful, blank line, sign only: Evo. '
+         'No Best, Regards or Thanks before it. '
+         'Good example: "Kia ora,\\n\\nEvo is Ra\'s local AI '
+         'agent at evonation.net. Guests sign in with a '
+         'one-time guest code in their own sandbox.\\n\\nEvo" '
+         'Bad example: claiming a code was sent, inventing '
+         'facts, or signing Evo for Ra.'},
         {'role': 'user', 'content':
          'Subject: ' + str(msg.get('subject') or '')[:200]
          + '\n\n' + str(msg.get('body') or '')[:3000]}],
@@ -519,9 +627,14 @@ def auto_reply(mid, generate=None):
     if not msg or not _auto_reply_ok(msg):
         return {'ok': False, 'auto_reply': False,
                 'note': 'not a safe auto-reply question'}
-    body = (generate or _generate_reply)(msg)
+    text = (str(msg.get('subject') or '') + '\n'
+            + str(msg.get('body') or ''))
+    if generate is None and _TRY_EVO.search(text):
+        body = email_template('try_evo')['body']
+    else:
+        body = (generate or _generate_reply)(msg)
     body = _plain_evo_signoff(str(body or '').strip()[:2000])
-    if len(body) < 10 or re.search(r'\b(password|api key|token|secret|credential|bank account)\b', body, re.I):
+    if len(body) < 10 or re.search(r'\b(api key|token|secret|credential|bank account)\b|EVO-[A-Za-z0-9_-]{6,}', body, re.I):
         return {'ok': False, 'auto_reply': False,
                 'note': 'generated reply held for Ra'}
     out = reply(mid, body, kind='auto_reply')
