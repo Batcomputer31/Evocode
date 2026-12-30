@@ -1076,7 +1076,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
 
   <main>
     <header class="topbar">
-      <button class="evo-settings-btn" id="topbar-settings" type="button" aria-label="Settings" title="Settings"><span class="evo-badge" aria-hidden="true"><svg viewBox="0 0 48 48"><defs><linearGradient id="ebg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#cfd8d2"/><stop offset=".45" stop-color="#b08d2e"/><stop offset=".55" stop-color="#b08d2e"/><stop offset="1" stop-color="#b08d2e"/></linearGradient></defs><rect x="1.5" y="1.5" width="45" height="45" rx="11" fill="#030805" stroke="url(#ebg)" stroke-width="2"/><path d="M15 11h19v6H22v4h10v6H22v4h12v6H15z" fill="#125c34" stroke="url(#ebg)" stroke-width="1.4" stroke-linejoin="round"/></svg></span></button>
+      <button class="evo-settings-btn" id="topbar-settings" type="button" aria-label="Menu" title="Menu"><span class="evo-badge" aria-hidden="true"><svg viewBox="0 0 48 48"><defs><linearGradient id="ebg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#cfd8d2"/><stop offset=".45" stop-color="#b08d2e"/><stop offset=".55" stop-color="#b08d2e"/><stop offset="1" stop-color="#b08d2e"/></linearGradient></defs><rect x="1.5" y="1.5" width="45" height="45" rx="11" fill="#030805" stroke="url(#ebg)" stroke-width="2"/><path d="M15 11h19v6H22v4h10v6H22v4h12v6H15z" fill="#125c34" stroke="url(#ebg)" stroke-width="1.4" stroke-linejoin="round"/></svg></span></button>
     </header>
 
     <section class="view active" id="view-chat" aria-label="Chat">
@@ -1856,6 +1856,8 @@ function showView(name) {
   
   $('prompt').placeholder = ag ? 'Ask main EVO about [' + ag.name + ']…' : 'Ask…';
   document.body.classList.remove('drawer-open');
+  document.getElementById('evo-panel')?.classList.remove('open');
+  const pm=document.getElementById('preview-modal'); if(pm) pm.hidden=true;
   if (name === 'chat' && window.innerWidth > 900)
     setTimeout(() => $('prompt').focus({preventScroll:true}), 80);
 }
@@ -1905,7 +1907,7 @@ window.addEventListener('hashchange', () => {
 });
 document.querySelectorAll('#side-nav .nav-btn').forEach(b =>
   b.onclick = () => showView(b.dataset.view));
-$('topbar-settings').onclick = () => showView('settings');
+$('topbar-settings').onclick = () => document.body.classList.toggle('drawer-open');
 document.querySelectorAll('.conn-tile').forEach(b=>b.onclick=()=>{const v=b.dataset.viewLink;if(v)showView(v);else document.getElementById('connector-search')?.scrollIntoView({behavior:'smooth'});});
 document.getElementById('add-connectors').onclick=()=>document.getElementById('connector-search')?.scrollIntoView({behavior:'smooth'});
 
@@ -4481,7 +4483,7 @@ if ('serviceWorker' in navigator &&
     location.reload();
   });
   if (window.caches) caches.keys().then(keys => Promise.all(
-    keys.filter(k => k !== 'evo-shell-v31')
+    keys.filter(k => k !== 'evo-shell-v32')
       .map(k => caches.delete(k)))).catch(() => {});
   navigator.serviceWorker.register('/sw.js?v=30',
       {updateViaCache: 'none'})
