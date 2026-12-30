@@ -79,18 +79,25 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .signin-divider:before,.signin-divider:after{content:"";height:1px;flex:1;background:rgba(18,92,52,.55)}
 .signin-download{position:absolute;left:50%;transform:translateX(-50%);bottom:max(24px,env(safe-area-inset-bottom));z-index:2;color:#9a7a24;font-weight:700;text-decoration:none;font-size:14px}
 
-/* donate: Evo dark green, 1px darker gold, gate unchanged otherwise */
-.donate-toggle{background:none;border:0;color:#b08d2e;font-weight:700;
-  font-size:14px;padding:4px;letter-spacing:.04em}
-.donate-panel{background:#062213;border:1px solid #b08d2e;border-radius:10px;
-  padding:14px;display:flex;flex-direction:column;gap:10px;text-align:center}
-.donate-panel p{margin:0;color:#cfd8d2;font-size:14px;line-height:1.45}
+/* donate: little side button -> donate page; dark green, 1px gold */
+.donate-toggle{position:fixed;right:12px;bottom:max(18px,env(safe-area-inset-bottom));z-index:5;
+  background:#062213;border:1px solid #b08d2e;border-radius:999px;color:#b08d2e;
+  font-weight:700;font-size:12px;padding:7px 12px;letter-spacing:.04em}
+.donate-panel{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.94);
+  display:flex;align-items:center;justify-content:center;padding:20px}
+.donate-panel[hidden]{display:none}
+.donate-card{width:min(340px,100%);background:#062213;border:1px solid #b08d2e;
+  border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:10px;text-align:center}
+.donate-card h2{margin:0;color:#b08d2e;font-size:20px;letter-spacing:.06em}
+.donate-panel p{margin:0;color:#cfd8d2;font-size:13.5px;line-height:1.45}
 .donate-amounts{display:flex;gap:8px;justify-content:center}
 .donate-amounts button,.donate-go{background:#062213;color:#cfd8d2;
-  border:1px solid #b08d2e;border-radius:8px;padding:10px 0;flex:1;font-weight:800}
+  border:1px solid #b08d2e;border-radius:8px;padding:11px 0;flex:1;font-weight:800}
 .donate-amounts button.on{background:#0a3d24;color:#fff}
 .donate-panel .field{padding:11px 14px;border-radius:8px}
-.donate-note{color:#9db8a6;font-size:12.5px;min-height:1em}
+.donate-note{color:#9db8a6;font-size:12.5px;line-height:1.35;min-height:1em}
+.donate-back{align-self:flex-start;background:none;border:0;color:#b08d2e;
+  font-weight:700;font-size:13px;padding:2px}
 .signin-bottom .primary{background:linear-gradient(180deg,#072716,#072716);border:1px solid var(--gold);
   color:#9a7a24;box-shadow:0 12px 30px rgba(0,0,0,.55),inset 0 1px 0 rgba(157,184,166,.18)}
 .signin-bottom .primary:hover{filter:brightness(1.12)}
@@ -993,24 +1000,27 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
     <input class="field guest-field" type="password" id="guest-code" placeholder="Guest code"
            aria-label="Guest code" autocomplete="off" autocapitalize="characters" spellcheck="false">
     <div id="gueststate" role="status"></div>
-    <button class="donate-toggle" id="donate-toggle" type="button">Donate to Evo Nation</button>
+    <input type="hidden" id="base" value="">
+    <input type="hidden" id="token" value="">
+    <button id="save-connection" type="button" hidden></button>
+  </form>
+    <button class="donate-toggle" id="donate-toggle" type="button">Donate</button>
     <div class="donate-panel" id="donate-panel" hidden>
-      <p>Evo is free and runs local for the community. If it helps you, chip in what you can.</p>
+     <div class="donate-card">
+      <button class="donate-back" id="donate-back" type="button">&larr; Back</button>
+      <h2>Donate to Evo</h2>
+      <p>Chip in to keep Evo free and local.</p>
       <div class="donate-amounts">
         <button type="button" data-donate-amount="5">$5</button>
         <button type="button" data-donate-amount="10" class="on">$10</button>
         <button type="button" data-donate-amount="20">$20</button>
       </div>
       <input class="field" id="donate-custom" type="number" min="1" max="10000" step="0.50" placeholder="Custom amount NZ$" aria-label="Custom donation amount in NZD">
-      <input class="field" id="donate-email" type="email" placeholder="Email for thank-you (optional)" aria-label="Email for thank-you, optional" autocomplete="email">
-      <button class="donate-go" id="donate-go" type="button">Donate by card</button>
+      <button class="donate-go" id="donate-go" type="button">Continue to card payment</button>
       <div class="donate-note" id="donate-bank" hidden></div>
       <div class="donate-note" id="donate-note" role="status">Secure card checkout. Evo never sees your card.</div>
+     </div>
     </div>
-    <input type="hidden" id="base" value="">
-    <input type="hidden" id="token" value="">
-    <button id="save-connection" type="button" hidden></button>
-  </form>
 </section>
 
 <!-- After login: normal chat interface -->
@@ -3233,10 +3243,10 @@ $('email-key-goto').onclick = () => showView('connectors');
 /* ---------- donations (Evo payments, Stripe hosted) ---------- */
 let donateAmount = 10;
 $('donate-toggle').onclick = () => {
-  const panel = $('donate-panel');
-  panel.hidden = !panel.hidden;
-  if (!panel.hidden) loadDonatePanel();
+  $('donate-panel').hidden = false;
+  loadDonatePanel();
 };
+$('donate-back').onclick = () => { $('donate-panel').hidden = true; };
 for (const b of document.querySelectorAll('[data-donate-amount]')) {
   b.onclick = () => {
     donateAmount = Number(b.dataset.donateAmount);
@@ -3252,7 +3262,7 @@ $('donate-go').onclick = async () => {
   try {
     const d = await api('/donate', {method:'POST',
       body:JSON.stringify({amount:amount,
-        email:$('donate-email').value.trim()})});
+        email:''})});
     location.href = d.url;
   } catch (e) { $('donate-note').textContent = e.message; }
 };
