@@ -694,6 +694,34 @@ def _fb_email_code():
     return ''
 
 
+_FB_PROFILE_FILE = (Path(__file__).resolve().parent / 'data'
+                    / 'facebook-profile.json')
+
+def facebook_profile():
+    """Known Evo Facebook profile record (name/url/state only,
+    never credentials). Written by facebook_page check when a
+    logged-in session proves it; seeded from Ra's own screenshot
+    before that, with state saying not logged in here yet."""
+    try:
+        d = json.loads(_FB_PROFILE_FILE.read_text(encoding='utf-8'))
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+def _save_fb_profile(name, url):
+    d = facebook_profile()
+    d.update({'name': name or d.get('name', ''), 'url': url,
+              'state': 'logged_in_evo_browser',
+              'checked_at': datetime.datetime.now().astimezone()
+              .isoformat(timespec='seconds')})
+    _FB_PROFILE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = _FB_PROFILE_FILE.with_suffix('.json.tmp')
+    tmp.write_text(json.dumps(d, indent=2) + '\n', encoding='utf-8')
+    try: os.chmod(tmp, 0o600)
+    except OSError: pass
+    os.replace(tmp, _FB_PROFILE_FILE)
+    return d
+
 def facebook_page(action='status', ws=None, name='Evo Nation AI',
                   bio='Evo is a local AI agent at evonation.net, '
                       'built from scratch and running on its '
@@ -713,12 +741,13 @@ def facebook_page(action='status', ws=None, name='Evo Nation AI',
     A login screenshot can show a QR login code: private proof,
     never share it."""
     action = str(action or 'status').strip().lower()
-    if action not in ('status', 'open', 'create', 'signup'):
-        raise ValueError('facebook_page action: status|open|create|signup')
+    if action not in ('status', 'open', 'create', 'signup', 'check'):
+        raise ValueError('facebook_page action: status|open|create|signup|check')
     if takeover_status()['active']:
         return ('Browser paused: Ra is logging in from his phone. '
                 'Wait for the login to finish, then retry.')
     url = ('https://www.facebook.com/reg/' if action == 'signup'
+           else 'https://www.facebook.com/me' if action == 'check'
            else 'https://www.facebook.com/pages/create')
     _b_check_url(url)
     ws = Path(ws or Path.cwd())
@@ -876,6 +905,22 @@ def facebook_page(action='status', ws=None, name='Evo Nation AI',
                               ', '.join(probe['buttons'][:8]) or 'none'))
         if probe['state'] in ('logged_in', 'page_create'):
             _mark_browser_session('facebook')
+        if action == 'check' and probe['state'] == 'logged_in':
+            # Prove Evo sees the actual profile: name + URL from
+            # the live page, recorded for the connector tile.
+            try:
+                info = p.evaluate("""() => ({
+                  name: (document.querySelector('h1') || {})
+                    .innerText || '',
+                  canonical: (document.querySelector(
+                    'link[rel=canonical]') || {}).href || ''})""")
+            except Exception:
+                info = {}
+            prof = _save_fb_profile(
+                str(info.get('name') or '').strip(),
+                str(info.get('canonical') or probe['url']))
+            created += (' Profile proved: %s | %s.'
+                        % (prof.get('name') or '?', prof['url']))
         shot = shot_dir / ('facebook-%s.png' % probe['state'])
         shot_note = ''
         try:
@@ -898,11 +943,13 @@ def facebook_page(action='status', ws=None, name='Evo Nation AI',
                       'tap Facebook connect, and log in himself in '
                       'the Evo browser panel (phone takeover). '
                       'Password/2FA stay his, never typed or stored '
-                      'by Evo. Or sign up with evo@evonation.net — '
-                      'Ra enters name/date of birth/password and '
-                      'any verification code; Evo reads no code '
-                      'from chat. Once logged in, ask again and Evo '
-                      'creates the page in this same browser.'),
+                      'by Evo. Log in as the Evo Facebook account '
+                      '(evo@evonation.net, email prefilled); the '
+                      'password Ra set when he created it is his '
+                      'step only. Once logged in, facebook_page '
+                      'check proves the profile name/URL and Evo '
+                      'can work the page in this same browser. '
+                      'No posting without Ra approving exact text.'),
             'signup': (('Evo signup: evo@evonation.net and a '
                        'generated password stored only in the vault '
                        'were filled in the form. '
@@ -930,8 +977,10 @@ def facebook_page(action='status', ws=None, name='Evo Nation AI',
                               'this connection (login HTML measured '
                               '~29s, IPv6 dead). Retry; do not claim '
                               'no access.'),
-            'logged_in': ('Logged in. Ask Evo to create the page and '
-                          'it fills name/bio and clicks Create here.'),
+            'logged_in': ('Logged in. facebook_page check records '
+                          'the profile name/URL; page work happens '
+                          'in this browser, no posting without Ra '
+                          'approving exact text.'),
             'page_create': ('Page creation form reachable. Create '
                             'fills name/bio and clicks Create; first '
                             'post still held for Ra approval.'),
@@ -1166,6 +1215,16 @@ def browser_connect(service, announce=None, timeout_s=None):
     def f(page):
         p = page()
         _b_goto(p, url, timeout_ms=30000, settle_ms=8000)
+        if service == 'facebook':
+            # Prefill Evo's own account email only; password is
+            # Ra's step, never typed or stored by Evo.
+            try:
+                em = p.locator('input[name="email"], '
+                               'input[type="email"]').first
+                if em.count() and not em.input_value():
+                    em.fill('evo@evonation.net')
+            except Exception:
+                pass
         if announce:
             announce(f'{label} login open in EVO browser — log in yourself there '
                      '(password/2FA stay yours). Waiting…')

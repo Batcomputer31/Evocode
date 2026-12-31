@@ -519,7 +519,23 @@ def connector_catalog_rows(guest=False, guest_connected=(), guest_verified=()):
         elif name in _BROWSER_SESSION_SERVICES:
             _has_api = bool(spec.get('endpoints'))
             support, action = 'ready', 'Connect (browser only)'
-            nxt = ('Browser-only connect: enter your EVO password '
+            _fb = ''
+            if name == 'facebook':
+                try:
+                    import browser as _bb
+                    _prof = _bb.facebook_profile()
+                except Exception:
+                    _prof = {}
+                if _prof.get('name'):
+                    _fb = ('Profile: ' + _prof['name']
+                           + ((' | ' + _prof['url'])
+                              if _prof.get('url') else '')
+                           + ('. Connected in Evo browser. '
+                              if _prof.get('state')
+                              == 'logged_in_evo_browser' else
+                              '. Account created; one login in '
+                              'Evo browser connects it. '))
+            nxt = (_fb + 'Browser-only connect: enter your EVO password '
                    'above, then Connect. Login opens in the floating '
                    'panel; password and 2FA are never stored. '
                    + ((spec.get('note') + ' ') if spec.get('note') else '')
