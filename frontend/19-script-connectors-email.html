@@ -16,48 +16,62 @@ async function loadEmails(folder) {
     renderEmails();
   } catch (e) { $('email-status').textContent = 'Error: ' + e.message; }
 }
+let emailCat='primary';
+function mailCat(m){
+  const s=((m.from||'')+' '+(m.subject||'')+' '+(m.preview||'')).toLowerCase();
+  if(/facebook|instagram|messenger|youtube|tiktok|snapchat|twitter|linkedin|social/.test(s)) return 'social';
+  if(/temu|promo|sale|discount|% off|offer|newsletter|unsubscribe|deal|shop now|congratulations/.test(s)) return 'promotions';
+  return 'primary';
+}
+const FOLDER_TITLES={inbox:'Inbox',drafts:'Drafts',sent:'Sent',starred:'Starred',spam:'Spam',archive:'Archive',trash:'Trash',all:'All mail'};
 function renderEmails() {
   if (!emailInbox) return;
   const st = emailInbox.status || {};
   $('email-status').textContent = st.from || 'ra@evonation.net';
-  $('email-key-link-status').textContent = st.resend_key_configured
-    ? 'Resend key configured in Connectors — sending is on.'
-    : 'No Resend key saved yet — add it in Connectors, with the other API keys.';
-  $('email-key-goto').textContent = st.resend_key_configured
-    ? 'Manage key in Connectors' : 'Add key in Connectors';
   const counts = emailInbox.counts || {};
-  for (const f of ['inbox','sent','drafts','trash']) {
-    $('count-' + f).textContent = counts[f] || 0;
-    document.querySelector('[data-folder="' + f + '"]')
-      .classList.toggle('on', f === emailFolder);
+  for (const f of ['inbox','drafts','sent','starred','spam','archive','trash','all']) {
+    const el=$('count-'+f); if(el) el.textContent = counts[f] || '';
   }
+  document.querySelectorAll('.mail-folder[data-folder]').forEach(b=>
+    b.classList.toggle('on', b.dataset.folder===emailFolder));
+  const custom=$('mail-custom-folders');
+  custom.innerHTML=(emailInbox.folders||[]).map(f=>
+    '<button class="mail-folder'+(emailFolder==='custom:'+f.id?' on':'')+'" data-custom-folder="'+esc(f.id)+'" type="button"><span>&#128193; '+esc(f.name)+'</span><b>'+(counts['custom:'+f.id]||'')+'</b></button>').join('');
+  custom.querySelectorAll('[data-custom-folder]').forEach(b=>b.onclick=()=>{
+    $('mail-folders').hidden=true; $('email-detail').hidden=true; $('email-list').hidden=false;
+    loadEmails('custom:'+b.dataset.customFolder); });
+  const cf=(emailInbox.folders||[]).find(f=>'custom:'+f.id===emailFolder);
+  $('mail-title').textContent = cf ? cf.name : (FOLDER_TITLES[emailFolder]||'Inbox');
   $('email-count').hidden = !counts.inbox;
   $('email-count').textContent = counts.inbox || 0;
   const all = emailInbox.messages || [];
+  $('mail-unread-count').textContent = all.filter(m=>m.direction==='in'&&!m.read_at).length;
   const q = emailQuery.trim().toLowerCase();
-  const msgs = q ? all.filter(m => [m.from,m.to,m.subject,m.preview].join(' ').toLowerCase().includes(q)) : all;
-  const empty = q ? 'No mail matches that search.' : {inbox:'Inbox clear.', sent:'Nothing sent yet.',
-    drafts:'No drafts yet.', trash:'Trash is empty.'}[emailFolder];
+  let msgs = q ? all.filter(m => [m.from,m.to,m.subject,m.preview].join(' ').toLowerCase().includes(q))
+               : all.filter(m => emailFolder!=='inbox' || mailCat(m)===emailCat);
+  const empty = q ? 'No mail matches that search.' : 'Nothing here.';
   $('email-list').innerHTML = msgs.length ? msgs.map(m => {
     const who = m.direction === 'in' ? (m.from || '') : ('To ' + (m.to || ''));
     const unread = m.direction === 'in' && !m.read_at;
     return '<div class="email-row' + (unread ? ' unread' : '') + '" data-email="' + esc(m.id) + '">' +
-    '<div class="mail-avatar av' + ((who.charCodeAt(0)||69)%4) + '">' + esc((who.replace(/^To /,'')[0] || 'E').toUpperCase()) + '</div>' +
+    '<div class="mail-avatar">' + esc((who.replace(/^To /,'')[0] || 'E').toUpperCase()) + '</div>' +
     '<div class="mail-main"><div class="mail-line"><span class="mail-who">' + esc(who) + '</span>' +
     '<span class="mail-time">' + esc(mailTime(m.at)) + '</span></div>' +
     '<div class="mail-subject">' + esc(m.subject || '(no subject)') + '</div>' +
     '<div class="mail-snippet">' + esc(m.preview || '') + '</div></div>' +
-    '<span class="mail-star" aria-hidden="true">☆</span>' +
-    '<span class="mail-dot" aria-label="Unread"></span></div>'; }).join('')
+    '<button class="mail-star'+(m.starred?' on':'')+'" data-star="'+esc(m.id)+'" type="button" aria-label="Star">'+(m.starred?'\u2605':'\u2606')+'</button>' +
+    (unread?'<span class="mail-dot"></span>':'') + '</div>'; }).join('')
     : '<div class="email-empty"><p>' + empty + '</p></div>';
   document.querySelectorAll('[data-email]').forEach(el =>
     el.onclick = () => openEmail(el.dataset.email));
+  document.querySelectorAll('[data-star]').forEach(el =>
+    el.onclick = e => { e.stopPropagation(); emailAction({action:'star', id:el.dataset.star}); });
 }
 async function openEmail(id) {
   const d = await api('/emails?id=' + encodeURIComponent(id));
   const m = d.message, box = $('email-detail');
   const folder = m.folder || emailFolder;
-  box.hidden = false; $('email-list').hidden = true;
+  box.hidden = false; $('email-list').hidden = true; $('mail-bottom').hidden=true; document.querySelector('.mail-cats').hidden=true;
   const opened=(emailInbox.messages||[]).find(x=>x.id===m.id); if(opened) opened.read_at=Date.now()/1000;
   let actions = '';
   if (folder === 'drafts')
@@ -68,17 +82,17 @@ async function openEmail(id) {
     actions += '<button class="btn" id="email-restore" type="button">Restore</button>' +
       '<button class="btn danger" id="email-delete-forever" type="button">Delete forever</button>';
   else
-    actions += '<button class="btn danger" id="email-delete" type="button">Move to Trash</button>';
+    actions += '<button class="btn" id="email-archive" type="button">Archive</button><button class="btn danger" id="email-delete" type="button">Trash</button>';
   if (folder === 'inbox')
     actions += '<button class="btn" id="email-stop" type="button">Stop sender</button>';
   box.innerHTML = '<button class="mail-back" id="email-back" type="button">← Back</button><h3>' + esc(m.subject || '(no subject)') + '</h3><p>' +
     esc(m.direction === 'in' ? 'From ' + m.from : 'To ' + m.to) +
-    ' · ' + esc(m.state) + '</p><p style="white-space:pre-wrap;margin-top:10px">' +
+    ' · ' + esc(m.state) + '</p><p class="mail-body-text">' +
     esc(m.body || '') + '</p>' +
     (folder !== 'trash' && folder !== 'drafts'
       ? '<textarea class="field" id="email-reply-body" rows="3" placeholder="Reply" style="width:100%;margin-top:12px"></textarea>' : '') +
-    '<div class="row" style="margin-top:10px">' + actions + '</div>';
-  $('email-back').onclick = () => { box.hidden=true; $('email-list').hidden=false; renderEmails(); };
+    '<div class="mail-actions">' + actions + '</div>';
+  $('email-back').onclick = () => { box.hidden=true; $('email-list').hidden=false; $('mail-bottom').hidden=false; document.querySelector('.mail-cats').hidden=false; renderEmails(); };
   if ($('email-reply')) $('email-reply').onclick = () => emailAction(
     {action:'reply', id:m.id, body:$('email-reply-body').value}, 'sent');
   if ($('email-edit-draft')) $('email-edit-draft').onclick = () => {
@@ -91,6 +105,8 @@ async function openEmail(id) {
   };
   if ($('email-delete')) $('email-delete').onclick = () => emailAction(
     {action:'move', id:m.id, folder:'trash'});
+  if ($('email-archive')) $('email-archive').onclick = () => emailAction(
+    {action:'move', id:m.id, folder:'archive'});
   if ($('email-restore')) $('email-restore').onclick = () => emailAction(
     {action:'move', id:m.id, folder:'restore'});
   if ($('email-delete-forever')) $('email-delete-forever').onclick = () => {
@@ -123,15 +139,24 @@ async function emailAction(payload, gotoFolder) {
     else loadEmails();
   } catch (e) { $('email-note').textContent = 'Error: ' + e.message; }
 }
-document.querySelectorAll('[data-folder]').forEach(el =>
-  el.onclick = () => { $('email-detail').hidden = true; $('email-list').hidden=false;
-    loadEmails(el.dataset.folder); });
-document.querySelectorAll('[data-email-folder]').forEach(el =>
-  el.onclick = () => { showView('emails');
+document.querySelectorAll('.mail-folder[data-folder]').forEach(el =>
+  el.onclick = () => { $('mail-folders').hidden=true;
     $('email-detail').hidden = true; $('email-list').hidden=false;
-    $('mail-primary').textContent =
-      el.dataset.emailFolder[0].toUpperCase() + el.dataset.emailFolder.slice(1);
-    loadEmails(el.dataset.emailFolder); });
+    $('mail-bottom').hidden=false; document.querySelector('.mail-cats').hidden=false;
+    loadEmails(el.dataset.folder); });
+$('mail-folders-open').onclick=()=>{ $('mail-folders').hidden=!$('mail-folders').hidden; };
+$('mail-folders').onclick=e=>{ if(e.target.id==='mail-folders') $('mail-folders').hidden=true; };
+$('mail-create-folder').onclick=()=>{ $('mail-new-folder').hidden=false; $('mail-new-folder-name').focus(); };
+$('mail-new-folder-go').onclick=async()=>{
+  const name=$('mail-new-folder-name').value.trim(); if(!name) return;
+  await emailAction({action:'create_folder', name});
+  $('mail-new-folder-name').value=''; $('mail-new-folder').hidden=true; };
+document.querySelectorAll('.mail-cat').forEach(b=>b.onclick=()=>{
+  emailCat=b.dataset.cat;
+  document.querySelectorAll('.mail-cat').forEach(x=>x.classList.toggle('on',x===b));
+  renderEmails(); });
+$('mail-search-open').onclick=()=>{ const s=$('email-search'); s.hidden=!s.hidden; if(!s.hidden)s.focus(); };
+$('mail-unread').onclick=()=>{ emailFolder='inbox'; loadEmails('inbox'); };
 $('email-search').oninput = e => { emailQuery=e.target.value; renderEmails(); };
 $('email-compose-open').onclick = () => { $('email-compose').hidden=false; $('email-to').focus(); $('email-compose').scrollIntoView({behavior:'smooth'}); };
 $('email-compose-close').onclick = () => { $('email-compose').hidden=true; };

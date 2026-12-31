@@ -88,10 +88,11 @@ def _load():
         if isinstance(data, dict):
             data.setdefault('messages', [])
             data.setdefault('suppressed', {})
+            data.setdefault('folders', [])
             return data
     except Exception:
         pass
-    return {'messages': [], 'suppressed': {}}
+    return {'messages': [], 'suppressed': {}, 'folders': []}
 
 
 def _save(data):
@@ -189,7 +190,8 @@ def test_resend_key():
                           for d in domains) or 'none added yet')}
 
 
-FOLDERS = ('inbox', 'sent', 'drafts', 'trash')
+FOLDERS = ('inbox', 'drafts', 'sent', 'spam', 'archive', 'trash')
+VIRTUAL = ('starred', 'all')
 
 
 def _clean_header(value):
@@ -227,6 +229,8 @@ def folder_of(m):
         return 'trash'
     if m.get('folder') in FOLDERS:
         return m['folder']
+    if str(m.get('folder') or '').startswith('custom:'):
+        return m['folder']
     if m.get('direction') == 'in':
         return 'inbox'
     if m.get('state') in ('draft', 'queued', 'failed'):
@@ -238,21 +242,30 @@ def list_messages(limit=100, folder=None):
     data = _load()
     msgs = sorted(data['messages'],
                   key=lambda m: m.get('at', 0), reverse=True)
-    counts = {f: 0 for f in FOLDERS}
+    custom = [f for f in data.get('folders', []) if isinstance(f, dict)]
+    counts = {f: 0 for f in FOLDERS + VIRTUAL}
+    for c in custom: counts['custom:' + str(c.get('id'))] = 0
     for m in msgs:
-        counts[folder_of(m)] += 1
-    if folder in FOLDERS:
+        counts[folder_of(m)] = counts.get(folder_of(m), 0) + 1
+        if m.get('starred'): counts['starred'] += 1
+        if folder_of(m) != 'trash': counts['all'] += 1
+    if folder == 'starred':
+        msgs = [m for m in msgs if m.get('starred')]
+    elif folder == 'all':
+        msgs = [m for m in msgs if folder_of(m) != 'trash']
+    elif folder in FOLDERS or str(folder or '').startswith('custom:'):
         msgs = [m for m in msgs if folder_of(m) == folder]
     return {'status': status(), 'folder': folder or 'all',
             'counts': counts,
             'messages': [{k: m.get(k) for k in (
                 'id', 'direction', 'at',
-                'state', 'kind', 'read_at')} | {'folder': folder_of(m),
+                'state', 'kind', 'read_at', 'starred')} | {'folder': folder_of(m),
                 'from': _clean_header(m.get('from')),
                 'to': _clean_header(m.get('to')),
                 'subject': _clean_header(m.get('subject')),
                 'preview': _preview(m.get('body'))}
                 for m in msgs[:max(1, min(200, int(limit or 100)))]],
+            'folders': custom,
             'suppressed': sorted(data['suppressed'])}
 
 
@@ -282,8 +295,29 @@ def save_draft(to='', subject='', body='', mid=None):
             'note': 'Draft saved'}
 
 
+def create_folder(name):
+    name = ' '.join(str(name or '').split())[:40]
+    if not name: raise ValueError('folder name needed')
+    slug = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')[:32] or 'folder'
+    with _lock:
+        data = _load(); data.setdefault('folders', [])
+        if not any(f.get('id') == slug for f in data['folders']):
+            data['folders'].append({'id': slug, 'name': name}); _save(data)
+    return {'ok': True, 'folder': {'id': slug, 'name': name}}
+
+
+def toggle_star(mid):
+    with _lock:
+        data = _load()
+        msg = next((m for m in data['messages'] if m.get('id') == str(mid)), None)
+        if not msg: raise ValueError('no such email')
+        msg['starred'] = not msg.get('starred'); _save(data)
+        return {'ok': True, 'id': msg['id'], 'starred': bool(msg['starred'])}
+
+
 def move_message(mid, folder):
-    if folder not in FOLDERS + ('restore',):
+    if folder == 'starred': return toggle_star(mid)
+    if folder not in FOLDERS + ('restore',) and not str(folder or '').startswith('custom:'):
         raise ValueError('unknown folder')
     with _lock:
         data = _load()

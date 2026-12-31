@@ -1011,7 +1011,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
 
 <!-- First screen: banner + password at the bottom, nothing else -->
 <div id="sign-splash" aria-hidden="true"><div class="signin-banner" id="splash-banner"></div></div>
-<section id="signin" aria-label="Sign in">
+<section id="signin" aria-label="Sign in" hidden>
   <div class="signin-banner" aria-hidden="true">
     <div class="logo" role="img" aria-label="EVO-CODE"><svg viewBox="0 0 640 118" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="wmg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="170" y2="90" spreadMethod="repeat"><stop offset="0" stop-color="#8a6d24"/><stop offset=".22" stop-color="#d2a62d"/><stop offset=".38" stop-color="#f7db78"/><stop offset=".46" stop-color="#fff0a0"/><stop offset=".58" stop-color="#e5c459"/><stop offset=".78" stop-color="#a3832e"/><stop offset="1" stop-color="#8a6d24"/></linearGradient></defs><path d="M27 8 L97 8 L97 35 L54 35 L54 42.5 L89 42.5 L89 69.5 L54 69.5 L54 77 L97 77 L97 104 L27 104 Z" fill="#062213" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3.4" stroke-linejoin="miter"/><path d="M105 8 L134 8 L140 65 L146 8 L175 8 L153.5 104 L126.5 104 Z" fill="#062213" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3.4" stroke-linejoin="miter"/><path d="M183 8 L253 8 L253 104 L183 104 Z M210 35 L226 35 L226 77 L210 77 Z" fill="#062213" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3.4" stroke-linejoin="miter"/><path d="M261 48 L301 48 L301 64 L261 64 Z" fill="url(#wmg)" stroke="url(#wmg)" stroke-width="3.4" stroke-linejoin="miter"/><path d="M379 8 L309 8 L309 104 L379 104 L379 77 L336 77 L336 35 L379 35 Z" fill="#062213" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3.4" stroke-linejoin="miter"/><path d="M387 8 L457 8 L457 104 L387 104 Z M414 35 L430 35 L430 77 L414 77 Z" fill="#062213" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3.4" stroke-linejoin="miter"/><path d="M465 8 L515 8 L535 28 L535 84 L515 104 L465 104 Z M492 35 L503 35 L508 47 L508 65 L503 77 L492 77 Z" fill="#062213" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3.4" stroke-linejoin="miter"/><path d="M543 8 L613 8 L613 35 L570 35 L570 42.5 L605 42.5 L605 69.5 L570 69.5 L570 77 L613 77 L613 104 L543 104 Z" fill="#062213" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3.4" stroke-linejoin="miter"/></svg></div>
     <div class="goldline"></div><div class="gold2"></div><div class="gold3"></div>
@@ -1061,7 +1061,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
       <button class="nav-btn" data-view="tasks" type="button"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="m8 13 2.5 2.5L16 10"/></svg>Agent Tasks<span class="count" id="task-count" hidden>0</span></button>
       <button class="nav-btn owner-only" data-view="emails" type="button"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Email<span class="count" id="email-count" hidden>0</span></button>
       <button class="nav-btn" data-view="connectors" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg>Connectors</button>
-      <button class="nav-btn" data-view="settings" type="button"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>Guest invites</button>
+      <button class="nav-btn" data-view="settings" type="button"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>Settings</button>
     </nav>
     <div class="side-foot">
       <button class="logout" id="logout" type="button">Sign out</button>
@@ -1124,24 +1124,39 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
 
 
     <section class="view" id="view-emails"><div class="panel-scroll"><div class="panel">
-      <div class="panel-head"><span class="evo-badge" aria-hidden="true"><img src="evo-e-logo-512.png" alt=""></span><div><h2>Email</h2><p id="email-status">ra@evonation.net</p></div>
+      <div class="mail-head">
+        <button class="mail-burger" id="mail-folders-open" type="button" aria-label="Folders">&#9776;</button>
+        <h2 id="mail-title">Inbox</h2>
+        <span class="mail-addr" id="email-status">ra@evonation.net</span>
       </div>
-      <div class="mail-shell">
-        <div class="mail-top">
-          <input class="mail-search" id="email-search" type="search" placeholder="Search mail" autocomplete="off"><div class="mail-primary" id="mail-primary">Primary</div>
-        </div>
-        <div class="mail-body">
-          <nav class="email-tabs" aria-label="Email folders">
-            <button class="email-tab on" data-folder="inbox" type="button"><svg viewBox="0 0 24 24"><path d="M3 13h5l2 3h4l2-3h5"/><path d="M5 5h14l2 8v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z"/></svg><span>Inbox</span><small id="count-inbox">0</small></button>
-            <button class="email-tab" data-folder="sent" type="button"><svg viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></svg><span>Sent</span><small id="count-sent">0</small></button>
-            <button class="email-tab" data-folder="drafts" type="button"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>Drafts</span><small id="count-drafts">0</small></button>
-            <button class="email-tab" data-folder="trash" type="button"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2m1 0-1 14H8L7 6"/></svg><span>Trash</span><small id="count-trash">0</small></button>
-          </nav>
-          <div class="mail-pane">
-        <div id="email-list"></div>
-        <div id="email-detail" hidden></div>
-        <button class="mail-compose-btn" id="email-compose-open" type="button">✎ Compose</button>
-        <div style="clear:both"></div>
+      <div class="mail-cats" role="tablist" aria-label="Categories">
+        <button class="mail-cat on" data-cat="primary" type="button">Primary</button>
+        <button class="mail-cat" data-cat="social" type="button">Social</button>
+        <button class="mail-cat" data-cat="promotions" type="button">Promotions</button>
+      </div>
+      <input class="mail-search" id="email-search" type="search" placeholder="Search mail" autocomplete="off" hidden>
+      <div id="email-list"></div>
+      <div id="email-detail" hidden></div>
+      <div class="mail-bottom" id="mail-bottom">
+        <button class="mail-unread" id="mail-unread" type="button">Unread <b id="mail-unread-count">0</b></button>
+        <button class="mail-round" id="mail-search-open" type="button" aria-label="Search">&#128269;</button>
+        <button class="mail-round mail-compose-round" id="email-compose-open" type="button" aria-label="Compose">&#9998;</button>
+      </div>
+      <div class="mail-folders" id="mail-folders" hidden>
+        <div class="mail-folders-box">
+          <button class="mail-folder on" data-folder="inbox" type="button"><span>Inbox</span><b id="count-inbox">0</b></button>
+          <button class="mail-folder" data-folder="drafts" type="button"><span>Drafts</span><b id="count-drafts"></b></button>
+          <button class="mail-folder" data-folder="sent" type="button"><span>Sent</span><b id="count-sent"></b></button>
+          <button class="mail-folder" data-folder="starred" type="button"><span>&#9733; Starred</span><b id="count-starred"></b></button>
+          <button class="mail-folder" data-folder="spam" type="button"><span>Spam</span><b id="count-spam"></b></button>
+          <button class="mail-folder" data-folder="archive" type="button"><span>Archive</span><b id="count-archive"></b></button>
+          <button class="mail-folder" data-folder="trash" type="button"><span>Trash</span><b id="count-trash"></b></button>
+          <button class="mail-folder" data-folder="all" type="button"><span>All mail</span><b id="count-all"></b></button>
+          <div id="mail-custom-folders"></div>
+          <button class="mail-folder mail-create-folder" id="mail-create-folder" type="button"><span>+ Create folder</span></button>
+          <div class="mail-new-folder" id="mail-new-folder" hidden>
+            <input class="field" id="mail-new-folder-name" placeholder="Folder name" autocomplete="off">
+            <button class="btn green" id="mail-new-folder-go" type="button">Create</button>
           </div>
         </div>
       </div>
@@ -1153,16 +1168,14 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
         <button class="btn" id="email-save-draft" type="button">Save draft</button>
         <button class="btn" id="email-compose-close" type="button">Close</button>
         <span id="email-note"></span></div></div>
-      <details class="card mail-small" hidden><summary>Guest code</summary>
+      <details class="card mail-small" id="email-code-card"><summary>Guest code</summary>
         <div class="row"><button class="btn green" id="email-code-generate" type="button">Generate code</button>
         <button class="btn" id="email-code-copy" type="button" hidden>Copy code</button></div>
         <p id="email-code-shown" style="word-break:break-all;font-weight:800"></p>
-        <p>Generate shows the code here so you can copy and send it yourself. One-time only.</p>
         <div class="row"><input class="field" id="email-code-to" type="email" placeholder="person@example.com" autocomplete="off">
-        <button class="btn green" id="email-code-send" type="button">Send code</button></div>
-        <p>Or email it: one per person per day. Stop list honoured.</p></details>
-      <div class="card mail-small" hidden><p id="email-key-link-status">Checking…</p>
-        <div class="row"><button class="btn" id="email-key-goto" type="button">Add key in Connectors</button></div></div>
+        <button class="btn green" id="email-code-send" type="button">Send code</button></div></details>
+      <div hidden><p id="email-key-link-status"></p>
+        <button class="btn" id="email-key-goto" type="button">Add key in Connectors</button></div>
     </div></div></section>
 
     <section class="view" id="view-connectors"><div class="panel-scroll"><div class="panel">
@@ -1252,26 +1265,21 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
     </div></div></div></section>
 
     <section class="view" id="view-tasks"><div class="panel-scroll"><div class="panel">
-      <div class="panel-head"><div><h2>Agent Tasks</h2></div>
-      </div>
+      <div class="panel-head"><div><h2>Agent Tasks</h2></div></div>
       <form class="toolbar" id="task-form">
         <input class="field" id="task-title" placeholder="Task" maxlength="300" required>
         <button class="btn green" type="submit">Add</button>
-        <button class="btn gold" id="dispatch-tasks" type="button">Assign</button>
       </form>
-      <div class="list" id="agent-list"></div>
-      
       <div class="list" id="tasks-list"></div>
-      
-      <form class="toolbar" id="goal-form">
-        <input class="field" id="goal-title" placeholder="Goal" maxlength="300" required>
-        <input class="field" id="goal-detail" placeholder="Detail" maxlength="1000">
-        <button class="btn green" type="submit">Add</button>
-      </form>
-      <div class="list" id="goals-list"></div>
+      <details class="tasks-done" id="tasks-done-wrap" hidden>
+        <summary>Done</summary>
+        <div class="list" id="tasks-done-list"></div>
+      </details>
+      <div hidden><div id="agent-list"></div>
+      <form id="goal-form"><input id="goal-title"><input id="goal-detail"></form>
+      <div id="goals-list"></div>
+      <button id="dispatch-tasks" type="button"></button></div>
     </div></div></section>
-
-
 
     <section class="view" id="view-workspace" hidden><div class="panel-scroll"><div class="panel">
       <div class="panel-head"><div><h2>Workspace</h2><p id="workspace-subtitle"></p><p>Your private files here — uploads, documents and anything I make for you.</p></div>
@@ -1321,7 +1329,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
 
     <section class="view" id="view-settings"><div class="panel-scroll"><div class="panel">
       <div class="settings-grid">
-                <div class="card setting" id="guest-card"><label>Guest invites</label>
+                <div class="card setting" id="guest-card"><label>Guest code</label>
                     <input class="field" id="guest-label" type="text" placeholder="Name" autocomplete="off">
           <div class="row" style="margin-top:9px">
             <input class="field" id="guest-hours" type="number" value="24" min="1" max="720" aria-label="Hours" style="flex:1">
@@ -1329,7 +1337,6 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
             <button class="btn green" id="guest-create" type="button">Create code</button>
           </div>
           <p id="guest-new-code" style="word-break:break-all"></p>
-          <div class="list" id="guest-list"></div>
         </div>
         </div>
           </div></div></section>
@@ -1604,6 +1611,8 @@ function headers(json=true) {
   if (json) h['Content-Type'] = 'application/json';
   const tok = $('token').value.trim();
   if (tok) h.Authorization = 'Bearer ' + tok;
+  else try { const st=localStorage.getItem('evo_session_token');
+    if (st) h.Authorization='Bearer session:'+st; } catch {}
   return h;
 }
 async function api(path, opts={}) {
@@ -1648,19 +1657,25 @@ async function refreshGuestIdentity() {
   try { const d = await api('/me');
     if (d.guest) applyGuestIdentity(d.guest.onboarding); } catch {}
 }
+let authBusy=false, appEntered=false;
 async function checkLogin() {
+  if (authBusy) return appEntered;
+  authBusy=true;
   try {
-    const d = await api('/me');
-    if (d.logged_in) {
-      applyGuestIdentity(d.guest && d.guest.onboarding);
-      await enterApp(d.role); return true;
+    for (let i=0;i<3;i++) {
+      try {
+        const d = await api('/me');
+        if (d.logged_in) {
+          applyGuestIdentity(d.guest && d.guest.onboarding);
+          await enterApp(d.role); return true;
+        }
+        if (!appEntered) showSignin('');
+        return false;
+      } catch { if (i<2) await new Promise(r=>setTimeout(r,700)); }
     }
-    showSignin('');
-    return false;
-  } catch {
-    showSignin('Not reachable yet.');
-    return false;
-  }
+    if (!appEntered) showSignin('Not reachable yet.');
+    return appEntered;
+  } finally { authBusy=false; }
 }
 function showSignin(note, isError=false, focusId='password') {
   $('app').hidden = true; $('signin').hidden = false;
@@ -1673,6 +1688,8 @@ function showSignin(note, isError=false, focusId='password') {
   setTimeout(() => $(focusId).focus(), 60);
 }
 async function enterApp(role='owner') {
+  if (appEntered) { $('signin').hidden=true; $('app').hidden=false; return; }
+  appEntered=true;
   loadChatsForRole(role);
   try { const d = await api('/deleted-chats');
     const suffix = userRole === 'guest' ? '_guest' : '';
@@ -1733,8 +1750,9 @@ async function ownerLogin() {
   if (loginBusy || value.length < 4) return;
   clearTimeout(autoTimers.owner); setLoginBusy(true);
   try {
-    await api('/login', {method:'POST',
+    const d = await api('/login', {method:'POST',
       body:JSON.stringify({password:value})});
+    if (d.session_token) try{localStorage.setItem('evo_session_token',d.session_token)}catch{}
     $('password').value = ''; autoFailed.owner = '';
     await enterApp('owner'); toast('Signed in');
     if (pendingRetry) { const p = pendingRetry; pendingRetry = '';
@@ -1749,8 +1767,9 @@ async function guestLogin() {
   if (loginBusy || !value) return;
   clearTimeout(autoTimers.guest); setLoginBusy(true);
   try {
-    await api('/guest-login', {method:'POST',
+    const d = await api('/guest-login', {method:'POST',
       body:JSON.stringify({code:value})});
+    if (d.session_token) try{localStorage.setItem('evo_session_token',d.session_token)}catch{}
     $('guest-code').value = ''; autoFailed.guest = '';
     await enterApp('guest');
   } catch (err) {
@@ -1794,6 +1813,8 @@ $('save-connection').onclick = () => {
 };
 $('logout').onclick = async () => {
   try { await api('/logout', {method:'POST', body:'{}'}); } catch {}
+  try{localStorage.removeItem('evo_session_token')}catch{}
+  appEntered=false; document.body.classList.remove('app-in');
   showSignin('');
 };
 
@@ -2691,7 +2712,6 @@ async function refreshDashboard(note=true) {
     renderFiles();
     const open = dashboard.counts?.open_tasks || 0;
     $('task-count').hidden = !open; $('task-count').textContent = open;
-    if (userRole === 'owner') refreshGuestInvites();
   } catch (e) {
     if (note) toast('Dashboard: ' + e.message);
   }
@@ -2703,38 +2723,33 @@ function statusPill(status) {
 }
 function renderTasks() {
   const list = $('tasks-list'); list.innerHTML = '';
-  const tasks = dashboard?.tasks || [];
-  if (!tasks.length) {
-    list.innerHTML = '';
-    return;
-  }
-  for (const t of tasks) {
-    const row = document.createElement('div'); row.className = 'list-item';
+  const doneList = $('tasks-done-list'); doneList.innerHTML = '';
+  const junk = /tooltest|\btest\b|dummy|sample task/i;
+  const tasks = (dashboard?.tasks || []).filter(t => !junk.test(t.title || ''));
+  const active = tasks.filter(t => t.status !== 'done');
+  const done = tasks.filter(t => t.status === 'done');
+  if (!active.length) list.innerHTML = '<p class="tasks-empty">Nothing being done.</p>';
+  const card = t => {
+    const row = document.createElement('div'); row.className = 'list-item task-card';
     row.innerHTML = `<div class="grow"><strong>${esc(t.title)}</strong>
-      ${t.now ? `<small><strong>Now:</strong> ${esc(t.now)}</small>` : ''}
-      ${t.next ? `<small><strong>Next:</strong> ${esc(t.next)}</small>` : ''}
-      ${t.result ? `<small>${esc(String(t.result).slice(0, 160))}</small>` : ''}</div>
-      ${statusPill(t.status)}
+      ${t.now ? `<small>${esc(t.now)}</small>` : ''}</div>
       ${t.status !== 'done' ? '<button class="btn small green" type="button">Done</button>' : ''}
       ${t.status === 'open' ? '<button class="btn small" type="button">Start</button>' : ''}`;
-    const buttons = row.querySelectorAll('button');
-    buttons.forEach(b => b.onclick = async () => {
+    row.querySelectorAll('button').forEach(b => b.onclick = async () => {
       b.disabled = true;
       try {
-        if (b.textContent === 'Start') {
-          const out = await api('/tasks/start', {method:'POST',
-            body:JSON.stringify({id:t.id})});
-          toast(out.queued || 'Background agent started.');
-        } else {
-          await api('/tasks/update', {method:'POST', body:JSON.stringify(
-            {id:t.id, status:'done'})});
-          toast('Saved');
-        }
+        if (b.textContent === 'Start')
+          await api('/tasks/start', {method:'POST', body:JSON.stringify({id:t.id})});
+        else
+          await api('/tasks/update', {method:'POST', body:JSON.stringify({id:t.id, status:'done'})});
         await refreshDashboard(false);
-      } catch (e) { toast(e.message); b.disabled = false; }
+      } catch (e) { b.disabled = false; }
     });
-    list.appendChild(row);
-  }
+    return row;
+  };
+  active.forEach(t => list.appendChild(card(t)));
+  done.forEach(t => doneList.appendChild(card(t)));
+  $('tasks-done-wrap').hidden = !done.length;
 }
 $('task-form').addEventListener('submit', async e => {
   e.preventDefault();
@@ -3192,48 +3207,62 @@ async function loadEmails(folder) {
     renderEmails();
   } catch (e) { $('email-status').textContent = 'Error: ' + e.message; }
 }
+let emailCat='primary';
+function mailCat(m){
+  const s=((m.from||'')+' '+(m.subject||'')+' '+(m.preview||'')).toLowerCase();
+  if(/facebook|instagram|messenger|youtube|tiktok|snapchat|twitter|linkedin|social/.test(s)) return 'social';
+  if(/temu|promo|sale|discount|% off|offer|newsletter|unsubscribe|deal|shop now|congratulations/.test(s)) return 'promotions';
+  return 'primary';
+}
+const FOLDER_TITLES={inbox:'Inbox',drafts:'Drafts',sent:'Sent',starred:'Starred',spam:'Spam',archive:'Archive',trash:'Trash',all:'All mail'};
 function renderEmails() {
   if (!emailInbox) return;
   const st = emailInbox.status || {};
   $('email-status').textContent = st.from || 'ra@evonation.net';
-  $('email-key-link-status').textContent = st.resend_key_configured
-    ? 'Resend key configured in Connectors — sending is on.'
-    : 'No Resend key saved yet — add it in Connectors, with the other API keys.';
-  $('email-key-goto').textContent = st.resend_key_configured
-    ? 'Manage key in Connectors' : 'Add key in Connectors';
   const counts = emailInbox.counts || {};
-  for (const f of ['inbox','sent','drafts','trash']) {
-    $('count-' + f).textContent = counts[f] || 0;
-    document.querySelector('[data-folder="' + f + '"]')
-      .classList.toggle('on', f === emailFolder);
+  for (const f of ['inbox','drafts','sent','starred','spam','archive','trash','all']) {
+    const el=$('count-'+f); if(el) el.textContent = counts[f] || '';
   }
+  document.querySelectorAll('.mail-folder[data-folder]').forEach(b=>
+    b.classList.toggle('on', b.dataset.folder===emailFolder));
+  const custom=$('mail-custom-folders');
+  custom.innerHTML=(emailInbox.folders||[]).map(f=>
+    '<button class="mail-folder'+(emailFolder==='custom:'+f.id?' on':'')+'" data-custom-folder="'+esc(f.id)+'" type="button"><span>&#128193; '+esc(f.name)+'</span><b>'+(counts['custom:'+f.id]||'')+'</b></button>').join('');
+  custom.querySelectorAll('[data-custom-folder]').forEach(b=>b.onclick=()=>{
+    $('mail-folders').hidden=true; $('email-detail').hidden=true; $('email-list').hidden=false;
+    loadEmails('custom:'+b.dataset.customFolder); });
+  const cf=(emailInbox.folders||[]).find(f=>'custom:'+f.id===emailFolder);
+  $('mail-title').textContent = cf ? cf.name : (FOLDER_TITLES[emailFolder]||'Inbox');
   $('email-count').hidden = !counts.inbox;
   $('email-count').textContent = counts.inbox || 0;
   const all = emailInbox.messages || [];
+  $('mail-unread-count').textContent = all.filter(m=>m.direction==='in'&&!m.read_at).length;
   const q = emailQuery.trim().toLowerCase();
-  const msgs = q ? all.filter(m => [m.from,m.to,m.subject,m.preview].join(' ').toLowerCase().includes(q)) : all;
-  const empty = q ? 'No mail matches that search.' : {inbox:'Inbox clear.', sent:'Nothing sent yet.',
-    drafts:'No drafts yet.', trash:'Trash is empty.'}[emailFolder];
+  let msgs = q ? all.filter(m => [m.from,m.to,m.subject,m.preview].join(' ').toLowerCase().includes(q))
+               : all.filter(m => emailFolder!=='inbox' || mailCat(m)===emailCat);
+  const empty = q ? 'No mail matches that search.' : 'Nothing here.';
   $('email-list').innerHTML = msgs.length ? msgs.map(m => {
     const who = m.direction === 'in' ? (m.from || '') : ('To ' + (m.to || ''));
     const unread = m.direction === 'in' && !m.read_at;
     return '<div class="email-row' + (unread ? ' unread' : '') + '" data-email="' + esc(m.id) + '">' +
-    '<div class="mail-avatar av' + ((who.charCodeAt(0)||69)%4) + '">' + esc((who.replace(/^To /,'')[0] || 'E').toUpperCase()) + '</div>' +
+    '<div class="mail-avatar">' + esc((who.replace(/^To /,'')[0] || 'E').toUpperCase()) + '</div>' +
     '<div class="mail-main"><div class="mail-line"><span class="mail-who">' + esc(who) + '</span>' +
     '<span class="mail-time">' + esc(mailTime(m.at)) + '</span></div>' +
     '<div class="mail-subject">' + esc(m.subject || '(no subject)') + '</div>' +
     '<div class="mail-snippet">' + esc(m.preview || '') + '</div></div>' +
-    '<span class="mail-star" aria-hidden="true">☆</span>' +
-    '<span class="mail-dot" aria-label="Unread"></span></div>'; }).join('')
+    '<button class="mail-star'+(m.starred?' on':'')+'" data-star="'+esc(m.id)+'" type="button" aria-label="Star">'+(m.starred?'\u2605':'\u2606')+'</button>' +
+    (unread?'<span class="mail-dot"></span>':'') + '</div>'; }).join('')
     : '<div class="email-empty"><p>' + empty + '</p></div>';
   document.querySelectorAll('[data-email]').forEach(el =>
     el.onclick = () => openEmail(el.dataset.email));
+  document.querySelectorAll('[data-star]').forEach(el =>
+    el.onclick = e => { e.stopPropagation(); emailAction({action:'star', id:el.dataset.star}); });
 }
 async function openEmail(id) {
   const d = await api('/emails?id=' + encodeURIComponent(id));
   const m = d.message, box = $('email-detail');
   const folder = m.folder || emailFolder;
-  box.hidden = false; $('email-list').hidden = true;
+  box.hidden = false; $('email-list').hidden = true; $('mail-bottom').hidden=true; document.querySelector('.mail-cats').hidden=true;
   const opened=(emailInbox.messages||[]).find(x=>x.id===m.id); if(opened) opened.read_at=Date.now()/1000;
   let actions = '';
   if (folder === 'drafts')
@@ -3244,17 +3273,17 @@ async function openEmail(id) {
     actions += '<button class="btn" id="email-restore" type="button">Restore</button>' +
       '<button class="btn danger" id="email-delete-forever" type="button">Delete forever</button>';
   else
-    actions += '<button class="btn danger" id="email-delete" type="button">Move to Trash</button>';
+    actions += '<button class="btn" id="email-archive" type="button">Archive</button><button class="btn danger" id="email-delete" type="button">Trash</button>';
   if (folder === 'inbox')
     actions += '<button class="btn" id="email-stop" type="button">Stop sender</button>';
   box.innerHTML = '<button class="mail-back" id="email-back" type="button">← Back</button><h3>' + esc(m.subject || '(no subject)') + '</h3><p>' +
     esc(m.direction === 'in' ? 'From ' + m.from : 'To ' + m.to) +
-    ' · ' + esc(m.state) + '</p><p style="white-space:pre-wrap;margin-top:10px">' +
+    ' · ' + esc(m.state) + '</p><p class="mail-body-text">' +
     esc(m.body || '') + '</p>' +
     (folder !== 'trash' && folder !== 'drafts'
       ? '<textarea class="field" id="email-reply-body" rows="3" placeholder="Reply" style="width:100%;margin-top:12px"></textarea>' : '') +
-    '<div class="row" style="margin-top:10px">' + actions + '</div>';
-  $('email-back').onclick = () => { box.hidden=true; $('email-list').hidden=false; renderEmails(); };
+    '<div class="mail-actions">' + actions + '</div>';
+  $('email-back').onclick = () => { box.hidden=true; $('email-list').hidden=false; $('mail-bottom').hidden=false; document.querySelector('.mail-cats').hidden=false; renderEmails(); };
   if ($('email-reply')) $('email-reply').onclick = () => emailAction(
     {action:'reply', id:m.id, body:$('email-reply-body').value}, 'sent');
   if ($('email-edit-draft')) $('email-edit-draft').onclick = () => {
@@ -3267,6 +3296,8 @@ async function openEmail(id) {
   };
   if ($('email-delete')) $('email-delete').onclick = () => emailAction(
     {action:'move', id:m.id, folder:'trash'});
+  if ($('email-archive')) $('email-archive').onclick = () => emailAction(
+    {action:'move', id:m.id, folder:'archive'});
   if ($('email-restore')) $('email-restore').onclick = () => emailAction(
     {action:'move', id:m.id, folder:'restore'});
   if ($('email-delete-forever')) $('email-delete-forever').onclick = () => {
@@ -3299,15 +3330,24 @@ async function emailAction(payload, gotoFolder) {
     else loadEmails();
   } catch (e) { $('email-note').textContent = 'Error: ' + e.message; }
 }
-document.querySelectorAll('[data-folder]').forEach(el =>
-  el.onclick = () => { $('email-detail').hidden = true; $('email-list').hidden=false;
-    loadEmails(el.dataset.folder); });
-document.querySelectorAll('[data-email-folder]').forEach(el =>
-  el.onclick = () => { showView('emails');
+document.querySelectorAll('.mail-folder[data-folder]').forEach(el =>
+  el.onclick = () => { $('mail-folders').hidden=true;
     $('email-detail').hidden = true; $('email-list').hidden=false;
-    $('mail-primary').textContent =
-      el.dataset.emailFolder[0].toUpperCase() + el.dataset.emailFolder.slice(1);
-    loadEmails(el.dataset.emailFolder); });
+    $('mail-bottom').hidden=false; document.querySelector('.mail-cats').hidden=false;
+    loadEmails(el.dataset.folder); });
+$('mail-folders-open').onclick=()=>{ $('mail-folders').hidden=!$('mail-folders').hidden; };
+$('mail-folders').onclick=e=>{ if(e.target.id==='mail-folders') $('mail-folders').hidden=true; };
+$('mail-create-folder').onclick=()=>{ $('mail-new-folder').hidden=false; $('mail-new-folder-name').focus(); };
+$('mail-new-folder-go').onclick=async()=>{
+  const name=$('mail-new-folder-name').value.trim(); if(!name) return;
+  await emailAction({action:'create_folder', name});
+  $('mail-new-folder-name').value=''; $('mail-new-folder').hidden=true; };
+document.querySelectorAll('.mail-cat').forEach(b=>b.onclick=()=>{
+  emailCat=b.dataset.cat;
+  document.querySelectorAll('.mail-cat').forEach(x=>x.classList.toggle('on',x===b));
+  renderEmails(); });
+$('mail-search-open').onclick=()=>{ const s=$('email-search'); s.hidden=!s.hidden; if(!s.hidden)s.focus(); };
+$('mail-unread').onclick=()=>{ emailFolder='inbox'; loadEmails('inbox'); };
 $('email-search').oninput = e => { emailQuery=e.target.value; renderEmails(); };
 $('email-compose-open').onclick = () => { $('email-compose').hidden=false; $('email-to').focus(); $('email-compose').scrollIntoView({behavior:'smooth'}); };
 $('email-compose-close').onclick = () => { $('email-compose').hidden=true; };
@@ -3547,52 +3587,7 @@ function renderBrowserVpn() {
   exits.appendChild(off);
 }
 
-/* ---------- guest invites (owner) ---------- */
-async function refreshGuestInvites() {
-  if (userRole !== 'owner' || !$('guest-list')) return;
-  try {
-    const d = await api('/guest-invites');
-    const list = $('guest-list'); list.innerHTML = '';
-    for (const inv of (d.invites || []).filter(i => i.active && !i.revoked)) {
-      const row = document.createElement('div'); row.className = 'list-item';
-      const when = inv.expires ? new Date(inv.expires * 1000).toLocaleString() : '';
-      const codeState = inv.revoked ? 'Revoked'
-        : inv.redeemed ? 'Code used — profile/session live'
-        : inv.one_time ? 'One-time code unused' : 'Legacy code';
-      row.innerHTML = `<div class="grow"><strong>${esc(inv.label)}</strong>
-        <small>${inv.active ? 'Active' : 'Ended'} · ${codeState} · ${inv.used}/${inv.max_messages} · ${esc(when)}</small></div>`;
-      if (!inv.revoked) {
-        const nb = document.createElement('button');
-        nb.className = 'btn small'; nb.type = 'button'; nb.textContent = 'New code';
-        nb.onclick = async () => {
-          nb.disabled = true;
-          try {
-            const d = await api('/guest-invites', {method:'POST',
-              body:JSON.stringify({action:'reissue', id:inv.id})});
-            $('guest-new-code').textContent = d.invite.code;
-            toast('New one-time code created');
-            refreshGuestInvites();
-          } catch (e) { toast(e.message); nb.disabled = false; }
-        };
-        row.appendChild(nb);
-      }
-      if (inv.active) {
-        const b = document.createElement('button');
-        b.className = 'btn small danger'; b.type = 'button'; b.textContent = 'Revoke';
-        b.onclick = async () => {
-          b.disabled = true;
-          try {
-            await api('/guest-invites', {method:'POST',
-              body:JSON.stringify({action:'revoke', id:inv.id})});
-            toast('Guest revoked'); refreshGuestInvites();
-          } catch (e) { toast(e.message); b.disabled = false; }
-        };
-        row.appendChild(b);
-      }
-      list.appendChild(row);
-    }
-  } catch {}
-}
+/* ---------- guest code generator (owner; no invite list) ---------- */
 $('guest-create').onclick = async e => {
   const btn = e.currentTarget; btn.disabled = true;
   try {
@@ -3602,7 +3597,6 @@ $('guest-create').onclick = async e => {
       max_messages:Number($('guest-max').value || 50)})});
     $('guest-new-code').textContent = d.invite.code;
     toast('One-time guest code created');
-    refreshGuestInvites();
   } catch (err) { toast(err.message); }
   finally { btn.disabled = false; }
 };
@@ -4420,19 +4414,12 @@ renderChats(); renderAgents(); renderThread(); autoGrow();
 checkLogin();
 if ('serviceWorker' in navigator &&
     location.protocol === 'https:') {
-  const hadController = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!hadController) return;
-    try {
-      if (sessionStorage.getItem('evo_sw_v34') === '1') return;
-      sessionStorage.setItem('evo_sw_v34', '1');
-    } catch {}
-    location.reload();
-  });
+  /* No reload on SW update: navigate is network-first, and a reload
+     replayed splash/sign-in/chat flipping on Ra's phone. */
   if (window.caches) caches.keys().then(keys => Promise.all(
-    keys.filter(k => k !== 'evo-shell-v41')
+    keys.filter(k => k !== 'evo-shell-v48')
       .map(k => caches.delete(k)))).catch(() => {});
-  navigator.serviceWorker.register('/sw.js?v=39',
+  navigator.serviceWorker.register('/sw.js?v=48',
       {updateViaCache: 'none'})
     .then(r => r.update()).catch(() => {});
 }
@@ -4893,6 +4880,63 @@ window.openEvoLive=()=>{$('evo-browser').classList.add('open');ebLiveAct=0;ebLiv
 .msg code,.msg pre{background:transparent!important}
 aside{background:#000!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;will-change:transform}
 #scrim{transition:none!important}
+</style>
+
+<style>/* email like Ra screenshots, Evo colours; connectors centred no scroll */
+#view-connectors .panel-scroll:has(#conn-detail[hidden]){overflow:hidden;display:flex;align-items:center;justify-content:center;padding:8px 10px 76px}
+#view-connectors .panel{width:100%}
+.conn-title{margin:0 0 4px}
+.conn-tiles{gap:12px 10px;margin:6px auto 14px}
+.conn-icon{width:58px;height:58px}
+.add-connectors{margin-bottom:0;padding:10px 22px}
+.mail-head{display:flex;align-items:center;gap:14px;margin:4px 0 14px}
+.mail-head h2{margin:0;font-size:30px;color:#fff;flex:0 0 auto}
+.mail-addr{color:#cfd8d2;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mail-burger{background:none;border:0;color:#fff;font-size:26px;cursor:pointer;padding:4px}
+.mail-cats{display:flex;gap:10px;overflow-x:auto;padding:2px 0 14px;scrollbar-width:none}
+.mail-cats::-webkit-scrollbar{display:none}
+.mail-cat{flex:0 0 auto;border:1px solid #b08d31;background:#000;color:#cfd8d2;border-radius:99px;padding:13px 24px;font:inherit;font-size:17px;cursor:pointer}
+.mail-cat.on{background:#062213;color:#fff;border-color:#b08d31}
+#view-emails .panel{max-width:760px;padding-bottom:110px}
+.email-row{display:flex;gap:14px;align-items:flex-start;padding:16px 6px;border:0!important;border-bottom:1px solid #1c2b21!important;background:#000!important;border-radius:0!important;cursor:pointer;position:relative}
+.mail-avatar{flex:0 0 54px;width:54px;height:54px;border-radius:15px;background:#062213!important;border:1px solid #b08d31;color:#fff;font-size:22px;font-weight:700;display:grid;place-items:center}
+.mail-main{flex:1;min-width:0}
+.mail-who{color:#cfd8d2!important;font-size:18px}
+.email-row.unread .mail-who,.email-row.unread .mail-subject{color:#fff!important;font-weight:800}
+.mail-subject{color:#cfd8d2!important;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mail-snippet{color:#9db3a4!important;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mail-time{color:#cfd8d2!important;font-size:14px;white-space:nowrap}
+.mail-star{background:none;border:0;color:#cfd8d2;font-size:24px;cursor:pointer;padding:2px;align-self:flex-end}
+.mail-star.on{color:#b08d31}
+.mail-dot{position:absolute;left:62px;top:14px;width:9px;height:9px;border-radius:50%;background:#b08d31}
+.mail-bottom{position:fixed;left:14px;right:14px;bottom:calc(78px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:12px;z-index:25;pointer-events:none}
+.mail-bottom>*{pointer-events:auto}
+.mail-unread{margin-right:auto;background:#062213;border:1px solid #b08d31;color:#fff;border-radius:99px;padding:15px 20px;font:inherit;font-size:16px;cursor:pointer}
+.mail-unread b{background:#b08d31;color:#000;border-radius:99px;padding:2px 10px;margin-left:6px}
+.mail-round{width:60px;height:60px;border-radius:50%;background:#062213;border:1px solid #b08d31;color:#fff;font-size:24px;cursor:pointer}
+.mail-folders{position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:60}
+.mail-folders-box{position:absolute;left:0;top:0;bottom:0;width:min(86vw,380px);background:#000;border-right:1px solid #b08d31;padding:22px 10px;overflow:auto}
+.mail-folder{display:flex;width:100%;box-sizing:border-box;align-items:center;justify-content:space-between;gap:12px;background:none;border:0;color:#cfd8d2;font:inherit;font-size:19px;text-align:left;padding:17px 16px;border-radius:12px;cursor:pointer}
+.mail-folder.on{background:#062213;color:#fff}
+.mail-folder b{color:#fff;font-size:16px}
+.mail-create-folder{border-top:1px solid #1c2b21;margin-top:8px}
+.mail-new-folder{display:flex;gap:8px;padding:10px}
+.mail-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.mail-actions .btn{padding:10px 16px;border-radius:99px}
+.mail-body-text{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;margin-top:10px;color:#fff}
+#email-detail{overflow-wrap:anywhere}
+#email-code-card{margin-top:18px;margin-bottom:96px}
+</style>
+
+<style>/* agent tasks clean */
+#view-tasks .panel{max-width:640px}
+.task-card{background:#000!important;border:1px solid #b08d31!important;border-radius:16px;padding:16px;margin:0 0 10px;display:flex;gap:10px;align-items:center}
+.task-card strong{color:#fff;font-size:17px}
+.task-card small{display:block;color:#cfd8d2;margin-top:4px}
+.tasks-empty{color:#cfd8d2;text-align:center;padding:28px 0}
+.tasks-done{margin-top:18px}
+.tasks-done summary{color:#cfd8d2;cursor:pointer;padding:10px 2px;font-size:16px}
+.tasks-done .task-card{opacity:.65}
 </style>
 </body>
 </html>

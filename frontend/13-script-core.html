@@ -152,6 +152,8 @@ function headers(json=true) {
   if (json) h['Content-Type'] = 'application/json';
   const tok = $('token').value.trim();
   if (tok) h.Authorization = 'Bearer ' + tok;
+  else try { const st=localStorage.getItem('evo_session_token');
+    if (st) h.Authorization='Bearer session:'+st; } catch {}
   return h;
 }
 async function api(path, opts={}) {

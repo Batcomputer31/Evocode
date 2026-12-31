@@ -782,19 +782,12 @@ renderChats(); renderAgents(); renderThread(); autoGrow();
 checkLogin();
 if ('serviceWorker' in navigator &&
     location.protocol === 'https:') {
-  const hadController = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!hadController) return;
-    try {
-      if (sessionStorage.getItem('evo_sw_v34') === '1') return;
-      sessionStorage.setItem('evo_sw_v34', '1');
-    } catch {}
-    location.reload();
-  });
+  /* No reload on SW update: navigate is network-first, and a reload
+     replayed splash/sign-in/chat flipping on Ra's phone. */
   if (window.caches) caches.keys().then(keys => Promise.all(
-    keys.filter(k => k !== 'evo-shell-v41')
+    keys.filter(k => k !== 'evo-shell-v48')
       .map(k => caches.delete(k)))).catch(() => {});
-  navigator.serviceWorker.register('/sw.js?v=39',
+  navigator.serviceWorker.register('/sw.js?v=48',
       {updateViaCache: 'none'})
     .then(r => r.update()).catch(() => {});
 }

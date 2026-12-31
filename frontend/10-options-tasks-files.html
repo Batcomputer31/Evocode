@@ -1,24 +1,19 @@
     <section class="view" id="view-tasks"><div class="panel-scroll"><div class="panel">
-      <div class="panel-head"><div><h2>Agent Tasks</h2></div>
-      </div>
+      <div class="panel-head"><div><h2>Agent Tasks</h2></div></div>
       <form class="toolbar" id="task-form">
         <input class="field" id="task-title" placeholder="Task" maxlength="300" required>
         <button class="btn green" type="submit">Add</button>
-        <button class="btn gold" id="dispatch-tasks" type="button">Assign</button>
       </form>
-      <div class="list" id="agent-list"></div>
-      
       <div class="list" id="tasks-list"></div>
-      
-      <form class="toolbar" id="goal-form">
-        <input class="field" id="goal-title" placeholder="Goal" maxlength="300" required>
-        <input class="field" id="goal-detail" placeholder="Detail" maxlength="1000">
-        <button class="btn green" type="submit">Add</button>
-      </form>
-      <div class="list" id="goals-list"></div>
+      <details class="tasks-done" id="tasks-done-wrap" hidden>
+        <summary>Done</summary>
+        <div class="list" id="tasks-done-list"></div>
+      </details>
+      <div hidden><div id="agent-list"></div>
+      <form id="goal-form"><input id="goal-title"><input id="goal-detail"></form>
+      <div id="goals-list"></div>
+      <button id="dispatch-tasks" type="button"></button></div>
     </div></div></section>
-
-
 
     <section class="view" id="view-workspace" hidden><div class="panel-scroll"><div class="panel">
       <div class="panel-head"><div><h2>Workspace</h2><p id="workspace-subtitle"></p><p>Your private files here — uploads, documents and anything I make for you.</p></div>

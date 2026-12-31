@@ -237,7 +237,7 @@ def _deleted_chats(key, add=None):
         return ids
 _guest_lock = threading.Lock()
 WORKSPACE = Path(os.environ.get('EVO_WEB_WORKSPACE') or BASE / 'workspace')
-SESSION_TTL = 7 * 24 * 3600
+SESSION_TTL = 90 * 24 * 3600  # stay signed in (Ra): 90 days, sliding
 MAX_UPLOAD = 8 * 1024 * 1024
 
 
@@ -1667,6 +1667,9 @@ def serve(agent_factory, port=8765, workspace=None):
                     sid = part.strip().split('=', 1)[1]
                     if _session_valid(sid):
                         return sid
+            given = self.headers.get('Authorization', '').removeprefix('Bearer ').strip()
+            if given.startswith('session:') and _session_valid(given[8:]):
+                return given[8:]
             return ''
 
         def _role(self):
@@ -1675,6 +1678,9 @@ def serve(agent_factory, port=8765, workspace=None):
                 info = _session_info(sid) or {}
                 return info.get('role') or 'owner', info.get('invite') or ''
             given = self.headers.get('Authorization', '').removeprefix('Bearer ').strip()
+            if given.startswith('session:'):
+                info = _session_info(given[8:])
+                if info: return info.get('role') or 'owner', info.get('invite') or ''
             if token and given and hmac.compare_digest(given, token):
                 return 'owner', ''
             return '', ''
@@ -1894,6 +1900,12 @@ def serve(agent_factory, port=8765, workspace=None):
                             'theme_hex': _chex}
                     except Exception:
                         pass
+                sid = self._session()
+                if sid and role:
+                    ttl = SESSION_TTL if role == 'owner' else 7*24*3600
+                    return self._send(200, out, cookie=(
+                        f'evo_session={sid}; HttpOnly; Path=/; '
+                        f'Max-Age={ttl}{self._cookie_attrs()}'))
                 return self._send(200, out)
             if not self._authed():
                 return self._send(401, {'error': 'unauthorized'})
@@ -2194,7 +2206,7 @@ def serve(agent_factory, port=8765, workspace=None):
                 _login_fails.pop(ip, None)
                 sid = _new_session('owner')
                 attrs = self._cookie_attrs()
-                return self._send(200, {'ok': True, 'logged_in': True},
+                return self._send(200, {'ok': True, 'logged_in': True, 'session_token': sid},
                     cookie=f'evo_session={sid}; HttpOnly; Path=/; Max-Age={SESSION_TTL}{attrs}')
             if self.path == '/guest-login':
                 ip, fails, now = self._login_bucket('guest')
@@ -2210,7 +2222,7 @@ def serve(agent_factory, port=8765, workspace=None):
                 sid = _new_session('guest', invite_id, ttl=ttl)
                 attrs = self._cookie_attrs()
                 return self._send(200, {'ok': True, 'logged_in': True,
-                                        'role': 'guest'},
+                                        'role': 'guest', 'session_token': sid},
                     cookie=f'evo_session={sid}; HttpOnly; Path=/; Max-Age={int(ttl)}{attrs}')
             if self.path == '/logout':
                 _drop_session(self._session())
@@ -2314,6 +2326,10 @@ def serve(agent_factory, port=8765, workspace=None):
                                              data.get('subject'),
                                              data.get('body'),
                                              data.get('id'))
+                    elif action == 'star':
+                        out = _em.toggle_star(data.get('id'))
+                    elif action == 'create_folder':
+                        out = _em.create_folder(data.get('name'))
                     elif action == 'move':
                         out = _em.move_message(data.get('id'),
                                                data.get('folder'))
