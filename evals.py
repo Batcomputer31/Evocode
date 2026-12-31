@@ -1173,10 +1173,9 @@ def gate_offline():
         _tiles = (BASE / 'website/index.html').read_text(encoding='utf-8')
         _tiles_ok = ('data-conn="Hugging Face"' in _tiles
                      and 'data-conn="Gemini"' not in _tiles
-                     and 'Cloudflare — setup' in _tiles
-                     and 'GitHub — browser' in _tiles
-                     and 'YouTube — browser' in _tiles
-                     and 'Tailscale — on tailnet' in _tiles
+                     and '<span class="conn-status">' not in _tiles
+                     and '<h2 class="conn-title">Connectors</h2>' in _tiles
+                     and 'id="conn-detail" hidden' in _tiles
                      and _tiles.count('class="conn-tile"') == 12)
         checks.append((
             _mime_ok and 'video_watch' in _routed
