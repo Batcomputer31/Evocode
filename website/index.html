@@ -1328,43 +1328,14 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
     <section class="view" id="view-settings"><div class="panel-scroll"><div class="panel">
       <div class="panel-head"><div><h2>Settings</h2><p></p></div></div>
       <div class="settings-grid">
-        <div class="card setting"><label for="set-voice">Voice</label>
-          
-          <select class="field" id="set-voice"></select>
-          <div class="range-row"><span>Pitch</span><input id="set-pitch" type="range" min="0.5" max="2" step="0.05"><output id="pitch-out">1.00</output></div>
-          <div class="range-row"><span>Speed</span><input id="set-speed" type="range" min="0.5" max="2" step="0.05"><output id="speed-out">1.00</output></div>
-          <div class="row"><button class="btn small" id="voice-sample" type="button">Play</button></div>
-        </div>
-        <div class="card setting"><label for="set-model">Evo model</label>
-          
-          <input class="field" id="set-model" type="text" autocomplete="off" placeholder="Evo">
-          
-        </div>
         <div class="card setting"><label>Output</label>
           
           <div class="switch-row"><div class="grow"><strong>Quiet</strong></div>
           <label class="switch"><input id="set-quiet" type="checkbox"><i></i></label></div>
         </div>
         
-        <div class="card setting"><label>Face colour</label>
-          
-          <div class="mood-row" id="mood-row">
-            <button class="swatch" data-mood="auto" type="button"><i style="background:linear-gradient(135deg,#4aa8e0,#8a5fd0 40%,#2a7a4a 70%,#d8b84a)"></i>Auto</button>
-            <button class="swatch" data-mood="evo" type="button"><i style="background:linear-gradient(135deg,#062213,#2a7a4a 65%,#d8b84a)"></i>EVO</button>
-            <button class="swatch" data-mood="calm" type="button"><i style="background:linear-gradient(135deg,#9db8a6,#2f7fb8 65%,#a8e2ff)"></i>Calm</button>
-            <button class="swatch" data-mood="focus" type="button"><i style="background:linear-gradient(135deg,#9db8a6,#7c4fc4 65%,#d3b8ff)"></i>Focus</button>
-            <button class="swatch" data-mood="happy" type="button"><i style="background:linear-gradient(135deg,#9db8a6,#c9971c 65%,#ffe9a8)"></i>Happy</button>
-            <button class="swatch" data-mood="alert" type="button"><i style="background:linear-gradient(135deg,#9db8a6,#b0483a 65%,#ffb0a3)"></i>Alert</button>
-            <label class="mood-custom"><input id="set-mood-color" type="color" value="#2a7a4a">Custom</label>
-          </div>
-          </div>
-        <div class="card setting"><label>Connection</label>
-          
-          <input class="field" id="set-base" type="text" placeholder="Address" autocomplete="off">
-          <input class="field" id="set-token" type="password" placeholder="Token" autocomplete="off" style="margin-top:9px">
-        </div>
         <div class="card setting" id="guest-card"><label>Guest invites</label>
-          <small>Codes are one-time: disposed after first login. The guest profile and session stay; generate a new code to let the same guest back in.</small>
+          <small>One-time codes.</small>
           <input class="field" id="guest-label" type="text" placeholder="Name" autocomplete="off">
           <div class="row" style="margin-top:9px">
             <input class="field" id="guest-hours" type="number" value="24" min="1" max="720" aria-label="Hours" style="flex:1">
@@ -1374,16 +1345,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
           <p id="guest-new-code" style="word-break:break-all"></p>
           <div class="list" id="guest-list"></div>
         </div>
-        <div class="card setting"><label>System</label>
-          <small id="settings-status"></small>
-          <div class="row">
-            <button class="btn small" data-action="doctor" data-target="settings-result" type="button">Doctor</button>
-            <button class="btn small" data-action="markets" data-target="settings-result" type="button">Markets</button>
-            <button class="btn small" data-action="market_patterns" data-target="settings-result" type="button">Patterns</button>
-          </div>
-          <div class="result-box" id="settings-result" hidden></div>
         </div>
-      </div>
       <div class="row" style="margin-top:16px">
         <button class="btn green" id="save-settings" type="button">Save</button>
         <span id="settings-note" style="color:var(--muted)"></span>
@@ -1927,13 +1889,22 @@ $('scrim').onclick = () => document.body.classList.remove('drawer-open');
 function activeChat() { return chats.find(c => c.id === activeId); }
 function saveChats() {
   const suffix = userRole === 'guest' ? '_guest' : '';
-  store.set('evo_chats_v2' + suffix, chats.slice(0, 80));
+  let keep = chats.slice(0, 80);
+  for (;;) {
+    try { localStorage.setItem('evo_chats_v2' + suffix, JSON.stringify(keep)); break; }
+    catch (e) {
+      if (keep.length <= 1) { try { localStorage.removeItem('evo_chats_v2' + suffix); } catch {} break; }
+      keep = keep.slice(0, Math.max(1, Math.floor(keep.length / 2)));
+      chats = keep;
+    }
+  }
   store.set('evo_active_chat' + suffix, activeId);
 }
 function loadChatsForRole(role) {
   userRole = role || 'owner';
   const suffix = userRole === 'guest' ? '_guest' : '';
-  chats = store.get('evo_chats_v2' + suffix, []);
+  const dead = new Set(store.get('evo_deleted_chats' + suffix, []));
+  chats = store.get('evo_chats_v2' + suffix, []).filter(c => !dead.has(c.id));
   activeId = store.get('evo_active_chat' + suffix, '');
   activeAgentId = ''; agents = [];
 }
@@ -1953,8 +1924,11 @@ function openChat(id) {
   saveChats(); renderChats(); renderAgents(); renderThread(); showView('chat');
 }
 function deleteChat(id) {
+  const suffix = userRole === 'guest' ? '_guest' : '';
+  const dead = store.get('evo_deleted_chats' + suffix, []);
+  if (!dead.includes(id)) { dead.push(id); store.set('evo_deleted_chats' + suffix, dead.slice(-500)); }
   chats = chats.filter(c => c.id !== id);
-  if (!chats.length) { newChat(false); return; }
+  if (!chats.length) { saveChats(); newChat(false); return; }
   if (activeId === id) activeId = chats[0].id;
   saveChats(); renderChats(); renderThread();
   if (currentView === 'chat') showView('chat');
@@ -1967,7 +1941,7 @@ function chatMatches(chat, q) {
 function renderChats() {
   const q = $('chat-search').value.trim().toLowerCase();
   const list = $('chat-list'); list.innerHTML = '';
-  const shown = chats.filter(c => chatMatches(c, q)).slice(0, 30);
+  const shown = chats.filter(c => chatMatches(c, q));
   if (!shown.length) list.innerHTML = '<div class="empty-note">No chats</div>';
   for (const chat of shown) {
     const b = document.createElement('button');
@@ -2704,7 +2678,7 @@ $('browser-form').addEventListener('submit', e => {
 });
 $('dispatch-tasks').onclick = () =>
   ask('Assign Task Agents to finish every unfinished task, then report outcome + proof only.');
-$('voice-sample').onclick = e =>
+if ($('voice-sample')) $('voice-sample').onclick = e =>
   runAction('voice_sample', '', '', e.currentTarget);
 
 /* ---------- dashboard ---------- */
@@ -2720,8 +2694,7 @@ async function refreshDashboard(note=true) {
     renderFiles();
     const open = dashboard.counts?.open_tasks || 0;
     $('task-count').hidden = !open; $('task-count').textContent = open;
-    $('side-status').textContent = 'Evo' +
-      (settings.quiet ? ' · quiet' : ' · verbose');
+    $('side-status').textContent = 'Evo';
     if (userRole === 'owner') refreshGuestInvites();
   } catch (e) {
     if (note) toast('Dashboard: ' + e.message);
@@ -3584,7 +3557,7 @@ async function refreshGuestInvites() {
   try {
     const d = await api('/guest-invites');
     const list = $('guest-list'); list.innerHTML = '';
-    for (const inv of d.invites || []) {
+    for (const inv of (d.invites || []).filter(i => i.active && !i.revoked)) {
       const row = document.createElement('div'); row.className = 'list-item';
       const when = inv.expires ? new Date(inv.expires * 1000).toLocaleString() : '';
       const codeState = inv.revoked ? 'Revoked'
@@ -3640,71 +3613,16 @@ $('guest-create').onclick = async e => {
 
 /* ---------- settings ---------- */
 function applySettings() {
-  document.body.dataset.theme = settings.theme || 'evo';
-  store.set('evo_theme', settings.theme || 'evo');
-  const voice = $('set-voice');
-  voice.innerHTML = '';
-  for (const v of settings.voices || []) {
-    const o = document.createElement('option');
-    o.value = v.name;
-    const disp = v.name === 'qwen' ? 'Evo voice' : v.name;
-    const lab = String(v.label || '').replace(/Qwen[^,)]*/g, 'Evo');
-    o.textContent = `${disp} — ${lab}`;
-    voice.appendChild(o);
-  }
-  if (settings.voice) voice.value = settings.voice;
-  $('set-pitch').value = settings.pitch || 1;
-  $('set-speed').value = settings.speed || 1;
-  $('pitch-out').textContent = Number(settings.pitch || 1).toFixed(2);
-  $('speed-out').textContent = Number(settings.speed || 1).toFixed(2);
-  $('set-model').value = settings.model || 'evo';
-  $('set-quiet').checked = !!settings.quiet;
-  $('set-base').value = $('base').value;
-  $('set-token').value = $('token').value;
-  document.querySelectorAll('#theme-row .swatch').forEach(b =>
-    b.classList.toggle('active', b.dataset.theme === (settings.theme==='paper'?'evo':settings.theme)));
-  if (/^#[0-9a-f]{6}$/i.test(settings.mood_color || ''))
-    $('set-mood-color').value = settings.mood_color;
-  store.set('evo_mood', settings.mood || 'auto');
-  store.set('evo_mood_color', settings.mood_color || '#2a7a4a');
+  document.body.dataset.theme = 'evo';
+  const q = $('set-quiet'); if (q) q.checked = !!settings.quiet;
   applyMood();
   renderThread('keep');
 }
-$('set-pitch').addEventListener('input', e =>
-  $('pitch-out').textContent = Number(e.target.value).toFixed(2));
-$('set-speed').addEventListener('input', e =>
-  $('speed-out').textContent = Number(e.target.value).toFixed(2));
-document.querySelectorAll('#theme-row .swatch').forEach(b =>
-  b.onclick = () => {
-    settings.theme = b.dataset.theme;
-    document.body.dataset.theme = settings.theme;
-    document.querySelectorAll('#theme-row .swatch').forEach(x =>
-      x.classList.toggle('active', x === b));
-  });
-document.querySelectorAll('#mood-row .swatch').forEach(b =>
-  b.onclick = () => {
-    settings.mood = b.dataset.mood;
-    store.set('evo_mood', settings.mood);
-    applyMood();
-  });
-$('set-mood-color').addEventListener('input', e => {
-  settings.mood = 'custom'; settings.mood_color = e.target.value;
-  store.set('evo_mood', 'custom');
-  store.set('evo_mood_color', settings.mood_color);
-  applyMood();
-});
 $('save-settings').onclick = async e => {
   const btn = e.currentTarget; btn.disabled = true;
   try {
-    localStorage.setItem('evo_api_base', $('set-base').value.trim().replace(/\/$/, ''));
-    localStorage.setItem('evo_token', $('set-token').value.trim());
-    $('base').value = $('set-base').value.trim();
-    $('token').value = $('set-token').value.trim();
     const out = await api('/settings', {method:'POST', body:JSON.stringify({
-      voice:$('set-voice').value,
-      pitch:Number($('set-pitch').value),
-      speed:Number($('set-speed').value),
-      model:$('set-model').value.trim(),
+      voice:settings.voice, pitch:settings.pitch, speed:settings.speed, model:settings.model,
       quiet:$('set-quiet').checked,
       theme:settings.theme,
       mood:settings.mood || 'auto',
