@@ -847,19 +847,45 @@ def page_links(url):
 
 
 
+def _rss_results(q):
+    raw,_=_fetch('https://www.bing.com/search?format=rss&q='
+                 +urllib.parse.quote_plus(q),timeout=3)
+    return [(_clean(i.findtext('title') or ''),
+             (i.findtext('link') or '').strip(),
+             _clean(i.findtext('description') or ''))
+            for i in ET.fromstring(raw.encode()).iter('item')]
+
+def _mojeek_results(q):
+    raw,_=_fetch('https://www.mojeek.com/search?q='
+                 +urllib.parse.quote_plus(q),timeout=3)
+    out=[]
+    for href,title,snip in re.findall(
+            r'<a[^>]+class="title"[^>]+href="([^"]+)"[^>]*>(.*?)</a>'
+            r'(?:.*?<p class="s">(.*?)</p>)?',raw,re.S):
+        out.append((_clean(title),html.unescape(href),_clean(snip or '')))
+    return out
+
+_EVO_SEARCH_CACHE={}
 def evo_search(q):
-    """Evo search engine: merged real results, deduped."""
+    """Evo Search: parallel providers, hard deadline, cache.
+    Fast as: never wait on a slow provider (was 11-20s)."""
     q=str(q or '').strip()[:200]
     if not q: return []
-    rows=[]
-    from concurrent.futures import ThreadPoolExecutor
-    ex=ThreadPoolExecutor(3)
-    if True:
-        futs=[ex.submit(fn,q) for fn in
-              (_ddg_results,_mwmbl_results,_bing_html_results)]
-        for f in futs:
-            try: rows += f.result(timeout=9)
+    hit=_EVO_SEARCH_CACHE.get(q.lower())
+    if hit and time.time()-hit[0]<600: return hit[1]
+    from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
+    ex=ThreadPoolExecutor(4)
+    futs={ex.submit(fn,q) for fn in
+          (_rss_results,_mwmbl_results,_mojeek_results,_ddg_results)}
+    rows=[]; deadline=time.time()+5.5
+    while futs and time.time()<deadline:
+        done,futs=wait(futs,timeout=max(0,deadline-time.time()),
+                       return_when=FIRST_COMPLETED)
+        for f in done:
+            try: rows+=f.result() or []
             except Exception: pass
+        if len(rows)>=8: break
+    ex.shutdown(wait=False,cancel_futures=True)
     terms=[t for t in re.findall(r"[a-z0-9]+",q.lower()) if len(t)>2]
     rows.sort(key=lambda r:-sum((r[0]+" "+r[1]+" "+r[2]).lower().count(t) for t in terms))
     seen=set(); out=[]
@@ -867,8 +893,52 @@ def evo_search(q):
         if not link.startswith('http') or link in seen: continue
         seen.add(link)
         out.append({'title':title or link,'url':link,'snippet':snip or ''})
-        if len(out)>=20: break
+        if len(out)>=12: break
+    if out: _EVO_SEARCH_CACHE[q.lower()]=(time.time(),out)
     return out
+
+def evo_answer(q):
+    """AI search: fast results, skim top pages in parallel,
+    answer with [n] citations + sources. Copilot/Perplexity shape."""
+    q=str(q or '').strip()[:200]
+    t0=time.time(); rows=evo_search(q)
+    if not rows:
+        return {'answer':'','results':[],'seconds':round(time.time()-t0,2)}
+    from concurrent.futures import ThreadPoolExecutor, wait
+    def skim(r):
+        try: return read_webpage(r['url'],timeout=4)[:2500]
+        except Exception: return ''
+    ex=ThreadPoolExecutor(3)
+    futs=[ex.submit(skim,r) for r in rows[:3]]
+    wait(futs,timeout=4.5)
+    texts=[]
+    for f in futs:
+        try: texts.append(f.result(timeout=0) if f.done() else '')
+        except Exception: texts.append('')
+    ex.shutdown(wait=False,cancel_futures=True)
+    src='\n\n'.join('[%d] %s\n%s\n%s'%(i+1,r['title'],r['url'],
+        texts[i] if i<len(texts) and texts[i] else r['snippet'])
+        for i,r in enumerate(rows[:6]))
+    answer=''
+    try:
+        from facts import model_config
+        base,model,key=model_config()
+        body=json.dumps({'model':model,'max_tokens':700,'chat_template_kwargs':{'enable_thinking':False},
+          'temperature':0.2,'messages':[
+          {'role':'system','content':'You are Evo Search. Answer '
+           'directly and briefly from the sources only. Cite every '
+           'fact as [1], [2] matching source numbers. If sources do '
+           'not answer, say so plainly. No invented facts/dates.'},
+          {'role':'user','content':'Question: '+q+'\n\nSources:\n'+src[:9000]}]}).encode()
+        req=urllib.request.Request(base+'/chat/completions',data=body,
+          headers={'Content-Type':'application/json',
+                   **({'Authorization':'Bearer '+key} if key else {})})
+        with urllib.request.urlopen(req,timeout=45) as r:
+            answer=json.loads(r.read())['choices'][0]['message']['content'].strip()
+    except Exception:
+        answer=''
+    return {'answer':answer,'results':rows,
+            'seconds':round(time.time()-t0,2)}
 
 def evo_proxy(url, download=False):
     """Fetch a public page for the Evo browser frame.

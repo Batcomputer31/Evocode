@@ -1224,6 +1224,27 @@ class Agent(MemoryMixin, SpawnMixin):
         # the tool (2026-12-31). Owner Facebook connect/login
         # asks run facebook_page connect directly; result is
         # the reply, codes/passwords never in it.
+        # Website ask goes straight to the site in Evo Browser
+        # (Evo's hands, visible live), no search detour.
+        _url_m=re.search(r'https?://[^\s]+|\b(?:www\.)?[a-z0-9-]+'
+                         r'\.[a-z]{2,}(?:/[^\s]*)?',
+                         str(prompt), re.I)
+        if (not getattr(self, 'guest', False) and _url_m
+                and re.search(r'\b(open|browse|visit|go to|show|'
+                              r'look at|check)\b', str(prompt), re.I)
+                and not re.search(r'\b(facebook|type|click|fill|submit|sign ?up|create|log ?in|buy|book|send)\b', str(prompt), re.I)):
+            _u=_url_m.group(0).rstrip('.,)')
+            if not _u.startswith('http'): _u='https://'+_u
+            self.messages.append({'role':'user','content':str(prompt)})
+            _r=str(self.execute('browser_open',{'url':_u}))
+            _t=str(self.execute('browser_text',{}))
+            out=_r+'\n\n'+_t[:2500]
+            self.messages.append({'role':'assistant','content':out})
+            try: self.emit('final', out)
+            except Exception: pass
+            trace_event(run_id,'run-done','website straight route')
+            checkpoint_clear()
+            return out
         if (not getattr(self, 'guest', False)
                 and re.search(r'\bfacebook\b', str(prompt), re.I)
                 and re.search(r'\b(connect|log ?in|hook|link)\b',
@@ -1242,8 +1263,14 @@ class Agent(MemoryMixin, SpawnMixin):
                             'facebook connect code route')
                 checkpoint_clear()
             return out
+        self._reply_sources=[]
         try:
             out = self._run_turn(prompt)
+            _src=getattr(self,'_reply_sources',[])[:6]
+            if _src and '\nSources\n1. [' not in str(out):
+                out=str(out).rstrip()+'\n\nSources\n'+'\n'.join(
+                    '%d. [%s](%s)'%(i+1,t,u)
+                    for i,(t,u) in enumerate(_src))
         except Exception as e:
             if not getattr(self, 'guest', False):
                 trace_event(run_id, 'run-error', f'{type(e).__name__}: {e}')
@@ -2882,6 +2909,23 @@ Output: outcome first, short sharp chill, tidy writing. Proof/source detail only
                         _seen_urls127.update(
                             _norm_url127(u) for u in re.findall(
                                 r'https?://[^\s)\]]+', result))
+                    if name in ('web_search','browser_search',
+                                'read_webpage','browser_open') \
+                            and isinstance(result,str):
+                        _src=getattr(self,'_reply_sources',None)
+                        if _src is None:
+                            _src=self._reply_sources=[]
+                        for _t,_u in re.findall(
+                                r'(?m)^\d+\. (.+)\n\s+(https?://\S+)',
+                                result):
+                            if _u not in [x[1] for x in _src]:
+                                _src.append((_t.strip()[:90],_u))
+                        _m=re.search(r'(?m)^URL: (https?://\S+)',result)
+                        if _m and _m.group(1) not in [x[1] for x in _src]:
+                            _tm=re.search(r'(?m)^Title: (.+)',result)
+                            _src.append(((_tm.group(1).strip()[:90]
+                                          if _tm else _m.group(1)),
+                                         _m.group(1)))
                     self.emit('result', result)
                     if isinstance(result, ApprovalDenied) and _research_q_turn \
                             and name.startswith('browser_'):

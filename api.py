@@ -1820,8 +1820,8 @@ def serve(agent_factory, port=8765, workspace=None):
                 try:
                     import web as _web
                     if path == '/evo-search':
-                        return self._send(200, {'results':
-                            _web.evo_search(query.get('q', ''))})
+                        return self._send(200,
+                            _web.evo_answer(query.get('q', '')))
                     body, ctype, name = _web.evo_proxy(
                         query.get('url', ''), bool(query.get('dl')))
                     extra = {}

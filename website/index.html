@@ -4044,7 +4044,7 @@ async function bpPollState() {
       bpLastActivity = act;           // baseline: old activity never pops it open
     } else if (act > bpLastActivity && act > bpClosedAt + 1 && !bpOpen &&
                bpWorking && bpAutoOpen && st.active) {
-      openBrowserPanel();  // explicit browse ask, Evo browsing
+      if(window.openEvoLive)openEvoLive();else openBrowserPanel();
     }
     if (act > (bpLastActivity || 0)) bpLastActivity = act;
     if (bpOpen && !bpPreview) bpApplyMeta(st);
@@ -4768,6 +4768,10 @@ aside{border:0!important}.side-foot{border:0!important}
 .eb-find.on{display:flex}
 .eb-find input{flex:1;min-width:0;height:38px;border:1px solid #b08d31;border-radius:19px;background:#000;color:#fff;padding:0 14px;outline:0}
 .eb-empty{text-align:center;color:#9db8a6;padding:40px 0}
+.eb-answer{max-width:680px;margin:0 auto 26px;border:1px solid #b08d31;border-radius:16px;background:#062213;padding:18px;color:#fff;line-height:1.55;font-size:16px;white-space:pre-wrap}
+.eb-answer b{color:#d2a62d;letter-spacing:2px;font-size:13px}
+.eb-src{max-width:680px;margin:0 auto 8px;color:#9db8a6;font-size:13px;letter-spacing:2px}
+#eb-live{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:top;background:#000;display:none}
 </style>
 <section id="evo-browser" aria-label="Evo Browser">
  <div class="eb-tabs" id="eb-tabs"></div>
@@ -4786,6 +4790,7 @@ aside{border:0!important}.side-foot{border:0!important}
   <button class="eb-btn" id="eb-findclose" aria-label="Close find">&#10005;</button></div>
  <div class="eb-body">
   <iframe id="eb-frame" title="Evo Browser page" sandbox="allow-scripts allow-forms allow-modals"></iframe>
+  <img id="eb-live" alt="Evo browsing live">
   <div class="eb-page" id="eb-homepage"></div>
   <div class="eb-page" id="eb-listpage"></div>
   <div class="eb-menu" id="eb-menu">
@@ -4808,7 +4813,7 @@ if(!tabs.length)tabs=[{url:'',title:'New tab',stack:[],pos:-1}];
 const tab=()=>tabs[cur];
 function persist(){save('evo-browser-tabs',tabs);save('evo-browser-history',hist.slice(0,300));save('evo-browser-bookmarks',marks);save('evo-browser-downloads',dls.slice(0,100))}
 function isAddr(q){return /^(https?:\/\/|www\.)/i.test(q)||/^[a-z0-9-]+(\.[a-z0-9-]+)+([/?#].*)?$/i.test(q)}
-function show(page){$('eb-frame').style.display=page=='frame'?'block':'none';
+function show(page){$('eb-frame').style.display=page=='frame'?'block':'none';$('eb-live').style.display=page=='live'?'block':'none';
  $('eb-homepage').classList.toggle('on',page=='home');$('eb-listpage').classList.toggle('on',page=='list')}
 function renderTabs(){$('eb-tabs').innerHTML=tabs.map((t,i)=>'<div class="eb-tab'+(i==cur?' on':'')+'" data-i="'+i+'"><span>'+esc(t.title||'New tab')+'</span><i data-x="'+i+'">&#10005;</i></div>').join('')+'<button class="eb-new" id="eb-new" aria-label="New tab">+</button>';
  $('eb-tabs').querySelectorAll('.eb-tab').forEach(el=>el.onclick=e=>{const x=e.target.dataset.x;
@@ -4829,7 +4834,7 @@ async function search(q){show('list');tab().title=q;$('eb-addr').value=q;
  $('eb-listpage').innerHTML='<div class="eb-empty">Searching Evo…</div>';chrome();
  try{const r=await fetch(base()+'/evo-search?q='+encodeURIComponent(q),{credentials:'include',headers:headers(false)});
   const d=await r.json();const rows=d.results||[];
-  $('eb-listpage').innerHTML=rows.length?rows.map((x,i)=>'<div class="eb-res" data-i="'+i+'"><small>'+esc(x.url)+'</small><h3>'+esc(x.title)+'</h3><p>'+esc(x.snippet)+'</p></div>').join(''):'<div class="eb-empty">No results</div>';
+  $('eb-listpage').innerHTML=(d.answer?'<div class="eb-answer"><b>EVO</b><br>'+esc(d.answer)+'</div><div class="eb-src">SOURCES</div>':'')+(rows.length?rows.map((x,i)=>'<div class="eb-res" data-i="'+i+'"><small>'+(i+1)+'. '+esc(x.url)+'</small><h3>'+esc(x.title)+'</h3><p>'+esc(x.snippet)+'</p></div>').join(''):'<div class="eb-empty">No results</div>');
   $('eb-listpage').querySelectorAll('.eb-res').forEach(el=>el.onclick=()=>go(rows[+el.dataset.i].url,true));
  }catch(e){$('eb-listpage').innerHTML='<div class="eb-empty">Search failed</div>'}}
 function openUrl(url){show('frame');const t=tab();t.url=url;t.title=url;
@@ -4867,7 +4872,18 @@ $('eb-findnext').onclick=findNext;
 addEventListener('message',e=>{if(!e.data)return;
  if(e.data.evoNav)go(e.data.evoNav,true);
  if(e.data.evoTitle){tab().title=e.data.evoTitle;if(hist[0]&&hist[0].url==tab().url)hist[0].title=e.data.evoTitle;chrome()}});
-window.openEvoBrowser=()=>{$('evo-browser').classList.add('open');go(tab().stack[tab().pos]||tab().url||'',false)};
+let ebLiveAct=0,ebLiveTimer=0;
+async function ebLivePoll(){clearTimeout(ebLiveTimer);
+ if(!$('evo-browser').classList.contains('open'))return;
+ try{const st=await api('/browser-state');
+  if(st.active&&st.activity>ebLiveAct){ebLiveAct=st.activity;
+   show('live');tab().title=st.title||'Evo browsing';
+   if(document.activeElement!==$('eb-addr'))$('eb-addr').value=st.url||'';
+   $('eb-live').src=base()+'/browser-shot?t='+Date.now();chrome()}
+ }catch(e){}
+ ebLiveTimer=setTimeout(ebLivePoll,1200)}
+window.openEvoBrowser=()=>{$('evo-browser').classList.add('open');go(tab().stack[tab().pos]||tab().url||'',false);ebLivePoll()};
+window.openEvoLive=()=>{$('evo-browser').classList.add('open');ebLiveAct=0;ebLivePoll()};
 })();
 </script>
 </body>
