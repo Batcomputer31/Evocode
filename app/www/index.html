@@ -4516,7 +4516,7 @@ if ('serviceWorker' in navigator &&
     location.reload();
   });
   if (window.caches) caches.keys().then(keys => Promise.all(
-    keys.filter(k => k !== 'evo-shell-v40')
+    keys.filter(k => k !== 'evo-shell-v41')
       .map(k => caches.delete(k)))).catch(() => {});
   navigator.serviceWorker.register('/sw.js?v=39',
       {updateViaCache: 'none'})
@@ -4738,7 +4738,10 @@ aside{border-right:1px solid var(--evo-gold)!important}
 .signin-bottom .field,.signin-bottom .field:focus,.signin-bottom .field:active,.add-connectors,.conn-icon,.email-row,.mail-search,#view-emails .card,#view-settings .card.setting,.card,.list-item,.modal-card,.connector-card{border:1px solid transparent!important;background:linear-gradient(#000,#000) padding-box,var(--evo-gold-shine) border-box!important}
 .composer,.msg.evo,.donate-toggle,.donate-card,.donate-setup,.mail-avatar,.mail-compose-btn,#email-refresh,.conn-tile[data-conn=Evo] .conn-icon{border:1px solid transparent!important;background:linear-gradient(var(--evo-dark),var(--evo-dark)) padding-box,var(--evo-gold-shine) border-box!important}
 .conn-tile[data-conn="Hugging Face"] .conn-icon{background:linear-gradient(#ffd21e,#ffd21e) padding-box,var(--evo-gold-shine) border-box!important}
-aside{border-right:1px solid #d2a62d!important}.side-foot{border-top:1px solid #d2a62d!important}.topbar{border-bottom:1px solid #d2a62d!important}
+/* no drawer gold lines: right edge + above Sign out removed (Ra screenshot) */
+aside{border:0!important}.side-foot{border:0!important}
+/* no random gold line in chat: header + bottom nav + composer wrap borderless (composer box keeps shiny border) */
+.topbar{border:0!important}.bottom-nav{border:0!important}.composer-wrap{border:0!important}
 </style>
 <script>
 /* Connectors: page = top12 + Add only. Tile tap = straight to that login/setup, clean. */
