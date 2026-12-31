@@ -1791,7 +1791,8 @@ def serve(agent_factory, port=8765, workspace=None):
                     return
                 return self._send(404, {'error': 'website/face.html missing'})
             if path in ('/favicon-32.png', '/evo-icon-192.png',
-                        '/evo-icon-512.png', '/apple-touch-icon.png',
+                        '/evo-icon-512.png', '/evo-e-logo-512.png',
+                        '/apple-touch-icon.png',
                         '/manifest.webmanifest', '/sw.js', '/evo-logo.svg'):
                 asset = BASE / 'website' / path.lstrip('/')
                 if asset.is_file():
