@@ -1,6 +1,6 @@
     <section class="view" id="view-emails"><div class="panel-scroll"><div class="panel">
       <div class="mail-head">
-        <button class="mail-burger" id="mail-folders-open" type="button" aria-label="Folders">&#9776;</button>
+        <button class="mail-burger" id="mail-folders-open" type="button" aria-label="Folders"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
         <h2 id="mail-title">Inbox</h2>
         <span class="mail-addr" id="email-status">ra@evonation.net</span>
       </div>
@@ -8,21 +8,23 @@
         <button class="mail-cat on" data-cat="primary" type="button">Primary</button>
         <button class="mail-cat" data-cat="social" type="button">Social</button>
         <button class="mail-cat" data-cat="promotions" type="button">Promotions</button>
+        <button class="mail-cat mail-code-pill" id="email-code-open" type="button">Guest code</button>
       </div>
+      <div class="card mail-small" id="email-code-card" hidden>
+        <div class="row"><button class="btn green" id="email-code-generate" type="button">Generate code</button>
+        <button class="btn" id="email-code-copy" type="button" hidden>Copy code</button></div>
+        <p id="email-code-shown" style="word-break:break-all;font-weight:800"></p>
+        <div class="row"><input class="field" id="email-code-to" type="email" placeholder="person@example.com" autocomplete="off">
+        <button class="btn green" id="email-code-send" type="button">Send code</button></div></div>
       <input class="mail-search" id="email-search" type="search" placeholder="Search mail" autocomplete="off" hidden>
       <div id="email-list"></div>
       <div id="email-detail" hidden></div>
-      <div class="mail-bottom" id="mail-bottom">
-        <button class="mail-unread" id="mail-unread" type="button">Unread <b id="mail-unread-count">0</b></button>
-        <button class="mail-round" id="mail-search-open" type="button" aria-label="Search">&#128269;</button>
-        <button class="mail-round mail-compose-round" id="email-compose-open" type="button" aria-label="Compose">&#9998;</button>
-      </div>
       <div class="mail-folders" id="mail-folders" hidden>
         <div class="mail-folders-box">
           <button class="mail-folder on" data-folder="inbox" type="button"><span>Inbox</span><b id="count-inbox">0</b></button>
           <button class="mail-folder" data-folder="drafts" type="button"><span>Drafts</span><b id="count-drafts"></b></button>
           <button class="mail-folder" data-folder="sent" type="button"><span>Sent</span><b id="count-sent"></b></button>
-          <button class="mail-folder" data-folder="starred" type="button"><span>&#9733; Starred</span><b id="count-starred"></b></button>
+          <button class="mail-folder" data-folder="starred" type="button"><span>Starred</span><b id="count-starred"></b></button>
           <button class="mail-folder" data-folder="spam" type="button"><span>Spam</span><b id="count-spam"></b></button>
           <button class="mail-folder" data-folder="archive" type="button"><span>Archive</span><b id="count-archive"></b></button>
           <button class="mail-folder" data-folder="trash" type="button"><span>Trash</span><b id="count-trash"></b></button>
@@ -43,13 +45,13 @@
         <button class="btn" id="email-save-draft" type="button">Save draft</button>
         <button class="btn" id="email-compose-close" type="button">Close</button>
         <span id="email-note"></span></div></div>
-      <details class="card mail-small" id="email-code-card"><summary>Guest code</summary>
-        <div class="row"><button class="btn green" id="email-code-generate" type="button">Generate code</button>
-        <button class="btn" id="email-code-copy" type="button" hidden>Copy code</button></div>
-        <p id="email-code-shown" style="word-break:break-all;font-weight:800"></p>
-        <div class="row"><input class="field" id="email-code-to" type="email" placeholder="person@example.com" autocomplete="off">
-        <button class="btn green" id="email-code-send" type="button">Send code</button></div></details>
       <div hidden><p id="email-key-link-status"></p>
         <button class="btn" id="email-key-goto" type="button">Add key in Connectors</button></div>
-    </div></div></section>
+    </div></div>
+      <div class="mail-bottom" id="mail-bottom">
+        <button class="mail-unread" id="mail-unread" type="button">Unread <b id="mail-unread-count">0</b></button>
+        <button class="mail-round" id="mail-search-open" type="button" aria-label="Search"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
+        <button class="mail-round mail-compose-round" id="email-compose-open" type="button" aria-label="Compose"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+      </div>
+    </section>
 

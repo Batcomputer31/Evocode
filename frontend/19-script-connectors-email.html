@@ -14,7 +14,7 @@ async function loadEmails(folder) {
     emailInbox = await api('/emails?folder=' +
       encodeURIComponent(emailFolder));
     renderEmails();
-  } catch (e) { $('email-status').textContent = 'Error: ' + e.message; }
+  } catch (e) { $('email-status').textContent = 'ra@evonation.net'; }
 }
 let emailCat='primary';
 function mailCat(m){
@@ -36,7 +36,7 @@ function renderEmails() {
     b.classList.toggle('on', b.dataset.folder===emailFolder));
   const custom=$('mail-custom-folders');
   custom.innerHTML=(emailInbox.folders||[]).map(f=>
-    '<button class="mail-folder'+(emailFolder==='custom:'+f.id?' on':'')+'" data-custom-folder="'+esc(f.id)+'" type="button"><span>&#128193; '+esc(f.name)+'</span><b>'+(counts['custom:'+f.id]||'')+'</b></button>').join('');
+    '<button class="mail-folder'+(emailFolder==='custom:'+f.id?' on':'')+'" data-custom-folder="'+esc(f.id)+'" type="button"><span>'+esc(f.name)+'</span><b>'+(counts['custom:'+f.id]||'')+'</b></button>').join('');
   custom.querySelectorAll('[data-custom-folder]').forEach(b=>b.onclick=()=>{
     $('mail-folders').hidden=true; $('email-detail').hidden=true; $('email-list').hidden=false;
     loadEmails('custom:'+b.dataset.customFolder); });
@@ -59,7 +59,7 @@ function renderEmails() {
     '<span class="mail-time">' + esc(mailTime(m.at)) + '</span></div>' +
     '<div class="mail-subject">' + esc(m.subject || '(no subject)') + '</div>' +
     '<div class="mail-snippet">' + esc(m.preview || '') + '</div></div>' +
-    '<button class="mail-star'+(m.starred?' on':'')+'" data-star="'+esc(m.id)+'" type="button" aria-label="Star">'+(m.starred?'\u2605':'\u2606')+'</button>' +
+    '<button class="mail-star'+(m.starred?' on':'')+'" data-star="'+esc(m.id)+'" type="button" aria-label="Star">'+'<svg viewBox="0 0 24 24" width="24" height="24" fill="'+(m.starred?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8Z"/></svg>'+'</button>' +
     (unread?'<span class="mail-dot"></span>':'') + '</div>'; }).join('')
     : '<div class="email-empty"><p>' + empty + '</p></div>';
   document.querySelectorAll('[data-email]').forEach(el =>
@@ -155,6 +155,7 @@ document.querySelectorAll('.mail-cat').forEach(b=>b.onclick=()=>{
   emailCat=b.dataset.cat;
   document.querySelectorAll('.mail-cat').forEach(x=>x.classList.toggle('on',x===b));
   renderEmails(); });
+$('email-code-open').onclick=()=>{ const c=$('email-code-card'); c.hidden=!c.hidden; $('email-code-open').classList.toggle('on',!c.hidden); };
 $('mail-search-open').onclick=()=>{ const s=$('email-search'); s.hidden=!s.hidden; if(!s.hidden)s.focus(); };
 $('mail-unread').onclick=()=>{ emailFolder='inbox'; loadEmails('inbox'); };
 $('email-search').oninput = e => { emailQuery=e.target.value; renderEmails(); };

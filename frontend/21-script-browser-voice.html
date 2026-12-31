@@ -216,7 +216,7 @@ $('bp-url').addEventListener('pointerdown', e => e.stopPropagation());
     place(r.left, r.top);
   });
 })();
-$('browser-watch').onclick = () => bpOpen ? closeBrowserPanel() : openBrowserPanel();
+if($('browser-watch')) $('browser-watch').onclick = () => bpOpen ? closeBrowserPanel() : openBrowserPanel();
 
 
 /* ---------- phone takeover login (floating panel, never full-screen) ---------- */

@@ -1125,7 +1125,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
 
     <section class="view" id="view-emails"><div class="panel-scroll"><div class="panel">
       <div class="mail-head">
-        <button class="mail-burger" id="mail-folders-open" type="button" aria-label="Folders">&#9776;</button>
+        <button class="mail-burger" id="mail-folders-open" type="button" aria-label="Folders"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
         <h2 id="mail-title">Inbox</h2>
         <span class="mail-addr" id="email-status">ra@evonation.net</span>
       </div>
@@ -1133,21 +1133,23 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
         <button class="mail-cat on" data-cat="primary" type="button">Primary</button>
         <button class="mail-cat" data-cat="social" type="button">Social</button>
         <button class="mail-cat" data-cat="promotions" type="button">Promotions</button>
+        <button class="mail-cat mail-code-pill" id="email-code-open" type="button">Guest code</button>
       </div>
+      <div class="card mail-small" id="email-code-card" hidden>
+        <div class="row"><button class="btn green" id="email-code-generate" type="button">Generate code</button>
+        <button class="btn" id="email-code-copy" type="button" hidden>Copy code</button></div>
+        <p id="email-code-shown" style="word-break:break-all;font-weight:800"></p>
+        <div class="row"><input class="field" id="email-code-to" type="email" placeholder="person@example.com" autocomplete="off">
+        <button class="btn green" id="email-code-send" type="button">Send code</button></div></div>
       <input class="mail-search" id="email-search" type="search" placeholder="Search mail" autocomplete="off" hidden>
       <div id="email-list"></div>
       <div id="email-detail" hidden></div>
-      <div class="mail-bottom" id="mail-bottom">
-        <button class="mail-unread" id="mail-unread" type="button">Unread <b id="mail-unread-count">0</b></button>
-        <button class="mail-round" id="mail-search-open" type="button" aria-label="Search">&#128269;</button>
-        <button class="mail-round mail-compose-round" id="email-compose-open" type="button" aria-label="Compose">&#9998;</button>
-      </div>
       <div class="mail-folders" id="mail-folders" hidden>
         <div class="mail-folders-box">
           <button class="mail-folder on" data-folder="inbox" type="button"><span>Inbox</span><b id="count-inbox">0</b></button>
           <button class="mail-folder" data-folder="drafts" type="button"><span>Drafts</span><b id="count-drafts"></b></button>
           <button class="mail-folder" data-folder="sent" type="button"><span>Sent</span><b id="count-sent"></b></button>
-          <button class="mail-folder" data-folder="starred" type="button"><span>&#9733; Starred</span><b id="count-starred"></b></button>
+          <button class="mail-folder" data-folder="starred" type="button"><span>Starred</span><b id="count-starred"></b></button>
           <button class="mail-folder" data-folder="spam" type="button"><span>Spam</span><b id="count-spam"></b></button>
           <button class="mail-folder" data-folder="archive" type="button"><span>Archive</span><b id="count-archive"></b></button>
           <button class="mail-folder" data-folder="trash" type="button"><span>Trash</span><b id="count-trash"></b></button>
@@ -1168,15 +1170,15 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
         <button class="btn" id="email-save-draft" type="button">Save draft</button>
         <button class="btn" id="email-compose-close" type="button">Close</button>
         <span id="email-note"></span></div></div>
-      <details class="card mail-small" id="email-code-card"><summary>Guest code</summary>
-        <div class="row"><button class="btn green" id="email-code-generate" type="button">Generate code</button>
-        <button class="btn" id="email-code-copy" type="button" hidden>Copy code</button></div>
-        <p id="email-code-shown" style="word-break:break-all;font-weight:800"></p>
-        <div class="row"><input class="field" id="email-code-to" type="email" placeholder="person@example.com" autocomplete="off">
-        <button class="btn green" id="email-code-send" type="button">Send code</button></div></details>
       <div hidden><p id="email-key-link-status"></p>
         <button class="btn" id="email-key-goto" type="button">Add key in Connectors</button></div>
-    </div></div></section>
+    </div></div>
+      <div class="mail-bottom" id="mail-bottom">
+        <button class="mail-unread" id="mail-unread" type="button">Unread <b id="mail-unread-count">0</b></button>
+        <button class="mail-round" id="mail-search-open" type="button" aria-label="Search"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
+        <button class="mail-round mail-compose-round" id="email-compose-open" type="button" aria-label="Compose"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+      </div>
+    </section>
 
     <section class="view" id="view-connectors"><div class="panel-scroll"><div class="panel">
 <h2 class="conn-title">Connectors</h2><div class="conn-tiles" id="conn-tiles"><button class="conn-tile" type="button" data-conn="Evo" data-view-link="chat" aria-label="Evo"><span class="conn-icon"><img src="evo-e-logo-512.png" alt=""></span><span class="conn-name">Evo</span></button><button class="conn-tile" type="button" data-conn="Muse" data-view-link="" aria-label="Muse"><span class="conn-icon"><svg viewBox="0 0 24 24" fill="#0082fb" aria-hidden="true"><path d="M6.915 4.03c-1.968 0-3.683 1.28-4.871 3.113C.704 9.208 0 11.883 0 14.449c0 .706.07 1.369.21 1.973a6.624 6.624 0 0 0 .265.86 5.297 5.297 0 0 0 .371.761c.696 1.159 1.818 1.927 3.593 1.927 1.497 0 2.633-.671 3.965-2.444.76-1.012 1.144-1.626 2.663-4.32l.756-1.339.186-.325c.061.1.121.196.183.3l2.152 3.595c.724 1.21 1.665 2.556 2.47 3.314 1.046.987 1.992 1.22 3.06 1.22 1.075 0 1.876-.355 2.455-.843a3.743 3.743 0 0 0 .81-.973c.542-.939.861-2.127.861-3.745 0-2.72-.681-5.357-2.084-7.45-1.282-1.912-2.957-2.93-4.716-2.93-1.047 0-2.088.467-3.053 1.308-.652.57-1.257 1.29-1.82 2.05-.69-.875-1.335-1.547-1.958-2.056-1.182-.966-2.315-1.303-3.454-1.303zm10.16 2.053c1.147 0 2.188.758 2.992 1.999 1.132 1.748 1.647 4.195 1.647 6.4 0 1.548-.368 2.9-1.839 2.9-.58 0-1.027-.23-1.664-1.004-.496-.601-1.343-1.878-2.832-4.358l-.617-1.028a44.908 44.908 0 0 0-1.255-1.98c.07-.109.141-.224.211-.327 1.12-1.667 2.118-2.602 3.358-2.602zm-10.201.553c1.265 0 2.058.791 2.675 1.446.307.327.737.871 1.234 1.579l-1.02 1.566c-.757 1.163-1.882 3.017-2.837 4.338-1.191 1.649-1.81 1.817-2.486 1.817-.524 0-1.038-.237-1.383-.794-.263-.426-.464-1.13-.464-2.046 0-2.221.63-4.535 1.66-6.088.454-.687.964-1.226 1.533-1.533a2.264 2.264 0 0 1 1.088-.285z"/></svg></span><span class="conn-name">Muse</span></button><button class="conn-tile" type="button" data-conn="Cloudflare" data-view-link="" aria-label="Cloudflare"><span class="conn-icon"><svg viewBox="0 0 24 24" fill="#f38020" aria-hidden="true"><path d="M16.5088 16.8447c.1475-.5068.0908-.9707-.1553-1.3154-.2246-.3164-.6045-.499-1.0615-.5205l-8.6592-.1123a.1559.1559 0 0 1-.1333-.0713c-.0283-.042-.0351-.0986-.021-.1553.0278-.084.1123-.1484.2036-.1562l8.7359-.1123c1.0351-.0489 2.1601-.8868 2.5537-1.9136l.499-1.3013c.0215-.0561.0293-.1128.0147-.168-.5625-2.5463-2.835-4.4453-5.5499-4.4453-2.5039 0-4.6284 1.6177-5.3876 3.8614-.4927-.3658-1.1187-.5625-1.794-.499-1.2026.119-2.1665 1.083-2.2861 2.2856-.0283.31-.0069.6128.0635.894C1.5683 13.171 0 14.7754 0 16.752c0 .1748.0142.3515.0352.5273.0141.083.0844.1475.1689.1475h15.9814c.0909 0 .1758-.0645.2032-.1553l.12-.4268zm2.7568-5.5634c-.0771 0-.1611 0-.2383.0112-.0566 0-.1054.0415-.127.0976l-.3378 1.1744c-.1475.5068-.0918.9707.1543 1.3164.2256.3164.6055.498 1.0625.5195l1.8437.1133c.0557 0 .1055.0263.1329.0703.0283.043.0351.1074.0214.1562-.0283.084-.1132.1485-.204.1553l-1.921.1123c-1.041.0488-2.1582.8867-2.5527 1.914l-.1406.3585c-.0283.0713.0215.1416.0986.1416h6.5977c.0771 0 .1474-.0489.169-.126.1122-.4082.1757-.837.1757-1.2803 0-2.6025-2.125-4.727-4.7344-4.727"/></svg></span><span class="conn-name">Cloudflare</span></button><button class="conn-tile" type="button" data-conn="GitHub" data-view-link="" aria-label="GitHub"><span class="conn-icon"><svg viewBox="0 0 24 24" fill="#ffffff" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg></span><span class="conn-name">GitHub</span></button><button class="conn-tile" type="button" data-conn="Email" data-view-link="emails" aria-label="Email"><span class="conn-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#ea4335" d="M3 5h3l6 4.5L18 5h3v14h-3V9.8l-6 4.5-6-4.5V19H3z"/></svg></span><span class="conn-name">Email</span></button><button class="conn-tile" type="button" data-conn="Stripe" data-view-link="" aria-label="Stripe"><span class="conn-icon"><svg viewBox="0 0 24 24" fill="#635bff" aria-hidden="true"><path d="M13.976 9.15c-2.172-.806-3.356-1.426-3.356-2.409 0-.831.683-1.305 1.901-1.305 2.227 0 4.515.858 6.09 1.631l.89-5.494C18.252.975 15.697 0 12.165 0 9.667 0 7.589.654 6.104 1.872 4.56 3.147 3.757 4.992 3.757 7.218c0 4.039 2.467 5.76 6.476 7.219 2.585.92 3.445 1.574 3.445 2.583 0 .98-.84 1.545-2.354 1.545-1.875 0-4.965-.921-6.99-2.109l-.9 5.555C5.175 22.99 8.385 24 11.714 24c2.641 0 4.843-.624 6.328-1.813 1.664-1.305 2.525-3.236 2.525-5.732 0-4.128-2.524-5.851-6.594-7.305h.003z"/></svg></span><span class="conn-name">Stripe</span></button><button class="conn-tile" type="button" data-conn="Tailscale" data-view-link="" aria-label="Tailscale"><span class="conn-icon"><svg viewBox="0 0 24 24" fill="#ffffff" aria-hidden="true"><path d="M24 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm-9 9a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm0-9a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm6-6a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm0-.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM3 24a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm0-.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zm18 .5a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm0-.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM6 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm9-9a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm-3 2.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM6 3a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM3 5.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg></span><span class="conn-name">Tailscale</span></button><button class="conn-tile" type="button" data-conn="Facebook" data-view-link="" aria-label="Facebook"><span class="conn-icon"><svg viewBox="0 0 24 24" fill="#1877f2" aria-hidden="true"><path d="M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z"/></svg></span><span class="conn-name">Facebook</span></button><button class="conn-tile" type="button" data-conn="YouTube" data-view-link="" aria-label="YouTube"><span class="conn-icon"><svg viewBox="0 0 24 24" fill="#ff0000" aria-hidden="true"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg></span><span class="conn-name">YouTube</span></button><button class="conn-tile" type="button" data-conn="ChatGPT" data-view-link="" aria-label="ChatGPT"><span class="conn-icon"><svg viewBox="0 0 2406 2406" aria-hidden="true"><path fill="#10a37f" d="M1 578.4C1 259.5 259.5 1 578.4 1h1249.1c319 0 577.5 258.5 577.5 577.4V2406H578.4C259.5 2406 1 2147.5 1 1828.6V578.4z"/><path id="cgk" fill="#fff" d="M1107.3 299.1c-197.999 0-373.9 127.3-435.2 315.3L650 743.5v427.9c0 21.4 11 40.4 29.4 51.4l344.5 198.515V833.3h.1v-27.9L1372.7 604c33.715-19.52 70.44-32.857 108.47-39.828L1447.6 450.3C1361 353.5 1237.1 298.5 1107.3 299.1zm0 117.5-.6.6c79.699 0 156.3 27.5 217.6 78.4-2.5 1.2-7.4 4.3-11 6.1L952.8 709.3c-18.4 10.4-29.4 30-29.4 51.4V1248l-155.1-89.4V755.8c-.1-187.099 151.601-338.9 339-339.2z"/><use href="#cgk" transform="rotate(60 1203 1203)"/><use href="#cgk" transform="rotate(120 1203 1203)"/><use href="#cgk" transform="rotate(180 1203 1203)"/><use href="#cgk" transform="rotate(240 1203 1203)"/><use href="#cgk" transform="rotate(300 1203 1203)"/></svg></span><span class="conn-name">ChatGPT</span></button><button class="conn-tile" type="button" data-conn="Claude" data-view-link="" aria-label="Claude"><span class="conn-icon"><svg viewBox="0 0 24 24" fill="#d97757" aria-hidden="true"><path d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></svg></span><span class="conn-name">Claude</span></button><button class="conn-tile" type="button" data-conn="Hugging Face" data-view-link="" aria-label="Hugging Face"><span class="conn-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.025 1.13c-5.77 0-10.449 4.647-10.449 10.378 0 1.112.178 2.181.503 3.185.064-.222.203-.444.416-.577a.96.96 0 0 1 .524-.15c.293 0 .584.124.84.284.278.173.48.408.71.694.226.282.458.611.684.951v-.014c.017-.324.106-.622.264-.874s.403-.487.762-.543c.3-.047.596.06.787.203s.31.313.4.467c.15.257.212.468.233.542.01.026.653 1.552 1.657 2.54.616.605 1.01 1.223 1.082 1.912.055.537-.096 1.059-.38 1.572.637.121 1.294.187 1.967.187.657 0 1.298-.063 1.921-.178-.287-.517-.44-1.041-.384-1.581.07-.69.465-1.307 1.081-1.913 1.004-.987 1.647-2.513 1.657-2.539.021-.074.083-.285.233-.542.09-.154.208-.323.4-.467a1.08 1.08 0 0 1 .787-.203c.359.056.604.29.762.543s.247.55.265.874v.015c.225-.34.457-.67.683-.952.23-.286.432-.52.71-.694.257-.16.547-.284.84-.285a.97.97 0 0 1 .524.151c.228.143.373.388.43.625l.006.04a10.3 10.3 0 0 0 .534-3.273c0-5.731-4.678-10.378-10.449-10.378M8.327 6.583a1.5 1.5 0 0 1 .713.174 1.487 1.487 0 0 1 .617 2.013c-.183.343-.762-.214-1.102-.094-.38.134-.532.914-.917.71a1.487 1.487 0 0 1 .69-2.803m7.486 0a1.487 1.487 0 0 1 .689 2.803c-.385.204-.536-.576-.916-.71-.34-.12-.92.437-1.103.094a1.487 1.487 0 0 1 .617-2.013 1.5 1.5 0 0 1 .713-.174m-10.68 1.55a.96.96 0 1 1 0 1.921.96.96 0 0 1 0-1.92m13.838 0a.96.96 0 1 1 0 1.92.96.96 0 0 1 0-1.92M8.489 11.458c.588.01 1.965 1.157 3.572 1.164 1.607-.007 2.984-1.155 3.572-1.164.196-.003.305.12.305.454 0 .886-.424 2.328-1.563 3.202-.22-.756-1.396-1.366-1.63-1.32q-.011.001-.02.006l-.044.026-.01.008-.03.024q-.018.017-.035.036l-.032.04a1 1 0 0 0-.058.09l-.014.025q-.049.088-.11.19a1 1 0 0 1-.083.116 1.2 1.2 0 0 1-.173.18q-.035.029-.075.058a1.3 1.3 0 0 1-.251-.243 1 1 0 0 1-.076-.107c-.124-.193-.177-.363-.337-.444-.034-.016-.104-.008-.2.022q-.094.03-.216.087-.06.028-.125.063l-.13.074q-.067.04-.136.086a3 3 0 0 0-.135.096 3 3 0 0 0-.26.219 2 2 0 0 0-.12.121 2 2 0 0 0-.106.128l-.002.002a2 2 0 0 0-.09.132l-.001.001a1.2 1.2 0 0 0-.105.212q-.013.036-.024.073c-1.139-.875-1.563-2.317-1.563-3.203 0-.334.109-.457.305-.454m.836 10.354c.824-1.19.766-2.082-.365-3.194-1.13-1.112-1.789-2.738-1.789-2.738s-.246-.945-.806-.858-.97 1.499.202 2.362c1.173.864-.233 1.45-.685.64-.45-.812-1.683-2.896-2.322-3.295s-1.089-.175-.938.647 2.822 2.813 2.562 3.244-1.176-.506-1.176-.506-2.866-2.567-3.49-1.898.473 1.23 2.037 2.16c1.564.932 1.686 1.178 1.464 1.53s-3.675-2.511-4-1.297c-.323 1.214 3.524 1.567 3.287 2.405-.238.839-2.71-1.587-3.216-.642-.506.946 3.49 2.056 3.522 2.064 1.29.33 4.568 1.028 5.713-.624m5.349 0c-.824-1.19-.766-2.082.365-3.194 1.13-1.112 1.789-2.738 1.789-2.738s.246-.945.806-.858.97 1.499-.202 2.362c-1.173.864.233 1.45.685.64.451-.812 1.683-2.896 2.322-3.295s1.089-.175.938.647-2.822 2.813-2.562 3.244 1.176-.506 1.176-.506 2.866-2.567 3.49-1.898-.473 1.23-2.037 2.16c-1.564.932-1.686 1.178-1.464 1.53s3.675-2.511 4-1.297c.323 1.214-3.524 1.567-3.287 2.405.238.839 2.71-1.587 3.216-.642.506.946-3.49 2.056-3.522 2.064-1.29.33-4.568 1.028-5.713-.624"/></svg></span><span class="conn-name">Hugging Face</span></button></div><button class="add-connectors" id="add-connectors" type="button">Add connectors</button><div id="add-conn-form" hidden style="max-width:430px;margin:0 auto 18px;display:flex;gap:8px;padding:0 6px"><input class="field" id="add-conn-name" type="text" placeholder="Connector name" autocomplete="off" style="flex:1"><button class="btn green" id="add-conn-go" type="button">Add</button></div><div id="conn-detail" hidden><button id="conn-back" type="button">\u2190 Connectors</button><h3 id="conn-detail-title"></h3>
@@ -3205,7 +3207,7 @@ async function loadEmails(folder) {
     emailInbox = await api('/emails?folder=' +
       encodeURIComponent(emailFolder));
     renderEmails();
-  } catch (e) { $('email-status').textContent = 'Error: ' + e.message; }
+  } catch (e) { $('email-status').textContent = 'ra@evonation.net'; }
 }
 let emailCat='primary';
 function mailCat(m){
@@ -3227,7 +3229,7 @@ function renderEmails() {
     b.classList.toggle('on', b.dataset.folder===emailFolder));
   const custom=$('mail-custom-folders');
   custom.innerHTML=(emailInbox.folders||[]).map(f=>
-    '<button class="mail-folder'+(emailFolder==='custom:'+f.id?' on':'')+'" data-custom-folder="'+esc(f.id)+'" type="button"><span>&#128193; '+esc(f.name)+'</span><b>'+(counts['custom:'+f.id]||'')+'</b></button>').join('');
+    '<button class="mail-folder'+(emailFolder==='custom:'+f.id?' on':'')+'" data-custom-folder="'+esc(f.id)+'" type="button"><span>'+esc(f.name)+'</span><b>'+(counts['custom:'+f.id]||'')+'</b></button>').join('');
   custom.querySelectorAll('[data-custom-folder]').forEach(b=>b.onclick=()=>{
     $('mail-folders').hidden=true; $('email-detail').hidden=true; $('email-list').hidden=false;
     loadEmails('custom:'+b.dataset.customFolder); });
@@ -3250,7 +3252,7 @@ function renderEmails() {
     '<span class="mail-time">' + esc(mailTime(m.at)) + '</span></div>' +
     '<div class="mail-subject">' + esc(m.subject || '(no subject)') + '</div>' +
     '<div class="mail-snippet">' + esc(m.preview || '') + '</div></div>' +
-    '<button class="mail-star'+(m.starred?' on':'')+'" data-star="'+esc(m.id)+'" type="button" aria-label="Star">'+(m.starred?'\u2605':'\u2606')+'</button>' +
+    '<button class="mail-star'+(m.starred?' on':'')+'" data-star="'+esc(m.id)+'" type="button" aria-label="Star">'+'<svg viewBox="0 0 24 24" width="24" height="24" fill="'+(m.starred?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8Z"/></svg>'+'</button>' +
     (unread?'<span class="mail-dot"></span>':'') + '</div>'; }).join('')
     : '<div class="email-empty"><p>' + empty + '</p></div>';
   document.querySelectorAll('[data-email]').forEach(el =>
@@ -3346,6 +3348,7 @@ document.querySelectorAll('.mail-cat').forEach(b=>b.onclick=()=>{
   emailCat=b.dataset.cat;
   document.querySelectorAll('.mail-cat').forEach(x=>x.classList.toggle('on',x===b));
   renderEmails(); });
+$('email-code-open').onclick=()=>{ const c=$('email-code-card'); c.hidden=!c.hidden; $('email-code-open').classList.toggle('on',!c.hidden); };
 $('mail-search-open').onclick=()=>{ const s=$('email-search'); s.hidden=!s.hidden; if(!s.hidden)s.focus(); };
 $('mail-unread').onclick=()=>{ emailFolder='inbox'; loadEmails('inbox'); };
 $('email-search').oninput = e => { emailQuery=e.target.value; renderEmails(); };
@@ -3848,7 +3851,7 @@ $('bp-url').addEventListener('pointerdown', e => e.stopPropagation());
     place(r.left, r.top);
   });
 })();
-$('browser-watch').onclick = () => bpOpen ? closeBrowserPanel() : openBrowserPanel();
+if($('browser-watch')) $('browser-watch').onclick = () => bpOpen ? closeBrowserPanel() : openBrowserPanel();
 
 
 /* ---------- phone takeover login (floating panel, never full-screen) ---------- */
@@ -4897,7 +4900,7 @@ aside{background:#000!important;backdrop-filter:none!important;-webkit-backdrop-
 .mail-cats::-webkit-scrollbar{display:none}
 .mail-cat{flex:0 0 auto;border:1px solid #b08d31;background:#000;color:#cfd8d2;border-radius:99px;padding:13px 24px;font:inherit;font-size:17px;cursor:pointer}
 .mail-cat.on{background:#062213;color:#fff;border-color:#b08d31}
-#view-emails .panel{max-width:760px;padding-bottom:110px}
+#view-emails .panel{max-width:760px;padding-bottom:170px}
 .email-row{display:flex;gap:14px;align-items:flex-start;padding:16px 6px;border:0!important;border-bottom:1px solid #1c2b21!important;background:#000!important;border-radius:0!important;cursor:pointer;position:relative}
 .mail-avatar{flex:0 0 54px;width:54px;height:54px;border-radius:15px;background:#062213!important;border:1px solid #b08d31;color:#fff;font-size:22px;font-weight:700;display:grid;place-items:center}
 .mail-main{flex:1;min-width:0}
@@ -4913,7 +4916,7 @@ aside{background:#000!important;backdrop-filter:none!important;-webkit-backdrop-
 .mail-bottom>*{pointer-events:auto}
 .mail-unread{margin-right:auto;background:#062213;border:1px solid #b08d31;color:#fff;border-radius:99px;padding:15px 20px;font:inherit;font-size:16px;cursor:pointer}
 .mail-unread b{background:#b08d31;color:#000;border-radius:99px;padding:2px 10px;margin-left:6px}
-.mail-round{width:60px;height:60px;border-radius:50%;background:#062213;border:1px solid #b08d31;color:#fff;font-size:24px;cursor:pointer}
+.mail-round{width:60px;height:60px;border-radius:50%;background:#062213;border:1px solid #b08d31;color:#fff;cursor:pointer;display:grid;place-items:center;padding:0}.mail-burger{display:grid;place-items:center}
 .mail-folders{position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:60}
 .mail-folders-box{position:absolute;left:0;top:0;bottom:0;width:min(86vw,380px);background:#000;border-right:1px solid #b08d31;padding:22px 10px;overflow:auto}
 .mail-folder{display:flex;width:100%;box-sizing:border-box;align-items:center;justify-content:space-between;gap:12px;background:none;border:0;color:#cfd8d2;font:inherit;font-size:19px;text-align:left;padding:17px 16px;border-radius:12px;cursor:pointer}
@@ -4925,7 +4928,7 @@ aside{background:#000!important;backdrop-filter:none!important;-webkit-backdrop-
 .mail-actions .btn{padding:10px 16px;border-radius:99px}
 .mail-body-text{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;margin-top:10px;color:#fff}
 #email-detail{overflow-wrap:anywhere}
-#email-code-card{margin-top:18px;margin-bottom:96px}
+#email-code-card{margin:0 0 14px;padding:14px;border:1px solid #b08d31!important;border-radius:16px}
 </style>
 
 <style>/* agent tasks clean */
