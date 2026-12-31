@@ -391,6 +391,11 @@ body.guest .side-tools{grid-template-columns:1fr}
 }
 </style>
 <style>.evo-badge{display:inline-grid;place-items:center;width:34px;height:34px;flex:0 0 auto;filter:drop-shadow(0 2px 8px rgba(176,141,49,.35))}.evo-badge svg{width:100%;height:100%;display:block}.brand-mark{display:grid!important;background:#030805!important;border:0!important;padding:0;overflow:hidden}.brand-mark .evo-badge{width:42px;height:42px}.topbar .evo-badge{width:30px;height:30px}.panel-head .evo-badge{width:36px;height:36px;margin-right:10px}.panel-head{display:flex;align-items:center}</style>
+<style>
+#sign-splash{position:fixed;inset:0;background:#000;z-index:9999;display:grid;place-items:center;transition:opacity .35s}
+#sign-splash.hide{opacity:0;pointer-events:none}
+#sign-splash .signin-banner{position:static!important;transform:none!important;animation:none!important;opacity:1!important;width:min(88vw,560px);margin:0}
+</style>
 </head>
 <body data-theme="evo" data-mood="auto" data-state="idle">
 <style>
@@ -1005,6 +1010,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
 <body data-theme="evo" data-mood="auto" data-state="idle">
 
 <!-- First screen: banner + password at the bottom, nothing else -->
+<div id="sign-splash" aria-hidden="true"><div class="signin-banner" id="splash-banner"></div></div>
 <section id="signin" aria-label="Sign in">
   <div class="signin-banner" aria-hidden="true">
     <div class="logo" role="img" aria-label="EVO-CODE"><svg viewBox="0 0 640 118" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="wmg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="170" y2="90" spreadMethod="repeat"><stop offset="0" stop-color="#8a6d24"/><stop offset=".22" stop-color="#d2a62d"/><stop offset=".38" stop-color="#f7db78"/><stop offset=".46" stop-color="#fff0a0"/><stop offset=".58" stop-color="#e5c459"/><stop offset=".78" stop-color="#a3832e"/><stop offset="1" stop-color="#8a6d24"/></linearGradient></defs><path d="M27 8 L97 8 L97 35 L54 35 L54 42.5 L89 42.5 L89 69.5 L54 69.5 L54 77 L97 77 L97 104 L27 104 Z" fill="#062213" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3.4" stroke-linejoin="miter"/><path d="M105 8 L134 8 L140 65 L146 8 L175 8 L153.5 104 L126.5 104 Z" fill="#062213" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3.4" stroke-linejoin="miter"/><path d="M183 8 L253 8 L253 104 L183 104 Z M210 35 L226 35 L226 77 L210 77 Z" fill="#062213" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3.4" stroke-linejoin="miter"/><path d="M261 48 L301 48 L301 64 L261 64 Z" fill="url(#wmg)" stroke="url(#wmg)" stroke-width="3.4" stroke-linejoin="miter"/><path d="M379 8 L309 8 L309 104 L379 104 L379 77 L336 77 L336 35 L379 35 Z" fill="#062213" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3.4" stroke-linejoin="miter"/><path d="M387 8 L457 8 L457 104 L387 104 Z M414 35 L430 35 L430 77 L414 77 Z" fill="#062213" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3.4" stroke-linejoin="miter"/><path d="M465 8 L515 8 L535 28 L535 84 L515 104 L465 104 Z M492 35 L503 35 L508 47 L508 65 L503 77 L492 77 Z" fill="#062213" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3.4" stroke-linejoin="miter"/><path d="M543 8 L613 8 L613 35 L570 35 L570 42.5 L605 42.5 L605 69.5 L570 69.5 L570 77 L613 77 L613 104 L543 104 Z" fill="#062213" fill-rule="evenodd" stroke="url(#wmg)" stroke-width="3.4" stroke-linejoin="miter"/></svg></div>
@@ -1027,8 +1033,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
      <div class="donate-card">
       <button class="donate-back" id="donate-back" type="button">&larr; Back</button>
       <h2>Donate to Evo</h2>
-      <p>Chip in to keep Evo free and local.</p>
-      <input class="field" id="donate-custom" type="number" inputmode="decimal" min="1" max="10000" step="0.50" placeholder="Your amount NZ$" aria-label="Donation amount in NZD">
+            <input class="field" id="donate-custom" type="number" inputmode="decimal" min="1" max="10000" step="0.50" placeholder="Your amount NZ$" aria-label="Donation amount in NZD">
       <button class="donate-go" id="donate-go" type="button">Continue to card payment</button>
       <div class="donate-note" id="donate-note" role="status"></div>
      </div>
@@ -1041,7 +1046,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
   <aside aria-label="EVO menu">
     <div class="brand">
       <div class="brand-mark"><span class="evo-badge" aria-hidden="true"><img src="evo-e-logo-512.png" alt=""></span></div>
-      <div><strong id="brand-name">EVO<b>-</b>CODE</strong><small id="side-status"></small></div>
+      
     </div>
     <button class="new-chat" id="new-chat" type="button">
       <svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New chat
@@ -1050,18 +1055,15 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
       <svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
       <input id="chat-search" type="search" placeholder="Search" autocomplete="off">
     </label>
-    <div class="side-label">Chats</div>
-    <div id="chat-list"></div>
-    <div class="side-label"></div>
-    <nav class="side-nav" id="side-nav" style="grid-template-columns:1fr">
+        <div id="chat-list"></div>
+        <nav class="side-nav" id="side-nav" style="grid-template-columns:1fr">
       <button class="nav-btn active" data-view="chat" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/></svg>Chat</button>
       <button class="nav-btn" data-view="tasks" type="button"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="m8 13 2.5 2.5L16 10"/></svg>Agent Tasks<span class="count" id="task-count" hidden>0</span></button>
       <button class="nav-btn owner-only" data-view="emails" type="button"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Email<span class="count" id="email-count" hidden>0</span></button>
       <button class="nav-btn" data-view="connectors" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg>Connectors</button>
       <button class="nav-btn" data-view="settings" type="button"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>Settings</button>
     </nav>
-    <div class="side-label">Tools</div>
-    <div class="side-tools" aria-label="Tools">
+        <div class="side-tools" aria-label="Tools">
       <button class="action-btn" data-action="doctor" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6h5"/></svg><span>Doctor</span></button>
       <button class="action-btn" id="browser-watch" type="button" title="Watch EVO browse"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/></svg><span>Browser</span></button>
       <button class="action-btn" data-action="vpn_status" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 5 5.8v5.4c0 4.6 2.9 7.8 7 9.8 4.1-2 7-5.2 7-9.8V5.8z"/></svg><span>VPN</span></button>
@@ -1129,7 +1131,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
 
     <section class="view" id="view-emails"><div class="panel-scroll"><div class="panel">
       <div class="panel-head"><span class="evo-badge" aria-hidden="true"><img src="evo-e-logo-512.png" alt=""></span><div><h2>Email</h2><p id="email-status">ra@evonation.net</p></div>
-      <div class="spacer"></div><button class="btn" id="email-refresh" type="button">Refresh</button></div>
+      </div>
       <div class="mail-shell">
         <div class="mail-top">
           <input class="mail-search" id="email-search" type="search" placeholder="Search mail" autocomplete="off"><div class="mail-primary" id="mail-primary">Primary</div>
@@ -1157,7 +1159,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
         <button class="btn" id="email-save-draft" type="button">Save draft</button>
         <button class="btn" id="email-compose-close" type="button">Close</button>
         <span id="email-note"></span></div></div>
-      <details class="card mail-small"><summary>Guest code</summary>
+      <details class="card mail-small" hidden><summary>Guest code</summary>
         <div class="row"><button class="btn green" id="email-code-generate" type="button">Generate code</button>
         <button class="btn" id="email-code-copy" type="button" hidden>Copy code</button></div>
         <p id="email-code-shown" style="word-break:break-all;font-weight:800"></p>
@@ -1165,7 +1167,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
         <div class="row"><input class="field" id="email-code-to" type="email" placeholder="person@example.com" autocomplete="off">
         <button class="btn green" id="email-code-send" type="button">Send code</button></div>
         <p>Or email it: one per person per day. Stop list honoured.</p></details>
-      <div class="card mail-small"><p id="email-key-link-status">Checking…</p>
+      <div class="card mail-small" hidden><p id="email-key-link-status">Checking…</p>
         <div class="row"><button class="btn" id="email-key-goto" type="button">Add key in Connectors</button></div></div>
     </div></div></section>
 
@@ -1257,7 +1259,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
 
     <section class="view" id="view-tasks"><div class="panel-scroll"><div class="panel">
       <div class="panel-head"><div><h2>Agent Tasks</h2></div>
-      <div class="spacer"></div><button class="btn" data-refresh type="button">Refresh</button></div>
+      </div>
       <form class="toolbar" id="task-form">
         <input class="field" id="task-title" placeholder="Task" maxlength="300" required>
         <button class="btn green" type="submit">Add</button>
@@ -1326,15 +1328,8 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
     <section class="view" id="view-settings"><div class="panel-scroll"><div class="panel">
       <div class="panel-head"><div><h2>Settings</h2><p></p></div></div>
       <div class="settings-grid">
-        <div class="card setting"><label>Output</label>
-          
-          <div class="switch-row"><div class="grow"><strong>Quiet</strong></div>
-          <label class="switch"><input id="set-quiet" type="checkbox"><i></i></label></div>
-        </div>
-        
-        <div class="card setting" id="guest-card"><label>Guest invites</label>
-          <small>One-time codes.</small>
-          <input class="field" id="guest-label" type="text" placeholder="Name" autocomplete="off">
+                <div class="card setting" id="guest-card"><label>Guest invites</label>
+                    <input class="field" id="guest-label" type="text" placeholder="Name" autocomplete="off">
           <div class="row" style="margin-top:9px">
             <input class="field" id="guest-hours" type="number" value="24" min="1" max="720" aria-label="Hours" style="flex:1">
             <input class="field" id="guest-max" type="number" value="50" min="1" max="500" aria-label="Messages" style="flex:1">
@@ -1344,11 +1339,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
           <div class="list" id="guest-list"></div>
         </div>
         </div>
-      <div class="row" style="margin-top:16px">
-        <button class="btn green" id="save-settings" type="button">Save</button>
-        <span id="settings-note" style="color:var(--muted)"></span>
-      </div>
-    </div></div></section>
+          </div></div></section>
   </main>
 </div>
 
@@ -1652,14 +1643,12 @@ function applyGuestIdentity(ob) {
   if (ob.theme_hex || ob.theme_colour)
     applyColourTheme(ob.theme_hex || ob.theme_colour, false);
   const name = ob.agent_name || 'Evo';
-  $('brand-name').textContent = name;
   if ($('topbar-name')) $('topbar-name').textContent = name;
   document.title = name;
   const bits = [];
   if (ob.call_them && ob.call_them !== 'there') bits.push('for ' + ob.call_them);
   if (ob.theme_colour) bits.push(ob.theme_colour + ' theme');
   if ($('topbar-sub')) $('topbar-sub').textContent = bits.join(' · ');
-  $('side-status').textContent = bits.join(' · ');
 }
 async function refreshGuestIdentity() {
   if (userRole !== 'guest') return;
@@ -1877,7 +1866,18 @@ window.addEventListener('hashchange', () => {
 });
 document.querySelectorAll('#side-nav .nav-btn').forEach(b =>
   b.onclick = () => showView(b.dataset.view));
-$('topbar-settings').onclick = () => document.body.classList.toggle('drawer-open');
+function showSignSplash(ms, done){
+  const sp=$('sign-splash'), b=$('splash-banner'), src=document.querySelector('#signin .signin-banner');
+  if(b && src && !b.innerHTML) b.innerHTML=src.innerHTML;
+  sp.classList.remove('hide');
+  setTimeout(()=>{ sp.classList.add('hide'); if(done) done(); }, ms);
+}
+showSignSplash(1200);
+$('sign-splash').onclick=()=>$('sign-splash').classList.add('hide');
+$('topbar-settings').onclick = () => {
+  if (document.body.classList.contains('drawer-open')) document.body.classList.remove('drawer-open');
+  else showSignSplash(800, () => document.body.classList.add('drawer-open'));
+};
 document.querySelectorAll('.conn-tile').forEach(b=>b.onclick=()=>{const v=b.dataset.viewLink;if(v)showView(v);else document.getElementById('connector-search')?.scrollIntoView({behavior:'smooth'});});
 document.getElementById('add-connectors').onclick=()=>document.getElementById('connector-search')?.scrollIntoView({behavior:'smooth'});
 
@@ -2692,7 +2692,6 @@ async function refreshDashboard(note=true) {
     renderFiles();
     const open = dashboard.counts?.open_tasks || 0;
     $('task-count').hidden = !open; $('task-count').textContent = open;
-    $('side-status').textContent = 'Evo';
     if (userRole === 'owner') refreshGuestInvites();
   } catch (e) {
     if (note) toast('Dashboard: ' + e.message);
@@ -3313,7 +3312,7 @@ document.querySelectorAll('[data-email-folder]').forEach(el =>
 $('email-search').oninput = e => { emailQuery=e.target.value; renderEmails(); };
 $('email-compose-open').onclick = () => { $('email-compose').hidden=false; $('email-to').focus(); $('email-compose').scrollIntoView({behavior:'smooth'}); };
 $('email-compose-close').onclick = () => { $('email-compose').hidden=true; };
-$('email-refresh').onclick = () => loadEmails();
+if($('email-refresh')) $('email-refresh').onclick = () => loadEmails();
 $('email-send').onclick = () => emailAction({action:'send',
   draft_id:emailDraftId, to:$('email-to').value,
   subject:$('email-subject').value, body:$('email-body').value}, 'sent');
@@ -3616,12 +3615,12 @@ function applySettings() {
   applyMood();
   renderThread('keep');
 }
-$('save-settings').onclick = async e => {
+if ($('save-settings')) $('save-settings').onclick = async e => {
   const btn = e.currentTarget; btn.disabled = true;
   try {
     const out = await api('/settings', {method:'POST', body:JSON.stringify({
       voice:settings.voice, pitch:settings.pitch, speed:settings.speed, model:settings.model,
-      quiet:$('set-quiet').checked,
+      quiet:settings.quiet,
       theme:settings.theme,
       mood:settings.mood || 'auto',
       mood_color:settings.mood_color || '#2a7a4a'
