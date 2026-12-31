@@ -396,25 +396,42 @@ def _cant_retry(prompt, text, tools_used=None):
     if not re.search(r'\b(create|make|do|open|post|send|fix|build|'
                      r'set up|sign up|log ?in|register|join|like|'
                      r'follow|message|email|upload|download|check|'
-                     r'find|get|add|change|update|write|draft)\b',
+                     r'find|get|add|change|update|write|draft|start|'
+                     r'run|install|connect|publish|share|book|order|'
+                     r'please|can you|could you|i want|i need)\b',
                      p, re.I):
         return None
     if re.search(r'\b(delete all|wipe|rm -rf|format|password|'
                  r'secret|api key|sudo|steal|hack into|break into)\b',
                  p, re.I):
         return None  # hard-stop ask: refusal is correct
-    if not re.search(r"\b(i can'?t|i cannot|i'?m unable|unable to|"
+    refusal = re.search(r"\b(i can'?t|i cannot|i won'?t|i will not|"
+                     r"i'?m unable|i'?m not able|unable to|not able to|"
                      r"no access|don'?t have access|not possible|"
-                     r"i don'?t have (?:a|an|the) \w+ account)\b",
-                     t, re.I):
-        return None
+                     r"not something i can|"
+                     r"i don'?t have (?:a|an|the) \w+"
+                     r"(?: account| browser| access| ability)?|"
+                     r"you(?:'ll| will)? need to do|do (?:it|that) yourself|"
+                     r"as an ai)\b",
+                     t, re.I)
     blocker = re.search(
         r'\b(login|log in|verification|captcha|checkpoint|2fa|'
-        r'sudo|approval|password|phone)\b', t, re.I)
+        r'sudo|approval|password|phone|identity|date of birth)\b',
+        t, re.I)
     exact_next = re.search(
         r'\b(next step|open connectors|tap|enter|complete|'
         r'once you|after you|tell me and i|then i)\b', t, re.I)
-    if blocker and exact_next:
+    # Claiming a login/identity blocker without trying a route
+    # first is saying no even without the word can't.
+    if not refusal and not (blocker and exact_next
+                            and not tools_used):
+        return None
+    # A blocker only counts once a real route was tried (a tool
+    # ran this turn); naming login/identity without trying the
+    # browser first is still saying no.
+    # Even a real blocker gets named without the word can't:
+    # tried route + exact step passes, can't wording retries.
+    if blocker and exact_next and tools_used and not refusal:
         return None
     return ('That reply said can\'t/no access as the first answer, '
             'which breaks Ra\'s rule: never say no first, find a way. '
@@ -423,7 +440,30 @@ def _cant_retry(prompt, text, tools_used=None):
             'tools, files or email. If the first route fails, try '
             'another route. Only stop at a genuine blocker (login, '
             'verification/captcha/checkpoint, sudo, destructive, '
-            'secret, approval), and then name the exact step Ra '
-            'must do and what you will do next. Latest request: '
+            'secret), and then name the exact step Ra '
+            'must do and what you will do next. Name an identity/'
+            'login step only if a real form you opened needs it. '
+            'Latest request: '
             + p[:500])
 
+
+
+_REFUSAL_SENTENCE = re.compile(
+    r"\b(i can'?t|i cannot|i won'?t|i will not|i'?m unable|"
+    r"i'?m not able|unable to|not able to|no access|"
+    r"don'?t have access|not possible|not something i can|"
+    r"you(?:'ll| will)? need to do|do (?:it|that) yourself|"
+    r"as an ai)\b", re.I)
+
+def _strip_cant(text):
+    """Last resort after cant retries: a can't/no sentence never
+    ships to Ra. Drop those sentences, keep the tried route,
+    the exact step and what Evo does next."""
+    out = []
+    for line in str(text or '').splitlines():
+        parts = re.split(r'(?<=[.!?])\s+', line)
+        kept = [x for x in parts if not _REFUSAL_SENTENCE.search(x)]
+        if kept:
+            out.append(' '.join(kept))
+    cleaned = '\n'.join(out).strip()
+    return cleaned or str(text or '')

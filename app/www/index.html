@@ -4525,7 +4525,7 @@ if ('serviceWorker' in navigator &&
   if (window.caches) caches.keys().then(keys => Promise.all(
     keys.filter(k => k !== 'evo-shell-v36')
       .map(k => caches.delete(k)))).catch(() => {});
-  navigator.serviceWorker.register('/sw.js?v=34',
+  navigator.serviceWorker.register('/sw.js?v=37',
       {updateViaCache: 'none'})
     .then(r => r.update()).catch(() => {});
 }
@@ -4654,7 +4654,7 @@ aside,.topbar,.card,.list-item,.modal-card,#browser-panel{background:#000!import
 /* green Sign in button: thin light grey gunmetal border, stands out ever so slightly, same hover/focus */
 .signin-bottom .primary,.signin-bottom .primary:hover,.signin-bottom .primary:focus,.signin-bottom .primary:active{background:#062213!important;border:1px solid #9aa1a8!important;color:#cfd8d2!important;box-shadow:none!important;outline:none!important;filter:none!important}
 /* sign-in words: faded dim green, not grey, not bright */
-#password::placeholder,#guest-code::placeholder{color:#2f6b45!important;opacity:1}
+#password::placeholder,#guest-code::placeholder{color:rgba(47,107,69,.5)!important;opacity:1}
 /* gate boxes exactly same height whatever font each uses */
 .signin-bottom .field{height:48px;box-sizing:border-box;line-height:1.2}
 /* palette priority whole Evo: black most, then dark logo green, then gold, text white */
@@ -4682,6 +4682,11 @@ aside,.topbar,.card,.list-item,.modal-card,#browser-panel{border-color:#b08d2e!i
 :root{--evo-green:#125c34;--evo-dark:#062213;--evo-gold:#b08d2e;--evo-black:#000000;--evo-white:#cfd8d2}
 /* bottom lines same approved gold var(--evo-gold): gate lines, chat composer/bottom nav, drawer, settings cards */
 .goldline,.gold2,.gold3{background:var(--evo-gold)!important}
+/* gate three lines even: same 8px gap logo->line->line->line, even length steps, centred */
+.signin-banner{--lw:min(320px,82vw)}
+.signin-banner .goldline{width:var(--lw)!important;margin:8px auto 0!important}
+.signin-banner .gold2{width:calc(var(--lw) - 70px)!important;margin:8px auto 0!important}
+.signin-banner .gold3{width:calc(var(--lw) - 140px)!important;margin:8px auto 0!important}
 .bottom-nav{border-top:0!important}
 .composer{border:1px solid var(--evo-gold)!important}
 aside{border-right:1px solid var(--evo-gold)!important}

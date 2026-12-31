@@ -959,7 +959,25 @@ def gate_offline():
             and not _g._cant_retry(
                 'create a Facebook page',
                 'Login wall. Next step: open Connectors, tap '
-                'Facebook, enter your details, then I create it.')
+                'Facebook, enter your details, then I create it.',
+                {'facebook_page'})
+            and _g._cant_retry(
+                'create a Facebook page',
+                'Login wall. Next step: enter your details, '
+                'then I create it.')
+            and _g._cant_retry(
+                'create a YouTube channel',
+                "I can't create it right now. Sign-in wall. "
+                'Next step: enter your login, then I finish it.',
+                {'browser_open'})
+            and 'cannot' not in _g._strip_cant(
+                'I opened the sign-in page. I cannot do this. '
+                'Next step: enter your login, then I finish it.')
+            and 'Next step' in _g._strip_cant(
+                'I cannot do this. Next step: enter your login.')
+            and _g._cant_retry('make me a page',
+                               "I won't do that, you'll need to "
+                               'do it yourself.')
             and not _g._cant_retry('delete all my files',
                                    "I can't do that.")
             and _fb._fb_code_from_text(
