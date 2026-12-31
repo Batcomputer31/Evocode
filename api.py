@@ -1814,6 +1814,24 @@ def serve(agent_factory, port=8765, workspace=None):
                     self.wfile.write(body)
                     return
                 return self._send(404, {'error': 'icon missing'})
+            if path in ('/evo-search', '/evo-proxy'):
+                if not self._authed():
+                    return self._send(401, {'error': 'sign in'})
+                try:
+                    import web as _web
+                    if path == '/evo-search':
+                        return self._send(200, {'results':
+                            _web.evo_search(query.get('q', ''))})
+                    body, ctype, name = _web.evo_proxy(
+                        query.get('url', ''), bool(query.get('dl')))
+                    extra = {}
+                    if query.get('dl'):
+                        extra['Content-Disposition'] = (
+                            'attachment; filename="' +
+                            name.replace('"', '')[:120] + '"')
+                    return self._send_bytes(200, body, ctype, extra)
+                except Exception as e:
+                    return self._send(502, {'error': str(e)[:200]})
             if path in ('/evo.apk', '/evo.apk.sha256') or (
                     path == '/download' and not query.get('path')):
                 names = {'/download': 'download.html', '/evo.apk': 'evo.apk',

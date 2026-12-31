@@ -845,3 +845,80 @@ def page_links(url):
             break
     return out
 
+
+
+def evo_search(q):
+    """Evo search engine: merged real results, deduped."""
+    q=str(q or '').strip()[:200]
+    if not q: return []
+    rows=[]
+    from concurrent.futures import ThreadPoolExecutor
+    ex=ThreadPoolExecutor(3)
+    if True:
+        futs=[ex.submit(fn,q) for fn in
+              (_ddg_results,_mwmbl_results,_bing_html_results)]
+        for f in futs:
+            try: rows += f.result(timeout=9)
+            except Exception: pass
+    terms=[t for t in re.findall(r"[a-z0-9]+",q.lower()) if len(t)>2]
+    rows.sort(key=lambda r:-sum((r[0]+" "+r[1]+" "+r[2]).lower().count(t) for t in terms))
+    seen=set(); out=[]
+    for title,link,snip in rows:
+        if not link.startswith('http') or link in seen: continue
+        seen.add(link)
+        out.append({'title':title or link,'url':link,'snippet':snip or ''})
+        if len(out)>=20: break
+    return out
+
+def evo_proxy(url, download=False):
+    """Fetch a public page for the Evo browser frame.
+    Returns (body_bytes, content_type, filename). HTML is rewritten
+    so links/forms/subresources stay inside Evo browser."""
+    _public_url(url)
+    req=urllib.request.Request(url,headers={
+        'User-Agent':'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/126 Safari/537.36',
+        'Accept-Language':'en-NZ,en;q=0.9'})
+    with _opener.open(req,timeout=15) as r:
+        final=r.geturl() or url
+        _public_url(final)
+        ctype=r.headers.get('Content-Type','application/octet-stream')
+        raw=r.read(3500000)
+    name=urllib.parse.urlparse(final).path.rsplit('/',1)[-1] or 'page.html'
+    if 'text/html' not in ctype:
+        return raw,ctype,name
+    text=raw.decode('utf-8','replace')
+    def absu(u):
+        u=html.unescape(u.strip())
+        if not u or u.startswith(('data:','blob:','javascript:','#','mailto:','tel:')): return u
+        return '/evo-proxy?url='+urllib.parse.quote(urllib.parse.urljoin(final,u),safe='')
+    text=re.sub(r'<meta[^>]+http-equiv=["\']?content-security-policy[^>]*>','',text,flags=re.I)
+    text=re.sub(r'<base[^>]*>','',text,flags=re.I)
+    def attr(m):
+        return m.group(1)+m.group(2)+absu(m.group(3))+m.group(2)
+    q=chr(34)+chr(39)
+    text=re.sub(r'((?:href|src|action|poster)\s*=\s*)(['+q+r'])([^'+q+r']*)\2',attr,text,flags=re.I)
+    def srcset(m):
+        parts=[]
+        for part in m.group(3).split(','):
+            bits=part.strip().split()
+            if bits: bits[0]=absu(bits[0]); parts.append(' '.join(bits))
+        return m.group(1)+m.group(2)+', '.join(parts)+m.group(2)
+    text=re.sub(r'(srcset\s*=\s*)(['+q+r'])([^'+q+r']*)\2',srcset,text,flags=re.I)
+    text=re.sub(r'url\((['+q+r']?)([^)'+q+r']+)\1\)',
+        lambda m:'url('+m.group(1)+absu(m.group(2))+m.group(1)+')',text,flags=re.I)
+    inject=("<script>(function(){var F="+repr(final)+";"
+      "function abs(u){try{return new URL(u,F).href}catch(e){return u}}"
+      "function send(u){parent.postMessage({evoNav:abs(u)},'*')}"
+      "document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');"
+      "if(!a)return;var h=a.getAttribute('href');if(!h||h[0]=='#')return;"
+      "e.preventDefault();send(h.indexOf('/evo-proxy?url=')==0?decodeURIComponent(h.slice(15)):h)},true);"
+      "document.addEventListener('submit',function(e){var f=e.target;"
+      "if((f.method||'get').toLowerCase()!='get')return;e.preventDefault();"
+      "var u=new URL(abs(f.getAttribute('action')||F));"
+      "new FormData(f).forEach(function(v,k){u.searchParams.set(k,v)});send(u.href)},true);"
+      "addEventListener('message',function(e){if(e.data&&e.data.evoFind!=null){"
+      "var ok=false;try{ok=window.find(e.data.evoFind)}catch(x){}"
+      "parent.postMessage({evoFound:ok},'*')}});"
+      "parent.postMessage({evoTitle:document.title,evoUrl:F},'*');})()</script>")
+    text=text.replace('</body>',inject+'</body>',1) if '</body>' in text else text+inject
+    return text.encode(), 'text/html; charset=utf-8', name

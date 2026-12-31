@@ -4410,7 +4410,7 @@ $('voice-send').onclick = async () => {
 }
 /* bottom icon nav */
 $('nav-voice').onclick = () => $('mic').click();
-$('nav-browser').onclick = () => $('browser-watch').click();
+$('nav-browser').onclick = () => openEvoBrowser();
 $('nav-emails').onclick = () => showView('emails');
 $('nav-connectors').onclick = () => showView('connectors');
 
@@ -4723,6 +4723,151 @@ aside{border:0!important}.side-foot{border:0!important}
   nameIn.addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('add-conn-go').click();});
   const origShow=window.showView;
   if(typeof origShow==='function'){window.showView=function(n){if(n==='connectors')closeConnDetail();return origShow(n);};}
+})();
+</script>
+
+<style>
+#evo-browser{position:fixed;inset:0;z-index:90;background:#000;color:#fff;display:none;flex-direction:column}
+#evo-browser.open{display:flex}
+.eb-tabs{display:flex;gap:6px;padding:10px 10px 0;overflow-x:auto;background:#000}
+.eb-tab{flex:0 1 180px;min-width:90px;display:flex;align-items:center;gap:6px;padding:8px 10px;border:1px solid #b08d31;border-bottom:0;border-radius:10px 10px 0 0;background:#062213;color:#cfd8d2;font-size:13px;cursor:pointer}
+.eb-tab.on{background:#0a2e1a;color:#fff;box-shadow:inset 0 -2px 0 #d2a62d}
+.eb-tab span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eb-tab i{font-style:normal;opacity:.7;padding:0 2px}
+.eb-new{flex:0 0 auto;width:38px;border:1px solid #b08d31;border-bottom:0;border-radius:10px 10px 0 0;background:#000;color:#d2a62d;font-size:20px;cursor:pointer}
+.eb-bar{display:flex;align-items:center;gap:6px;padding:8px;background:#062213;border-top:1px solid #b08d31;border-bottom:1px solid #b08d31}
+.eb-btn{flex:0 0 auto;width:38px;height:38px;border:0;border-radius:50%;background:transparent;color:#d2a62d;font-size:19px;cursor:pointer}
+.eb-btn:disabled{opacity:.25}
+.eb-btn.on{color:#fff}
+#eb-addr{flex:1;min-width:0;height:40px;border:1px solid #b08d31;border-radius:20px;background:#000;color:#fff;padding:0 16px;font-size:15px;outline:0}
+.eb-body{flex:1;position:relative;min-height:0;background:#000}
+#eb-frame{width:100%;height:100%;border:0;background:#fff;display:none}
+.eb-page{position:absolute;inset:0;overflow-y:auto;padding:28px 18px 60px;display:none}
+.eb-page.on{display:block}
+.eb-home{text-align:center;padding-top:8vh}
+.eb-home img{width:92px;height:92px;border-radius:18px}
+.eb-home h1{letter-spacing:4px;font-size:26px;margin:14px 0 22px;color:#fff}
+.eb-home h1 em{color:#d2a62d;font-style:normal}
+#eb-search{width:min(560px,92%);height:50px;border:1px solid #b08d31;border-radius:25px;background:#062213;color:#fff;padding:0 20px;font-size:16px;outline:0;text-align:center}
+.eb-marks{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:26px}
+.eb-mark{width:76px;color:#cfd8d2;font-size:12px;cursor:pointer}
+.eb-mark b{display:flex;align-items:center;justify-content:center;width:52px;height:52px;margin:0 auto 5px;border:1px solid #b08d31;border-radius:14px;background:#062213;color:#d2a62d;font-size:20px}
+.eb-res{max-width:680px;margin:0 auto 22px;cursor:pointer}
+.eb-res small{color:#9db8a6;word-break:break-all}
+.eb-res h3{margin:3px 0;color:#7fc98f;font-weight:500;font-size:18px}
+.eb-res p{margin:0;color:#cfd8d2;font-size:14px;line-height:1.45}
+.eb-list{max-width:680px;margin:0 auto}
+.eb-row{display:flex;gap:10px;align-items:center;padding:12px 4px;border-bottom:1px solid #12351f;cursor:pointer}
+.eb-row div{flex:1;min-width:0}.eb-row b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.eb-row small{color:#9db8a6;word-break:break-all}
+.eb-row i{font-style:normal;color:#d2a62d;padding:6px}
+.eb-menu{position:absolute;top:0;right:8px;z-index:5;background:#062213;border:1px solid #b08d31;border-radius:14px;padding:6px;display:none;min-width:190px}
+.eb-menu.on{display:block}
+.eb-menu button{display:block;width:100%;text-align:left;background:none;border:0;color:#fff;padding:12px 14px;font-size:15px;cursor:pointer}
+.eb-find{display:none;gap:6px;padding:8px;background:#062213;border-bottom:1px solid #b08d31}
+.eb-find.on{display:flex}
+.eb-find input{flex:1;min-width:0;height:38px;border:1px solid #b08d31;border-radius:19px;background:#000;color:#fff;padding:0 14px;outline:0}
+.eb-empty{text-align:center;color:#9db8a6;padding:40px 0}
+</style>
+<section id="evo-browser" aria-label="Evo Browser">
+ <div class="eb-tabs" id="eb-tabs"></div>
+ <div class="eb-bar">
+  <button class="eb-btn" id="eb-back" aria-label="Back">&#8592;</button>
+  <button class="eb-btn" id="eb-fwd" aria-label="Forward">&#8594;</button>
+  <button class="eb-btn" id="eb-reload" aria-label="Reload">&#8635;</button>
+  <button class="eb-btn" id="eb-homebtn" aria-label="Home">&#8962;</button>
+  <input id="eb-addr" placeholder="Search Evo or enter address" autocomplete="off" spellcheck="false">
+  <button class="eb-btn" id="eb-star" aria-label="Bookmark">&#9734;</button>
+  <button class="eb-btn" id="eb-menubtn" aria-label="Menu">&#8942;</button>
+  <button class="eb-btn" id="eb-close" aria-label="Close">&#10005;</button>
+ </div>
+ <div class="eb-find" id="eb-findbar"><input id="eb-find" placeholder="Find in page">
+  <button class="eb-btn" id="eb-findnext" aria-label="Next">&#8595;</button>
+  <button class="eb-btn" id="eb-findclose" aria-label="Close find">&#10005;</button></div>
+ <div class="eb-body">
+  <iframe id="eb-frame" title="Evo Browser page" sandbox="allow-scripts allow-forms allow-modals"></iframe>
+  <div class="eb-page" id="eb-homepage"></div>
+  <div class="eb-page" id="eb-listpage"></div>
+  <div class="eb-menu" id="eb-menu">
+   <button data-eb="history">History</button>
+   <button data-eb="bookmarks">Bookmarks</button>
+   <button data-eb="downloads">Downloads</button>
+   <button data-eb="find">Find in page</button>
+   <button data-eb="download">Download page</button>
+  </div>
+ </div>
+</section>
+<script>
+(function(){
+const $=id=>document.getElementById(id), esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let tabs=load('evo-browser-tabs',[]), cur=0;
+let hist=load('evo-browser-history',[]), marks=load('evo-browser-bookmarks',[]), dls=load('evo-browser-downloads',[]);
+if(!tabs.length)tabs=[{url:'',title:'New tab',stack:[],pos:-1}];
+const tab=()=>tabs[cur];
+function persist(){save('evo-browser-tabs',tabs);save('evo-browser-history',hist.slice(0,300));save('evo-browser-bookmarks',marks);save('evo-browser-downloads',dls.slice(0,100))}
+function isAddr(q){return /^(https?:\/\/|www\.)/i.test(q)||/^[a-z0-9-]+(\.[a-z0-9-]+)+([/?#].*)?$/i.test(q)}
+function show(page){$('eb-frame').style.display=page=='frame'?'block':'none';
+ $('eb-homepage').classList.toggle('on',page=='home');$('eb-listpage').classList.toggle('on',page=='list')}
+function renderTabs(){$('eb-tabs').innerHTML=tabs.map((t,i)=>'<div class="eb-tab'+(i==cur?' on':'')+'" data-i="'+i+'"><span>'+esc(t.title||'New tab')+'</span><i data-x="'+i+'">&#10005;</i></div>').join('')+'<button class="eb-new" id="eb-new" aria-label="New tab">+</button>';
+ $('eb-tabs').querySelectorAll('.eb-tab').forEach(el=>el.onclick=e=>{const x=e.target.dataset.x;
+  if(x!=null){tabs.splice(+x,1);if(!tabs.length)tabs=[{url:'',title:'New tab',stack:[],pos:-1}];cur=Math.max(0,Math.min(cur,tabs.length-1));go(tab().url,false)}
+  else{cur=+el.dataset.i;go(tab().url,false)}});
+ $('eb-new').onclick=()=>{tabs.push({url:'',title:'New tab',stack:[],pos:-1});cur=tabs.length-1;go('',false);$('eb-addr').focus()}}
+function chrome(){renderTabs();const t=tab();
+ $('eb-back').disabled=t.pos<=0;$('eb-fwd').disabled=t.pos>=t.stack.length-1;
+ if(document.activeElement!==$('eb-addr'))$('eb-addr').value=t.url||'';
+ $('eb-star').classList.toggle('on',marks.some(m=>m.url==t.url));
+ $('eb-star').innerHTML=marks.some(m=>m.url==t.url)?'&#9733;':'&#9734;';persist()}
+function home(){show('home');tab().title='New tab';
+ $('eb-homepage').innerHTML='<div class="eb-home"><img src="/evo-e-logo-512.png" alt=""><h1>EVO <em>SEARCH</em></h1><form id="eb-sform"><input id="eb-search" placeholder="Search Evo" autocomplete="off"></form><div class="eb-marks">'+
+ marks.map((m,i)=>'<div class="eb-mark" data-i="'+i+'"><b>'+esc((m.title||m.url)[0].toUpperCase())+'</b>'+esc(m.title||m.url)+'</div>').join('')+'</div></div>';
+ $('eb-sform').onsubmit=e=>{e.preventDefault();go($('eb-search').value.trim(),true)};
+ $('eb-homepage').querySelectorAll('.eb-mark').forEach(el=>el.onclick=()=>go(marks[+el.dataset.i].url,true));chrome()}
+async function search(q){show('list');tab().title=q;$('eb-addr').value=q;
+ $('eb-listpage').innerHTML='<div class="eb-empty">Searching Evo…</div>';chrome();
+ try{const r=await fetch(base()+'/evo-search?q='+encodeURIComponent(q),{credentials:'include',headers:headers(false)});
+  const d=await r.json();const rows=d.results||[];
+  $('eb-listpage').innerHTML=rows.length?rows.map((x,i)=>'<div class="eb-res" data-i="'+i+'"><small>'+esc(x.url)+'</small><h3>'+esc(x.title)+'</h3><p>'+esc(x.snippet)+'</p></div>').join(''):'<div class="eb-empty">No results</div>';
+  $('eb-listpage').querySelectorAll('.eb-res').forEach(el=>el.onclick=()=>go(rows[+el.dataset.i].url,true));
+ }catch(e){$('eb-listpage').innerHTML='<div class="eb-empty">Search failed</div>'}}
+function openUrl(url){show('frame');const t=tab();t.url=url;t.title=url;
+ $('eb-frame').src=base()+'/evo-proxy?url='+encodeURIComponent(url);
+ hist.unshift({url,title:url,at:Date.now()});chrome()}
+function go(q,push){q=String(q||'').trim();const t=tab();
+ if(push&&q){t.stack=t.stack.slice(0,t.pos+1);t.stack.push(q);t.pos=t.stack.length-1}
+ if(!q){t.url='';home();return}
+ if(isAddr(q))openUrl(/^https?:\/\//i.test(q)?q:'https://'+q);else search(q)}
+$('eb-addr').addEventListener('keydown',e=>{if(e.key=='Enter')go($('eb-addr').value,true)});
+$('eb-back').onclick=()=>{const t=tab();if(t.pos>0){t.pos--;go(t.stack[t.pos],false)}};
+$('eb-fwd').onclick=()=>{const t=tab();if(t.pos<t.stack.length-1){t.pos++;go(t.stack[t.pos],false)}};
+$('eb-reload').onclick=()=>go(tab().stack[tab().pos]||tab().url,false);
+$('eb-homebtn').onclick=()=>go('',true);
+$('eb-star').onclick=()=>{const t=tab();if(!t.url)return;const i=marks.findIndex(m=>m.url==t.url);
+ if(i>=0)marks.splice(i,1);else marks.unshift({url:t.url,title:t.title});chrome()};
+$('eb-menubtn').onclick=()=>$('eb-menu').classList.toggle('on');
+$('eb-close').onclick=()=>$('evo-browser').classList.remove('open');
+function list(kind){show('list');$('eb-menu').classList.remove('on');
+ const rows=kind=='history'?hist:kind=='bookmarks'?marks:dls;
+ $('eb-listpage').innerHTML='<div class="eb-list">'+(rows.length?rows.map((x,i)=>'<div class="eb-row" data-i="'+i+'"><div><b>'+esc(x.title||x.url)+'</b><small>'+esc(x.url)+'</small></div><i data-del="'+i+'">&#10005;</i></div>').join(''):'<div class="eb-empty">Nothing here</div>')+'</div>';
+ $('eb-listpage').querySelectorAll('.eb-row').forEach(el=>el.onclick=e=>{const i=+el.dataset.i;
+  if(e.target.dataset.del!=null){rows.splice(i,1);persist();list(kind);return}
+  if(kind=='downloads')download(rows[i].url);else go(rows[i].url,true)})}
+function download(url){if(!url)return;dls.unshift({url,title:tab().title||url,at:Date.now()});persist();
+ const a=document.createElement('a');a.href=base()+'/evo-proxy?dl=1&url='+encodeURIComponent(url);a.download='';document.body.appendChild(a);a.click();a.remove()}
+$('eb-menu').querySelectorAll('button').forEach(b=>b.onclick=()=>{const k=b.dataset.eb;
+ if(k=='find'){$('eb-menu').classList.remove('on');$('eb-findbar').classList.add('on');$('eb-find').focus()}
+ else if(k=='download'){$('eb-menu').classList.remove('on');download(tab().url)}
+ else list(k)});
+$('eb-findclose').onclick=()=>$('eb-findbar').classList.remove('on');
+function findNext(){const q=$('eb-find').value;if(q)$('eb-frame').contentWindow.postMessage({evoFind:q},'*')}
+$('eb-find').addEventListener('keydown',e=>{if(e.key=='Enter')findNext()});
+$('eb-findnext').onclick=findNext;
+addEventListener('message',e=>{if(!e.data)return;
+ if(e.data.evoNav)go(e.data.evoNav,true);
+ if(e.data.evoTitle){tab().title=e.data.evoTitle;if(hist[0]&&hist[0].url==tab().url)hist[0].title=e.data.evoTitle;chrome()}});
+window.openEvoBrowser=()=>{$('evo-browser').classList.add('open');go(tab().stack[tab().pos]||tab().url||'',false)};
 })();
 </script>
 </body>
