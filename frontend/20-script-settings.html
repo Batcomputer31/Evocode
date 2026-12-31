@@ -1,43 +1,6 @@
-/* ---------- guest code generator (owner; no invite list) ---------- */
-$('guest-create').onclick = async e => {
-  const btn = e.currentTarget; btn.disabled = true;
-  try {
-    const d = await api('/guest-invites', {method:'POST', body:JSON.stringify({
-      label:$('guest-label').value.trim(),
-      hours:Number($('guest-hours').value || 24),
-      max_messages:Number($('guest-max').value || 50)})});
-    $('guest-new-code').textContent = d.invite.code;
-    toast('One-time guest code created');
-  } catch (err) { toast(err.message); }
-  finally { btn.disabled = false; }
-};
-
-/* ---------- settings ---------- */
+/* No Settings page (Ra 2027-01-01). Code gen is in Email. */
 function applySettings() {
   document.body.dataset.theme = 'evo';
-  const q = $('set-quiet'); if (q) q.checked = !!settings.quiet;
   applyMood();
   renderThread('keep');
 }
-if ($('save-settings')) $('save-settings').onclick = async e => {
-  const btn = e.currentTarget; btn.disabled = true;
-  try {
-    const out = await api('/settings', {method:'POST', body:JSON.stringify({
-      voice:settings.voice, pitch:settings.pitch, speed:settings.speed, model:settings.model,
-      quiet:settings.quiet,
-      theme:settings.theme,
-      mood:settings.mood || 'auto',
-      mood_color:settings.mood_color || '#2a7a4a'
-    })});
-    settings = {...settings, ...out.settings};
-    applySettings();
-    $('settings-note').textContent = 'Saved';
-    toast('Saved');
-    refreshDashboard(false);
-  } catch (err) {
-    $('settings-note').textContent = err.message;
-    toast(err.message);
-  } finally { btn.disabled = false; }
-};
-
-

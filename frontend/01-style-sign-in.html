@@ -1,18 +1,7 @@
 /* ---------- mood colors: face + UI shift with feeling/state, or your pick ---------- */
-@property --mood{syntax:"<color>";inherits:true;initial-value:#2a7a4a}
-@property --mood2{syntax:"<color>";inherits:true;initial-value:#d8b84a}
-body{--mood:#2a7a4a;--mood2:#d8b84a;transition:--mood .7s ease,--mood2 .7s ease}
-body[data-state="listening"]{--mood:#4aa8e0;--mood2:#a8e2ff}
-body[data-state="thinking"]{--mood:#8a5fd0;--mood2:#d3b8ff}
-body[data-state="working"]{--mood:#2a7a4a;--mood2:#7fd4a8}
-body[data-state="speaking"]{--mood:#c9971c;--mood2:#ffe9a8}
-body[data-state="done"]{--mood:#2f9e63;--mood2:#ffd75e}
-body[data-mood="evo"]{--mood:#2a7a4a;--mood2:#d8b84a}
-body[data-mood="calm"]{--mood:#2f7fb8;--mood2:#a8e2ff}
-body[data-mood="focus"]{--mood:#7c4fc4;--mood2:#d3b8ff}
-body[data-mood="happy"]{--mood:#c9971c;--mood2:#ffe9a8}
-body[data-mood="alert"]{--mood:#b0483a;--mood2:#ffb0a3}
-body[data-state="error"]{--mood:#c23b2e;--mood2:#ffb0a3}
+@property --mood{syntax:"<color>";inherits:true;initial-value:#062213}
+@property --mood2{syntax:"<color>";inherits:true;initial-value:#b08d31}
+body{--mood:#062213;--mood2:#b08d31}
 .dot{background:#125c34;box-shadow:0 0 12px #125c34}
 .voice-state{color:#b08d31}
 .mood-row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}

@@ -13,7 +13,7 @@ let agents = [];
 let activeAgentId = store.get('evo_active_agent', '');
 let activeId = store.get('evo_active_chat', '');
 let dashboard = null;
-let settings = {quiet:true, theme:'evo', mood:'auto', mood_color:'#2a7a4a', model:'evo', voice:'alan', pitch:1, speed:1, voices:[]};
+let settings = {quiet:true, theme:'evo', mood:'auto', mood_color:'#062213', model:'evo', voice:'alan', pitch:1, speed:1, voices:[]};
 let currentView = 'chat';
 let fileState = {root:'workspace', path:'', parent:'', items:[]};
 let previewState = null;
@@ -24,19 +24,7 @@ $('base').value = localStorage.getItem('evo_api_base') || '';
 $('token').value = localStorage.getItem('evo_token') || '';
 try{localStorage.removeItem('evo_theme')}catch(e){} document.body.dataset.theme='evo';
 /* ---------- mood colors ---------- */
-const MOOD_PALETTES = {
-  idle:['#2a7a4a','#d8b84a','#7fd4a8','#ffffff'],
-  listening:['#4aa8e0','#a8e2ff','#7fd8ff','#ffffff'],
-  thinking:['#8a5fd0','#d3b8ff','#b78cff','#ffffff'],
-  working:['#2a7a4a','#7fd4a8','#d8b84a','#ffffff'],
-  speaking:['#c9971c','#ffe9a8','#d8b84a','#ffffff'],
-  done:['#2f9e63','#ffd75e','#7fd4a8','#ffffff'],
-  error:['#c23b2e','#ffb0a3','#b08d31','#ffffff'],
-  evo:['#2a7a4a','#d8b84a','#7fd4a8','#ffffff'],
-  calm:['#2f7fb8','#a8e2ff','#7fd8ff','#ffffff'],
-  focus:['#7c4fc4','#d3b8ff','#b78cff','#ffffff'],
-  happy:['#c9971c','#ffe9a8','#ffd75e','#ffffff'],
-  alert:['#b0483a','#ffb0a3','#b08d31','#ffffff']};
+const MOOD_PALETTES = {idle:['#125c34','#b08d31','#062213','#cfd8d2'],listening:['#125c34','#b08d31','#062213','#cfd8d2'],thinking:['#125c34','#b08d31','#062213','#cfd8d2'],working:['#125c34','#b08d31','#062213','#cfd8d2'],speaking:['#b08d31','#125c34','#062213','#cfd8d2'],done:['#125c34','#b08d31','#062213','#cfd8d2'],error:['#b0483a','#b08d31','#062213','#cfd8d2'],evo:['#125c34','#b08d31','#062213','#cfd8d2']};
 let moodState = 'idle', moodTimer = 0;
 function moodPalette() {
   if (moodState === 'error') return MOOD_PALETTES.error;
@@ -50,8 +38,8 @@ function applyMood() {
   document.body.dataset.mood = settings.mood || 'auto';
   document.body.dataset.state = moodState;
   if (settings.mood === 'custom' && moodState !== 'error') {
-    document.body.style.setProperty('--mood', settings.mood_color || '#2a7a4a');
-    document.body.style.setProperty('--mood2', settings.mood_color || '#2a7a4a');
+    document.body.style.setProperty('--mood', '#062213');
+    document.body.style.setProperty('--mood2', '#062213');
   } else {
     document.body.style.removeProperty('--mood');
     document.body.style.removeProperty('--mood2');
@@ -98,43 +86,10 @@ function hsl(hex) {
     h*=60; }
   return [h, Math.round(s*100), Math.round(l*100)];
 }
-function applyColourTheme(value, persist=true) {
-  const hex = resolveColour(value);
-  if (!hex) return false;
-  const [h, s] = hsl(hex);
-  const sat = Math.max(28, Math.min(72, s));
-  const C = (hh, ss, ll) => `hsl(${((hh%360)+360)%360} ${ss}% ${ll}%)`;
-  const root = document.documentElement.style;
-  const vars = {
-    '--bg': C(h, sat, 4), '--bg2': C(h, sat, 9),
-    '--panel': C(h, sat, 10), '--panel2': C(h, sat, 13),
-    '--raise': C(h, sat, 16), '--line': C(h, sat, 20),
-    '--line2': C(h, sat, 34), '--text': C(h, 32, 88),
-    '--muted': C(h, 26, 68), '--faint': C(h, 20, 52),
-    '--green': C(h, sat, 12), '--bright': C(h, sat, 38),
-    '--gold': C(h+42, 72, 52), '--gold2': C(h+42, 72, 52),
-    '--me': C(h, sat, 20), '--mood': hex, '--mood2': C(h+42, 80, 64),
-    '--accent': hex,
-  };
-  for (const [k, v] of Object.entries(vars)) root.setProperty(k, v);
-  document.body.style.backgroundColor = C(h, sat, 3);
-  document.body.dataset.colourTheme = String(value).toLowerCase();
-  if (persist) {
-    try { localStorage.setItem('evo_colour_theme', JSON.stringify(
-      {name: String(value).toLowerCase(), hex})); } catch(e) {}
-    api('/theme', {method:'POST',
-      body: JSON.stringify({colour: String(value).toLowerCase(), hex})})
-      .catch(() => {});
-  }
-  return true;
-}
-try {
-  const saved = JSON.parse(localStorage.getItem('evo_colour_theme') || 'null');
-  if (saved && saved.hex) applyColourTheme(saved.hex, false);
-} catch(e) {}
+function applyColourTheme(value, persist=true) { try{localStorage.removeItem('evo_colour_theme')}catch(e){} return false; }
 
 settings.mood = store.get('evo_mood', 'auto');
-settings.mood_color = store.get('evo_mood_color', '#2a7a4a');
+settings.mood_color = '#062213';
 applyMood();
 
 function base() {

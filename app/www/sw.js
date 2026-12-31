@@ -1,6 +1,6 @@
 // Evo app shell only. Chat, auth and API are never cached:
 // a stale shell must never show stale answers or sessions.
-const CACHE = 'evo-shell-v51';
+const CACHE = 'evo-shell-v52';
 const SHELL = ['/', '/manifest.webmanifest', '/favicon-32.png',
                '/evo-icon-192.png', '/evo-icon-512.png',
                '/apple-touch-icon.png'];
