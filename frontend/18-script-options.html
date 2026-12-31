@@ -1,0 +1,496 @@
+/* ---------- dashboard ---------- */
+async function refreshDashboard(note=true) {
+  try {
+    dashboard = await api('/dashboard');
+    settings = {...settings, ...(dashboard.settings || {})};
+    applySettings();
+    renderTasks(); renderGoals(); renderWorkspace(); renderLibraryNotes();
+    renderConnectors(); renderBrowserVpn();
+    fileState = dashboard.files || fileState;
+    $('file-root').value = fileState.root || 'workspace';
+    renderFiles();
+    const open = dashboard.counts?.open_tasks || 0;
+    $('task-count').hidden = !open; $('task-count').textContent = open;
+    if (userRole === 'owner') refreshGuestInvites();
+  } catch (e) {
+    if (note) toast('Dashboard: ' + e.message);
+  }
+}
+function statusPill(status) {
+  const cls = status === 'done' || status === 'active' ? 'ok'
+    : status === 'in-progress' || status === 'paused' ? 'warn' : '';
+  return `<span class="pill ${cls}">${esc(status || 'open')}</span>`;
+}
+function renderTasks() {
+  const list = $('tasks-list'); list.innerHTML = '';
+  const tasks = dashboard?.tasks || [];
+  if (!tasks.length) {
+    list.innerHTML = '';
+    return;
+  }
+  for (const t of tasks) {
+    const row = document.createElement('div'); row.className = 'list-item';
+    row.innerHTML = `<div class="grow"><strong>${esc(t.title)}</strong>
+      ${t.now ? `<small><strong>Now:</strong> ${esc(t.now)}</small>` : ''}
+      ${t.next ? `<small><strong>Next:</strong> ${esc(t.next)}</small>` : ''}
+      ${t.result ? `<small>${esc(String(t.result).slice(0, 160))}</small>` : ''}</div>
+      ${statusPill(t.status)}
+      ${t.status !== 'done' ? '<button class="btn small green" type="button">Done</button>' : ''}
+      ${t.status === 'open' ? '<button class="btn small" type="button">Start</button>' : ''}`;
+    const buttons = row.querySelectorAll('button');
+    buttons.forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try {
+        if (b.textContent === 'Start') {
+          const out = await api('/tasks/start', {method:'POST',
+            body:JSON.stringify({id:t.id})});
+          toast(out.queued || 'Background agent started.');
+        } else {
+          await api('/tasks/update', {method:'POST', body:JSON.stringify(
+            {id:t.id, status:'done'})});
+          toast('Saved');
+        }
+        await refreshDashboard(false);
+      } catch (e) { toast(e.message); b.disabled = false; }
+    });
+    list.appendChild(row);
+  }
+}
+$('task-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const title = $('task-title').value.trim(); if (!title) return;
+  try {
+    const out = await api('/tasks', {method:'POST', body:JSON.stringify({title})});
+    $('task-title').value = '';
+    await refreshDashboard(false);
+    toast(out.queued || 'Task added — Task Agent running.');
+  } catch (err) { toast(err.message); }
+});
+function renderGoals() {
+  const list = $('goals-list'); list.innerHTML = '';
+  const goals = dashboard?.goals || [];
+  if (!goals.length) {
+    return;
+  }
+  for (const g of goals) {
+    const row = document.createElement('div'); row.className = 'list-item';
+    row.innerHTML = `<div class="grow"><strong>${esc(g.title)}</strong>
+      ${g.detail ? `<small>${esc(g.detail)}</small>` : ''}</div>${statusPill(g.status)}
+      ${g.status !== 'done' ? '<button class="btn small green" type="button">Done</button>' : ''}
+      ${g.status === 'active' ? '<button class="btn small" type="button">Pause</button>' : ''}
+      ${g.status === 'paused' ? '<button class="btn small" type="button">Resume</button>' : ''}`;
+    row.querySelectorAll('button').forEach(b => b.onclick = async () => {
+      const status = b.textContent === 'Done' ? 'done'
+        : b.textContent === 'Pause' ? 'paused' : 'active';
+      b.disabled = true;
+      try {
+        await api('/goals/update', {method:'POST',
+          body:JSON.stringify({id:g.id, status})});
+        await refreshDashboard(false); toast('Saved');
+      } catch (err) { toast(err.message); b.disabled = false; }
+    });
+    list.appendChild(row);
+  }
+}
+$('goal-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    await api('/goals', {method:'POST', body:JSON.stringify(
+      {title:$('goal-title').value.trim(), detail:$('goal-detail').value.trim()})});
+    $('goal-title').value = ''; $('goal-detail').value = '';
+    await refreshDashboard(false); toast('Saved');
+  } catch (err) { toast(err.message); }
+});
+
+function renderWorkspace() {
+  const w = dashboard?.workspace || {};
+  $('workspace-subtitle').textContent = w.label || 'evocode/workspace';
+  const cards = [['Files',w.files ?? 0],['Folders',w.dirs ?? 0],['Quarantine',w.quarantine ?? 0],['Screenshots',w.screenshots ?? 0],['Open tasks',dashboard?.counts?.open_tasks ?? 0],['Active goals',dashboard?.counts?.active_goals ?? 0]];
+  $('workspace-cards').innerHTML = cards.map(([title, value]) =>
+    `<div class="card"><p style="font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase">${esc(title)}</p><h3 style="font-size:34px;margin:4px 0">${esc(value)}</h3></div>`).join('') +
+    `<div class="card"><h3>Quick actions</h3><p>${userRole === 'guest' ? 'Ask me about a file in your sandbox.' : 'Check health, look at markets, or ask me about a file.'}</p>
+     <div class="row">
+       
+       <button class="btn small green" type="button" id="ws-chat">Ask</button>
+     </div></div>`;
+  if ($('ws-doctor')) $('ws-doctor').onclick = e => runAction('doctor', '', '', e.currentTarget);
+  if ($('ws-markets')) $('ws-markets').onclick = e => runAction('markets', '', '', e.currentTarget);
+  $('ws-chat').onclick = () => { showView('chat'); $('prompt').focus(); };
+  const list = $('workspace-recent'); list.innerHTML = '';
+  const recent = w.recent || [];
+  if (!recent.length) list.innerHTML = '<div class="empty-note">No files</div>';
+  for (const item of recent) {
+    const row = document.createElement('div'); row.className = 'list-item';
+    row.innerHTML = `<div class="file-icon">▤</div>
+      <div class="grow"><strong>${esc(item.path)}</strong>
+      <small>${fmtSize(item.size)} · ${esc(fmtTime(item.modified * 1000))}</small></div>
+      <button class="btn small" type="button">Ask</button>`;
+    row.querySelector('button').onclick = () =>
+      ask(`Look at workspace/${item.path || item.name} and tell me what it is. Outcome + proof only.`);
+    list.appendChild(row);
+  }
+}
+$('workspace-library').onclick = () => showView('library');
+
+/* ---------- library ---------- */
+function renderLibraryNotes() {
+  const notes = $('notes-grid'); notes.innerHTML = '';
+  const items = dashboard?.notes || [];
+  if (!items.length) notes.innerHTML = '<div class="empty-note">No notes</div>';
+  for (const n of items) {
+    const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = `<span class="pill">${esc(n.kind)}</span>
+      <h3 style="margin-top:10px">${esc(n.title)}</h3><p>${esc(n.body)}</p>
+      <div class="row"><small style="color:var(--faint)">${esc(n.source)}</small>
+      <button class="btn small" type="button">Ask</button></div>`;
+    card.querySelector('button').onclick = () =>
+      ask(`Summarize this note and tell me anything I should act on: ${n.title}. ${n.body}`);
+    notes.appendChild(card);
+  }
+  const skills = $('skills-grid'); skills.innerHTML = '';
+  const list = dashboard?.skills || [];
+  if (!list.length) skills.innerHTML = '<div class="empty-note">No skills</div>';
+  for (const s of list) {
+    const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = `<h3>${esc(s.title)}</h3><p>${esc(s.body || s.name)}</p>
+      <div class="row"><span class="pill ok">${esc(s.name)}</span>
+      <button class="btn small" type="button">Run</button></div>`;
+    card.querySelector('button').onclick = () =>
+      ask(`Run the ${s.name} skill. Report outcome + proof only.`);
+    skills.appendChild(card);
+  }
+}
+async function loadFiles(root, path) {
+  try {
+    fileState = await api('/files?root=' + encodeURIComponent(root) +
+                          '&path=' + encodeURIComponent(path || ''));
+    renderFiles();
+  } catch (e) { toast(e.message); }
+}
+function renderFiles() {
+  const crumbs = $('breadcrumbs'); crumbs.innerHTML = '';
+  const rootBtn = document.createElement('button');
+  rootBtn.type = 'button'; rootBtn.textContent = fileState.root;
+  rootBtn.onclick = () => loadFiles(fileState.root, '');
+  crumbs.appendChild(rootBtn);
+  const parts = (fileState.path || '').split('/').filter(Boolean);
+  parts.forEach((part, i) => {
+    crumbs.append(' / ');
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = part;
+    b.onclick = () => loadFiles(fileState.root, parts.slice(0, i + 1).join('/'));
+    crumbs.appendChild(b);
+  });
+  const q = $('file-filter').value.trim().toLowerCase();
+  const list = $('files-list'); list.innerHTML = '';
+  if (fileState.path) {
+    const up = document.createElement('div'); up.className = 'list-item';
+    up.innerHTML = `<div class="file-icon">↑</div><div class="grow"><strong>..</strong>
+      <small>Up</small></div><button class="btn small" type="button">Open</button>`;
+    up.querySelector('button').onclick = () =>
+      loadFiles(fileState.root, fileState.parent || '');
+    list.appendChild(up);
+  }
+  const items = (fileState.items || []).filter(x =>
+    !q || x.name.toLowerCase().includes(q));
+  if (!items.length)
+    list.innerHTML += '<div class="empty-note">Nothing here.</div>';
+  for (const item of items) {
+    const row = document.createElement('div'); row.className = 'list-item';
+    row.innerHTML = `<div class="file-icon">${item.dir ? '▸' : '▤'}</div>
+      <div class="grow"><strong>${esc(item.name)}</strong>
+      <small>${item.dir ? 'Folder' : fmtSize(item.size)} · ${
+        esc(fmtTime(item.modified * 1000))}</small></div>
+      <button class="btn small ${item.dir ? 'green' : ''}" type="button">${
+        item.dir ? 'Open' : 'Preview'}</button>
+      ${item.dir ? '' : '<button class="btn small" type="button">Ask</button>'}`;
+    const buttons = row.querySelectorAll('button');
+    buttons[0].onclick = () => item.dir
+      ? loadFiles(fileState.root, item.path) : previewFile(item);
+    if (buttons[1]) buttons[1].onclick = () =>
+      ask(`Look at ${fileState.root}/${item.path} and tell me what it is. Outcome + proof only.`);
+    list.appendChild(row);
+  }
+}
+$('file-root').onchange = e => loadFiles(e.target.value, '');
+$('file-filter').addEventListener('input', renderFiles);
+$('files-refresh').onclick = () => loadFiles(fileState.root, fileState.path);
+async function previewFile(item){ openEvoPreview(fileState.root,item.path); }
+$('preview-close').onclick = () => $('preview-modal').hidden = true;
+$('preview-modal').addEventListener('click', e => {
+  if (e.target === $('preview-modal')) $('preview-modal').hidden = true;
+});
+$('preview-copy').onclick = async () => {
+  if (!previewState) return;
+  try { await navigator.clipboard.writeText(previewState.text); toast('Copied.'); }
+  catch { toast('Copy failed'); }
+};
+$('preview-ask').onclick = () => {
+  if (!previewState) return;
+  $('preview-modal').hidden = true;
+  ask(`Read ${previewState.root}/${previewState.path} and explain it plainly. Outcome + proof only.`);
+};
+
+/* ---------- attachments: attach / camera / drag-drop / paste ---------- */
+let pendingAttachments = [];
+let uploadFromChat = true;
+
+async function uploadToQuarantine(file) {
+  const data = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+  return api('/upload', {method:'POST',
+    body:JSON.stringify({name:file.name, data})});
+}
+function makeThumb(file) {
+  return new Promise(resolve => {
+    if (!file.type.startsWith('image/')) return resolve('');
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, 360 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.width * scale));
+        c.height = Math.max(1, Math.round(img.height * scale));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL('image/jpeg', 0.72));
+      } catch { resolve(''); }
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(''); };
+    img.src = url;
+  });
+}
+async function addAttachments(files) {
+  let added = 0;
+  for (const file of [...files].slice(0, 6)) {
+    if (file.size > 8 * 1024 * 1024) { toast(file.name + ' is over 8 MB.'); continue; }
+    if (!file.size) continue;
+    const att = {id:Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+                 file, thumb:await makeThumb(file), path:''};
+    pendingAttachments.push(att); added++;
+  }
+  if (added) {
+    renderAttachTray(); showView('chat');
+    $('prompt').focus();
+  }
+  return added;
+}
+function renderAttachTray() {
+  const tray = $('attach-tray'); tray.innerHTML = '';
+  for (const att of pendingAttachments) {
+    const chip = document.createElement('div'); chip.className = 'attach-chip';
+    const ext = (att.file.name.split('.').pop() || 'file').slice(0, 5).toUpperCase();
+    chip.innerHTML = (att.thumb
+      ? `<img src="${att.thumb}" alt="">`
+      : `<span class="file-badge">${esc(ext)}</span>`) +
+      `<span class="meta"><strong>${esc(att.file.name)}</strong>` +
+      `<small>${fmtSize(att.file.size)}</small></span>` +
+      `<button class="attach-x" type="button" aria-label="Remove attachment">×</button>`;
+    chip.querySelector('.attach-x').onclick = () => {
+      pendingAttachments = pendingAttachments.filter(a => a.id !== att.id);
+      renderAttachTray();
+    };
+    tray.appendChild(chip);
+  }
+}
+function clearAttachments() { pendingAttachments = []; renderAttachTray(); }
+
+function pickUpload(fromChat) {
+  uploadFromChat = fromChat;
+  $('file-input').click();
+}
+$('attach').onclick = () => pickUpload(true);
+$('picture-btn').onclick = () => $('photos-input').click();
+function setPlusMenu(open) {
+  $('plus-menu').classList.toggle('open', open);
+  $('plus').setAttribute('aria-expanded', String(open));
+}
+/* Plus left opens file, picture, camera. Mic right records. */
+$('plus').onclick = e => {
+  e.stopPropagation();
+  setPlusMenu(!$('plus-menu').classList.contains('open'));
+};
+$('plus-menu').addEventListener('click', () => setPlusMenu(false));
+document.addEventListener('click', e => {
+  if (!$('plus-menu').contains(e.target) && e.target !== $('plus')) setPlusMenu(false);
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') setPlusMenu(false);
+});
+$('model-close').onclick = () => $('model-modal').hidden = true;
+$('model-btn').onclick = async () => {
+  $('model-modal').hidden = false;
+  const body = $('model-body'); body.textContent = 'Checking…';
+  try {
+    const d = await api('/models-info');
+    const rows = [];
+    rows.push('<p><strong>Current: Evo</strong> — running locally, customised by Bat.</p>');
+    if ((d.server_models || []).length) {
+      rows.push('<p>Loaded and selectable' + (d.can_select ? '' : ' (owner only)') + ':</p>');
+      d.server_models.forEach((m, i) => {
+        const label = i === 0 ? 'Evo' : 'Evo ' + (i + 1);
+        rows.push(d.can_select
+          ? '<p><button class="btn small green model-pick" type="button" data-model="' + esc(m) + '">Use ' + label + '</button></p>'
+          : '<p>' + label + '</p>');
+      });
+    } else {
+      rows.push('<p>No selectable model reported by the Evo model server right now.</p>');
+    }
+    (d.local_gguf || []).forEach(g => {
+      rows.push('<p>' + esc(g.name) + ' · ' + esc(g.size_gb) + ' GB</p>');
+    });
+    if (d.ollama) {
+      rows.push('<p>Ollama: ' + (d.ollama.running
+        ? 'running here, models: ' + esc((d.ollama.models || []).join(', ') || 'none pulled')
+        : (d.ollama.installed ? 'installed here, not running' : 'not installed here'))
+        + '. Evo brain stays as-is unless Bat switches it.</p>');
+    }
+    rows.push('<p>' + esc(d.note || '') + '</p>');
+    if (!d.can_select)
+      rows.push('<p>Guests cannot change the owner model. Bringing your own model endpoint is not wired yet.</p>');
+    body.innerHTML = rows.join('');
+    body.querySelectorAll('.model-pick').forEach(b => {
+      b.onclick = async () => {
+        b.disabled = true;
+        try {
+          await api('/model-select', {method:'POST',
+            body: JSON.stringify({model: b.dataset.model})});
+          toast('Evo model applies from your next message');
+          $('model-modal').hidden = true;
+        } catch (e) { toast(e.message); b.disabled = false; }
+      };
+    });
+  } catch (e) { body.textContent = 'Error: ' + e.message; }
+};
+$('photos-input').addEventListener('change', async e => {
+  const files = [...e.target.files]; e.target.value = '';
+  if (files.length) await addAttachments(files);
+});
+$('upload-btn').onclick = () => pickUpload(false);
+$('sign-btn').onclick = async () => {
+  const pdf = $('sign-pdf').files[0], sig = $('sign-sig').files[0];
+  const box = $('sign-result'); box.hidden = false;
+  if (!pdf || !sig) { box.textContent = 'Pick PDF and signature.'; return; }
+  if (pdf.size > 8 * 1024 * 1024 || sig.size > 8 * 1024 * 1024) {
+    box.textContent = 'Max 8 MB.'; return;
+  }
+  const btn = $('sign-btn'); btn.disabled = true; box.textContent = 'Signing';
+  try {
+    const pdfOut = await uploadToQuarantine(pdf);
+    const sigOut = await uploadToQuarantine(sig);
+    const out = await api('/action', {method:'POST', body:JSON.stringify({
+      action:'sign_pdf',
+      value:JSON.stringify({pdf:pdfOut.path, signature:sigOut.path,
+        date:$('sign-date').value.trim(), position:$('sign-pos').value,
+        page:'last'})})});
+    box.textContent = out.text || 'Signed.';
+    if (out.download) {
+      const a = document.createElement('a');
+      a.href = base() + out.download; a.textContent = 'Download';
+      a.className = 'btn green'; a.style.marginTop = '9px';
+      box.appendChild(document.createElement('br')); box.appendChild(a);
+    }
+    toast('Done');
+  } catch (err) { box.textContent = 'Error: ' + err.message; }
+  finally { btn.disabled = false; }
+};
+$('file-input').addEventListener('change', async e => {
+  const files = [...e.target.files]; e.target.value = '';
+  if (!files.length) return;
+  if (uploadFromChat) { await addAttachments(files); return; }
+  for (const file of files) {
+    if (file.size > 8 * 1024 * 1024) { toast(file.name + ' is over 8 MB.'); continue; }
+    toast('Uploading');
+    try {
+      const out = await uploadToQuarantine(file);
+      toast('Quarantined: ' + out.name);
+    } catch (err) { toast(err.message); }
+  }
+  await refreshDashboard(false);
+  $('file-root').value = 'quarantine';
+  await loadFiles('quarantine', '');
+});
+
+/* drag + drop anywhere */
+let dragDepth = 0;
+document.addEventListener('dragenter', e => {
+  if ([...(e.dataTransfer?.types || [])].includes('Files')) {
+    dragDepth++; document.body.classList.add('dragging');
+  }
+});
+document.addEventListener('dragleave', () => {
+  if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); }
+});
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', async e => {
+  e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging');
+  if (e.dataTransfer?.files?.length) await addAttachments(e.dataTransfer.files);
+});
+/* paste image/file straight into chat */
+document.addEventListener('paste', async e => {
+  const files = [...(e.clipboardData?.files || [])];
+  if (files.length && !$('app').hidden) {
+    e.preventDefault();
+    await addAttachments(files);
+  }
+});
+
+/* camera: live preview where allowed, device camera input as fallback */
+let cameraStream = null;
+async function openCamera() {
+  setPlusMenu(false);
+  if (document.activeElement) document.activeElement.blur();
+  $('camera-modal').hidden = false;
+  $('camera-state').textContent = 'Camera';
+  if (!navigator.mediaDevices?.getUserMedia) {
+    $('camera-state').textContent =
+      'Live camera not available here — use the device camera button below.';
+    return;
+  }
+  try {
+    cameraStream = await navigator.mediaDevices.getUserMedia(
+      {video:{facingMode:'environment'}, audio:false});
+    $('camera-video').srcObject = cameraStream;
+    $('camera-state').textContent = '';
+  } catch {
+    $('camera-state').textContent =
+      'Camera permission blocked — use the device camera button below.';
+  }
+}
+function closeCamera() {
+  $('camera-modal').hidden = true;
+  if (cameraStream) {
+    cameraStream.getTracks().forEach(t => t.stop());
+    cameraStream = null;
+  }
+  $('camera-video').srcObject = null;
+}
+$('camera-btn').onclick = openCamera;
+$('camera-close').onclick = closeCamera;
+$('camera-file').onclick = () => { closeCamera(); $('camera-input').click(); };
+$('camera-input').addEventListener('change', async e => {
+  const files = [...e.target.files]; e.target.value = '';
+  if (files.length) await addAttachments(files);
+});
+$('camera-capture').onclick = () => {
+  const video = $('camera-video');
+  if (!cameraStream || !video.videoWidth) {
+    toast('Use device camera.');
+    return;
+  }
+  const c = document.createElement('canvas');
+  c.width = video.videoWidth; c.height = video.videoHeight;
+  c.getContext('2d').drawImage(video, 0, 0);
+  c.toBlob(async blob => {
+    if (!blob) { toast('Failed.'); return; }
+    const name = 'photo-' + new Date().toISOString().replace(/[:.]/g, '-') + '.jpg';
+    closeCamera();
+    await addAttachments([new File([blob], name, {type:'image/jpeg'})]);
+  }, 'image/jpeg', 0.88);
+};
+

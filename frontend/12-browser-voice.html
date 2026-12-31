@@ -1,0 +1,117 @@
+  </main>
+</div>
+
+<input type="file" id="file-input" hidden multiple>
+<input type="file" id="photos-input" hidden multiple accept="image/*">
+<input type="file" id="camera-input" hidden accept="image/*" capture="environment">
+<div id="drop-overlay">Drop file<br><small style="font-size:14px;color:var(--muted)">Saved</small></div>
+<div class="modal" id="camera-modal" hidden role="dialog" aria-modal="true" aria-label="Camera">
+  <div class="modal-card">
+    <div class="modal-head"><strong>Camera</strong>
+      <button class="icon-btn" id="camera-close" type="button" aria-label="Close camera">
+        <svg class="ico" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <div class="modal-body">
+      <video id="camera-video" autoplay playsinline muted></video>
+      <div id="camera-state">Camera</div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn green" id="camera-capture" type="button">Capture</button>
+      <button class="btn" id="camera-file" type="button">Device camera / file</button>
+    </div>
+  </div>
+</div>
+<div class="modal" id="preview-modal" hidden role="dialog" aria-modal="true" aria-label="Preview">
+  <div class="modal-card">
+    <div class="modal-head"><strong id="preview-title">File</strong>
+      <button class="icon-btn" id="preview-close" type="button" aria-label="Close">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="modal-body"><pre id="preview-body"></pre></div>
+    <div class="modal-foot">
+      <button class="btn green" id="preview-ask" type="button">Ask about this file</button>
+      <button class="btn" id="preview-copy" type="button">Copy</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="model-modal" hidden role="dialog" aria-modal="true" aria-label="Evo model">
+  <div class="modal-card">
+    <div class="modal-head"><strong>Evo model</strong>
+      <button class="icon-btn" id="model-close" type="button" aria-label="Close">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="modal-body"><div id="model-body">Checking…</div></div>
+  </div>
+</div>
+
+<!-- Live browser panel: watch EVO browse, chat stays usable beside it -->
+<section id="browser-panel" aria-label="Evo Browser" aria-hidden="true">
+  <div class="bp-bar">
+    <div class="bp-head">
+      <span class="bp-mark" aria-hidden="true">E</span>
+      <div class="bp-brand"><b>EVO <em>BROWSER</em></b>
+        <span id="bp-route">Evo's own browser, lent to you here</span></div>
+      <span class="bp-live"><i></i><span id="bp-live-label">Idle</span></span>
+    <button class="bp-btn" id="bp-min" type="button" aria-label="Minimise browser panel" title="Minimise"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    <button class="bp-btn" id="bp-expand" type="button" aria-label="Expand browser panel" title="Expand"><svg viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg></button>
+    <button class="bp-btn" id="bp-close" type="button" aria-label="Close Evo Browser" title="Close">
+      <svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+    </button>
+    </div>
+    <div class="bp-tabs"><div class="bp-tab"><i></i><span id="bp-tab-title">New tab</span></div></div>
+    <form class="bp-addr" id="bp-addr" autocomplete="off">
+      <div class="bp-url">
+        <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+        <input id="bp-url" type="text" placeholder="Search or enter address" aria-label="Search or enter address" title="Search or enter address" spellcheck="false">
+      </div>
+      <button class="bp-go" type="submit">GO</button>
+    </form>
+  </div>
+  <div class="bp-body">
+    <div class="bp-frame">
+      <div class="bp-wait" id="bp-wait"></div>
+      <img id="bp-img" alt="Live view of EVO's browser">
+      <iframe id="bp-site" title="Connected website preview" sandbox="allow-scripts allow-forms allow-modals" hidden></iframe>
+    </div>
+    <div class="bp-keys" id="bp-keys">
+      <span class="bp-status" id="bp-status">Tap a field, then type.</span>
+      <input id="bp-type" type="text" placeholder="Type here…" autocomplete="off" autocapitalize="off">
+      <button id="bp-send" type="button">Send</button>
+      <button id="bp-enter" type="button">Enter</button>
+      <button id="bp-backspace" type="button">⌫</button>
+      <button id="bp-scroll-up" type="button">↑</button>
+      <button id="bp-scroll-down" type="button">↓</button>
+      <button id="bp-back" type="button">Back</button>
+      <button id="bp-cancel" type="button">Cancel</button>
+    </div>
+
+    <form class="bp-cred" id="bp-cred" autocomplete="off">
+      <span class="bp-private" id="bp-cred-label">Private login — EVO never sees these values.</span>
+      <input id="bp-cred-user" type="text" placeholder="Username or email" autocomplete="username">
+      <input id="bp-cred-pass" type="password" placeholder="Password" autocomplete="current-password" required>
+      <label><input id="bp-cred-save" type="checkbox" checked> Save to vault</label>
+      <button type="submit">Log in privately</button>
+      <button type="button" id="bp-cred-cancel">Cancel</button>
+    </form>
+  </div>
+  <div class="bp-resize" id="bp-resize" aria-hidden="true" title="Drag to resize"></div>
+</section>
+
+
+
+<!-- Evo preview: created image/html/file in Evo browser-like frame -->
+<section id="evo-panel" aria-label="Evo preview" aria-hidden="true">
+  <div class="ep-bar"><span class="ep-mark">E</span>
+    <div class="ep-brand"><b>EVO</b><span id="ep-name">Preview</span></div>
+    <a class="ep-btn" id="ep-download" href="#" download>Download</a>
+    <button class="ep-btn" id="ep-close" type="button" aria-label="Close Evo preview">×</button></div>
+  <div class="ep-body" id="ep-body"><div class="ep-empty"></div></div>
+</section>
+
+<!-- Voice face -->
+<div id="voice-overlay" role="dialog" aria-modal="true" aria-label="Voice">
+  <div class="voice-card">
+    <canvas id="voice-canvas" width="1100" height="1100" tabindex="0" aria-label="EVO face — drag to turn"></canvas>
+    <div class="voice-state" id="voice-state">EVO</div>
+    <div class="voice-text" id="voice-text"></div>
+  </div>
+</div>
+

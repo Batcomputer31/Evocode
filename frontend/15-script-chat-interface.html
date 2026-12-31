@@ -1,0 +1,82 @@
+/* ---------- views ---------- */
+const VIEW_META = {chat:'EVO',tasks:'Agent Tasks',workspace:'Workspace',library:'Library',emails:'Email',connectors:'Connectors',settings:'Settings'};
+function showView(name) {
+  if (document.body.classList.contains('guest') &&
+      (name === 'settings' || name === 'tasks' || name === 'emails')) name = 'chat';
+  if (name === 'emails') loadEmails();
+  if (name === 'connectors' && userRole === 'owner') { loadEmailKeyStatus(); loadDonationsStatus(); }
+  currentView = name;
+  document.querySelectorAll('.view').forEach(v =>
+    v.classList.toggle('active', v.id === 'view-' + name));
+  document.querySelectorAll('#side-nav .nav-btn').forEach(b =>
+    b.classList.toggle('active', b.dataset.view === name));
+  const meta = VIEW_META[name] || VIEW_META.chat; void meta;
+  const ag = name === 'chat' ? activeAgent() : null;
+  
+  $('prompt').placeholder = ag ? 'Ask main EVO about [' + ag.name + ']…' : 'Ask…';
+  document.body.classList.remove('drawer-open');
+  document.getElementById('evo-panel')?.classList.remove('open');
+  const pm=document.getElementById('preview-modal'); if(pm) pm.hidden=true;
+  if (name === 'chat' && window.innerWidth > 900)
+    setTimeout(() => $('prompt').focus({preventScroll:true}), 80);
+}
+function openDonationsSettings() {
+  if (userRole !== 'owner' || location.hash !== '#donations-settings')
+    return false;
+  $('donate-panel').hidden = true;
+  showView('connectors');
+  setTimeout(() => {
+    if(window.openConnDetail)openConnDetail('Stripe');
+    $('donations-bank-name')?.focus({preventScroll:true});
+  }, 80);
+  return true;
+}
+function donationsSetupWanted() {
+  const q = new URLSearchParams(location.search);
+  if (q.get('setup') === 'donations'
+      || location.hash === '#donations-setup') {
+    try { sessionStorage.setItem('evo_setup_intent', 'donations'); }
+    catch {}
+    return true;
+  }
+  try {
+    return sessionStorage.getItem('evo_setup_intent') === 'donations';
+  } catch { return false; }
+}
+function openDonationsSetup() {
+  if (userRole !== 'owner' || !donationsSetupWanted()
+      || $('app').hidden)
+    return false;
+  try { sessionStorage.removeItem('evo_setup_intent'); } catch {}
+  $('donate-panel').hidden = true;
+  showView('chat');
+  const chat = activeChat();
+  const last = chat && chat.messages[chat.messages.length - 1];
+  if (!last || last.role !== 'donations-setup' || last.done)
+    addMessage('donations-setup', 'Set up donations');
+  setTimeout(() => {
+    document.querySelector('.donate-setup .ds-name')
+      ?.focus({preventScroll:true});
+  }, 80);
+  return true;
+}
+donationsSetupWanted();
+window.addEventListener('hashchange', () => {
+  openDonationsSetup() || openDonationsSettings();
+});
+document.querySelectorAll('#side-nav .nav-btn').forEach(b =>
+  b.onclick = () => showView(b.dataset.view));
+function showSignSplash(ms, done){
+  const sp=$('sign-splash'), b=$('splash-banner'), src=document.querySelector('#signin .signin-banner');
+  if(b && src && !b.innerHTML) b.innerHTML=src.innerHTML;
+  sp.classList.remove('hide');
+  setTimeout(()=>{ sp.classList.add('hide'); if(done) done(); }, ms);
+}
+showSignSplash(1200);
+$('sign-splash').onclick=()=>$('sign-splash').classList.add('hide');
+$('topbar-settings').onclick = () => document.body.classList.toggle('drawer-open');
+document.querySelectorAll('.conn-tile').forEach(b=>b.onclick=()=>{const v=b.dataset.viewLink;if(v)showView(v);else document.getElementById('connector-search')?.scrollIntoView({behavior:'smooth'});});
+document.getElementById('add-connectors').onclick=()=>document.getElementById('connector-search')?.scrollIntoView({behavior:'smooth'});
+
+$('scrim').onclick = () => document.body.classList.remove('drawer-open');
+

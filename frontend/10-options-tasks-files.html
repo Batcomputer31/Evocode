@@ -1,0 +1,68 @@
+    <section class="view" id="view-tasks"><div class="panel-scroll"><div class="panel">
+      <div class="panel-head"><div><h2>Agent Tasks</h2></div>
+      </div>
+      <form class="toolbar" id="task-form">
+        <input class="field" id="task-title" placeholder="Task" maxlength="300" required>
+        <button class="btn green" type="submit">Add</button>
+        <button class="btn gold" id="dispatch-tasks" type="button">Assign</button>
+      </form>
+      <div class="list" id="agent-list"></div>
+      
+      <div class="list" id="tasks-list"></div>
+      
+      <form class="toolbar" id="goal-form">
+        <input class="field" id="goal-title" placeholder="Goal" maxlength="300" required>
+        <input class="field" id="goal-detail" placeholder="Detail" maxlength="1000">
+        <button class="btn green" type="submit">Add</button>
+      </form>
+      <div class="list" id="goals-list"></div>
+    </div></div></section>
+
+
+
+    <section class="view" id="view-workspace" hidden><div class="panel-scroll"><div class="panel">
+      <div class="panel-head"><div><h2>Workspace</h2><p id="workspace-subtitle"></p><p>Your private files here — uploads, documents and anything I make for you.</p></div>
+      <div class="spacer"></div><button class="btn" data-refresh type="button">Refresh</button></div>
+      <div class="grid" id="workspace-cards"></div>
+      <div class="panel-head" style="margin-top:28px"><div><h2 style="font-size:22px">Recent</h2><p></p></div>
+      <div class="spacer"></div><button class="btn green" id="workspace-library" type="button">Library</button></div>
+      <div class="list" id="workspace-recent"></div>
+    </div></div></section>
+
+    <section class="view" id="view-library" hidden><div class="panel-scroll"><div class="panel">
+      <div class="panel-head"><div><h2>Library</h2><p></p></div>
+      <div class="spacer"></div>
+      <button class="btn green" id="upload-btn" type="button">Upload</button>
+      <button class="btn" id="files-refresh" type="button">Refresh</button></div>
+      <div class="toolbar">
+        <select class="field" id="file-root" aria-label="Folder">
+          <option value="workspace">Workspace</option>
+          <option value="quarantine">Quarantine</option>
+          <option value="code">Code</option>
+        </select>
+        <input class="field" id="file-filter" type="search" placeholder="Filter">
+      </div>
+      <div class="breadcrumbs" id="breadcrumbs"></div>
+      <div class="list" id="files-list"></div>
+      <div class="card" style="margin-top:24px"><h3>Sign PDF</h3>
+        <p></p>
+        <label>PDF <input class="field" id="sign-pdf" type="file" accept="application/pdf,.pdf"></label>
+        <label style="display:block;margin-top:9px">Signature <input class="field" id="sign-sig" type="file" accept="image/*"></label>
+        <div class="row" style="margin-top:9px">
+          <input class="field" id="sign-date" type="text" placeholder="Date" autocomplete="off" style="flex:1">
+          <select class="field" id="sign-pos" aria-label="Signature">
+            <option value="bottom-left">Bottom left</option>
+            <option value="bottom-right">Bottom right</option>
+            <option value="top-left">Top left</option>
+            <option value="top-right">Top right</option>
+          </select>
+          <button class="btn green" id="sign-btn" type="button">Sign PDF</button>
+        </div>
+        <div class="result-box" id="sign-result" hidden></div>
+      </div>
+      <div class="panel-head" style="margin-top:30px"><div><h2 style="font-size:22px">Notes</h2><p></p></div></div>
+      <div class="grid" id="notes-grid"></div>
+      <div class="panel-head" style="margin-top:30px"><div><h2 style="font-size:22px">Skills</h2><p></p></div></div>
+      <div class="grid" id="skills-grid"></div>
+    </div></div></section>
+

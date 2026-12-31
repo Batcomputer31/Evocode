@@ -1,0 +1,169 @@
+/* ---------- sign in / out ---------- */
+let guestOnboarding = null;
+function applyGuestIdentity(ob) {
+  if (!ob) return;
+  guestOnboarding = ob;
+  if (ob.theme_hex || ob.theme_colour)
+    applyColourTheme(ob.theme_hex || ob.theme_colour, false);
+  const name = ob.agent_name || 'Evo';
+  if ($('topbar-name')) $('topbar-name').textContent = name;
+  document.title = name;
+  const bits = [];
+  if (ob.call_them && ob.call_them !== 'there') bits.push('for ' + ob.call_them);
+  if (ob.theme_colour) bits.push(ob.theme_colour + ' theme');
+  if ($('topbar-sub')) $('topbar-sub').textContent = bits.join(' · ');
+}
+async function refreshGuestIdentity() {
+  if (userRole !== 'guest') return;
+  try { const d = await api('/me');
+    if (d.guest) applyGuestIdentity(d.guest.onboarding); } catch {}
+}
+async function checkLogin() {
+  try {
+    const d = await api('/me');
+    if (d.logged_in) {
+      applyGuestIdentity(d.guest && d.guest.onboarding);
+      await enterApp(d.role); return true;
+    }
+    showSignin('');
+    return false;
+  } catch {
+    showSignin('Not reachable yet.');
+    return false;
+  }
+}
+function showSignin(note, isError=false, focusId='password') {
+  $('app').hidden = true; $('signin').hidden = false;
+  const guestErr = focusId === 'guest-code';
+  const el = $(guestErr ? 'gueststate' : 'loginstate');
+  const other = $(guestErr ? 'loginstate' : 'gueststate');
+  if (other) { other.textContent = ''; other.classList.remove('error'); }
+  el.textContent = note || '';
+  el.classList.toggle('error', isError);
+  setTimeout(() => $(focusId).focus(), 60);
+}
+async function enterApp(role='owner') {
+  loadChatsForRole(role);
+  try { const d = await api('/deleted-chats');
+    const suffix = userRole === 'guest' ? '_guest' : '';
+    const dead = [...new Set([...store.get('evo_deleted_chats'+suffix,[]), ...(d.deleted||[])])].slice(-500);
+    store.set('evo_deleted_chats'+suffix, dead);
+    chats = chats.filter(c => !dead.includes(c.id)); saveChats();
+  } catch {}
+  document.body.classList.add('app-in');
+  $('signin').hidden = true; $('app').hidden = false;
+  const guest = userRole === 'guest';
+  document.body.classList.toggle('guest', guest);
+  document.querySelectorAll('#side-nav .nav-btn').forEach(b => {
+    b.hidden = guest && !['chat','workspace','library','connectors'].includes(b.dataset.view);
+  });
+  document.querySelectorAll('.side-tools .action-btn').forEach(b => {
+    b.hidden = guest && b.id !== 'browser-watch';
+  });
+  document.querySelectorAll('.side-label').forEach(el => {
+    if (el.textContent.trim() === 'Tools') el.hidden = guest;
+  });
+  const codeOpt = document.querySelector('#file-root option[value="code"]');
+  if (codeOpt) codeOpt.hidden = guest;
+  if (guest && $('file-root').value === 'code') $('file-root').value = 'workspace';
+  if (!chats.length) newChat(false);
+  if (!chats.some(c => c.id === activeId)) activeId = chats[0].id;
+  // No seeded greeting: onboarding opens the conversation itself,
+  // so the guest is never greeted twice or re-asked their name.
+  renderChats(); renderAgents(); renderThread();
+  if (!openDonationsSetup() && !openDonationsSettings())
+    showView('chat');
+  if (guest) refreshGuestIdentity();
+  await refreshDashboard();
+  resumePendingJob();
+}
+/* Auto sign-in: no button push needed. Owner password submits after a
+   typing pause; a complete guest code submits as soon as it lands.
+   A failed value is never auto-retried until it changes, so pauses while
+   typing cannot burn the server login rate limit. No guest button:
+   a complete code opens the guest page by itself. */
+let loginBusy = false;
+const autoTimers = {owner:0, guest:0};
+const autoFailed = {owner:'', guest:''};
+const autoPaste = {owner:false, guest:false};
+function autoKey(v) { let h = 2166136261;
+  for (let i = 0; i < v.length; i++) { h ^= v.charCodeAt(i);
+    h = Math.imul(h, 16777619); }
+  return v.length + ':' + (h >>> 0); }
+function setLoginBusy(on, label='Sign in') {
+  loginBusy = on;
+  for (const id of ['password','guest-code','login-btn'])
+    $(id).disabled = on;
+  $('login-btn').textContent = on ? 'Signing in' : 'Sign in';
+  if (on) { const el = $('loginstate');
+    el.textContent = 'Signing in'; el.classList.remove('error'); }
+}
+async function ownerLogin() {
+  const value = $('password').value;
+  if (loginBusy || value.length < 4) return;
+  clearTimeout(autoTimers.owner); setLoginBusy(true);
+  try {
+    await api('/login', {method:'POST',
+      body:JSON.stringify({password:value})});
+    $('password').value = ''; autoFailed.owner = '';
+    await enterApp('owner'); toast('Signed in');
+    if (pendingRetry) { const p = pendingRetry; pendingRetry = '';
+      ask(p, {skipAdd:true}); }
+  } catch (err) {
+    autoFailed.owner = autoKey(value);
+    showSignin(err.message, true);
+  } finally { setLoginBusy(false); }
+}
+async function guestLogin() {
+  const value = $('guest-code').value.trim();
+  if (loginBusy || !value) return;
+  clearTimeout(autoTimers.guest); setLoginBusy(true);
+  try {
+    await api('/guest-login', {method:'POST',
+      body:JSON.stringify({code:value})});
+    $('guest-code').value = ''; autoFailed.guest = '';
+    await enterApp('guest');
+  } catch (err) {
+    autoFailed.guest = autoKey(value);
+    showSignin(err.message, true, 'guest-code');
+  } finally { setLoginBusy(false); }
+}
+function scheduleAuto(kind) {
+  clearTimeout(autoTimers[kind]);
+  if (loginBusy) return;
+  const value = kind === 'owner' ? $('password').value
+    : $('guest-code').value.trim();
+  if (!value || autoKey(value) === autoFailed[kind]) return;
+  let wait = 0;
+  if (kind === 'owner') {
+    if (value.length < 4) return;
+    wait = autoPaste.owner ? 350 : 1200;
+  } else {
+    const complete = /^EVO-[0-9a-f]{8}-[A-Za-z0-9_-]{24}$/.test(value);
+    if (!complete && value.length < 37) return;
+    wait = complete ? 300 : 800;
+  }
+  autoPaste[kind] = false;
+  autoTimers[kind] = setTimeout(
+    kind === 'owner' ? ownerLogin : guestLogin, wait);
+}
+for (const [kind, id] of [['owner','password'], ['guest','guest-code']]) {
+  $(id).addEventListener('paste', () => { autoPaste[kind] = true; });
+  $(id).addEventListener('input', () => scheduleAuto(kind));
+}
+$('guest-code').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); guestLogin(); }
+});
+$('login-form').addEventListener('submit', e => {
+  e.preventDefault(); ownerLogin();
+});
+$('save-connection').onclick = () => {
+  localStorage.setItem('evo_api_base', $('base').value.trim().replace(/\/$/, ''));
+  localStorage.setItem('evo_token', $('token').value.trim());
+  checkLogin();
+};
+$('logout').onclick = async () => {
+  try { await api('/logout', {method:'POST', body:'{}'}); } catch {}
+  showSignin('');
+};
+

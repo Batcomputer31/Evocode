@@ -1,0 +1,515 @@
+/* ---------- chats ---------- */
+function activeChat() { return chats.find(c => c.id === activeId); }
+function saveChats() {
+  const suffix = userRole === 'guest' ? '_guest' : '';
+  const dead = new Set(store.get('evo_deleted_chats' + suffix, []));
+  chats = chats.filter(c => !dead.has(c.id));
+  let keep = chats.slice(0, 80);
+  for (;;) {
+    try { localStorage.setItem('evo_chats_v2' + suffix, JSON.stringify(keep)); break; }
+    catch (e) {
+      if (keep.length <= 1) { try { localStorage.removeItem('evo_chats_v2' + suffix); } catch {} break; }
+      keep = keep.slice(0, Math.max(1, Math.floor(keep.length / 2)));
+      chats = keep;
+    }
+  }
+  store.set('evo_active_chat' + suffix, activeId);
+}
+function loadChatsForRole(role) {
+  userRole = role || 'owner';
+  const suffix = userRole === 'guest' ? '_guest' : '';
+  const dead = new Set(store.get('evo_deleted_chats' + suffix, []));
+  chats = store.get('evo_chats_v2' + suffix, []).filter(c => !dead.has(c.id));
+  activeId = store.get('evo_active_chat' + suffix, '');
+  activeAgentId = ''; agents = [];
+}
+function newChat(show=true) {
+  const chat = {id:Date.now().toString(36) + Math.random().toString(36).slice(2,7),
+                title:'New chat', created:Date.now(), updated:Date.now(), messages:[]};
+  chats.unshift(chat); activeId = chat.id; activeAgentId = '';
+  store.set('evo_active_agent', ''); saveChats();
+  renderChats(); renderAgents(); renderThread();
+  if (show) showView('chat');
+  return chat;
+}
+$('new-chat').onclick = () => newChat();
+
+function openChat(id) {
+  activeId = id; activeAgentId = ''; store.set('evo_active_agent', '');
+  saveChats(); renderChats(); renderAgents(); renderThread(); showView('chat');
+}
+function deleteChat(id) {
+  const suffix = userRole === 'guest' ? '_guest' : '';
+  const dead = store.get('evo_deleted_chats' + suffix, []);
+  if (!dead.includes(id)) { dead.push(id); store.set('evo_deleted_chats' + suffix, dead.slice(-500)); }
+  api('/deleted-chats', {method:'POST', body:JSON.stringify({id})}).catch(()=>{});
+  chats = chats.filter(c => c.id !== id);
+  if (!chats.length) { saveChats(); newChat(false); return; }
+  if (activeId === id) activeId = chats[0].id;
+  saveChats(); renderChats(); renderThread();
+  if (currentView === 'chat') showView('chat');
+}
+function chatMatches(chat, q) {
+  if (!q) return true;
+  return (chat.title + ' ' + chat.messages.map(m => m.text).join(' '))
+    .toLowerCase().includes(q);
+}
+function renderChats() {
+  const q = $('chat-search').value.trim().toLowerCase();
+  const list = $('chat-list'); list.innerHTML = '';
+  const shown = chats.filter(c => chatMatches(c, q));
+  if (!shown.length) list.innerHTML = '<div class="empty-note">No chats</div>';
+  for (const chat of shown) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chat-item' + (chat.id === activeId && !activeAgentId ? ' active' : '');
+    b.innerHTML = `<span class="grow"><span class="title">${esc(chat.title)}</span>
+      <span class="when">${esc(fmtTime(chat.updated))}</span></span>
+      <span class="del" title="Delete chat" aria-label="Delete chat">×</span>`;
+    b.onclick = e => {
+      if (e.target.classList.contains('del')) deleteChat(chat.id);
+      else openChat(chat.id);
+    };
+    list.appendChild(b);
+  }
+}
+$('chat-search').addEventListener('input', () => { renderChats(); renderAgents(); });
+
+/* ---------- agent tasks: own thread under Agent Tasks, orchestrator coordinates ---------- */
+function activeAgent() { return agents.find(a => a.id === activeAgentId) || null; }
+function agentElapsed(a) {
+  const sec = Math.max(0, Math.floor(((a.status === 'working' ? Date.now()/1000 : a.updated) - a.started)));
+  return sec < 60 ? sec + 's' : Math.floor(sec/60) + 'm ' + String(sec%60).padStart(2,'0') + 's';
+}
+function agentStatusText(a) {
+  return a.status === 'working' ? 'Working · ' + agentElapsed(a)
+    : String(a.status || 'done') + ' · ' + agentElapsed(a);
+}
+function openAgent(id) {
+  activeAgentId = id; store.set('evo_active_agent', id);
+  renderChats(); renderAgents(); renderThread(); showView('chat');
+}
+async function deleteAgent(id) {
+  try {
+    await api('/agents/delete', {method:'POST', body:JSON.stringify({id})});
+    agents = agents.filter(a => a.id !== id);
+    if (activeAgentId === id) { activeAgentId = ''; store.set('evo_active_agent', ''); }
+    renderChats(); renderAgents(); renderThread(); showView('chat');
+  } catch (e) { toast(e.message); }
+}
+function renderAgents() {
+  const list = $('agent-list'); if (!list) return;
+  const q = $('chat-search').value.trim().toLowerCase();
+  const shown = agents.filter(a => !q ||
+    (a.name + ' ' + (a.task || '') + ' ' + (a.result || '')).toLowerCase().includes(q)
+  ).slice(0, 30);
+  list.innerHTML = '';
+  if (!shown.length) {
+    list.innerHTML = '';
+    return;
+  }
+  for (const a of shown) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chat-item' + (a.id === activeAgentId ? ' active' : '');
+    const sub = agentStatusText(a) +
+      '' +
+      (a.next ? '\nNext: ' + a.next : '') +
+      (a.result ? '\n' + String(a.result).slice(0, 160) : '');
+    b.innerHTML = `<span class="agent-dot ${esc(a.status || '')}"></span>
+      <span class="grow"><span class="title">[${esc(a.name)}]</span>
+      <span class="when">${esc(sub)}</span></span>` +
+      (a.status !== 'working'
+        ? '<span class="del" title="Delete agent task" aria-label="Delete agent task">×</span>' : '');
+    b.onclick = e => {
+      if (e.target.classList.contains('del')) deleteAgent(a.id);
+      else openAgent(a.id);
+    };
+    list.appendChild(b);
+  }
+}
+
+
+function mdInline(raw) {
+  const codes = [];
+  let t = esc(raw).replace(/`([^`]+)`/g, (m, c) => {
+    codes.push(c); return '\u0001' + (codes.length - 1) + '\u0002';
+  });
+  t = t.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g,
+                '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+       .replace(/__([^_]+)__/g, '<strong>$1</strong>')
+       .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
+       .replace(/~~([^~]+)~~/g, '<s>$1</s>');
+  return t.replace(/\u0001(\d+)\u0002/g, (m, i) => '<code>' + codes[+i] + '</code>');
+}
+function highlightCode(raw) {
+  const keywords = new Set(('and as assert async await break case catch class const continue def default del do elif else except export extends false finally fn for from function if import in instanceof interface is lambda let mut new nil none not null of or package pass private protected public return self static struct super switch this throw true try type typeof var void while with yield True False None').split(' '));
+  const re = /(\/\/[^\n]*|^[ \t]*#[^\n]*|\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->)|(\"\"\"[\s\S]*?\"\"\"|\'\'\'[\s\S]*?\'\'\'|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\b(0x[\da-fA-F_]+|\d[\d_]*(?:\.\d+)?(?:e[+-]?\d+)?)\b|\b([A-Za-z_$][\w$]*)\b/gm;
+  let out = '', last = 0, m;
+  while ((m = re.exec(raw))) {
+    out += esc(raw.slice(last, m.index));
+    const cls = m[1] ? 'tok-c' : m[2] ? 'tok-s' : m[3] ? 'tok-n'
+      : keywords.has(m[4]) ? 'tok-k' : '';
+    out += cls ? `<span class="${cls}">${esc(m[0])}</span>` : esc(m[0]);
+    last = re.lastIndex;
+  }
+  return out + esc(raw.slice(last));
+}
+function renderMarkdown(text) {
+  const src = String(text || '').replace(/\r\n?/g, '\n');
+  const blocks = [];
+  const fence = /```([\w+-]*)\n?([\s\S]*?)(?:```|$)/g;
+  let last = 0, m;
+  const pushText = chunk => { if (chunk.trim()) blocks.push({t:'text', v:chunk}); };
+  while ((m = fence.exec(src))) {
+    pushText(src.slice(last, m.index));
+    blocks.push({t:'code', lang:m[1] || '', v:m[2].replace(/\n$/, '')});
+    last = fence.lastIndex;
+  }
+  pushText(src.slice(last));
+  let html = '';
+  for (const block of blocks) {
+    if (block.t === 'code') {
+      const lines = block.v.split('\n').length;
+      const code = `<div class="code-block${block.lang ? ' has-lang' : ''}">` +
+        (block.lang ? `<span class="code-lang">${esc(block.lang)}</span>` : '') +
+        `<button class="code-copy" type="button">Copy</button>` +
+        `<pre><code>${highlightCode(block.v)}</code></pre></div>`;
+      html += settings.quiet && lines > 8
+        ? `<details><summary>Code · ${lines} lines</summary>${code}</details>` : code;
+      continue;
+    }
+    const lines = block.v.split('\n');
+    let para = [], list = null, quote = [];
+    const flushPara = () => {
+      if (para.length) { html += `<p>${mdInline(para.join(' '))}</p>`; para = []; }
+    };
+    const flushList = () => { if (list) { html += `</${list}>`; list = null; } };
+    const flushQuote = () => {
+      if (quote.length) {
+        html += `<blockquote><p>${mdInline(quote.join(' '))}</p></blockquote>`;
+        quote = [];
+      }
+    };
+    const flushAll = () => { flushPara(); flushList(); flushQuote(); };
+    const cells = row => row.trim().replace(/^\||\|$/g, '').split('|')
+                             .map(c => c.trim());
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (!line) { flushAll(); continue; }
+      // table: header row + |---| separator
+      if (line.includes('|') && i + 1 < lines.length &&
+          /^\|?[\s:|-]+\|?$/.test(lines[i + 1].trim()) &&
+          lines[i + 1].includes('-')) {
+        flushAll();
+        const head = cells(line);
+        i++;
+        let rows = '';
+        while (i + 1 < lines.length && lines[i + 1].trim().includes('|') &&
+               lines[i + 1].trim()) {
+          i++;
+          rows += '<tr>' + cells(lines[i]).map(c => `<td>${mdInline(c)}</td>`).join('') + '</tr>';
+        }
+        html += '<div class="table-wrap"><table><thead><tr>' +
+          head.map(c => `<th>${mdInline(c)}</th>`).join('') +
+          `</tr></thead><tbody>${rows}</tbody></table></div>`;
+        continue;
+      }
+      const heading = line.match(/^(#{1,6})\s+(.*)$/);
+      if (heading) {
+        flushAll();
+        const lvl = Math.min(heading[1].length + 1, 4);
+        html += `<h${lvl}>${mdInline(heading[2].replace(/\s+#+$/, ''))}</h${lvl}>`;
+        continue;
+      }
+      if (/^(-{3,}|\*{3,}|_{3,})$/.test(line)) { flushAll(); html += '<hr>'; continue; }
+      if (/^>\s?/.test(line)) {
+        flushPara(); flushList();
+        quote.push(line.replace(/^>\s?/, ''));
+        continue;
+      }
+      const task = line.match(/^[-*•]\s+\[([ xX])\]\s+(.*)$/);
+      const bullet = line.match(/^[-*•]\s+(.*)$/);
+      const numbered = line.match(/^\d+[.)]\s+(.*)$/);
+      if (task || bullet || numbered) {
+        flushPara(); flushQuote();
+        const kind = numbered ? 'ol' : 'ul';
+        if (list !== kind) { flushList(); html += `<${kind}>`; list = kind; }
+        const body = task
+          ? (task[1].toLowerCase() === 'x' ? '✓ ' : '○ ') + task[2]
+          : (bullet || numbered)[1];
+        html += `<li>${mdInline(body)}</li>`;
+        continue;
+      }
+      flushList(); flushQuote();
+      para.push(line);
+    }
+    flushAll();
+  }
+  return html || '<p></p>';
+}
+document.addEventListener('click', async e => {
+  const btn = e.target.closest('.code-copy');
+  if (!btn) return;
+  const code = btn.parentElement.querySelector('pre code');
+  try {
+    await navigator.clipboard.writeText(code ? code.textContent : '');
+    btn.textContent = 'Copied';
+    setTimeout(() => btn.textContent = 'Copy', 1600);
+  } catch { toast('Copy failed'); }
+});
+
+/* ---------- Evo preview window ---------- */
+let epObjectUrl='';
+function evoPreviewUrl(root,path,download=false){
+  return base()+(download?'/download':'/evo-preview')+'?root='+encodeURIComponent(root)+'&path='+encodeURIComponent(path);
+}
+async function fetchEvoFile(root,path){
+  const r=await fetch(evoPreviewUrl(root,path),{credentials:'include',headers:headers(false)});
+  if(!r.ok) throw new Error('Evo said '+r.status);
+  return r.blob();
+}
+async function openEvoPreview(root,path){
+  const panel=$('evo-panel'),body=$('ep-body'),name=path.split('/').pop()||path;
+  $('ep-name').textContent=name;
+  $('ep-download').href=evoPreviewUrl(root,path,true);
+  $('ep-download').setAttribute('download',name);
+  body.innerHTML='<div class="ep-empty">Loading…</div>';
+  panel.classList.add('open');panel.setAttribute('aria-hidden','false');
+  try{
+    const blob=await fetchEvoFile(root,path),ext=(name.split('.').pop()||'').toLowerCase();
+    if(epObjectUrl)URL.revokeObjectURL(epObjectUrl);
+    epObjectUrl=URL.createObjectURL(blob);
+    if(['png','jpg','jpeg','gif','webp','svg'].includes(ext)){
+      body.innerHTML='';const img=document.createElement('img');img.alt=name;img.src=epObjectUrl;body.appendChild(img);
+    }else if(ext==='html'||ext==='htm'){
+      body.innerHTML='';const f=document.createElement('iframe');f.title=name;f.setAttribute('sandbox','allow-scripts allow-forms allow-modals');f.srcdoc=await blob.text();body.appendChild(f);
+    }else if(ext==='pdf'){
+      body.innerHTML='';const f=document.createElement('iframe');f.title=name;f.src=epObjectUrl;body.appendChild(f);
+    }else{
+      body.innerHTML='';const pre=document.createElement('pre');pre.textContent=(await blob.text()).slice(0,120000);body.appendChild(pre);
+    }
+  }catch(e){body.innerHTML='<div class="ep-empty">'+esc(e.message)+'</div>';}
+}
+function closeEvoPreview(){const p=$('evo-panel');p.classList.remove('open');p.setAttribute('aria-hidden','true');}
+$('ep-close').onclick=closeEvoPreview;
+function evoCards(text){
+  const out=[],seen=new Set();
+  const re=/(?:workspace\/)?((?:[\w.-]+\/)*[\w.-]+\.(?:png|jpe?g|gif|webp|svg|html?|pdf|md|txt|csv|json))/gi;
+  for(const m of String(text||'').matchAll(re)){
+    let path=m[1]; if(path.startsWith('workspace/'))path=path.slice(10);
+    if(seen.has(path)||path.includes('..'))continue; seen.add(path);out.push(path);
+    if(out.length>=4)break;
+  } return out;
+}
+async function addEvoCards(bubble,text){
+  for(const path of evoCards(text)){
+    const name=path.split('/').pop(),ext=(name.split('.').pop()||'').toUpperCase();
+    const card=document.createElement('button');card.type='button';card.className='evo-card';
+    card.innerHTML='<span class="ep-file">'+esc(ext)+'</span><span><b>'+esc(name)+'</b><small>Tap to open in Evo</small></span>';
+    card.onclick=()=>openEvoPreview('workspace',path);
+    bubble.insertBefore(card,bubble.querySelector('.msg-meta'));
+    if(['PNG','JPG','JPEG','GIF','WEBP','SVG'].includes(ext)){
+      fetchEvoFile('workspace',path).then(blob=>{
+        const img=document.createElement('img');img.alt=name;img.src=URL.createObjectURL(blob);
+        card.replaceChild(img,card.firstChild);
+      }).catch(()=>card.remove());
+    }else{
+      fetchEvoFile('workspace',path).catch(()=>card.remove());
+    }
+  }
+}
+
+function donationsSetupEl(msg) {
+  const row = document.createElement('div');
+  row.className = 'msg-row evo';
+  const card = document.createElement('div');
+  card.className = 'donate-setup';
+  const live = '<b>Donations live.</b><br>' +
+    '<a href="https://evonation.net/" target="_blank" rel="noopener">' +
+    'evonation.net</a> — tap Donate bottom-right.';
+  card.innerHTML = '<h3>Set up donations</h3>' +
+    '<p>Private, owner only. Saved encrypted in Evo\'s vault, ' +
+    'never shown on the public donate page.</p>' +
+    '<label>Bank account name</label>' +
+    '<input class="ds-name" autocomplete="off" placeholder="Account name">' +
+    '<label>Bank account number</label>' +
+    '<input class="ds-number" autocomplete="off" inputmode="numeric" ' +
+    'placeholder="00-0000-0000000-000">' +
+    '<button type="button">Save</button>' +
+    '<div class="donate-setup-status" role="status">' +
+    (msg.done ? live : '') + '</div>';
+  const nameEl = card.querySelector('.ds-name');
+  const numEl = card.querySelector('.ds-number');
+  const btn = card.querySelector('button');
+  const status = card.querySelector('.donate-setup-status');
+  if (msg.done) { nameEl.disabled = numEl.disabled = btn.disabled = true; }
+  btn.onclick = async () => {
+    const bank_name = nameEl.value.trim();
+    const bank_number = numEl.value.trim();
+    if (!bank_name || !bank_number) {
+      status.textContent = 'Put the account name and number in first.';
+      return;
+    }
+    btn.disabled = true; status.textContent = 'Saving…';
+    try {
+      const out = await api('/payments', {method:'POST',
+        body: JSON.stringify({action:'save_settings',
+          bank_name, bank_number})});
+      if (!out.status || !out.status.bank_configured)
+        throw new Error('Save did not switch donations on.');
+      msg.done = true; saveChats();
+      nameEl.disabled = numEl.disabled = true;
+      status.innerHTML = live;
+      addMessage('evo', 'Donations live. https://evonation.net/ ' +
+        '— tap Donate bottom-right.');
+    } catch (e) {
+      btn.disabled = false;
+      status.textContent = e.message;
+    }
+  };
+  row.appendChild(card);
+  return row;
+}
+function messageEl(msg) {
+  if (msg.role === 'donations-setup') return donationsSetupEl(msg);
+  if (msg.role === 'status') {
+    const el = document.createElement('div');
+    el.className = 'agent-status-msg';
+    el.innerHTML = '<span>' + esc(msg.text) + '</span>';
+    return el;
+  }
+  const row = document.createElement('div');
+  row.className = 'msg-row ' + msg.role;
+  const bubble = document.createElement('div');
+  bubble.className = 'msg ' + msg.role;
+  bubble.innerHTML = (msg.thumbs && msg.thumbs.length
+    ? '<div class="msg-thumbs">' + msg.thumbs.map(t =>
+        `<img src="${t}" alt="Attached photo">`).join('') + '</div>' : '')
+    + renderMarkdown(msg.text);
+  const meta = document.createElement('div'); meta.className = 'msg-meta';
+  meta.innerHTML = `<span>${esc(fmtTime(msg.ts))}</span>`;
+  const copy = document.createElement('button');
+  copy.type = 'button'; copy.className = 'copy-btn'; copy.textContent = 'Copy';
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(msg.text); toast('Copied.'); }
+    catch { toast('Copy failed'); }
+  };
+  meta.appendChild(copy); bubble.appendChild(meta); row.appendChild(bubble);
+  if(msg.role==='assistant') addEvoCards(bubble,msg.text);
+  row.addEventListener('click', e => {
+    if (e.target.closest('a,button,summary')) return;
+    if (window.getSelection && String(window.getSelection())) return;
+    row.classList.toggle('show-meta');
+  });
+  return row;
+}
+function renderThread(mode='bottom') {
+  const thread = $('thread'); thread.innerHTML = '';
+  const ag = activeAgent();
+  if (ag) {
+    const head = document.createElement('div'); head.className = 'agent-head';
+    head.innerHTML = `<span class="agent-dot ${esc(ag.status || '')}"></span>
+      <strong>[${esc(ag.name)}]</strong>
+      <small>${esc(agentStatusText(ag))}</small>
+      <span class="spacer"></span>`;
+    const back = document.createElement('button');
+    back.type = 'button'; back.className = 'btn small'; back.textContent = 'Main chat';
+    back.onclick = () => chats.length ? openChat(activeId || chats[0].id) : newChat();
+    head.appendChild(back);
+    const tasksBtn = document.createElement('button');
+    tasksBtn.type = 'button'; tasksBtn.className = 'btn small gold';
+    tasksBtn.textContent = 'Agent Tasks';
+    tasksBtn.onclick = () => showView('tasks');
+    head.appendChild(tasksBtn); thread.appendChild(head);
+    const tl = document.createElement('div'); tl.className = 'agent-timeline';
+    const events = (ag.timeline && ag.timeline.length) ? ag.timeline
+      : (ag.messages || []).map(m => ({kind:m.role, text:m.text, ts:m.ts}));
+    tl.innerHTML = '<div class="now-next">' +
+      '<span>' + esc(agentStatusText(ag)) + '</span>' +
+      '<span><strong>Next:</strong> ' + esc(ag.next || 'Done.') + '</span></div>' +
+      '<ol>' + events.map(e => '<li><time>' + esc(fmtTime((e.ts || 0) * 1000)) +
+        '</time>' + esc(e.text || '') + '</li>').join('') + '</ol>';
+    thread.appendChild(tl);
+    const msgs = (ag.messages && ag.messages.length) ? ag.messages
+      : [{role:'task', text:ag.task || '', ts:ag.started * 1000}];
+    for (const m of msgs) {
+      thread.appendChild(messageEl({
+        role: m.role === 'task' ? 'me' : m.role,
+        text: m.text, ts: (m.ts || 0) * 1000}));
+    }
+    if (ag.status === 'working')
+      thread.appendChild(messageEl({role:'status', text:'Working…'}));
+    scrollLog(false, mode);
+    return;
+  }
+  const chat = activeChat();
+  if (!chat || !chat.messages.length) {
+    // Round 107 (Bat): hello starts at the top like a normal
+    // chat. No centred logo over empty starfield, no gap.
+    // No hardcoded greeting bubble: an empty chat stays empty
+    // until a real message exists. Only guest onboarding shows
+    // its name prompt, because that is a real input step.
+    const greet = userRole === 'guest' &&
+        !(guestOnboarding && guestOnboarding.needed === false)
+      ? "Hi, I'm Evo. What's your name?" : '';
+    if (!greet) { scrollLog(false, 'top'); return; }
+    const wrap = document.createElement('div');
+    wrap.className = 'welcome';
+    wrap.appendChild(messageEl({role:'evo', text:greet,
+                                ts:Date.now()}));
+    thread.appendChild(wrap);
+    scrollLog(false, 'top');
+    return;
+  }
+  for (const msg of chat.messages) thread.appendChild(messageEl(msg));
+  scrollLog(false, mode);
+}
+let scrollLogRaf = 0;
+function logNearBottom() {
+  const log = $('log');
+  return log.scrollHeight - log.scrollTop - log.clientHeight < 180;
+}
+function scrollLog(smooth=true, mode='bottom') {
+  // Round 107: one scroll owner. Cancel any pending scroll so
+  // polls/focus/render cannot fight and jump randomly.
+  // mode: top (new chat), bottom (restored/latest),
+  // keep (reading history: never yank), follow (only if the
+  // reader is already near the bottom).
+  const log = $('log');
+  if (mode === 'keep') return;
+  if (mode === 'follow' && !logNearBottom()) return;
+  cancelAnimationFrame(scrollLogRaf);
+  scrollLogRaf = requestAnimationFrame(() => {
+    log.scrollTo({top: mode === 'top' ? 0 : log.scrollHeight,
+                  behavior: smooth ? 'smooth' : 'auto'});
+  });
+}
+function addMessage(role, text, thumbs, chatId) {
+  // Round 107: a reply belongs to the chat that asked, even
+  // if the user opened a new chat while Evo was working.
+  let chat = chats.find(c => c.id === chatId) ||
+             activeChat() || newChat(false);
+  let cleanText = String(text || '');
+  if (role === 'evo') cleanText = cleanText
+    .replace(/[ \t]+([,.;:!?])/g, '$1')
+    .replace(/([a-z])([.!?])([A-Z])/g, '$1$2 $3')
+    .replace(/\nProof:.*$/gm, '');
+  const msg = {role, text:cleanText, ts:Date.now(),
+               thumbs:(thumbs || []).slice(0, 3)};
+  chat.messages.push(msg); chat.updated = Date.now();
+  if (role === 'me' && chat.title === 'New chat')
+    chat.title = msg.text.replace(/\s+/g, ' ').slice(0, 54) || 'New chat';
+  chats.sort((a, b) => b.updated - a.updated);
+  saveChats(); renderChats();
+  if (!activeAgentId && chat.id === activeId) {
+    const welcome = $('thread').querySelector('.welcome');
+    if (welcome) renderThread();
+    else { const follow = role === 'me' || logNearBottom();
+      $('thread').appendChild(messageEl(msg));
+      scrollLog(true, follow ? 'bottom' : 'keep'); }
+  }
+  return msg;
+}
+</script>

@@ -1,0 +1,373 @@
+/* ---------- connectors / browser / tor ---------- */
+let connectorFilter = 'all';
+let connectorShowAll = false;
+
+/* ---------- emails (owner only) ---------- */
+let emailInbox = null;
+let emailFolder = 'inbox';
+let emailDraftId = null;
+let emailQuery = '';
+function mailTime(at){const d=new Date((at||0)*1000),now=new Date();return d.toDateString()===now.toDateString()?d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):d.toLocaleDateString([],{day:'numeric',month:'short'});}
+async function loadEmails(folder) {
+  if (folder) emailFolder = folder;
+  try {
+    emailInbox = await api('/emails?folder=' +
+      encodeURIComponent(emailFolder));
+    renderEmails();
+  } catch (e) { $('email-status').textContent = 'Error: ' + e.message; }
+}
+function renderEmails() {
+  if (!emailInbox) return;
+  const st = emailInbox.status || {};
+  $('email-status').textContent = st.from || 'ra@evonation.net';
+  $('email-key-link-status').textContent = st.resend_key_configured
+    ? 'Resend key configured in Connectors — sending is on.'
+    : 'No Resend key saved yet — add it in Connectors, with the other API keys.';
+  $('email-key-goto').textContent = st.resend_key_configured
+    ? 'Manage key in Connectors' : 'Add key in Connectors';
+  const counts = emailInbox.counts || {};
+  for (const f of ['inbox','sent','drafts','trash']) {
+    $('count-' + f).textContent = counts[f] || 0;
+    document.querySelector('[data-folder="' + f + '"]')
+      .classList.toggle('on', f === emailFolder);
+  }
+  $('email-count').hidden = !counts.inbox;
+  $('email-count').textContent = counts.inbox || 0;
+  const all = emailInbox.messages || [];
+  const q = emailQuery.trim().toLowerCase();
+  const msgs = q ? all.filter(m => [m.from,m.to,m.subject,m.preview].join(' ').toLowerCase().includes(q)) : all;
+  const empty = q ? 'No mail matches that search.' : {inbox:'Inbox clear.', sent:'Nothing sent yet.',
+    drafts:'No drafts yet.', trash:'Trash is empty.'}[emailFolder];
+  $('email-list').innerHTML = msgs.length ? msgs.map(m => {
+    const who = m.direction === 'in' ? (m.from || '') : ('To ' + (m.to || ''));
+    const unread = m.direction === 'in' && !m.read_at;
+    return '<div class="email-row' + (unread ? ' unread' : '') + '" data-email="' + esc(m.id) + '">' +
+    '<div class="mail-avatar av' + ((who.charCodeAt(0)||69)%4) + '">' + esc((who.replace(/^To /,'')[0] || 'E').toUpperCase()) + '</div>' +
+    '<div class="mail-main"><div class="mail-line"><span class="mail-who">' + esc(who) + '</span>' +
+    '<span class="mail-time">' + esc(mailTime(m.at)) + '</span></div>' +
+    '<div class="mail-subject">' + esc(m.subject || '(no subject)') + '</div>' +
+    '<div class="mail-snippet">' + esc(m.preview || '') + '</div></div>' +
+    '<span class="mail-star" aria-hidden="true">☆</span>' +
+    '<span class="mail-dot" aria-label="Unread"></span></div>'; }).join('')
+    : '<div class="email-empty"><p>' + empty + '</p></div>';
+  document.querySelectorAll('[data-email]').forEach(el =>
+    el.onclick = () => openEmail(el.dataset.email));
+}
+async function openEmail(id) {
+  const d = await api('/emails?id=' + encodeURIComponent(id));
+  const m = d.message, box = $('email-detail');
+  const folder = m.folder || emailFolder;
+  box.hidden = false; $('email-list').hidden = true;
+  const opened=(emailInbox.messages||[]).find(x=>x.id===m.id); if(opened) opened.read_at=Date.now()/1000;
+  let actions = '';
+  if (folder === 'drafts')
+    actions += '<button class="btn green" id="email-edit-draft" type="button">Edit draft</button>';
+  else if (folder !== 'trash')
+    actions += '<button class="btn green" id="email-reply" type="button">Reply</button>';
+  if (folder === 'trash')
+    actions += '<button class="btn" id="email-restore" type="button">Restore</button>' +
+      '<button class="btn danger" id="email-delete-forever" type="button">Delete forever</button>';
+  else
+    actions += '<button class="btn danger" id="email-delete" type="button">Move to Trash</button>';
+  if (folder === 'inbox')
+    actions += '<button class="btn" id="email-stop" type="button">Stop sender</button>';
+  box.innerHTML = '<button class="mail-back" id="email-back" type="button">← Back</button><h3>' + esc(m.subject || '(no subject)') + '</h3><p>' +
+    esc(m.direction === 'in' ? 'From ' + m.from : 'To ' + m.to) +
+    ' · ' + esc(m.state) + '</p><p style="white-space:pre-wrap;margin-top:10px">' +
+    esc(m.body || '') + '</p>' +
+    (folder !== 'trash' && folder !== 'drafts'
+      ? '<textarea class="field" id="email-reply-body" rows="3" placeholder="Reply" style="width:100%;margin-top:12px"></textarea>' : '') +
+    '<div class="row" style="margin-top:10px">' + actions + '</div>';
+  $('email-back').onclick = () => { box.hidden=true; $('email-list').hidden=false; renderEmails(); };
+  if ($('email-reply')) $('email-reply').onclick = () => emailAction(
+    {action:'reply', id:m.id, body:$('email-reply-body').value}, 'sent');
+  if ($('email-edit-draft')) $('email-edit-draft').onclick = () => {
+    emailDraftId = m.id;
+    $('email-to').value = m.to || '';
+    $('email-subject').value = m.subject || '';
+    $('email-body').value = m.body || '';
+    $('email-compose-title').textContent = 'Edit draft';
+    $('email-compose').hidden=false; $('email-compose').scrollIntoView({behavior:'smooth'});
+  };
+  if ($('email-delete')) $('email-delete').onclick = () => emailAction(
+    {action:'move', id:m.id, folder:'trash'});
+  if ($('email-restore')) $('email-restore').onclick = () => emailAction(
+    {action:'move', id:m.id, folder:'restore'});
+  if ($('email-delete-forever')) $('email-delete-forever').onclick = () => {
+    if (confirm('Delete this email forever?'))
+      emailAction({action:'delete_forever', id:m.id});
+  };
+  if ($('email-stop')) $('email-stop').onclick = () => emailAction(
+    {action:'stop', to:m.from});
+  box.scrollIntoView({behavior:'smooth', block:'nearest'});
+}
+function clearCompose() {
+  $('email-compose').hidden = true;
+  emailDraftId = null;
+  $('email-to').value = ''; $('email-subject').value = '';
+  $('email-body').value = '';
+  $('email-compose-title').textContent = 'New email';
+}
+async function emailAction(payload, gotoFolder) {
+  try {
+    payload.folder = gotoFolder || emailFolder;
+    const d = await api('/emails', {method:'POST',
+      body:JSON.stringify(payload)});
+    $('email-note').textContent = d.note || (d.state || 'Done');
+    if (['send','save_draft','code'].includes(payload.action))
+      clearCompose();
+    if (['move','delete_forever'].includes(payload.action))
+      $('email-detail').hidden = true;
+    if (gotoFolder) emailFolder = gotoFolder;
+    if (d.inbox) { emailInbox = d.inbox; renderEmails(); }
+    else loadEmails();
+  } catch (e) { $('email-note').textContent = 'Error: ' + e.message; }
+}
+document.querySelectorAll('[data-folder]').forEach(el =>
+  el.onclick = () => { $('email-detail').hidden = true; $('email-list').hidden=false;
+    loadEmails(el.dataset.folder); });
+document.querySelectorAll('[data-email-folder]').forEach(el =>
+  el.onclick = () => { showView('emails');
+    $('email-detail').hidden = true; $('email-list').hidden=false;
+    $('mail-primary').textContent =
+      el.dataset.emailFolder[0].toUpperCase() + el.dataset.emailFolder.slice(1);
+    loadEmails(el.dataset.emailFolder); });
+$('email-search').oninput = e => { emailQuery=e.target.value; renderEmails(); };
+$('email-compose-open').onclick = () => { $('email-compose').hidden=false; $('email-to').focus(); $('email-compose').scrollIntoView({behavior:'smooth'}); };
+$('email-compose-close').onclick = () => { $('email-compose').hidden=true; };
+if($('email-refresh')) $('email-refresh').onclick = () => loadEmails();
+$('email-send').onclick = () => emailAction({action:'send',
+  draft_id:emailDraftId, to:$('email-to').value,
+  subject:$('email-subject').value, body:$('email-body').value}, 'sent');
+$('email-save-draft').onclick = () => emailAction({action:'save_draft',
+  id:emailDraftId, to:$('email-to').value,
+  subject:$('email-subject').value, body:$('email-body').value}, 'drafts');
+$('email-code-send').onclick = () => emailAction({action:'code',
+  to:$('email-code-to').value}, 'sent');
+$('email-code-generate').onclick = async e => {
+  const btn = e.currentTarget; btn.disabled = true;
+  try {
+    const d = await api('/guest-invites', {method:'POST',
+      body:JSON.stringify({label:'', hours:24, max_messages:50})});
+    $('email-code-shown').textContent = d.invite.code;
+    $('email-code-copy').hidden = false;
+  } catch (err) { $('email-code-shown').textContent = 'Error: ' + err.message; }
+  finally { btn.disabled = false; }
+};
+$('email-code-copy').onclick = async () => {
+  const code = $('email-code-shown').textContent.trim();
+  if (code) { try { await navigator.clipboard.writeText(code); } catch {} }
+};
+async function emailKeyAction(payload) {
+  $('email-key-note').textContent = 'Working…';
+  try {
+    const d = await api('/emails', {method:'POST',
+      body:JSON.stringify(payload)});
+    $('email-key-note').textContent = d.note || 'Done';
+    loadEmails();
+  } catch (e) { $('email-key-note').textContent = 'Error: ' + e.message; }
+}
+$('email-key-save').onclick = () => {
+  const key = $('email-key').value;
+  $('email-key').value = '';
+  emailKeyAction({action:'save_key', key:key});
+};
+$('email-key-test').onclick = () => emailKeyAction({action:'test_key'});
+$('email-key-goto').onclick = () => showView('connectors');
+async function loadEmailKeyStatus() {
+  try {
+    const d = await api('/emails');
+    const st = (d && d.status) || {};
+    $('email-key-status').textContent = st.resend_key_configured
+      ? 'Key configured — saved encrypted in the vault. Paste a new one to replace it.'
+      : 'No key saved yet — paste your Resend API key to turn sending on.';
+  } catch (e) { $('email-key-status').textContent = 'Error: ' + e.message; }
+}
+
+/* ---------- donations (Evo payments, Stripe hosted) ---------- */
+$('donate-toggle').onclick = () => {
+  $('donate-panel').hidden = false;
+  loadDonatePanel();
+};
+$('donate-back').onclick = () => { $('donate-panel').hidden = true; };
+let donateStatus = null;
+async function cardCheckout() {
+  const amount = Number($('donate-custom').value.trim());
+  $('donate-note').textContent = 'Opening secure card checkout…';
+  try {
+    const d = await api('/donate', {method:'POST',
+      body:JSON.stringify({amount:amount,
+        email:''})});
+    location.href = d.url;
+  } catch (e) {
+    $('donate-note').textContent = 'Donations opening soon.';
+  }
+}
+$('donate-go').onclick = async () => {
+  const amount = Number($('donate-custom').value.trim());
+  if (!amount || amount < 1) {
+    $('donate-note').textContent = 'Put your amount in first.';
+    $('donate-custom').focus();
+    return;
+  }
+  if (!donateStatus) await loadDonatePanel();
+  if (donateStatus && donateStatus.card_configured)
+    cardCheckout();
+  else $('donate-note').textContent = 'Donations opening soon.';
+};
+if (location.pathname === '/donate') {
+  $('donate-panel').hidden = false;
+  loadDonatePanel();
+}
+if (new URLSearchParams(location.search).get('donation') === 'thanks') {
+  $('donate-panel').hidden = false;
+  $('donate-note').textContent = 'Thank you. Your donation helps keep Evo free and local.';
+}
+async function donationsAction(payload) {
+  $('donations-note').textContent = 'Working…';
+  try {
+    const d = await api('/payments', {method:'POST',
+      body:JSON.stringify(payload)});
+    $('donations-note').textContent = d.note || 'Done';
+    loadDonationsStatus();
+  } catch (e) { $('donations-note').textContent = 'Error: ' + e.message; }
+}
+$('donations-bank-save').onclick = () => {
+  const payload = {action:'save_settings',
+    bank_name:$('donations-bank-name').value.trim(),
+    bank_number:$('donations-bank-number').value.trim(),
+    bank_reference:$('donations-bank-reference').value.trim()};
+  $('donations-bank-number').value = '';
+  donationsAction(payload);
+};
+$('donations-processor-save').onclick = () =>
+  donationsAction({action:'save_settings',
+    processor:$('donations-processor').value});
+$('donations-key-save').onclick = () => {
+  const secret = $('donations-secret-key').value;
+  const webhook = $('donations-webhook-secret').value;
+  $('donations-secret-key').value = '';
+  $('donations-webhook-secret').value = '';
+  donationsAction({action:'save_keys', secret_key:secret,
+    webhook_secret:webhook});
+};
+$('donations-key-test').onclick = () =>
+  donationsAction({action:'test_key'});
+$('donations-record-bank').onclick = () =>
+  donationsAction({action:'record_bank',
+    amount:$('donations-record-amount').value,
+    email:$('donations-record-email').value.trim()});
+async function loadDonationsStatus() {
+  try {
+    const d = await api('/payments');
+    const st = (d && d.status) || {};
+    $('donations-status').textContent = st.note || '';
+    if (st.processor) $('donations-processor').value = st.processor;
+    $('donations-total').textContent = st.donations_count
+      ? st.donations_count + ' donation(s), NZ$'
+        + Number(st.donations_total_nzd).toFixed(2) + ' total.'
+      : 'No donations recorded yet.';
+  } catch (e) { $('donations-status').textContent = 'Error: ' + e.message; }
+}
+async function loadDonatePanel() {
+  try {
+    donateStatus = await api('/donate/status');
+    $('donate-go').textContent = 'Continue to card payment';
+    $('donate-note').textContent = donateStatus.card_configured
+      ? '' : 'Donations opening soon.';
+  } catch (e) {
+    $('donate-note').textContent = 'Donations opening soon.';
+  }
+}
+
+function renderConnectors() {
+  $('owner-connect-card').style.display = userRole === 'guest' ? 'none' : '';
+  const grid = $('connectors-grid'); grid.innerHTML = '';
+  const q = ($('connector-search')?.value || '').trim().toLowerCase();
+  for (const c of dashboard?.connectors || []) {
+    if (!connectorShowAll && !q && connectorFilter === 'all' && !c.top10) continue;
+    if (connectorFilter !== 'all' && c.support !== connectorFilter) continue;
+    if (q && !`${c.label} ${c.category} ${c.blurb}`.toLowerCase().includes(q)) continue;
+    const card = document.createElement('div'); card.className = 'card connector-card';
+    const status = c.connected ? 'Connected' : (c.has_token ? 'Token saved — unverified' : c.support === 'ready' ? 'Browser only' : c.support === 'coming' ? 'Coming' : 'Setup needed');
+    card.innerHTML = `<div class="connector-top"><div class="connector-icon">${esc(c.icon || '?')}</div>
+        <div><h3>${esc(c.label || c.name)}</h3><span class="pill ${esc(c.support || 'setup')}">${esc(status)}</span></div></div>
+      <p class="blurb">${esc(c.category || '')} · ${esc(c.blurb || '')}</p>
+      <p class="connector-next">${esc(c.next || '')}</p>
+      ${(c.support === 'setup' || c.token_paste) ? `<div class="connector-next row"><input class="field connector-token" type="password" placeholder="${c.name === 'youtube' ? 'Paste OAuth token (not API key)' : c.name === 'spotify' ? 'Paste OAuth token (~1h)' : 'Paste token'}" autocomplete="off">${c.extra_field ? '<input class="field connector-extra" type="text" inputmode="numeric" placeholder="Phone Number ID" autocomplete="off">' : ''}<button class="btn small green connector-save" type="button">Save token</button></div>` : ''}
+      <div class="connector-foot">${(c.connected || c.has_token) ? '<button class="btn small danger connector-disconnect" type="button">Disconnect</button>' : ''}${c.support === 'ready' && userRole !== 'guest' ? '<button class="btn small connector-credential" type="button">Private login</button>' : ''}${c.browser_signup && userRole === 'guest' && !c.connected ? '<button class="btn small green connector-guest-browser" type="button">Create/connect in browser</button>' : ''}<button class="btn small connector-main ${c.support === 'ready' && !c.connected ? 'green' : ''}" type="button" ${c.connected || c.support === 'coming' ? 'disabled' : ''}>${esc(c.action || 'Setup')}</button></div>`;
+    const btn = card.querySelector('.connector-main');
+    btn.onclick = async () => {
+      if (c.pairing) { await startMusePairing(); return; }
+      if (c.support === 'ready') {
+        const pw = $('connect-password');
+        if (!pw.value) { card.classList.add('open'); pw.focus(); $('connect-status').textContent = 'Enter your EVO password, then Connect.'; pw.scrollIntoView({behavior:'smooth', block:'center'}); return; }
+        startConnect(c.name); return;
+      }
+      card.classList.toggle('open');
+    };
+    const cred = card.querySelector('.connector-credential');
+    if (cred) cred.onclick = async () => {
+      const pw = $('connect-password');
+      if (!pw.value) { pw.focus(); $('connect-status').textContent = 'Enter your EVO password, then Private login.'; pw.scrollIntoView({behavior:'smooth', block:'center'}); return; }
+      try { await startCredential(c.name, c.label, ''); }
+      catch (e) { toast(e.message); }
+    };
+    const guestBrowser = card.querySelector('.connector-guest-browser');
+    if (guestBrowser) guestBrowser.onclick = async () => {
+      guestBrowser.disabled = true;
+      try { await startGuestBrowser(c.name, 'signup'); }
+      catch (e) { toast(e.message); guestBrowser.disabled = false; }
+    };
+    const save = card.querySelector('.connector-save');
+    if (save) save.onclick = async () => {
+      const input = card.querySelector('.connector-token');
+      save.disabled = true;
+      try {
+        const extraInput = card.querySelector('.connector-extra');
+        const out = await api('/connector-token', {method:'POST', body:JSON.stringify({name:c.name, token:input.value, phone_number_id: extraInput ? extraInput.value : ''})});
+        input.value = ''; if (extraInput) extraInput.value = ''; toast(out && out.connected ? c.label + ' connected (verified)' : c.label + ' token saved — unverified, not proven connected'); refreshDashboard(false);
+      } catch (e) { toast(e.message); save.disabled = false; }
+    };
+    const disc = card.querySelector('.connector-disconnect');
+    if (disc) disc.onclick = async () => {
+      disc.disabled = true;
+      try { await api('/connector-disconnect', {method:'POST', body:JSON.stringify({name:c.name})});
+        toast(c.label + ' disconnected'); refreshDashboard(false);
+      } catch (e) { toast(e.message); disc.disabled = false; }
+    };
+    grid.appendChild(card);
+  }
+}
+$('connector-search').addEventListener('input', renderConnectors);
+$('connector-show-all').onclick = () => { connectorShowAll = !connectorShowAll;
+  $('connector-show-all').textContent = connectorShowAll ? 'Show top ten' : 'Show all connectors';
+  renderConnectors(); };
+document.querySelectorAll('[data-connector-filter]').forEach(b => b.onclick = () => {
+  connectorFilter = b.dataset.connectorFilter;
+  document.querySelectorAll('[data-connector-filter]').forEach(x => x.classList.toggle('green', x === b));
+  renderConnectors();
+});
+function renderBrowserVpn() {
+  const b = dashboard?.browser || {};
+  $('browser-status').textContent = [b.mode, b.route].filter(Boolean).join('\n') || 'Unknown';
+  $('browser-status').style.whiteSpace = 'pre-wrap';
+  const v = dashboard?.vpn || {};
+  $('vpn-status').textContent = v.text || 'Unknown';
+  const exits = $('exit-nodes'); exits.innerHTML = '';
+  const nodes = v.exit_nodes || [];
+  if (!nodes.length) exits.innerHTML = '<span class="pill warn">None</span>';
+  for (const node of nodes) {
+    const b2 = document.createElement('button');
+    b2.type = 'button';
+    b2.className = 'btn small' + (v.current_exit === node ? ' green' : '');
+    b2.textContent = node + (v.current_exit === node ? ' · active' : '');
+    b2.onclick = () => runAction('vpn_exit', 'vpn-result', node, b2);
+    exits.appendChild(b2);
+  }
+  const off = document.createElement('button');
+  off.type = 'button'; off.className = 'btn small'; off.textContent = 'Off';
+  off.onclick = () => runAction('vpn_exit', 'vpn-result', 'off', off);
+  exits.appendChild(off);
+}
+

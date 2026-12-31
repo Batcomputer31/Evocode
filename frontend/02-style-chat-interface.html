@@ -1,0 +1,258 @@
+/* ---------- app frame ---------- */
+#app{height:100dvh;display:grid;grid-template-columns:var(--side) minmax(0,1fr)}
+aside{
+  min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:18px 14px 14px;
+  background:color-mix(in srgb,var(--panel) 92%,transparent);
+  border-right:1px solid var(--line);backdrop-filter:blur(16px);z-index:30;
+}
+.brand{display:flex;align-items:center;gap:11px;padding:2px 6px 8px}
+.brand-mark{
+  width:42px;height:42px;display:grid;place-items:center;border-radius:13px;flex:0 0 auto;
+  background:linear-gradient(145deg,#062213,#062213);border:1px solid var(--gold);
+  color:var(--bright);font-family:ui-monospace,monospace;font-weight:900;letter-spacing:.04em;
+  box-shadow:inset 0 0 0 1px rgba(207,216,210,.14),0 8px 22px rgba(0,0,0,.3);
+}
+.brand strong{display:block;letter-spacing:.13em;line-height:1.1}
+.brand strong b{color:var(--gold)}
+.brand small{color:var(--muted);font-size:12px}
+.new-chat{
+  display:flex;align-items:center;justify-content:center;gap:9px;padding:12px;border-radius:13px;
+  border:1px solid var(--bright);background:linear-gradient(180deg,#062213,var(--green));
+  color:#cfd8d2;font-weight:800;box-shadow:0 10px 24px rgba(18,92,52,.22);
+  transition:transform .15s,filter .15s;
+}
+.new-chat:hover{filter:brightness(1.07)} .new-chat:active{transform:scale(.985)}
+.search{display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);
+  border-radius:12px;padding:0 11px;color:var(--faint)}
+.search input{width:100%;min-width:0;background:transparent;border:0;padding:10px 0;outline:none}
+.search input::placeholder{color:var(--faint)}
+.side-label{color:var(--faint);font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;
+  padding:4px 8px 0}
+#chat-list,#agent-list{flex:0 0 auto;overflow:auto;display:flex;flex-direction:column;gap:3px;padding-right:2px}
+#chat-list{min-height:56px;max-height:26dvh}
+#agent-list{min-height:58px;max-height:26dvh}
+.agent-dot{width:9px;height:9px;border-radius:50%;flex:0 0 auto;background:var(--faint)}
+.agent-dot.working{background:#125c34;box-shadow:0 0 0 0 rgba(111,143,123,.55);animation:livepulse 1.6s ease-out infinite}
+.agent-dot.done{background:var(--gold2)}
+.agent-dot.error,.agent-dot.stopped{background:#b0483a}
+.agent-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px;
+  padding:12px 14px;border:1px solid rgba(176,141,49,.45);border-radius:16px;
+  background:linear-gradient(160deg,rgba(18,92,52,.20),rgba(0,0,0,.55))}
+.agent-head strong{color:var(--gold2)}
+.agent-head small{color:var(--muted)}
+.agent-head .spacer{flex:1}
+.agent-timeline{border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:0 0 16px;background:var(--panel)}
+.agent-timeline h3{margin:0 0 8px;color:var(--gold2);font-size:15px}
+.agent-timeline .now-next{display:grid;gap:6px;margin:0 0 10px;color:var(--muted);font-size:14px}
+.agent-timeline .now-next strong{color:var(--text)}
+.agent-timeline ol{margin:0;padding-left:20px;color:var(--muted);font-size:14px;display:grid;gap:5px}
+.agent-timeline time{color:var(--faint);font-size:12px;margin-right:6px}
+.agent-status-msg{text-align:center;color:var(--muted);font-size:13px;font-weight:650;
+  margin:10px auto;max-width:92%}
+.agent-status-msg span{display:inline-block;padding:5px 12px;border:1px solid var(--line);
+  border-radius:99px;background:rgba(0,0,0,.72)}
+.chat-item{
+  display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:10px 11px;border-radius:11px;
+  background:transparent;border:1px solid transparent;color:var(--muted);
+  transition:background .16s,color .16s,border-color .16s;
+}
+.chat-item:hover{background:var(--panel2);color:var(--text)}
+.chat-item.active{background:var(--raise);border-color:var(--line);color:var(--text)}
+.chat-item .grow{flex:1;min-width:0}
+.chat-item .title{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:650}
+.chat-item .when{display:block;font-size:11px;color:var(--faint);white-space:pre-line}
+.chat-item .del{opacity:0;border:0;background:transparent;color:var(--faint);padding:3px 5px;border-radius:7px}
+.chat-item:hover .del,.chat-item.active .del{opacity:1}
+.chat-item .del:hover{color:var(--danger);background:rgba(194,59,46,.12)}
+.empty-note{color:var(--faint);font-size:13px;padding:8px}
+.side-nav{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.nav-btn{
+  display:flex;align-items:center;gap:8px;padding:10px 11px;border-radius:11px;
+  background:transparent;border:1px solid var(--line);color:var(--muted);font-weight:700;
+  transition:all .16s;
+}
+.nav-btn:hover{color:var(--text);border-color:var(--line2);background:var(--panel2)}
+.nav-btn.active{color:var(--text);background:var(--raise);border-color:var(--gold)}
+.nav-btn .count{margin-left:auto;background:var(--gold);color:#000000;border-radius:99px;
+  min-width:21px;padding:0 6px;text-align:center;font-size:11px;line-height:19px}
+.side-foot{margin-top:auto;border-top:1px solid var(--line);padding-top:12px}
+.status-line{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;padding:0 6px 9px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--bright);box-shadow:0 0 12px var(--bright);flex:0 0 auto}
+.logout{width:100%;padding:9px;border-radius:10px;background:transparent;border:1px solid var(--line);
+  color:var(--muted);font-weight:700}
+.logout:hover{color:var(--text);border-color:var(--line2)}
+#scrim{display:none}
+main{min-width:0;min-height:0;display:flex;flex-direction:column}
+.topbar{
+  min-height:64px;display:flex;align-items:center;gap:10px;padding:10px 18px;
+  border-bottom:1px solid var(--line);
+  background:color-mix(in srgb,var(--bg) 72%,transparent);backdrop-filter:blur(16px);z-index:10;
+}
+.icon-btn{
+  width:36px;height:36px;flex:0 0 auto;display:grid;place-items:center;border-radius:11px;
+  background:transparent;border:1px solid var(--line);color:var(--muted);transition:all .16s;
+}
+.icon-btn:hover{color:var(--text);border-color:var(--gold);background:var(--panel2)}
+#menu-btn{display:none}
+.action-btn{
+  display:inline-flex;align-items:center;gap:7px;white-space:nowrap;padding:9px 12px;border-radius:11px;
+  background:var(--panel);border:1px solid var(--line);color:var(--muted);font-weight:750;
+  transition:all .16s;
+}
+.action-btn:hover{color:var(--text);border-color:var(--gold);transform:translateY(-1px)}
+.action-btn:disabled{opacity:.5;cursor:wait;transform:none}
+svg.ico{width:18px;height:18px;flex:0 0 auto;stroke:currentColor;fill:none;stroke-width:1.9;
+  stroke-linecap:round;stroke-linejoin:round}
+.view{display:none;min-height:0;flex:1}
+.view.active{display:flex;flex-direction:column;animation:viewin .28s cubic-bezier(.2,.8,.25,1) both}
+@keyframes viewin{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+</style>
+
+<style>
+/* ---------- space-futuristic skin: black space, dotty stars, glass ---------- */
+:root{
+  --bg:#000000;--bg2:#062213;--panel:#062213;--panel2:#062213;--raise:#062213;
+  --line:#062213;--line2:#125c34;--gold:#b08d31;--gold2:#b08d31;
+  --shadow:0 28px 80px rgba(0,0,0,.72);
+}
+body{
+  background:
+    radial-gradient(circle at 59% 73%,rgba(207,216,210,0.73) 0 1.3px,transparent 2.2px),
+    radial-gradient(circle at 67% 62%,rgba(207,216,210,0.90) 0 1.6px,transparent 2.5px),
+    radial-gradient(circle at 20% 13%,rgba(207,216,210,0.90) 0 1.6px,transparent 2.5px),
+    radial-gradient(circle at 59% 85%,rgba(207,216,210,0.83) 0 1.6px,transparent 2.5px),
+    radial-gradient(circle at 10% 9%,rgba(207,216,210,0.60) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 61% 43%,rgba(207,216,210,0.80) 0 1.3px,transparent 2.2px),
+    radial-gradient(circle at 83% 39%,rgba(207,216,210,0.50) 0 1.3px,transparent 2.2px),
+    radial-gradient(circle at 54% 72%,rgba(207,216,210,0.85) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 38% 5%,rgba(207,216,210,0.78) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 39% 51%,rgba(207,216,210,0.95) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 8% 62%,rgba(157,184,166,0.95) 0 1.3px,transparent 2.2px),
+    radial-gradient(circle at 74% 82%,rgba(207,216,210,0.89) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 41% 44%,rgba(207,216,210,0.95) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 92% 14%,rgba(157,184,166,0.53) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 26% 59%,rgba(207,216,210,0.60) 0 1.6px,transparent 2.5px),
+    radial-gradient(circle at 16% 52%,rgba(207,216,210,0.95) 0 1.3px,transparent 2.2px),
+    radial-gradient(circle at 40% 4%,rgba(207,216,210,0.59) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 7% 20%,rgba(207,216,210,0.72) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 39% 51%,rgba(207,216,210,0.54) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 3% 78%,rgba(157,184,166,0.69) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 63% 75%,rgba(207,216,210,0.93) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 31% 80%,rgba(207,216,210,0.86) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 89% 51%,rgba(157,184,166,0.80) 0 1.3px,transparent 2.2px),
+    radial-gradient(circle at 15% 6%,rgba(207,216,210,0.95) 0 1.6px,transparent 2.5px),
+    radial-gradient(circle at 55% 78%,rgba(207,216,210,0.65) 0 1.3px,transparent 2.2px),
+    radial-gradient(circle at 31% 63%,rgba(207,216,210,0.83) 0 1.6px,transparent 2.5px),
+    radial-gradient(circle at 37% 29%,rgba(207,216,210,0.87) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 59% 33%,rgba(207,216,210,0.52) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 75% 18%,rgba(157,184,166,0.68) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 76% 19%,rgba(207,216,210,0.52) 0 1.6px,transparent 2.5px),
+    radial-gradient(900px 520px at 75% -180px,rgba(18,92,52,.07),transparent 62%),
+    radial-gradient(760px 480px at -160px 112%,rgba(176,141,49,.05),transparent 60%);
+  background-color:#000;
+  background-size:400px 350px, 550px 430px, 620px 510px, 270px 580px, 620px 270px, 580px 400px, 550px 430px, 400px 580px, 510px 310px, 400px 400px, 510px 310px, 470px 310px, 350px 400px, 350px 580px, 510px 510px, 430px 620px, 620px 310px, 620px 470px, 620px 400px, 350px 620px, 350px 430px, 580px 400px, 270px 310px, 510px 430px, 310px 350px, 620px 310px, 430px 510px, 470px 580px, 470px 580px, 550px 470px, auto, auto;
+}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:
+    radial-gradient(circle at 39% 12%,rgba(157,184,166,0.94) 0 1.0px,transparent 1.9px), radial-gradient(circle at 47% 18%,rgba(207,216,210,0.81) 0 1.0px,transparent 1.9px), radial-gradient(circle at 60% 5%,rgba(157,184,166,0.73) 0 1.0px,transparent 1.9px), radial-gradient(circle at 67% 82%,rgba(207,216,210,0.84) 0 1.3px,transparent 2.2px), radial-gradient(circle at 77% 49%,rgba(207,216,210,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 75% 38%,rgba(157,184,166,0.93) 0 1.0px,transparent 1.9px), radial-gradient(circle at 77% 59%,rgba(207,216,210,0.77) 0 1.0px,transparent 1.9px), radial-gradient(circle at 88% 68%,rgba(207,216,210,0.93) 0 1.0px,transparent 1.9px), radial-gradient(circle at 6% 74%,rgba(207,216,210,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 15% 49%,rgba(157,184,166,0.92) 0 1.0px,transparent 1.9px), radial-gradient(circle at 35% 21%,rgba(207,216,210,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 44% 71%,rgba(207,216,210,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 23% 59%,rgba(157,184,166,0.72) 0 1.0px,transparent 1.9px), radial-gradient(circle at 22% 30%,rgba(207,216,210,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 97% 13%,rgba(157,184,166,0.71) 0 1.0px,transparent 1.9px), radial-gradient(circle at 6% 11%,rgba(207,216,210,0.89) 0 1.0px,transparent 1.9px);
+  background-size:510px 580px, 400px 620px, 510px 270px, 400px 270px, 620px 470px, 350px 550px, 580px 470px, 310px 510px, 620px 470px, 580px 400px, 550px 400px, 310px 510px, 510px 270px, 580px 550px, 550px 400px, 550px 430px;
+  animation:twinkle 4.5s ease-in-out 0s infinite alternate}
+body:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:
+    radial-gradient(circle at 89% 79%,rgba(207,216,210,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 58% 69%,rgba(157,184,166,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 50% 96%,rgba(207,216,210,0.88) 0 1.3px,transparent 2.2px), radial-gradient(circle at 11% 71%,rgba(157,184,166,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 48% 83%,rgba(207,216,210,0.95) 0 1.6px,transparent 2.5px), radial-gradient(circle at 66% 55%,rgba(207,216,210,0.70) 0 1.0px,transparent 1.9px), radial-gradient(circle at 92% 76%,rgba(207,216,210,0.71) 0 1.0px,transparent 1.9px), radial-gradient(circle at 4% 95%,rgba(207,216,210,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 67% 85%,rgba(207,216,210,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 63% 20%,rgba(207,216,210,0.81) 0 1.0px,transparent 1.9px), radial-gradient(circle at 15% 73%,rgba(207,216,210,0.81) 0 1.0px,transparent 1.9px), radial-gradient(circle at 85% 18%,rgba(207,216,210,0.84) 0 1.0px,transparent 1.9px), radial-gradient(circle at 75% 22%,rgba(207,216,210,0.95) 0 1.6px,transparent 2.5px), radial-gradient(circle at 5% 75%,rgba(207,216,210,0.92) 0 1.0px,transparent 1.9px), radial-gradient(circle at 16% 90%,rgba(207,216,210,0.87) 0 1.0px,transparent 1.9px), radial-gradient(circle at 47% 37%,rgba(207,216,210,0.93) 0 1.0px,transparent 1.9px);
+  background-size:270px 470px, 620px 430px, 310px 510px, 620px 620px, 620px 400px, 470px 310px, 580px 350px, 430px 400px, 430px 400px, 550px 550px, 310px 550px, 350px 310px, 430px 550px, 350px 400px, 580px 270px, 400px 350px;
+  animation:twinkle 6.5s ease-in-out -3s infinite alternate-reverse}
+@keyframes twinkle{from{opacity:.35}to{opacity:.95}}
+#app{position:relative;z-index:1}
+#signin{
+  background:
+    radial-gradient(circle at 50% 44%,rgba(157,184,166,0.95) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 72% 37%,rgba(207,216,210,0.93) 0 1.3px,transparent 2.2px),
+    radial-gradient(circle at 86% 4%,rgba(207,216,210,0.95) 0 1.3px,transparent 2.2px),
+    radial-gradient(circle at 34% 85%,rgba(207,216,210,0.79) 0 1.6px,transparent 2.5px),
+    radial-gradient(circle at 57% 38%,rgba(207,216,210,0.54) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 73% 87%,rgba(207,216,210,0.56) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 36% 42%,rgba(207,216,210,0.81) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 57% 9%,rgba(207,216,210,0.70) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 4% 86%,rgba(207,216,210,0.93) 0 1.3px,transparent 2.2px),
+    radial-gradient(circle at 19% 11%,rgba(157,184,166,0.95) 0 1.3px,transparent 2.2px),
+    radial-gradient(circle at 97% 37%,rgba(207,216,210,0.51) 0 1.6px,transparent 2.5px),
+    radial-gradient(circle at 24% 19%,rgba(207,216,210,0.86) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 85% 92%,rgba(157,184,166,0.80) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 32% 30%,rgba(157,184,166,0.68) 0 1.3px,transparent 2.2px),
+    radial-gradient(circle at 12% 87%,rgba(207,216,210,0.77) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 92% 43%,rgba(207,216,210,0.69) 0 1.6px,transparent 2.5px),
+    radial-gradient(circle at 29% 72%,rgba(207,216,210,0.61) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 87% 32%,rgba(207,216,210,0.95) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 21% 65%,rgba(157,184,166,0.56) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 78% 96%,rgba(157,184,166,0.78) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 36% 47%,rgba(207,216,210,0.59) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 68% 85%,rgba(207,216,210,0.71) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 87% 78%,rgba(157,184,166,0.61) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 21% 35%,rgba(207,216,210,0.81) 0 1.3px,transparent 2.2px),
+    radial-gradient(circle at 77% 55%,rgba(157,184,166,0.70) 0 1.0px,transparent 1.9px),
+    radial-gradient(circle at 66% 62%,rgba(157,184,166,0.72) 0 1.6px,transparent 2.5px),
+    radial-gradient(980px 600px at 50% 42%,rgba(18,92,52,.07),transparent 65%),
+    radial-gradient(760px 460px at 50% 118%,rgba(176,141,49,.05),transparent 60%);
+  background-color:#000;
+  background-size:620px 430px, 270px 400px, 470px 350px, 620px 270px, 550px 350px, 350px 270px, 620px 350px, 310px 510px, 270px 310px, 510px 580px, 550px 470px, 350px 510px, 620px 310px, 510px 550px, 430px 510px, 550px 310px, 350px 550px, 620px 620px, 310px 550px, 510px 470px, 350px 580px, 270px 580px, 430px 430px, 430px 620px, 400px 310px, 350px 550px, auto, auto;
+}
+#signin:before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:
+    radial-gradient(circle at 80% 29%,rgba(157,184,166,0.90) 0 1.3px,transparent 2.2px), radial-gradient(circle at 95% 60%,rgba(207,216,210,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 97% 18%,rgba(207,216,210,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 48% 31%,rgba(207,216,210,0.78) 0 1.3px,transparent 2.2px), radial-gradient(circle at 66% 84%,rgba(157,184,166,0.90) 0 1.0px,transparent 1.9px), radial-gradient(circle at 37% 21%,rgba(207,216,210,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 58% 33%,rgba(157,184,166,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 46% 77%,rgba(207,216,210,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 8% 63%,rgba(207,216,210,0.92) 0 1.3px,transparent 2.2px), radial-gradient(circle at 51% 55%,rgba(207,216,210,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 44% 84%,rgba(157,184,166,0.95) 0 1.0px,transparent 1.9px), radial-gradient(circle at 63% 46%,rgba(207,216,210,0.89) 0 1.0px,transparent 1.9px), radial-gradient(circle at 96% 85%,rgba(157,184,166,0.73) 0 1.3px,transparent 2.2px), radial-gradient(circle at 18% 85%,rgba(157,184,166,0.79) 0 1.3px,transparent 2.2px);
+  background-size:580px 470px, 350px 470px, 350px 270px, 350px 470px, 270px 470px, 510px 510px, 550px 400px, 270px 310px, 400px 270px, 400px 580px, 400px 580px, 430px 310px, 310px 430px, 620px 400px;
+  animation:twinkle 5.5s ease-in-out -2s infinite alternate}
+/* logo lower, never cut at top; three gold lines spaced nicely */
+.signin-banner{top:30%}
+.signin-banner .goldline{margin:6px auto 0}
+.signin-banner .gold2{margin:8px auto 0}
+.signin-banner .gold3{margin:8px auto 0}
+.logo svg{filter:drop-shadow(0 0 22px rgba(18,92,52,.55)) drop-shadow(0 0 46px rgba(176,141,49,.22))}
+.welcome{align-content:start;padding-top:4vh}
+.welcome .mark .goldline{margin:6px auto 0}
+.welcome .mark .gold2{margin:8px auto 0}
+.welcome .mark .gold3{margin:8px auto 0}
+/* glass panels everywhere */
+aside{background:rgba(0,0,0,.58);backdrop-filter:blur(22px) saturate(1.3);
+  -webkit-backdrop-filter:blur(22px) saturate(1.3);
+  border-right:1px solid rgba(176,141,49,.28)}
+.topbar{background:rgba(0,0,0,.55);backdrop-filter:blur(20px) saturate(1.3);
+  -webkit-backdrop-filter:blur(20px) saturate(1.3);
+  border-bottom:1px solid rgba(176,141,49,.24)}
+.card,.list-item,.msg.evo,.modal-card{
+  background:linear-gradient(160deg,rgba(7,39,22,.42),rgba(0,0,0,.62));
+  border:1px solid rgba(176,141,49,.26);
+  backdrop-filter:blur(16px) saturate(1.25);
+  -webkit-backdrop-filter:blur(16px) saturate(1.25);
+  box-shadow:0 18px 44px rgba(0,0,0,.5),inset 0 1px 0 rgba(207,216,210,.05)}
+.composer{background:#062213;backdrop-filter:blur(22px) saturate(1.3);
+  -webkit-backdrop-filter:blur(22px) saturate(1.3);
+  border:1px solid var(--gold);
+  box-shadow:0 24px 60px rgba(0,0,0,.62),0 0 34px rgba(18,92,52,.22)}
+.action-btn,.icon-btn,.nav-btn{background:rgba(0,0,0,.5);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.result-box{background:rgba(0,0,0,.82);border-color:rgba(176,141,49,.3)}
+.field{background:rgba(0,0,0,.78)}
+.signin-bottom .field{backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.brand-mark,
+[hidden]{display:none!important}
+body.guest .owner-only{display:none!important}
+body.guest .side-tools{grid-template-columns:1fr}
+#browser-panel{top:72px;right:14px;width:min(420px,calc(100vw - 28px));height:min(52dvh,540px)}
+@media (max-width:900px){
+  .topbar{position:relative!important;top:0!important;left:0!important;right:0!important;padding:calc(6px + env(safe-area-inset-top)) 8px 6px!important;background:color-mix(in srgb,var(--bg) 94%,transparent)!important;border-bottom:1px solid color-mix(in srgb,var(--gold) 45%,transparent)!important}
+  #log{padding-top:18px!important}
+  #browser-panel{top:64px;right:10px;left:auto;width:min(310px,calc(100vw - 20px));height:min(44dvh,440px);max-width:calc(100vw - 20px)}
+  #browser-panel.min{width:min(calc(100vw - 20px),310px)}
+}
+</style>
+<style>.evo-badge{display:inline-grid;place-items:center;width:34px;height:34px;flex:0 0 auto;filter:drop-shadow(0 2px 8px rgba(176,141,49,.35))}.evo-badge svg{width:100%;height:100%;display:block}.brand-mark{display:grid!important;background:#030805!important;border:0!important;padding:0;overflow:hidden}.brand-mark .evo-badge{width:42px;height:42px}.topbar .evo-badge{width:30px;height:30px}.panel-head .evo-badge{width:36px;height:36px;margin-right:10px}.panel-head{display:flex;align-items:center}</style>
+<style>
+#sign-splash{position:fixed;inset:0;background:#000;z-index:9999;display:grid;place-items:center;transition:opacity .35s}
+#sign-splash.hide{opacity:0;pointer-events:none}
+#sign-splash .signin-banner{position:static!important;transform:none!important;animation:none!important;opacity:1!important;width:min(88vw,560px);margin:0}
+</style>
+</head>
+<body data-theme="evo" data-mood="auto" data-state="idle">
+<style>

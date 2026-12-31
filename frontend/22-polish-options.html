@@ -1,0 +1,459 @@
+<style id="locked-polish">
+/* Theme-aware polish: every surface follows the chosen colour. */
+body{color:var(--text);transition:background-color .6s ease}
+#app{animation:appin .45s cubic-bezier(.2,.8,.25,1) both}
+@keyframes appin{from{opacity:0}to{opacity:1}}
+.msg{background:color-mix(in srgb,var(--accent,#062213) 22%,#062213)!important;
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  box-shadow:0 10px 30px rgba(0,0,0,.45)!important;color:var(--text)!important}
+.msg.evo{border:1px solid var(--accent,#b08d31)!important}
+.msg.me{background:#000!important;border:1px solid #b08d31!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:0 10px 30px rgba(0,0,0,.45)!important}
+.msg.me li::marker{color:#b08d31}.msg.me a{color:#e8cf7a}.msg.me a:hover{color:#b08d31}
+.msg-row{justify-content:flex-start}.msg-row.me{justify-content:flex-end}
+.thread{padding-top:6px}
+.msg h1,.msg h2,.msg h3,.msg h4{font-size:15.5px;color:var(--text);font-weight:600}
+.msg strong{color:var(--text);font-weight:600}.msg em{color:var(--text)}
+.msg li::marker{color:var(--gold)}.msg a{color:var(--gold2)}.msg a:hover{color:var(--gold)}
+.msg th{background:color-mix(in srgb,var(--panel) 70%,black);color:var(--text)}
+.composer .plus-btn{border:1px solid var(--accent,#b08d31)!important}
+.mic-btn{background:color-mix(in srgb,var(--accent,#062213) 22%,#062213)!important;border:1px solid var(--accent,#b08d31)!important;border-radius:12px!important}
+.brand-mark{border-color:var(--gold)!important;color:var(--gold)!important;
+  background:color-mix(in srgb,var(--panel) 85%,black)!important}
+.nav-btn.active{border-color:var(--gold)!important}
+.composer:focus-within{border:1px solid var(--accent,#b08d31)!important;box-shadow:0 18px 44px rgba(0,0,0,.5)!important}
+#working{color:var(--gold)!important}.spinner{border-top-color:var(--gold)!important}
+.primary,.btn.green{background:color-mix(in srgb,var(--green) 80%,black)!important;
+  border-color:var(--gold)!important;color:var(--text)!important}
+.plus-item{color:var(--text)!important}.plus-item:hover{color:var(--text)!important}.plus-item .ico{color:var(--gold)}
+.composer textarea{order:1}.composer .voice-cancel{order:2}.composer .voice-send{order:3}.composer .plus-btn{order:4}.composer .mic-btn{order:5}
+.composer{flex-direction:row!important;background:rgba(6,34,19,.85)!important;backdrop-filter:blur(8px)!important;-webkit-backdrop-filter:blur(8px)!important;
+  border:1px solid var(--accent,#b08d31)!important;box-shadow:0 18px 44px rgba(0,0,0,.5)!important}
+.composer{padding:5px!important;border-radius:15px!important;align-items:center!important;gap:5px!important}.composer textarea{min-height:38px!important;padding:5px 5px 2px!important}.composer .plus-btn,.composer .mic-btn{width:32px!important;height:32px!important}
+.card,.list-item,.modal-card,.attach-chip{background:color-mix(in srgb,var(--panel) 82%,black)!important;
+  border-color:color-mix(in srgb,var(--gold) 45%,transparent)!important}
+aside{background:color-mix(in srgb,var(--bg) 82%,transparent)!important}
+.topbar{background:color-mix(in srgb,var(--bg) 86%,transparent)!important;
+  border-bottom:1px solid color-mix(in srgb,var(--gold) 55%,transparent)!important}
+.topbar-title{display:flex;flex-direction:column;line-height:1.15;min-width:0}
+.topbar-title strong{letter-spacing:.08em;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar-title small{color:var(--muted);font-size:12px;text-transform:capitalize}
+.nav-btn,.action-btn,.icon-btn{background:rgba(0,0,0,.35)!important}
+.nav-btn.active,.chat-item.active{background:color-mix(in srgb,var(--panel) 85%,black)!important}
+.guest-field{font-family:ui-monospace,monospace;font-size:13px;letter-spacing:.02em}
+#gueststate{min-height:18px;color:var(--muted);font-size:13.5px;text-align:center}
+#gueststate.error{color:#ff9a8a}
+.signin-hint{color:var(--faint);font-size:12.5px;text-align:center}
+@media(max-width:900px){
+main{position:relative}
+.topbar{position:absolute;top:calc(6px + env(safe-area-inset-top));left:8px;right:8px;min-height:0;padding:0;background:transparent!important;border:0!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;z-index:20}
+#menu-btn{background:rgba(0,0,0,.35)!important}
+#log{padding-top:58px}
+.composer{padding:5px!important;border-radius:15px!important;gap:5px!important;align-items:center!important}
+.composer textarea{min-height:40px!important;padding:6px 5px 3px!important;font-size:16px!important;line-height:1.4!important}
+.composer .plus-btn,.composer .mic-btn{width:32px!important;height:32px!important;border-radius:10px!important}
+.composer .plus-btn{font-size:20px!important;padding:0 0 2px!important}
+.composer .mic-btn svg{width:12px!important;height:19px!important}
+.composer .voice-send,.composer .voice-cancel{height:40px!important;border-radius:11px!important}
+}
+
+/* guest-loop visual fix: stars stay behind opaque controls, even spacing */
+body:before,body:after{opacity:.5}
+#signin:before{opacity:.45}
+.signin-banner{top:19%!important}
+#loginstate:empty,#gueststate:empty{display:none}
+.signin-bottom{top:auto!important;bottom:max(84px,calc(env(safe-area-inset-bottom) + 68px))!important;max-height:calc(100dvh - 240px);overflow-y:auto;gap:12px!important;padding:16px!important;
+  background:rgba(0,0,0,.88);border:1px solid #b08d31;
+  border-radius:16px;box-shadow:0 18px 44px rgba(0,0,0,.55)}
+.signin-bottom .field,.signin-bottom .primary{background:#04120b!important;border:1px solid #b08d31!important;color:#ffffff!important}
+.nav-btn,.action-btn,.icon-btn,.btn,.card,.list-item,.modal-card{
+  background-color:color-mix(in srgb,var(--panel) 94%,black)!important}
+aside{background:color-mix(in srgb,var(--bg) 94%,transparent)!important}
+.topbar{background:color-mix(in srgb,var(--bg) 94%,transparent)!important}
+.connector-next.row{flex-wrap:wrap;gap:8px}
+.connector-next.row .field{flex:1 1 160px;min-width:0}
+
+/* exact original gate: clean gradient, no stars, no gold box borders */
+#signin{background:#000!important}
+#signin:before{display:none!important;background:none!important;animation:none!important}
+.signin-banner{top:calc(19% + 19px)!important}
+.logo svg{filter:none!important;shape-rendering:geometricPrecision}
+.signin-bottom{background:transparent!important;border:0!important;box-shadow:none!important}
+.signin-bottom .field{background:#000!important;border:1px solid transparent!important;color:#cfd8d2!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.signin-bottom .primary{background:#062213!important;border:1px solid transparent!important;color:#cfd8d2!important;box-shadow:none!important}
+.signin-bottom .field:focus,.signin-bottom .field:active,.signin-bottom .primary:focus,.signin-bottom .primary:active,.signin-bottom .primary:hover{background:#000!important;border-color:transparent!important;color:#cfd8d2!important;box-shadow:none!important;outline:none!important;filter:none!important}
+.signin-bottom .primary:focus,.signin-bottom .primary:active,.signin-bottom .primary:hover{background:#062213!important}
+#password:-webkit-autofill,#password:-webkit-autofill:hover,#password:-webkit-autofill:focus,#password:-webkit-autofill:active,#guest-code:-webkit-autofill,#guest-code:-webkit-autofill:hover,#guest-code:-webkit-autofill:focus,#guest-code:-webkit-autofill:active{-webkit-box-shadow:0 0 0 1000px #000 inset!important;box-shadow:0 0 0 1000px #000 inset!important;-webkit-text-fill-color:#cfd8d2!important;color:#cfd8d2!important;caret-color:#cfd8d2!important;border-color:transparent!important}
+#password:autofill,#guest-code:autofill{background:#000!important;color:#cfd8d2!important}
+
+/* all pages: no stars, logo dark green/gold/black, wide chat bubbles */
+body:before,body:after,#signin:before{display:none!important;background:none!important;animation:none!important}
+body{background:#000!important;background-color:#000!important}
+#app,main,.view,.panel-scroll{background:#000!important}
+aside,.topbar,.card,.list-item,.modal-card,#browser-panel{background:#000!important;border-color:#b08d31!important}
+.composer,.donate-card,.donate-setup{background:#062213!important;border-color:#b08d31!important}
+.msg.evo{background:#062213!important;border:1px solid #b08d31!important;color:#fff!important}
+.msg.me{background:#000!important;border:1px solid #b08d31!important;color:#fff!important}
+.msg.evo strong,.msg.evo em,.msg.me strong,.msg.me em{color:#fff!important}
+.email-tab,.email-row,.connector-card{background:#000!important;border-color:#b08d31!important}
+.thread{max-width:96%!important}
+.msg{line-height:1.6!important}
+.msg-row .msg.evo{width:min(92%,720px)!important;max-width:92%!important;padding:14px 16px!important}
+.msg-row .msg.me{max-width:92%!important;padding:12px 16px!important}
+@media(max-width:900px){#log{padding-left:6px!important;padding-right:6px!important}.thread{max-width:100%!important}.msg-row .msg.evo{width:92vw!important;max-width:92vw!important}.msg-row .msg.me{max-width:92vw!important}}
+/* reassert exact original sign-in */
+#signin{background:#000!important}
+.signin-bottom{background:transparent!important;border:0!important;box-shadow:none!important}
+.signin-bottom .field{background:#000!important;border:1px solid transparent!important;color:#cfd8d2!important;box-shadow:none!important}
+.signin-bottom .primary{background:#062213!important;border:1px solid transparent!important;color:#cfd8d2!important;box-shadow:none!important}
+.signin-bottom .field:focus,.signin-bottom .field:active{background:#000!important;border-color:transparent!important;box-shadow:none!important;outline:none!important;filter:none!important}
+.signin-bottom .primary:focus,.signin-bottom .primary:active,.signin-bottom .primary:hover{background:#062213!important;border-color:transparent!important;box-shadow:none!important;outline:none!important;filter:none!important}
+
+/* gate: black bg, green writing + sign-in button only */
+.signin-bottom{bottom:max(104px,calc(env(safe-area-inset-bottom) + 88px))!important}
+.signin-bottom .field,.signin-bottom .field:focus,.signin-bottom .field:active{color:#cfd8d2!important}
+.signin-bottom .field::placeholder{color:#5f6d63!important;opacity:1!important}
+#password:-webkit-autofill,#guest-code:-webkit-autofill{-webkit-text-fill-color:#cfd8d2!important;color:#cfd8d2!important;caret-color:#cfd8d2!important}
+/* gate quiet original: thin flat original gold border, no glow/shine halo,
+   no border on whole sign-in square, same on focus/autofill (never doubled) */
+.signin-bottom{border:0!important;box-shadow:none!important;background:transparent!important}
+.signin-bottom .field{background:#000!important;border:1px solid #b08d31!important;transition:none!important;box-shadow:none!important}
+.signin-bottom .field:focus,.signin-bottom .field:active{background:#000!important;border:1px solid #b08d31!important;box-shadow:none!important;outline:none!important}
+#password:-webkit-autofill,#password:-webkit-autofill:hover,#password:-webkit-autofill:focus,#password:-webkit-autofill:active,#guest-code:-webkit-autofill,#guest-code:-webkit-autofill:hover,#guest-code:-webkit-autofill:focus,#guest-code:-webkit-autofill:active{border:1px solid #b08d31!important;-webkit-box-shadow:0 0 0 1000px #000 inset!important;box-shadow:0 0 0 1000px #000 inset!important}
+/* green Sign in button: thin light grey gunmetal border, stands out ever so slightly, same hover/focus */
+.signin-bottom .primary,.signin-bottom .primary:hover,.signin-bottom .primary:focus,.signin-bottom .primary:active{background:#062213!important;border:1px solid #9aa1a8!important;color:#cfd8d2!important;box-shadow:none!important;outline:none!important;filter:none!important}
+/* sign-in words: faded dim green, not grey, not bright */
+#password::placeholder,#guest-code::placeholder{color:rgba(47,107,69,.5)!important;opacity:1}
+/* gate boxes exactly same height whatever font each uses */
+.signin-bottom .field{height:48px;box-sizing:border-box;line-height:1.2}
+/* palette priority whole Evo: black most, then dark logo green, then gold, text white */
+:root{--text:#ffffff}
+body{color:#ffffff}
+/* top bar: E badge alone top-left over where three-line button was = settings button, hamburger gone, top-right empty, no EVO word */
+.evo-settings-btn{margin-right:auto;background:transparent;border:0;padding:2px 4px 0;cursor:pointer;display:flex;flex-direction:column;align-items:center;line-height:0}
+.topbar .evo-settings-btn .evo-badge{width:26px;height:26px;position:relative;z-index:1}
+.msg.evo,.msg.me,.msg.evo p,.msg.me p,.msg.evo li,.msg.me li,.msg.evo strong,.msg.me strong,.msg.evo em,.msg.me em{color:#ffffff!important}
+/* one matching border gold across pages: approved password gold #b08d31 everywhere */
+:root{--gold:#b08d31;--gold2:#b08d31}
+.msg.evo{border:1px solid #b08d31!important}
+aside,.topbar,.card,.list-item,.modal-card,#browser-panel{border-color:#b08d31!important}
+/* connectors: tight 3x4 tiles like Ra phone AI folder, black, thin matching gold #b08d31, white names */
+#view-connectors .panel{background:#000!important}
+.conn-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 10px;max-width:430px;margin:10px auto 22px;padding:0 6px}
+.conn-tile{background:transparent;border:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:5px;padding:0;color:#fff}
+.conn-icon{width:64px;height:64px;border-radius:17px;background:#050505;border:1px solid #b08d31;display:grid;place-items:center;font-size:24px;font-weight:700;color:#fff}
+.conn-tile[data-conn=Evo] .conn-icon{background:#062213;color:#b08d31}
+.conn-name{font-size:14px;color:#fff;line-height:1.1}
+.conn-status{font-size:10.5px;color:#9aa1a8;line-height:1;text-transform:uppercase;letter-spacing:.06em}
+.add-connectors{display:flex;flex-direction:column;align-items:center;gap:2px;margin:0 auto 18px;background:#000;border:1px solid #b08d31;border-radius:14px;color:#fff;padding:12px 22px;font-size:16px;cursor:pointer}
+.add-connectors span{font-size:12px;color:#9aa1a8}
+/* EVO palette: single source, never drift (see MUSE.md Palette) */
+:root{--evo-green:#125c34;--evo-dark:#062213;--evo-gold:#b08d31;--evo-black:#000000;--evo-white:#cfd8d2}
+/* bottom lines same approved gold var(--evo-gold): gate lines, chat composer/bottom nav, drawer, settings cards */
+.goldline,.gold2,.gold3{background:var(--evo-gold)!important}
+/* gate three lines even: same 8px gap logo->line->line->line, even length steps, centred */
+.signin-banner{--lw:min(320px,82vw)}
+.signin-banner .goldline{width:var(--lw)!important;margin:8px auto 0!important}
+.signin-banner .gold2{width:calc(var(--lw) - 70px)!important;margin:8px auto 0!important}
+.signin-banner .gold3{width:calc(var(--lw) - 140px)!important;margin:8px auto 0!important}
+.bottom-nav{border-top:0!important}
+.composer{border:1px solid var(--evo-gold)!important}
+aside{border-right:1px solid var(--evo-gold)!important}
+.side-foot{border-top:1px solid var(--evo-gold)!important}
+#view-settings .card,.card,.list-item,.modal-card{border-color:var(--evo-gold)!important}
+/* ONE green everywhere: exact E badge green var(--evo-green) (badge, composer, bottom icons, bubbles, buttons, gate) */
+:root{--green:var(--evo-green);--bright:var(--evo-green);--line:var(--evo-green);--line2:var(--evo-green)}
+.composer,.msg.evo,.btn.green,.signin-bottom .primary,.signin-bottom .primary:hover,.signin-bottom .primary:focus,.signin-bottom .primary:active,.donate-toggle,.donate-card,.donate-setup,.conn-tile[data-conn=Evo] .conn-icon,.mail-avatar,#mic{background:var(--evo-dark)!important}
+.msg.me{border:1px solid var(--evo-gold)!important}
+.bottom-nav button,.bottom-nav button:active{color:var(--evo-green)!important}
+.email-tab svg,.email-tab small{background:var(--evo-green)!important}
+/* Email Gmail-style layout, Ra colours only: black, E green var(--evo-green), gold var(--evo-gold), white */
+#view-emails .panel{max-width:760px}
+#view-emails .panel-head{align-items:center}
+#email-status{color:#cfd8d2}
+#email-refresh{background:var(--evo-dark)!important;border:1px solid var(--evo-gold)!important;color:var(--evo-white)!important;border-radius:99px}
+.mail-search{border-radius:99px!important;border:1px solid var(--evo-gold)!important;background:var(--evo-black)!important;color:var(--evo-white)!important;padding:15px 22px!important;font-size:16px}
+.mail-search::placeholder{color:#cfd8d2}
+.mail-primary{color:#fff;font-size:19px;font-weight:700;margin:20px 4px 10px}
+.mail-body{display:block!important}
+.email-tabs{display:none!important}
+.drawer-folders{display:flex;flex-direction:column;gap:2px;margin:2px 0 6px 34px}
+.drawer-folder{background:none;border:0;color:#cfd8d2;font:inherit;font-size:14px;text-align:left;padding:7px 10px;border-radius:9px;cursor:pointer}
+.drawer-folder:hover,.drawer-folder:active{background:var(--evo-dark);color:#fff}
+.email-row{width:100%;box-sizing:border-box;background:var(--evo-black)!important;border:1px solid var(--evo-gold)!important;border-radius:16px;margin:0 0 8px;padding:16px 14px!important;align-items:flex-start}
+.email-row.unread{background:var(--evo-black)!important}
+.mail-avatar,.mail-avatar.av1,.mail-avatar.av2,.mail-avatar.av3,.email-row.unread .mail-avatar{flex:0 0 48px;width:48px;height:48px;background:var(--evo-dark)!important;border:1px solid var(--evo-gold)!important;color:var(--evo-white)!important;font-size:19px}
+.mail-who,.email-row.unread .mail-who{color:var(--evo-white)!important;font-size:17px;font-weight:700}
+.mail-subject,.email-row.unread .mail-subject{color:var(--evo-white)!important;font-size:16px;font-weight:650}
+.mail-snippet{color:var(--evo-white)!important;font-size:14px}
+.mail-time,.email-row.unread .mail-time{color:var(--evo-white)!important;font-size:13px}
+.mail-dot{background:var(--evo-gold)!important}
+.mail-star{color:var(--evo-gold);font-size:21px;line-height:1;margin-top:34px;flex:0 0 auto}
+.mail-compose-btn{position:fixed!important;right:18px;bottom:calc(84px + env(safe-area-inset-bottom));float:none;margin:0;background:var(--evo-dark)!important;border:1px solid var(--evo-gold)!important;color:var(--evo-white)!important;border-radius:18px;padding:16px 24px;font-size:17px;z-index:30;box-shadow:0 12px 30px rgba(0,0,0,.6)}
+#view-emails .card{background:var(--evo-black)!important;border:1px solid var(--evo-gold)!important;border-radius:16px}
+.mail-small summary{color:var(--evo-gold)!important}
+
+/* connectors clean: ONLY top12 + Add; detail behind tile/Add tap. Settings cards clean full width. */
+#conn-detail[hidden]{display:none!important}
+#add-conn-form[hidden]{display:none!important}
+#conn-back{background:#000;border:1px solid var(--evo-gold);color:#fff;border-radius:12px;padding:10px 16px;font:inherit;cursor:pointer;margin:6px 0 14px}
+#conn-detail-title{color:#fff;margin:0 0 14px;font-size:22px}
+.conn-icon{overflow:hidden;padding:9px;box-sizing:border-box}
+.conn-icon svg,.conn-icon img{width:100%;height:100%;display:block;object-fit:contain}
+.conn-tile[data-conn=ChatGPT] .conn-icon,.conn-tile[data-conn=Evo] .conn-icon{padding:0}
+.drawer-folders{display:none!important}
+#view-settings .panel{max-width:640px}
+#view-settings .settings-grid{grid-template-columns:1fr!important;gap:14px}
+#view-settings .card.setting{width:100%;box-sizing:border-box;margin:0;padding:18px;border-radius:16px;background:#000!important}
+#view-settings .card.setting .field{width:100%;box-sizing:border-box}
+#view-connectors .panel{max-width:640px}
+.topbar .evo-settings-btn{margin-top:10px}.topbar .evo-settings-btn .evo-badge{width:38px!important;height:38px!important}.conn-tile[data-conn="Hugging Face"] .conn-icon{background:#ffd21e}.conn-title{text-align:center;color:#fff;margin:18px 0 6px;font-size:24px}.evo-badge img{width:100%;height:100%;display:block;object-fit:contain;border-radius:22%}
+/* shiny metallic gold (Ra 2026-12-31: not shiny, look at sign): gradient sampled
+   from EVO-CODE sign outline/hyphen highlight, badge+wordmark+borders, no flat dull */
+:root{--evo-gold-shine:linear-gradient(135deg,#8a6d24 0%,#d2a62d 22%,#f7db78 38%,#fff0a0 46%,#e5c459 58%,#a3832e 78%,#8a6d24 100%)}
+.goldline,.gold2,.gold3{background:linear-gradient(90deg,#8a6d24,#d2a62d 22%,#f7db78 38%,#fff0a0 46%,#e5c459 58%,#a3832e 78%,#8a6d24)!important}
+.signin-bottom .field,.signin-bottom .field:focus,.signin-bottom .field:active,.add-connectors,.conn-icon,.email-row,.mail-search,#view-emails .card,#view-settings .card.setting,.card,.list-item,.modal-card,.connector-card{border:1px solid transparent!important;background:linear-gradient(#000,#000) padding-box,var(--evo-gold-shine) border-box!important}
+.composer,.msg.evo,.donate-toggle,.donate-card,.donate-setup,.mail-avatar,.mail-compose-btn,#email-refresh,.conn-tile[data-conn=Evo] .conn-icon{border:1px solid transparent!important;background:linear-gradient(var(--evo-dark),var(--evo-dark)) padding-box,var(--evo-gold-shine) border-box!important}
+.conn-tile[data-conn="Hugging Face"] .conn-icon{background:linear-gradient(#ffd21e,#ffd21e) padding-box,var(--evo-gold-shine) border-box!important}
+/* no drawer gold lines: right edge + above Sign out removed (Ra screenshot) */
+aside{border:0!important}.side-foot{border:0!important}
+/* no random gold line in chat: header + bottom nav + composer wrap borderless (composer box keeps shiny border) */
+.topbar{border:0!important}.bottom-nav{border:0!important}.composer-wrap{border:0!important}
+</style>
+<script>
+/* Connectors: page = top12 + Add only. Tile tap = straight to that login/setup, clean. */
+(function(){
+  const detail=document.getElementById('conn-detail');
+  const tiles=document.getElementById('conn-tiles');
+  const add=document.getElementById('add-connectors');
+  const title=document.getElementById('conn-detail-title');
+  if(!detail||!tiles||!add) return;
+  const kids=[...detail.children];
+  function group(el){
+    if(el.id==='conn-back'||el.id==='conn-detail-title')return 'head';
+    if(el.id==='donations-settings-card')return 'stripe';
+    if(el.id==='owner-connect-card')return 'facebook';
+    if(el.querySelector&&el.querySelector('#email-key'))return 'resend';
+    if(el.querySelector&&el.querySelector('#connector-search'))return 'search';
+    if(el.id==='connectors-grid')return 'grid';
+    return 'browser';
+  }
+  window.openConnDetail=function(name){
+    const map={'Stripe':['stripe'],'Facebook':['facebook'],'Email':['resend'],
+      'Add connectors':['search','grid']};
+    const show=map[name]||['search','grid'];
+    title.textContent=name==='Add connectors'?'Add connectors':name+' login';
+    kids.forEach(el=>{el.style.display=(group(el)==='head'||show.includes(group(el)))?'':'none';});
+    tiles.style.display='none'; add.style.display='none'; detail.hidden=false;
+    if(show.includes('search')){
+      const s=document.getElementById('connector-search');
+      if(s){s.value=name==='Add connectors'?'':name; s.dispatchEvent(new Event('input',{bubbles:true}));}
+      if(typeof renderConnectors==='function')renderConnectors();
+      document.querySelectorAll('#connectors-grid .connector-card').forEach(c=>c.classList.add('open'));
+    }
+    detail.scrollIntoView({block:'start'});
+  };
+  window.closeConnDetail=function(){detail.hidden=true;tiles.style.display='';add.style.display='';const f=document.getElementById('add-conn-form');if(f)f.hidden=true;};
+  document.getElementById('conn-back').onclick=closeConnDetail;
+  document.querySelectorAll('.conn-tile').forEach(b=>b.onclick=()=>{
+    const n=b.dataset.conn;
+    if(n==='Evo'){showView('chat');return;}
+    if(n==='Email'){showView('emails');return;}
+    openConnDetail(n);
+  });
+  const form=document.getElementById('add-conn-form');
+  const nameIn=document.getElementById('add-conn-name');
+  function customTile(name){
+    if(document.querySelector('.conn-tile[data-conn="'+CSS.escape(name)+'"]'))return;
+    const b=document.createElement('button');b.className='conn-tile';b.type='button';
+    b.dataset.conn=name;b.setAttribute('aria-label',name);
+    b.innerHTML='<span class="conn-icon" style="display:grid;place-items:center;color:#fff;font-size:28px;font-weight:800">'+name.charAt(0).toUpperCase().replace(/[<>&"]/g,'')+'</span><span class="conn-name"></span>';
+    b.querySelector('.conn-name').textContent=name;
+    b.onclick=()=>openConnDetail(name);
+    tiles.appendChild(b);
+  }
+  try{(JSON.parse(localStorage.getItem('evo_custom_connectors')||'[]')).forEach(customTile);}catch(e){}
+  add.onclick=()=>{form.hidden=!form.hidden;if(!form.hidden)nameIn.focus();};
+  document.getElementById('add-conn-go').onclick=()=>{
+    const name=nameIn.value.trim();if(!name)return;
+    customTile(name);
+    try{const list=JSON.parse(localStorage.getItem('evo_custom_connectors')||'[]');
+      if(!list.includes(name)){list.push(name);localStorage.setItem('evo_custom_connectors',JSON.stringify(list));}}catch(e){}
+    nameIn.value='';form.hidden=true;
+  };
+  nameIn.addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('add-conn-go').click();});
+  const origShow=window.showView;
+  if(typeof origShow==='function'){window.showView=function(n){if(n==='connectors')closeConnDetail();return origShow(n);};}
+})();
+</script>
+
+<style>
+#evo-browser{position:fixed;inset:0;z-index:90;background:#000;color:#fff;display:none;flex-direction:column}
+#evo-browser.open{display:flex}
+.eb-tabs{display:flex;gap:6px;padding:10px 10px 0;overflow-x:auto;background:#000}
+.eb-tab{flex:0 1 180px;min-width:90px;display:flex;align-items:center;gap:6px;padding:8px 10px;border:1px solid #b08d31;border-bottom:0;border-radius:10px 10px 0 0;background:#062213;color:#cfd8d2;font-size:13px;cursor:pointer}
+.eb-tab.on{background:#0a2e1a;color:#fff;box-shadow:inset 0 -2px 0 #d2a62d}
+.eb-tab span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eb-tab i{font-style:normal;opacity:.7;padding:0 2px}
+.eb-new{flex:0 0 auto;width:38px;border:1px solid #b08d31;border-bottom:0;border-radius:10px 10px 0 0;background:#000;color:#d2a62d;font-size:20px;cursor:pointer}
+.eb-bar{display:flex;align-items:center;gap:6px;padding:8px;background:#062213;border-top:1px solid #b08d31;border-bottom:1px solid #b08d31}
+.eb-btn{flex:0 0 auto;width:38px;height:38px;border:0;border-radius:50%;background:transparent;color:#d2a62d;font-size:19px;cursor:pointer}
+.eb-btn:disabled{opacity:.25}
+.eb-btn.on{color:#fff}
+#eb-addr{flex:1;min-width:0;height:40px;border:1px solid #b08d31;border-radius:20px;background:#000;color:#fff;padding:0 16px;font-size:15px;outline:0}
+.eb-body{flex:1;position:relative;min-height:0;background:#000}
+#eb-frame{width:100%;height:100%;border:0;background:#fff;display:none}
+.eb-page{position:absolute;inset:0;overflow-y:auto;padding:28px 18px 60px;display:none}
+.eb-page.on{display:block}
+.eb-home{text-align:center;padding-top:8vh}
+.eb-home img{width:92px;height:92px;border-radius:18px}
+.eb-home h1{letter-spacing:4px;font-size:26px;margin:14px 0 22px;color:#fff}
+.eb-home h1 em{color:#d2a62d;font-style:normal}
+#eb-search{width:min(560px,92%);height:50px;border:1px solid #b08d31;border-radius:25px;background:#062213;color:#fff;padding:0 20px;font-size:16px;outline:0;text-align:center}
+.eb-marks{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:26px}
+.eb-mark{width:76px;color:#cfd8d2;font-size:12px;cursor:pointer}
+.eb-mark b{display:flex;align-items:center;justify-content:center;width:52px;height:52px;margin:0 auto 5px;border:1px solid #b08d31;border-radius:14px;background:#062213;color:#d2a62d;font-size:20px}
+.eb-res{max-width:680px;margin:0 auto 22px;cursor:pointer}
+.eb-res small{color:#9db8a6;word-break:break-all}
+.eb-res h3{margin:3px 0;color:#7fc98f;font-weight:500;font-size:18px}
+.eb-res p{margin:0;color:#cfd8d2;font-size:14px;line-height:1.45}
+.eb-list{max-width:680px;margin:0 auto}
+.eb-row{display:flex;gap:10px;align-items:center;padding:12px 4px;border-bottom:1px solid #12351f;cursor:pointer}
+.eb-row div{flex:1;min-width:0}.eb-row b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.eb-row small{color:#9db8a6;word-break:break-all}
+.eb-row i{font-style:normal;color:#d2a62d;padding:6px}
+.eb-menu{position:absolute;top:0;right:8px;z-index:5;background:#062213;border:1px solid #b08d31;border-radius:14px;padding:6px;display:none;min-width:190px}
+.eb-menu.on{display:block}
+.eb-menu button{display:block;width:100%;text-align:left;background:none;border:0;color:#fff;padding:12px 14px;font-size:15px;cursor:pointer}
+.eb-find{display:none;gap:6px;padding:8px;background:#062213;border-bottom:1px solid #b08d31}
+.eb-find.on{display:flex}
+.eb-find input{flex:1;min-width:0;height:38px;border:1px solid #b08d31;border-radius:19px;background:#000;color:#fff;padding:0 14px;outline:0}
+.eb-empty{text-align:center;color:#9db8a6;padding:40px 0}
+.eb-answer{max-width:680px;margin:0 auto 26px;border:1px solid #b08d31;border-radius:16px;background:#062213;padding:18px;color:#fff;line-height:1.55;font-size:16px;white-space:pre-wrap}
+.eb-answer b{color:#d2a62d;letter-spacing:2px;font-size:13px}
+.eb-src{max-width:680px;margin:0 auto 8px;color:#9db8a6;font-size:13px;letter-spacing:2px}
+#eb-live{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:top;background:#000;display:none}
+</style>
+<section id="evo-browser" aria-label="Evo Browser">
+ <div class="eb-tabs" id="eb-tabs"></div>
+ <div class="eb-bar">
+  <button class="eb-btn" id="eb-back" aria-label="Back">&#8592;</button>
+  <button class="eb-btn" id="eb-fwd" aria-label="Forward">&#8594;</button>
+  <button class="eb-btn" id="eb-reload" aria-label="Reload">&#8635;</button>
+  <button class="eb-btn" id="eb-homebtn" aria-label="Home">&#8962;</button>
+  <input id="eb-addr" placeholder="Search Evo or enter address" autocomplete="off" spellcheck="false">
+  <button class="eb-btn" id="eb-star" aria-label="Bookmark">&#9734;</button>
+  <button class="eb-btn" id="eb-menubtn" aria-label="Menu">&#8942;</button>
+  <button class="eb-btn" id="eb-close" aria-label="Close">&#10005;</button>
+ </div>
+ <div class="eb-find" id="eb-findbar"><input id="eb-find" placeholder="Find in page">
+  <button class="eb-btn" id="eb-findnext" aria-label="Next">&#8595;</button>
+  <button class="eb-btn" id="eb-findclose" aria-label="Close find">&#10005;</button></div>
+ <div class="eb-body">
+  <iframe id="eb-frame" title="Evo Browser page" sandbox="allow-scripts allow-forms allow-modals"></iframe>
+  <img id="eb-live" alt="Evo browsing live">
+  <div class="eb-page" id="eb-homepage"></div>
+  <div class="eb-page" id="eb-listpage"></div>
+  <div class="eb-menu" id="eb-menu">
+   <button data-eb="history">History</button>
+   <button data-eb="bookmarks">Bookmarks</button>
+   <button data-eb="downloads">Downloads</button>
+   <button data-eb="find">Find in page</button>
+   <button data-eb="download">Download page</button>
+  </div>
+ </div>
+</section>
+<script>
+(function(){
+const $=id=>document.getElementById(id), esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let tabs=load('evo-browser-tabs',[]), cur=0;
+let hist=load('evo-browser-history',[]), marks=load('evo-browser-bookmarks',[]), dls=load('evo-browser-downloads',[]);
+if(!tabs.length)tabs=[{url:'',title:'New tab',stack:[],pos:-1}];
+const tab=()=>tabs[cur];
+function persist(){save('evo-browser-tabs',tabs);save('evo-browser-history',hist.slice(0,300));save('evo-browser-bookmarks',marks);save('evo-browser-downloads',dls.slice(0,100))}
+function isAddr(q){return /^(https?:\/\/|www\.)/i.test(q)||/^[a-z0-9-]+(\.[a-z0-9-]+)+([/?#].*)?$/i.test(q)}
+function show(page){$('eb-frame').style.display=page=='frame'?'block':'none';$('eb-live').style.display=page=='live'?'block':'none';
+ $('eb-homepage').classList.toggle('on',page=='home');$('eb-listpage').classList.toggle('on',page=='list')}
+function renderTabs(){$('eb-tabs').innerHTML=tabs.map((t,i)=>'<div class="eb-tab'+(i==cur?' on':'')+'" data-i="'+i+'"><span>'+esc(t.title||'New tab')+'</span><i data-x="'+i+'">&#10005;</i></div>').join('')+'<button class="eb-new" id="eb-new" aria-label="New tab">+</button>';
+ $('eb-tabs').querySelectorAll('.eb-tab').forEach(el=>el.onclick=e=>{const x=e.target.dataset.x;
+  if(x!=null){tabs.splice(+x,1);if(!tabs.length)tabs=[{url:'',title:'New tab',stack:[],pos:-1}];cur=Math.max(0,Math.min(cur,tabs.length-1));go(tab().url,false)}
+  else{cur=+el.dataset.i;go(tab().url,false)}});
+ $('eb-new').onclick=()=>{tabs.push({url:'',title:'New tab',stack:[],pos:-1});cur=tabs.length-1;go('',false);$('eb-addr').focus()}}
+function chrome(){renderTabs();const t=tab();
+ $('eb-back').disabled=t.pos<=0;$('eb-fwd').disabled=t.pos>=t.stack.length-1;
+ if(document.activeElement!==$('eb-addr'))$('eb-addr').value=t.url||'';
+ $('eb-star').classList.toggle('on',marks.some(m=>m.url==t.url));
+ $('eb-star').innerHTML=marks.some(m=>m.url==t.url)?'&#9733;':'&#9734;';persist()}
+function home(){show('home');tab().title='New tab';
+ $('eb-homepage').innerHTML='<div class="eb-home"><img src="/evo-e-logo-512.png" alt=""><h1>EVO <em>SEARCH</em></h1><form id="eb-sform"><input id="eb-search" placeholder="Search Evo" autocomplete="off"></form><div class="eb-marks">'+
+ marks.map((m,i)=>'<div class="eb-mark" data-i="'+i+'"><b>'+esc((m.title||m.url)[0].toUpperCase())+'</b>'+esc(m.title||m.url)+'</div>').join('')+'</div></div>';
+ $('eb-sform').onsubmit=e=>{e.preventDefault();go($('eb-search').value.trim(),true)};
+ $('eb-homepage').querySelectorAll('.eb-mark').forEach(el=>el.onclick=()=>go(marks[+el.dataset.i].url,true));chrome()}
+async function search(q){show('list');tab().title=q;$('eb-addr').value=q;
+ $('eb-listpage').innerHTML='<div class="eb-empty">Searching Evo…</div>';chrome();
+ try{const r=await fetch(base()+'/evo-search?q='+encodeURIComponent(q),{credentials:'include',headers:headers(false)});
+  const d=await r.json();const rows=d.results||[];
+  $('eb-listpage').innerHTML=(d.answer?'<div class="eb-answer"><b>EVO</b><br>'+esc(d.answer)+'</div><div class="eb-src">SOURCES</div>':'')+(rows.length?rows.map((x,i)=>'<div class="eb-res" data-i="'+i+'"><small>'+(i+1)+'. '+esc(x.url)+'</small><h3>'+esc(x.title)+'</h3><p>'+esc(x.snippet)+'</p></div>').join(''):'<div class="eb-empty">No results</div>');
+  $('eb-listpage').querySelectorAll('.eb-res').forEach(el=>el.onclick=()=>go(rows[+el.dataset.i].url,true));
+ }catch(e){$('eb-listpage').innerHTML='<div class="eb-empty">Search failed</div>'}}
+function openUrl(url){show('frame');const t=tab();t.url=url;t.title=url;
+ $('eb-frame').src=base()+'/evo-proxy?url='+encodeURIComponent(url);
+ hist.unshift({url,title:url,at:Date.now()});chrome()}
+function go(q,push){q=String(q||'').trim();const t=tab();
+ if(push&&q){t.stack=t.stack.slice(0,t.pos+1);t.stack.push(q);t.pos=t.stack.length-1}
+ if(!q){t.url='';home();return}
+ if(isAddr(q))openUrl(/^https?:\/\//i.test(q)?q:'https://'+q);else search(q)}
+$('eb-addr').addEventListener('keydown',e=>{if(e.key=='Enter')go($('eb-addr').value,true)});
+$('eb-back').onclick=()=>{const t=tab();if(t.pos>0){t.pos--;go(t.stack[t.pos],false)}};
+$('eb-fwd').onclick=()=>{const t=tab();if(t.pos<t.stack.length-1){t.pos++;go(t.stack[t.pos],false)}};
+$('eb-reload').onclick=()=>go(tab().stack[tab().pos]||tab().url,false);
+$('eb-homebtn').onclick=()=>go('',true);
+$('eb-star').onclick=()=>{const t=tab();if(!t.url)return;const i=marks.findIndex(m=>m.url==t.url);
+ if(i>=0)marks.splice(i,1);else marks.unshift({url:t.url,title:t.title});chrome()};
+$('eb-menubtn').onclick=()=>$('eb-menu').classList.toggle('on');
+$('eb-close').onclick=()=>$('evo-browser').classList.remove('open');
+function list(kind){show('list');$('eb-menu').classList.remove('on');
+ const rows=kind=='history'?hist:kind=='bookmarks'?marks:dls;
+ $('eb-listpage').innerHTML='<div class="eb-list">'+(rows.length?rows.map((x,i)=>'<div class="eb-row" data-i="'+i+'"><div><b>'+esc(x.title||x.url)+'</b><small>'+esc(x.url)+'</small></div><i data-del="'+i+'">&#10005;</i></div>').join(''):'<div class="eb-empty">Nothing here</div>')+'</div>';
+ $('eb-listpage').querySelectorAll('.eb-row').forEach(el=>el.onclick=e=>{const i=+el.dataset.i;
+  if(e.target.dataset.del!=null){rows.splice(i,1);persist();list(kind);return}
+  if(kind=='downloads')download(rows[i].url);else go(rows[i].url,true)})}
+function download(url){if(!url)return;dls.unshift({url,title:tab().title||url,at:Date.now()});persist();
+ const a=document.createElement('a');a.href=base()+'/evo-proxy?dl=1&url='+encodeURIComponent(url);a.download='';document.body.appendChild(a);a.click();a.remove()}
+$('eb-menu').querySelectorAll('button').forEach(b=>b.onclick=()=>{const k=b.dataset.eb;
+ if(k=='find'){$('eb-menu').classList.remove('on');$('eb-findbar').classList.add('on');$('eb-find').focus()}
+ else if(k=='download'){$('eb-menu').classList.remove('on');download(tab().url)}
+ else list(k)});
+$('eb-findclose').onclick=()=>$('eb-findbar').classList.remove('on');
+function findNext(){const q=$('eb-find').value;if(q)$('eb-frame').contentWindow.postMessage({evoFind:q},'*')}
+$('eb-find').addEventListener('keydown',e=>{if(e.key=='Enter')findNext()});
+$('eb-findnext').onclick=findNext;
+addEventListener('message',e=>{if(!e.data)return;
+ if(e.data.evoNav)go(e.data.evoNav,true);
+ if(e.data.evoTitle){tab().title=e.data.evoTitle;if(hist[0]&&hist[0].url==tab().url)hist[0].title=e.data.evoTitle;chrome()}});
+let ebLiveAct=0,ebLiveTimer=0;
+async function ebLivePoll(){clearTimeout(ebLiveTimer);
+ if(!$('evo-browser').classList.contains('open'))return;
+ try{const st=await api('/browser-state');
+  if(st.active&&st.activity>ebLiveAct){ebLiveAct=st.activity;
+   show('live');tab().title=st.title||'Evo browsing';
+   if(document.activeElement!==$('eb-addr'))$('eb-addr').value=st.url||'';
+   $('eb-live').src=base()+'/browser-shot?t='+Date.now();chrome()}
+ }catch(e){}
+ ebLiveTimer=setTimeout(ebLivePoll,1200)}
+window.openEvoBrowser=()=>{$('evo-browser').classList.add('open');go(tab().stack[tab().pos]||tab().url||'',false);ebLivePoll()};
+window.openEvoLive=()=>{$('evo-browser').classList.add('open');ebLiveAct=0;ebLivePoll()};
+})();
+</script>
+<style>/* task-list final: bubbles + tap glitch */
+*{-webkit-tap-highlight-color:transparent}button{touch-action:manipulation}
+.msg.me{background:#000!important;border:1px solid #b08d31!important;color:#fff!important}
+.msg.evo{background:#062213!important;border:1px solid #b08d31!important;color:#fff!important}
+.msg,.msg *{color:#fff!important}.msg a{text-decoration-color:rgba(255,255,255,.55)!important}
+.msg code,.msg pre{background:transparent!important}
+aside{background:#000!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;will-change:transform}
+#scrim{transition:none!important}
+</style>
+</body>
+</html>
