@@ -222,6 +222,19 @@ SESSIONS_FILE = Path(os.environ.get('EVO_WEB_SESSIONS_FILE') or BASE / 'data' / 
 SETTINGS_FILE = BASE / 'data' / 'web-settings.json'
 GUEST_FILE = Path(os.environ.get('EVO_GUEST_FILE') or BASE / 'data' / 'guest-invites.json')
 GUEST_ROOT = Path(os.environ.get('EVO_GUEST_ROOT') or BASE / 'data' / 'guest-workspaces')
+_DELETED_CHATS = BASE / 'data' / 'deleted-chats.json'
+_deleted_lock = threading.Lock()
+def _deleted_chats(key, add=None):
+    with _deleted_lock:
+        try: data = json.loads(_DELETED_CHATS.read_text())
+        except Exception: data = {}
+        ids = [str(x)[:80] for x in data.get(key, [])]
+        if add and add not in ids:
+            ids = (ids + [add])[-500:]; data[key] = ids
+            _DELETED_CHATS.parent.mkdir(parents=True, exist_ok=True)
+            tmp = _DELETED_CHATS.with_suffix('.tmp')
+            tmp.write_text(json.dumps(data)); tmp.chmod(0o600); tmp.replace(_DELETED_CHATS)
+        return ids
 _guest_lock = threading.Lock()
 WORKSPACE = Path(os.environ.get('EVO_WEB_WORKSPACE') or BASE / 'workspace')
 SESSION_TTL = 7 * 24 * 3600
@@ -1887,6 +1900,9 @@ def serve(agent_factory, port=8765, workspace=None):
             role, invite = self._role()
             if path == '/models-info':
                 return self._send(200, _models_info(role))
+            if path == '/deleted-chats':
+                key = 'guest:' + str(invite) if role == 'guest' else 'owner'
+                return self._send(200, {'deleted': _deleted_chats(key)})
             if path == '/guest-invites':
                 if role != 'owner':
                     return self._send(403, {'error': 'owner only'})
@@ -2249,6 +2265,11 @@ def serve(agent_factory, port=8765, workspace=None):
                     return self._send(400, {'error': str(e)[:300]})
                 out['donations'] = _pay.list_donations()['donations']
                 return self._send(200, out)
+            if self.path == '/deleted-chats':
+                cid = str(data.get('id') or '')[:80]
+                if not cid: return self._send(400, {'error': 'id required'})
+                key = 'guest:' + str(invite) if role == 'guest' else 'owner'
+                return self._send(200, {'deleted': _deleted_chats(key, cid)})
             if self.path == '/guest-invites':
                 if role != 'owner':
                     return self._send(403, {'error': 'owner only'})

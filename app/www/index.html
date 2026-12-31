@@ -575,13 +575,13 @@ body.guest .side-tools{grid-template-columns:1fr}
 .msg.evo th{background:rgba(207,216,210,.07);color:#cfd8d2}
 .msg.evo th,.msg.evo td{border-bottom-color:rgba(207,216,210,.14)}
 .msg.evo .code-copy{border-color:rgba(207,216,210,.28);background:#062213;color:#cfd8d2}
-.msg code,.msg.evo code{color:#3dff5e}
-.msg pre,.msg.evo pre,.msg .code-block pre,.msg.evo .code-block pre{color:#3dff5e}
+.msg code,.msg.evo code{color:#fff}
+.msg pre,.msg.evo pre,.msg .code-block pre,.msg.evo .code-block pre{color:#fff}
 .msg pre code,.msg.evo pre code{color:inherit}
-.msg .tok-k{color:#fff3a6;font-weight:700}
-.msg .tok-s{color:#ff79c6}
-.msg .tok-n{color:#c084fc}
-.msg .tok-c{color:#8a938e;font-style:italic}
+.msg .tok-k{color:#fff}
+.msg .tok-s{color:#fff}
+.msg .tok-n{color:#fff}
+.msg .tok-c{color:#fff}
 .msg.evo .msg-meta,.msg.evo .copy-btn{color:rgba(207,216,210,.62)}
 .msg-row .msg.me{width:fit-content;max-width:min(80%,560px);padding:9px 14px;
   border-radius:14px;border-bottom-right-radius:5px;border:1px solid rgba(111,143,123,.45);
@@ -1061,14 +1061,8 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
       <button class="nav-btn" data-view="tasks" type="button"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="m8 13 2.5 2.5L16 10"/></svg>Agent Tasks<span class="count" id="task-count" hidden>0</span></button>
       <button class="nav-btn owner-only" data-view="emails" type="button"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Email<span class="count" id="email-count" hidden>0</span></button>
       <button class="nav-btn" data-view="connectors" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg>Connectors</button>
-      <button class="nav-btn" data-view="settings" type="button"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>Settings</button>
+      <button class="nav-btn" data-view="settings" type="button"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>Guest invites</button>
     </nav>
-        <div class="side-tools" aria-label="Tools">
-      <button class="action-btn" data-action="doctor" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6h5"/></svg><span>Doctor</span></button>
-      <button class="action-btn" id="browser-watch" type="button" title="Watch EVO browse"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/></svg><span>Browser</span></button>
-      <button class="action-btn" data-action="vpn_status" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 5 5.8v5.4c0 4.6 2.9 7.8 7 9.8 4.1-2 7-5.2 7-9.8V5.8z"/></svg><span>VPN</span></button>
-      <button class="action-btn" data-action="markets" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-8M22 19H2"/></svg><span>Markets</span></button>
-    </div>
     <div class="side-foot">
       <button class="logout" id="logout" type="button">Sign out</button>
     </div>
@@ -1326,7 +1320,6 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
     </div></div></section>
 
     <section class="view" id="view-settings"><div class="panel-scroll"><div class="panel">
-      <div class="panel-head"><div><h2>Settings</h2><p></p></div></div>
       <div class="settings-grid">
                 <div class="card setting" id="guest-card"><label>Guest invites</label>
                     <input class="field" id="guest-label" type="text" placeholder="Name" autocomplete="off">
@@ -1467,7 +1460,7 @@ const store = {
               catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
 };
-let chats = store.get('evo_chats_v2', []);
+let chats = store.get('evo_chats_v2', []).filter(c=>!store.get('evo_deleted_chats',[]).includes(c.id));
 let agents = [];
 let activeAgentId = store.get('evo_active_agent', '');
 let activeId = store.get('evo_active_chat', '');
@@ -1681,6 +1674,12 @@ function showSignin(note, isError=false, focusId='password') {
 }
 async function enterApp(role='owner') {
   loadChatsForRole(role);
+  try { const d = await api('/deleted-chats');
+    const suffix = userRole === 'guest' ? '_guest' : '';
+    const dead = [...new Set([...store.get('evo_deleted_chats'+suffix,[]), ...(d.deleted||[])])].slice(-500);
+    store.set('evo_deleted_chats'+suffix, dead);
+    chats = chats.filter(c => !dead.includes(c.id)); saveChats();
+  } catch {}
   document.body.classList.add('app-in');
   $('signin').hidden = true; $('app').hidden = false;
   const guest = userRole === 'guest';
@@ -1874,10 +1873,7 @@ function showSignSplash(ms, done){
 }
 showSignSplash(1200);
 $('sign-splash').onclick=()=>$('sign-splash').classList.add('hide');
-$('topbar-settings').onclick = () => {
-  if (document.body.classList.contains('drawer-open')) document.body.classList.remove('drawer-open');
-  else showSignSplash(800, () => document.body.classList.add('drawer-open'));
-};
+$('topbar-settings').onclick = () => document.body.classList.toggle('drawer-open');
 document.querySelectorAll('.conn-tile').forEach(b=>b.onclick=()=>{const v=b.dataset.viewLink;if(v)showView(v);else document.getElementById('connector-search')?.scrollIntoView({behavior:'smooth'});});
 document.getElementById('add-connectors').onclick=()=>document.getElementById('connector-search')?.scrollIntoView({behavior:'smooth'});
 
@@ -1887,6 +1883,8 @@ $('scrim').onclick = () => document.body.classList.remove('drawer-open');
 function activeChat() { return chats.find(c => c.id === activeId); }
 function saveChats() {
   const suffix = userRole === 'guest' ? '_guest' : '';
+  const dead = new Set(store.get('evo_deleted_chats' + suffix, []));
+  chats = chats.filter(c => !dead.has(c.id));
   let keep = chats.slice(0, 80);
   for (;;) {
     try { localStorage.setItem('evo_chats_v2' + suffix, JSON.stringify(keep)); break; }
@@ -1925,6 +1923,7 @@ function deleteChat(id) {
   const suffix = userRole === 'guest' ? '_guest' : '';
   const dead = store.get('evo_deleted_chats' + suffix, []);
   if (!dead.includes(id)) { dead.push(id); store.set('evo_deleted_chats' + suffix, dead.slice(-500)); }
+  api('/deleted-chats', {method:'POST', body:JSON.stringify({id})}).catch(()=>{});
   chats = chats.filter(c => c.id !== id);
   if (!chats.length) { saveChats(); newChat(false); return; }
   if (activeId === id) activeId = chats[0].id;
@@ -2791,7 +2790,7 @@ function renderWorkspace() {
     `<div class="card"><p style="font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase">${esc(title)}</p><h3 style="font-size:34px;margin:4px 0">${esc(value)}</h3></div>`).join('') +
     `<div class="card"><h3>Quick actions</h3><p>${userRole === 'guest' ? 'Ask me about a file in your sandbox.' : 'Check health, look at markets, or ask me about a file.'}</p>
      <div class="row">
-       ${userRole === 'guest' ? '' : '<button class="btn small" type="button" id="ws-doctor">Doctor</button><button class="btn small" type="button" id="ws-markets">Markets</button>'}
+       
        <button class="btn small green" type="button" id="ws-chat">Ask</button>
      </div></div>`;
   if ($('ws-doctor')) $('ws-doctor').onclick = e => runAction('doctor', '', '', e.currentTarget);
@@ -4532,7 +4531,7 @@ body{background:#000!important;background-color:#000!important}
 aside,.topbar,.card,.list-item,.modal-card,#browser-panel{background:#000!important;border-color:#b08d31!important}
 .composer,.donate-card,.donate-setup{background:#062213!important;border-color:#b08d31!important}
 .msg.evo{background:#062213!important;border:1px solid #b08d31!important;color:#fff!important}
-.msg.me{background:#8a6d1f!important;border:1px solid #062213!important;color:#fff!important}
+.msg.me{background:#000!important;border:1px solid #b08d31!important;color:#fff!important}
 .msg.evo strong,.msg.evo em,.msg.me strong,.msg.me em{color:#fff!important}
 .email-tab,.email-row,.connector-card{background:#000!important;border-color:#b08d31!important}
 .thread{max-width:96%!important}
@@ -4603,7 +4602,7 @@ aside{border-right:1px solid var(--evo-gold)!important}
 /* ONE green everywhere: exact E badge green var(--evo-green) (badge, composer, bottom icons, bubbles, buttons, gate) */
 :root{--green:var(--evo-green);--bright:var(--evo-green);--line:var(--evo-green);--line2:var(--evo-green)}
 .composer,.msg.evo,.btn.green,.signin-bottom .primary,.signin-bottom .primary:hover,.signin-bottom .primary:focus,.signin-bottom .primary:active,.donate-toggle,.donate-card,.donate-setup,.conn-tile[data-conn=Evo] .conn-icon,.mail-avatar,#mic{background:var(--evo-dark)!important}
-.msg.me{border:1px solid var(--evo-green)!important}
+.msg.me{border:1px solid var(--evo-gold)!important}
 .bottom-nav button,.bottom-nav button:active{color:var(--evo-green)!important}
 .email-tab svg,.email-tab small{background:var(--evo-green)!important}
 /* Email Gmail-style layout, Ra colours only: black, E green var(--evo-green), gold var(--evo-gold), white */
@@ -4886,5 +4885,14 @@ window.openEvoBrowser=()=>{$('evo-browser').classList.add('open');go(tab().stack
 window.openEvoLive=()=>{$('evo-browser').classList.add('open');ebLiveAct=0;ebLivePoll()};
 })();
 </script>
+<style>/* task-list final: bubbles + tap glitch */
+*{-webkit-tap-highlight-color:transparent}button{touch-action:manipulation}
+.msg.me{background:#000!important;border:1px solid #b08d31!important;color:#fff!important}
+.msg.evo{background:#062213!important;border:1px solid #b08d31!important;color:#fff!important}
+.msg,.msg *{color:#fff!important}.msg a{text-decoration-color:rgba(255,255,255,.55)!important}
+.msg code,.msg pre{background:transparent!important}
+aside{background:#000!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;will-change:transform}
+#scrim{transition:none!important}
+</style>
 </body>
 </html>
