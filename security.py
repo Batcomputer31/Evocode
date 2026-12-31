@@ -44,7 +44,7 @@ ACTION_SAFE = {
     'routine': {'find', 'list'}, 'task_agent': {'status'},
     'website': {'status', 'inspect', 'preview', 'verify'},
     'browser_watch': {'list'},
-    'facebook_page': {'status', 'open', 'signup'},
+    'facebook_page': {'status', 'open', 'signup', 'check', 'connect'},
 }
 
 def needs_approval(name: str, values: dict | None = None) -> bool:

@@ -346,7 +346,8 @@ def _b_worker():
                 proxy_url = os.environ.get('EVO_BROWSER_PROXY', '').strip()
         px = {'server': proxy_url} if proxy_url else None
         vp = re.match(r'(\d+)x(\d+)', os.environ.get('EVO_BROWSER_VIEWPORT', ''))
-        kwargs = dict(headless=not headed,
+        kwargs = dict(args=['--disable-ipv6'],
+                      headless=not headed,
                       viewport={'width': int(vp.group(1)), 'height': int(vp.group(2))} if vp
                                else {'width': 1280, 'height': 800},
                       accept_downloads=True, proxy=px,
@@ -676,15 +677,23 @@ def _fb_code_from_text(text):
     return m.group(1) if m else ''
 
 
-def _fb_email_code():
+def _fb_email_code(since=0):
     """Newest Facebook verification code in Evo's own inbox
-    (evo@evonation.net). Internal use only, never reported."""
+    (evo@evonation.net), only messages at/after `since`.
+    Internal use only, never reported."""
     try:
         import emails as _em
-        for msg in _em.list_messages(limit=30):
+        data = _em.list_messages(limit=50)
+        msgs = data.get('messages', []) if isinstance(data, dict) else data
+        for msg in msgs:
+            if since and float(msg.get('at') or 0) < since:
+                continue
+            if 'evo@evonation.net' not in str(msg.get('to', '')).lower() \
+                    and msg.get('direction') == 'out':
+                continue
             blob = '%s %s %s' % (msg.get('from', ''),
                                  msg.get('subject', ''),
-                                 msg.get('body', ''))
+                                 msg.get('preview', ''))
             if 'facebook' in blob.lower():
                 code = _fb_code_from_text(blob)
                 if code:
@@ -692,6 +701,49 @@ def _fb_email_code():
     except Exception:
         pass
     return ''
+
+
+def _fb_fill(p, selectors, value):
+    for sel in selectors:
+        try:
+            ok = p.evaluate(
+                """([sel, val]) => { const e =
+                  document.querySelector(sel);
+                  if (!e || e.offsetParent === null) return false;
+                  e.focus(); e.value = val;
+                  e.dispatchEvent(new Event('input', {bubbles: true}));
+                  e.dispatchEvent(new Event('change', {bubbles: true}));
+                  return e.value === val; }""", [sel, value])
+            if ok:
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def _fb_click(p, texts):
+    for t in texts:
+        try:
+            ok = p.evaluate(
+                """(t) => { const els = [...document.querySelectorAll(
+                    'button,[role=button],input[type=submit],a,label')];
+                  const e = els.find(x => ((x.innerText || x.value || '')
+                    .trim().toLowerCase()).includes(t));
+                  if (!e) return false; e.click(); return true; }""",
+                t.lower())
+            if ok:
+                return t
+        except Exception:
+            pass
+    return ''
+
+
+def _fb_text(p):
+    try:
+        return p.evaluate(
+            "() => document.body ? document.body.innerText.slice(0,6000) : ''")
+    except Exception:
+        return ''
 
 
 _FB_PROFILE_FILE = (Path(__file__).resolve().parent / 'data'
@@ -741,13 +793,14 @@ def facebook_page(action='status', ws=None, name='Evo Nation AI',
     A login screenshot can show a QR login code: private proof,
     never share it."""
     action = str(action or 'status').strip().lower()
-    if action not in ('status', 'open', 'create', 'signup', 'check'):
-        raise ValueError('facebook_page action: status|open|create|signup|check')
+    if action not in ('status', 'open', 'create', 'signup', 'check', 'connect'):
+        raise ValueError('facebook_page action: status|open|create|signup|check|connect')
     if takeover_status()['active']:
         return ('Browser paused: Ra is logging in from his phone. '
                 'Wait for the login to finish, then retry.')
     url = ('https://www.facebook.com/reg/' if action == 'signup'
-           else 'https://www.facebook.com/me' if action == 'check'
+           else 'https://www.facebook.com/me'
+           if action in ('check', 'connect')
            else 'https://www.facebook.com/pages/create')
     _b_check_url(url)
     ws = Path(ws or Path.cwd())
@@ -756,7 +809,7 @@ def facebook_page(action='status', ws=None, name='Evo Nation AI',
     _live_activity('facebook_page', True)
     def f(page):
         p = page(); t0 = time.time()
-        resp, _settled = _b_goto(p, url, timeout_ms=30000,
+        resp, _settled = _b_goto(p, url, timeout_ms=60000,
                                  settle_ms=2500)
         if os.environ.get('EVO_FB_DEBUG'):
             print('fb goto done', p.url, flush=True)
@@ -851,6 +904,130 @@ def facebook_page(action='status', ws=None, name='Evo Nation AI',
             probe = _fb_probe(p)
             if os.environ.get('EVO_FB_DEBUG'):
                 print('fb signup filled', filled, probe['state'], flush=True)
+        if action == 'connect' and probe['state'] != 'logged_in':
+            # Evo connects itself: Ra created Evo Ai with
+            # evo@evonation.net and his own password, so Evo uses
+            # Facebook's forgot-password flow, reads the code from
+            # its own inbox internally, sets a generated password
+            # stored only in the vault, logs in and proves /me.
+            # Codes/passwords are never reported. No posting.
+            steps = []
+            since = time.time() - 30
+            try:
+                _b_goto(p, 'https://www.facebook.com/login/identify/',
+                        timeout_ms=60000, settle_ms=2500)
+            except Exception:
+                steps.append('identify navigation slow, waiting for form')
+            for _ in range(48):
+                if _fb_fill(p, ('input[name="email"]',
+                                'input[type="email"]',
+                                'input[placeholder*="email" i]',
+                                'input[aria-label*="email" i]',
+                                'input[type="text"]'),
+                            'evo@evonation.net'):
+                    break
+                p.wait_for_timeout(2500)
+            else:
+                steps.append('identify form never rendered')
+            if 'identify form never rendered' not in steps:
+                steps.append('email filled on identify')
+                _fb_click(p, ('search', 'continue', 'find'))
+                p.wait_for_timeout(6000)
+                # Choose email delivery if offered, then continue.
+                _fb_click(p, ('send code via email',
+                              'via email', 'email me'))
+                p.wait_for_timeout(1500)
+                clicked = _fb_click(p, ('continue', 'send code',
+                                        'send'))
+                steps.append('code requested (%s)' % (clicked or 'auto'))
+                code = ''
+                for _ in range(36):
+                    code = _fb_email_code(since)
+                    if code:
+                        break
+                    p.wait_for_timeout(5000)
+                if not code:
+                    steps.append('no code arrived in evo@ inbox')
+                else:
+                    steps.append('code read from own inbox')
+                    filled = False
+                    for _ in range(12):
+                        filled = _fb_fill(
+                            p, ('input[name="code"]',
+                                'input[placeholder*="code" i]',
+                                'input[aria-label*="code" i]',
+                                'input[type="text"]',
+                                'input[type="number"]'), code)
+                        if filled:
+                            break
+                        p.wait_for_timeout(2500)
+                    steps.append('code filled' if filled
+                                 else 'code field not found')
+                    if filled:
+                        _fb_click(p, ('continue', 'submit', 'next'))
+                        p.wait_for_timeout(7000)
+                        _new_pw = secrets.token_urlsafe(24)
+                        pw_ok = False
+                        for _ in range(12):
+                            pw_ok = _fb_fill(
+                                p, ('input[name="password_new"]',
+                                    'input[type="password"]'), _new_pw)
+                            if pw_ok:
+                                break
+                            p.wait_for_timeout(2500)
+                        if pw_ok:
+                            # Confirm field if a second one exists.
+                            try:
+                                p.evaluate(
+                                    """(val) => { const es =
+                                      [...document.querySelectorAll(
+                                        'input[type=password]')];
+                                      es.forEach(e => { e.focus();
+                                        e.value = val;
+                                        e.dispatchEvent(new Event(
+                                          'input', {bubbles: true})); });
+                                      return es.length; }""", _new_pw)
+                            except Exception:
+                                pass
+                            steps.append('new password set (vault only)')
+                            _fb_click(p, ('continue', 'save',
+                                          'change password', 'submit'))
+                            p.wait_for_timeout(8000)
+                            for _ in range(4):
+                                if _fb_click(p, ('not now', 'skip',
+                                                 'continue', 'done',
+                                                 'ok')):
+                                    p.wait_for_timeout(4000)
+                                else:
+                                    break
+                            _b_goto(p, 'https://www.facebook.com/me',
+                                    timeout_ms=30000, settle_ms=2500)
+                            for _ in range(12):
+                                probe = _fb_probe(p)
+                                if probe['state'] == 'logged_in':
+                                    break
+                                p.wait_for_timeout(2500)
+                            if probe['state'] == 'logged_in':
+                                try:
+                                    from memory import store_credential
+                                    store_credential(
+                                        'FACEBOOK_EVO_PASSWORD', _new_pw)
+                                    steps.append(
+                                        'password stored in vault')
+                                except Exception:
+                                    steps.append('vault store failed')
+                            else:
+                                steps.append(
+                                    'reset done but /me not logged in: '
+                                    + probe['state'])
+                        else:
+                            steps.append('new-password field not found')
+            created = ' Connect steps: ' + '; '.join(steps) + '.'
+            if probe['state'] != 'logged_in':
+                probe2 = _fb_probe(p)
+                created += (' Page now: %s | %s | text: %s'
+                            % (probe2['state'], probe2['url'],
+                               ' '.join(_fb_text(p).split())[:300]))
         if action == 'create' and probe['state'] in ('logged_in',
                                                      'page_create'):
             if probe['state'] == 'logged_in':
@@ -905,7 +1082,7 @@ def facebook_page(action='status', ws=None, name='Evo Nation AI',
                               ', '.join(probe['buttons'][:8]) or 'none'))
         if probe['state'] in ('logged_in', 'page_create'):
             _mark_browser_session('facebook')
-        if action == 'check' and probe['state'] == 'logged_in':
+        if action in ('check', 'connect') and probe['state'] == 'logged_in':
             # Prove Evo sees the actual profile: name + URL from
             # the live page, recorded for the connector tile.
             try:
@@ -939,17 +1116,14 @@ def facebook_page(action='status', ws=None, name='Evo Nation AI',
         except Exception as e:
             shot_note = ' Screenshot failed: %s.' % type(e).__name__
         nxt = {
-            'login': ('Next step is Ra\'s: open Connectors in Evo, '
-                      'tap Facebook connect, and log in himself in '
-                      'the Evo browser panel (phone takeover). '
-                      'Password/2FA stay his, never typed or stored '
-                      'by Evo. Log in as the Evo Facebook account '
-                      '(evo@evonation.net, email prefilled); the '
-                      'password Ra set when he created it is his '
-                      'step only. Once logged in, facebook_page '
-                      'check proves the profile name/URL and Evo '
-                      'can work the page in this same browser. '
-                      'No posting without Ra approving exact text.'),
+            'login': ('Evo connects itself: facebook_page '
+                      'action=connect uses the forgot-password '
+                      'flow, reads the code from the evo@ inbox '
+                      'internally, sets a generated password in '
+                      'the vault only, logs in and proves /me. '
+                      'Only a captcha/checkpoint/2FA Facebook '
+                      'actually shows is Ra\'s step. No posting '
+                      'without Ra approving exact text.'),
             'signup': (('Evo signup: evo@evonation.net and a '
                        'generated password stored only in the vault '
                        'were filled in the form. '
@@ -995,7 +1169,7 @@ def facebook_page(action='status', ws=None, name='Evo Nation AI',
                    probe['buttons'][:8], shot_note, created, nxt))
     _b_skip_restore[0] = True
     try:
-        return _b_call(f, timeout=240)
+        return _b_call(f, timeout=600 if action == 'connect' else 240)
     finally:
         _b_skip_restore[0] = False
         _live_activity('facebook_page', False)

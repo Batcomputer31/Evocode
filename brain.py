@@ -1219,6 +1219,29 @@ class Agent(MemoryMixin, SpawnMixin):
             trace_event(run_id, 'run-start', str(prompt)[:300])
             checkpoint_save(prompt, self.messages + [{'role': 'user', 'content': prompt}], self.workspace)
         _start = len(self.messages)
+        # Code route, not model choice: Ra told Evo to connect
+        # itself to Facebook, model talked instead of calling
+        # the tool (2026-12-31). Owner Facebook connect/login
+        # asks run facebook_page connect directly; result is
+        # the reply, codes/passwords never in it.
+        if (not getattr(self, 'guest', False)
+                and re.search(r'\bfacebook\b', str(prompt), re.I)
+                and re.search(r'\b(connect|log ?in|hook|link)\b',
+                              str(prompt), re.I)):
+            self.messages.append(
+                {'role': 'user', 'content': str(prompt)})
+            result = str(self.execute(
+                'facebook_page', {'action': 'connect'}))
+            out = 'Done it myself: ' + result
+            self.messages.append(
+                {'role': 'assistant', 'content': out})
+            try: self.emit('final', out)
+            except Exception: pass
+            if not getattr(self, 'guest', False):
+                trace_event(run_id, 'run-done',
+                            'facebook connect code route')
+                checkpoint_clear()
+            return out
         try:
             out = self._run_turn(prompt)
         except Exception as e:
