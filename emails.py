@@ -28,7 +28,9 @@ suppression list honoured before every send, every code email
 carries a stop line, and a reply containing stop/unsubscribe
 suppresses that sender automatically.
 """
+import html
 import json
+from html.parser import HTMLParser
 from email.header import decode_header, make_header
 import os
 import re
@@ -194,18 +196,201 @@ FOLDERS = ('inbox', 'drafts', 'sent', 'spam', 'archive', 'trash')
 VIRTUAL = ('starred', 'all')
 
 
+def _fix_mojibake(text):
+    if any(c in text for c in ('\u00e2', '\u00c3', '\u00c2')):
+        for enc in ('cp1252', 'latin-1'):
+            try:
+                fixed = text.encode(enc).decode('utf-8')
+            except Exception:
+                continue
+            if fixed.count('\ufffd') <= text.count('\ufffd'):
+                return fixed
+    return text
+
+
 def _clean_header(value):
-    """Decode MIME encoded-words (=?utf-8?...?=) to clean text."""
+    """Decode MIME words, HTML entities and mojibake to clean text."""
     text = ' '.join(str(value or '').split())
     try:
         text = str(make_header(decode_header(text)))
     except Exception:
         pass
+    text = html.unescape(html.unescape(_fix_mojibake(text)))
     return ' '.join(text.split())[:200]
 
 
+def _sender_parts(value):
+    """('Name', 'addr@example.com') from a From header, either optional."""
+    text = _clean_header(value)
+    m = re.search(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+', text)
+    addr = m.group(0).lower() if m else ''
+    name = ''
+    if m:
+        name = text[:m.start()].strip(' "<>')
+        if name.lower() == addr:
+            name = ''
+    if not name and addr:
+        local, _, domain = addr.partition('@')
+        root = domain.split('.')[0]
+        generic = {'notification', 'notifications', 'registration',
+                   'noreply', 'no-reply', 'support', 'info', 'hello',
+                   'mail', 'email', 'team', 'admin', 'postmaster',
+                   'mailer-daemon'}
+        base = root if local.lower() in generic else local
+        base = re.sub(r'^(email|mail)[-_.]', '', base, flags=re.I)
+        name = ' '.join(w.capitalize() for w in
+                        re.split(r'[-_.]+', base) if w)
+        name = {'Facebookmail': 'Facebook'}.get(name, name)
+    return name[:80], addr
+
+
+class _MailHtml(HTMLParser):
+    """HTML email -> readable text; links keep their words."""
+    SKIP = {'style', 'script', 'head', 'title', 'noscript', 'svg'}
+    BLOCK = {'p', 'div', 'tr', 'table', 'section', 'article', 'header',
+             'footer', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote'}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out, self.skip, self.link = [], 0, None
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.SKIP:
+            self.skip += 1
+        elif self.skip:
+            pass
+        elif tag == 'a':
+            self.link = [dict(attrs).get('href') or '', []]
+        elif tag == 'br':
+            self.out.append('\n')
+        elif tag == 'li':
+            self.out.append('\n- ')
+        elif tag in self.BLOCK:
+            self.out.append('\n\n')
+
+    def handle_endtag(self, tag):
+        if tag in self.SKIP:
+            self.skip = max(0, self.skip - 1)
+        elif self.skip:
+            pass
+        elif tag == 'a' and self.link is not None:
+            href, words = self.link
+            self.link = None
+            label = ' '.join(''.join(words).split())
+            if href.startswith(('http://', 'https://')) and label \
+                    and not label.startswith(('http://', 'https://', 'www.')):
+                self.out.append(f'[{label}]({href})')
+            elif label:
+                self.out.append(label)
+        elif tag in self.BLOCK:
+            self.out.append('\n\n')
+
+    def handle_data(self, data):
+        if self.skip:
+            return
+        if self.link is not None:
+            self.link[1].append(data)
+        else:
+            self.out.append(data)
+
+
+def _strip_css(text):
+    """Drop CSS left behind when a worker stripped tags but not styles."""
+    if '@media' not in text and '!important' not in text \
+            and not re.search(r'\{[^{}]*:[^{}]*;?[^{}]*\}', text):
+        return text
+    # Balanced @media/@font-face blocks first.
+    out, i = [], 0
+    while True:
+        m = re.search(r'@(?:media|font-face|keyframes)\b[^{]*\{', text[i:])
+        if not m:
+            out.append(text[i:])
+            break
+        start = i + m.start()
+        out.append(text[i:start])
+        depth, j = 0, i + m.end() - 1
+        while j < len(text):
+            depth += (text[j] == '{') - (text[j] == '}')
+            j += 1
+            if depth == 0:
+                break
+        i = j
+    text = ''.join(out)
+    # Plain rules: selector { prop: value; ... }
+    text = re.sub(r'^\s*\w{2,20}\s+(?=@media)', '', text)
+    text = re.sub(r'(?:[.#][^{}<>]{0,160}?\{[^{}]*:[^{}]*\}\s*)+',
+                  ' ', text)
+    return re.sub(r'(?m)^[ \t]*[.#\w\*][^{}<>\n]{0,120}\{[^{}]*:[^{}]*\}[ \t]*$',
+                  ' ', text)
+
+
+_FOOTER = re.compile(
+    r'(?im)^[ \t]*(?:={5,}|-{5,}|unsubscribe|forgot password\b|'
+    r't&cs?\s*\||terms(?: and conditions)?\s*\||'
+    r'this message was sent to\b|this email was sent to\b|\[?forgot password\]?\b|'
+    r'you (?:are |have )?receiv\w+ this (?:email|message) because\b|note: you have received\b|'
+    r'to help keep your profile secure\b|'
+    r'.*\battention:\s*community support\b|'
+    r'\u00a9\s*(?:meta|facebook)\b|'
+    r'.*\bis an? .*registered company registered at\b|'
+    r'please do not reply to this (?:email|message)\b.*).*$')
+
+
+def _trim_footer(text):
+    lines = text.split('\n')
+    for i, line in enumerate(lines):
+        if i >= 3 and _FOOTER.match(line.strip()):
+            return '\n'.join(lines[:i]).rstrip()
+    # One-line bodies (tag-stripped HTML): cut at inline footer markers.
+    m = re.search(r'(?i)(?:\u00a9\s*(?:meta|facebook)\b|'
+                  r'meta platforms, inc\., attention:|'
+                  r'this message was sent to\b|'
+                  r'to help keep your profile secure\b|'
+                  r'\[?forgot password\]?\b|'
+                  r'note: you have received this email\b|'
+                  r'\b\w+ \(\w+\) limited .*registered company registered at\b)',
+                  text)
+    if m and m.start() > 200:
+        return text[:m.start()].rstrip(' \n|')
+    return text
+
+
+def _shorten_links(text):
+    """Tracking URLs become short tappable words, never raw code."""
+    url = r'https?://[^\s<>()\[\]"\']+'
+    # URL on its own line, label on the next: [Label](url)
+    def labelled(m):
+        label = ' '.join(m.group(2).split()).strip(' |')
+        if not label or len(label) > 60 or label.lower() in (
+                'unsubscribe', 'privacy policy', 't&c', 't&cs'):
+            return ''
+        return f'[{label}]({m.group(1).rstrip(".,;:")})'
+    text = re.sub(r'(?m)^[ \t]*(' + url + r')[ \t]*\n[ \t]*([^\n]{1,70})$',
+                  labelled, text)
+
+    def bare(m):
+        link = m.group(0).rstrip('.,;:!?')
+        tail = m.group(0)[len(link):]
+        host = re.sub(r'^https?://(www\.)?', '', link).split('/')[0]
+        clean = len(link) <= 42 and '?' not in link and '#' not in link \
+            and not re.match(r'(click|links?|track|trk|email|mail)\.',
+                             host, re.I)
+        if clean:
+            return link + tail
+        return f'[Open link]({link})' + tail
+    stash = []
+    def keep(m):
+        stash.append(m.group(0)); return "\x00%d\x00" % (len(stash)-1)
+    text = re.sub(r"\[[^\]]+\]\(https?://[^)]*\)", keep, text)
+    text = re.sub(url, bare, text)
+    text = re.sub(r"\x00(\d+)\x00", lambda m: stash[int(m.group(1))], text)
+    # A lone link with nothing around it is a tracking/button leftover.
+    text = re.sub(r'(?m)^[ \t]*\[Open link\]\([^)]*\)[ \t]*$', '', text)
+    return text
+
+
 def _clean_body(value):
-    """Clean text only: binary/attachment garbage never shows."""
+    """Readable text only: no HTML, CSS, entities or tracking URLs."""
     text = str(value or '')
     if text.startswith('PK\x03\x04') or text.startswith('PK\x05\x06'):
         return '[attachment]'
@@ -214,15 +399,41 @@ def _clean_body(value):
                   or ord(c) == 0xfffd)
         if bad / max(1, len(text)) > 0.05:
             return '[attachment]'
-    text = ''.join(c for c in text
-                   if c in '\n\t' or ord(c) >= 32)
+    text = ''.join(c for c in text if c in '\n\t' or ord(c) >= 32)
+    text = _fix_mojibake(text)
+    if re.search(r'<(?:html|body|div|p|a|table|style|br)\b', text, re.I):
+        parser = _MailHtml()
+        try:
+            parser.feed(text)
+            text = ''.join(parser.out)
+        except Exception:
+            text = re.sub(r'(?is)<(style|script|head)[^>]*>.*?</\1>', ' ', text)
+            text = re.sub(r'<[^>]+>', ' ', text)
+    text = html.unescape(html.unescape(text)).replace('\xa0', ' ')
+    _links = []
+    def _keep(m):
+        _links.append(m.group(0)); return '\x00%d\x00' % (len(_links) - 1)
+    text = re.sub(r'\[[^\]]+\]\(https?://[^)]*\)', _keep, text)
+    if '@media' in text:
+        text = re.sub(r'^\s*\w{2,20}\s+(?=@media)', '', text)
+    text = _strip_css(text)
+    text = re.sub(r'\x00(\d+)\x00',
+                  lambda m: _links[int(m.group(1))], text)
+    text = _fix_mojibake(text)
+    text = _shorten_links(text)
+    text = _trim_footer(text)
+    lines = [' '.join(line.split()) for line in text.splitlines()]
+    text = '\n'.join(lines)
+    text = re.sub(r'\n{3,}', '\n\n', text)
+    text = re.sub(r'(?m)^[ \t]*[|*\-_]{3,}[ \t]*$', '', text)
     return text.strip()
 
 
 def _preview(value):
-    text = ' '.join(_clean_body(value).split())
+    text = _clean_body(value)
+    text = re.sub(r'\[([^\]]+)\]\([^)]*\)', r'\1', text)
+    text = ' '.join(text.split())
     return '' if text == '[attachment]' else text[:160]
-
 
 def folder_of(m):
     if m.get('folder') == 'trash' or m.get('deleted_at'):
@@ -260,7 +471,8 @@ def list_messages(limit=100, folder=None):
             'messages': [{k: m.get(k) for k in (
                 'id', 'direction', 'at',
                 'state', 'kind', 'read_at', 'starred')} | {'folder': folder_of(m),
-                'from': _clean_header(m.get('from')),
+                'from': _sender_parts(m.get('from'))[1] or _clean_header(m.get('from')),
+                'from_name': m.get('from_name') or _sender_parts(m.get('from'))[0],
                 'to': _clean_header(m.get('to')),
                 'subject': _clean_header(m.get('subject')),
                 'preview': _preview(m.get('body'))}
@@ -373,7 +585,8 @@ def get_message(mid):
                     m['read_at'] = time.time()
                     _save(data)
                 return m | {'folder': folder_of(m),
-                            'from': _clean_header(m.get('from')),
+                            'from': _sender_parts(m.get('from'))[1] or _clean_header(m.get('from')),
+                            'from_name': m.get('from_name') or _sender_parts(m.get('from'))[0],
                             'to': _clean_header(m.get('to')),
                             'subject': _clean_header(m.get('subject')),
                             'body': _clean_body(m.get('body'))}
@@ -726,16 +939,13 @@ def auto_reply(mid, generate=None):
 
 def receive(payload):
     """Inbound hook body. Caller (api.py) checks the shared secret."""
-    sender = str(payload.get('from') or '').strip().lower()
-    m = re.search(r'[\w.+-]+@[\w-]+\.[\w.-]+', sender)
-    if m:
-        sender = m.group(0)
+    from_name, sender = _sender_parts(payload.get('from'))
     if not ADDR.match(sender):
         raise ValueError('invalid sender')
-    body = _clean_body(str(payload.get('body')
-                           or payload.get('text') or '')[:20000])
+    body = _clean_body(str(payload.get('body') or payload.get('text')
+                           or payload.get('html') or '')[:60000])
     msg = {'id': secrets.token_hex(6), 'direction': 'in',
-           'from': sender,
+           'from': sender, 'from_name': from_name,
            'to': str(payload.get('to') or '')[:120],
            'subject': _clean_header(payload.get('subject')),
            'body': body, 'at': time.time(), 'kind': 'mail',

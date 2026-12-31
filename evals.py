@@ -896,8 +896,19 @@ def gate_offline():
                        and (_linked_msg.get('meta') or {})
                            .get('invite_id') == 'inv12345'
                        and 'within 7 days' in _linked_msg['body'])
+            _dirty = _em._clean_body(
+                "<style>.x{color:red}</style><p>We&rsquo;re ready</p>"
+                "<p><a href='https://click.example.com/?qs=abc'>Claim offer</a></p>"
+                "<p>Meta @media all and (max-width:480px){.a{display:block!important}}"
+                ".b h1{font-size:18px}</p><p>Done</p>"
+                "<p>Meta Platforms, Inc., Attention: Community Support</p>")
+            _clean_ok = ("We\u2019re ready" in _dirty
+                         and "[Claim offer](https://click.example.com/?qs=abc)" in _dirty
+                         and "@media" not in _dirty and "font-size" not in _dirty
+                         and "&rsquo;" not in _dirty and "<p>" not in _dirty
+                         and "Community Support" not in _dirty)
             _nokey = _em.test_resend_key()
-            checks.append((_auto_ok and _tpl_ok and _em.sender_for() == ('ra@evonation.net', 'Ra')
+            checks.append((_clean_ok and _auto_ok and _tpl_ok and _em.sender_for() == ('ra@evonation.net', 'Ra')
                            and _em.sender_for('reply') == ('ra@evonation.net', 'Ra')
                            and _em.sender_for('agent') == ('evo@evonation.net', 'Evo')
                            and _em.sender_for('auto_reply') == ('evo@evonation.net', 'Evo')

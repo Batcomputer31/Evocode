@@ -7,6 +7,13 @@ let emailInbox = null;
 let emailFolder = 'inbox';
 let emailDraftId = null;
 let emailQuery = '';
+function mailBodyHtml(body){
+  return esc(body||'')
+    .replace(/\[([^\]]{1,80})\]\((https?:\/\/[^)\s]+)\)/g,
+      '<a class="mail-link" href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+    .replace(/(^|[^"'>=])(https?:\/\/[^\s<]+)/g,
+      '$1<a class="mail-link" href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
+}
 function mailTime(at){const d=new Date((at||0)*1000),now=new Date();return d.toDateString()===now.toDateString()?d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):d.toLocaleDateString([],{day:'numeric',month:'short'});}
 async function loadEmails(folder) {
   if (folder) emailFolder = folder;
@@ -47,11 +54,11 @@ function renderEmails() {
   const all = emailInbox.messages || [];
   $('mail-unread-count').textContent = all.filter(m=>m.direction==='in'&&!m.read_at).length;
   const q = emailQuery.trim().toLowerCase();
-  let msgs = q ? all.filter(m => [m.from,m.to,m.subject,m.preview].join(' ').toLowerCase().includes(q))
+  let msgs = q ? all.filter(m => [m.from,m.from_name,m.to,m.subject,m.preview].join(' ').toLowerCase().includes(q))
                : all.filter(m => emailFolder!=='inbox' || mailCat(m)===emailCat);
   const empty = q ? 'No mail matches that search.' : 'Nothing here.';
   $('email-list').innerHTML = msgs.length ? msgs.map(m => {
-    const who = m.direction === 'in' ? (m.from || '') : ('To ' + (m.to || ''));
+    const who = m.direction === 'in' ? (m.from_name || m.from || '') : ('To ' + (m.to || ''));
     const unread = m.direction === 'in' && !m.read_at;
     return '<div class="email-row' + (unread ? ' unread' : '') + '" data-email="' + esc(m.id) + '">' +
     '<div class="mail-avatar">' + esc((who.replace(/^To /,'')[0] || 'E').toUpperCase()) + '</div>' +
@@ -86,9 +93,9 @@ async function openEmail(id) {
   if (folder === 'inbox')
     actions += '<button class="btn" id="email-stop" type="button">Stop sender</button>';
   box.innerHTML = '<button class="mail-back" id="email-back" type="button">← Back</button><h3>' + esc(m.subject || '(no subject)') + '</h3><p>' +
-    esc(m.direction === 'in' ? 'From ' + m.from : 'To ' + m.to) +
+    esc(m.direction === 'in' ? 'From ' + (m.from_name ? m.from_name + ' <' + m.from + '>' : m.from) : 'To ' + m.to) +
     ' · ' + esc(m.state) + '</p><p class="mail-body-text">' +
-    esc(m.body || '') + '</p>' +
+    mailBodyHtml(m.body || '') + '</p>' +
     (folder !== 'trash' && folder !== 'drafts'
       ? '<textarea class="field" id="email-reply-body" rows="3" placeholder="Reply" style="width:100%;margin-top:12px"></textarea>' : '') +
     '<div class="mail-actions">' + actions + '</div>';

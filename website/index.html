@@ -13,26 +13,15 @@
 <style>
 :root{color-scheme:dark;
   --bg:#000000;--bg2:#062213;--panel:#062213;--panel2:#062213;--raise:#062213;
-  --line:#062213;--line2:#125c34;--text:#cfd8d2;--muted:#9db8a6;--faint:#6f8f7b;
+  --line:#062213;--line2:#125c34;--text:#cfd8d2;--muted:#cfd8d2;--faint:#125c34;
   --green:#062213;--bright:#125c34;--gold:#b08d31;--gold2:#b08d31;
   --me:transparent;--danger:#b08d31;--shadow:0 24px 70px rgba(0,0,0,.5);
   --radius:16px;--side:292px;
 }
 /* ---------- mood colors: face + UI shift with feeling/state, or your pick ---------- */
-@property --mood{syntax:"<color>";inherits:true;initial-value:#2a7a4a}
-@property --mood2{syntax:"<color>";inherits:true;initial-value:#d8b84a}
-body{--mood:#2a7a4a;--mood2:#d8b84a;transition:--mood .7s ease,--mood2 .7s ease}
-body[data-state="listening"]{--mood:#4aa8e0;--mood2:#a8e2ff}
-body[data-state="thinking"]{--mood:#8a5fd0;--mood2:#d3b8ff}
-body[data-state="working"]{--mood:#2a7a4a;--mood2:#7fd4a8}
-body[data-state="speaking"]{--mood:#c9971c;--mood2:#ffe9a8}
-body[data-state="done"]{--mood:#2f9e63;--mood2:#ffd75e}
-body[data-mood="evo"]{--mood:#2a7a4a;--mood2:#d8b84a}
-body[data-mood="calm"]{--mood:#2f7fb8;--mood2:#a8e2ff}
-body[data-mood="focus"]{--mood:#7c4fc4;--mood2:#d3b8ff}
-body[data-mood="happy"]{--mood:#c9971c;--mood2:#ffe9a8}
-body[data-mood="alert"]{--mood:#b0483a;--mood2:#ffb0a3}
-body[data-state="error"]{--mood:#c23b2e;--mood2:#ffb0a3}
+@property --mood{syntax:"<color>";inherits:true;initial-value:#062213}
+@property --mood2{syntax:"<color>";inherits:true;initial-value:#b08d31}
+body{--mood:#062213;--mood2:#b08d31}
 .dot{background:#125c34;box-shadow:0 0 12px #125c34}
 .voice-state{color:#b08d31}
 .mood-row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
@@ -160,7 +149,7 @@ aside{
 .brand small{color:var(--muted);font-size:12px}
 .new-chat{
   display:flex;align-items:center;justify-content:center;gap:9px;padding:12px;border-radius:13px;
-  border:1px solid var(--bright);background:linear-gradient(180deg,#062213,var(--green));
+  border:1px solid #b08d31;background:#062213;
   color:#cfd8d2;font-weight:800;box-shadow:0 10px 24px rgba(18,92,52,.22);
   transition:transform .15s,filter .15s;
 }
@@ -390,7 +379,7 @@ body.guest .side-tools{grid-template-columns:1fr}
   #browser-panel.min{width:min(calc(100vw - 20px),310px)}
 }
 </style>
-<style>.evo-badge{display:inline-grid;place-items:center;width:34px;height:34px;flex:0 0 auto;filter:drop-shadow(0 2px 8px rgba(176,141,49,.35))}.evo-badge svg{width:100%;height:100%;display:block}.brand-mark{display:grid!important;background:#030805!important;border:0!important;padding:0;overflow:hidden}.brand-mark .evo-badge{width:42px;height:42px}.topbar .evo-badge{width:30px;height:30px}.panel-head .evo-badge{width:36px;height:36px;margin-right:10px}.panel-head{display:flex;align-items:center}</style>
+<style>.evo-badge{display:inline-grid;place-items:center;width:38px;height:38px;flex:0 0 auto}.evo-badge svg{width:100%;height:100%;display:block}.brand-mark{display:grid!important;background:#030805!important;border:0!important;padding:0;overflow:hidden}.brand-mark .evo-badge{width:38px;height:38px}.topbar .evo-badge{width:38px;height:38px}.panel-head .evo-badge{width:36px;height:36px;margin-right:10px}.panel-head{display:flex;align-items:center}</style>
 <style>
 #sign-splash{position:fixed;inset:0;background:#000;z-index:9999;display:grid;place-items:center;transition:opacity .35s}
 #sign-splash.hide{opacity:0;pointer-events:none}
@@ -1061,7 +1050,6 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
       <button class="nav-btn" data-view="tasks" type="button"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="m8 13 2.5 2.5L16 10"/></svg>Agent Tasks<span class="count" id="task-count" hidden>0</span></button>
       <button class="nav-btn owner-only" data-view="emails" type="button"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Email<span class="count" id="email-count" hidden>0</span></button>
       <button class="nav-btn" data-view="connectors" type="button"><svg class="ico" viewBox="0 0 24 24"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg>Connectors</button>
-      <button class="nav-btn" data-view="settings" type="button"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>Settings</button>
     </nav>
     <div class="side-foot">
       <button class="logout" id="logout" type="button">Sign out</button>
@@ -1329,19 +1317,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
       <div class="grid" id="skills-grid"></div>
     </div></div></section>
 
-    <section class="view" id="view-settings"><div class="panel-scroll"><div class="panel">
-      <div class="settings-grid">
-                <div class="card setting" id="guest-card"><label>Guest code</label>
-                    <input class="field" id="guest-label" type="text" placeholder="Name" autocomplete="off">
-          <div class="row" style="margin-top:9px">
-            <input class="field" id="guest-hours" type="number" value="24" min="1" max="720" aria-label="Hours" style="flex:1">
-            <input class="field" id="guest-max" type="number" value="50" min="1" max="500" aria-label="Messages" style="flex:1">
-            <button class="btn green" id="guest-create" type="button">Create code</button>
-          </div>
-          <p id="guest-new-code" style="word-break:break-all"></p>
-        </div>
-        </div>
-          </div></div></section>
+<!-- Settings page removed (Ra 2027-01-01). Code gen is in Email. -->
   </main>
 </div>
 
@@ -1474,7 +1450,7 @@ let agents = [];
 let activeAgentId = store.get('evo_active_agent', '');
 let activeId = store.get('evo_active_chat', '');
 let dashboard = null;
-let settings = {quiet:true, theme:'evo', mood:'auto', mood_color:'#2a7a4a', model:'evo', voice:'alan', pitch:1, speed:1, voices:[]};
+let settings = {quiet:true, theme:'evo', mood:'auto', mood_color:'#062213', model:'evo', voice:'alan', pitch:1, speed:1, voices:[]};
 let currentView = 'chat';
 let fileState = {root:'workspace', path:'', parent:'', items:[]};
 let previewState = null;
@@ -1485,19 +1461,7 @@ $('base').value = localStorage.getItem('evo_api_base') || '';
 $('token').value = localStorage.getItem('evo_token') || '';
 try{localStorage.removeItem('evo_theme')}catch(e){} document.body.dataset.theme='evo';
 /* ---------- mood colors ---------- */
-const MOOD_PALETTES = {
-  idle:['#2a7a4a','#d8b84a','#7fd4a8','#ffffff'],
-  listening:['#4aa8e0','#a8e2ff','#7fd8ff','#ffffff'],
-  thinking:['#8a5fd0','#d3b8ff','#b78cff','#ffffff'],
-  working:['#2a7a4a','#7fd4a8','#d8b84a','#ffffff'],
-  speaking:['#c9971c','#ffe9a8','#d8b84a','#ffffff'],
-  done:['#2f9e63','#ffd75e','#7fd4a8','#ffffff'],
-  error:['#c23b2e','#ffb0a3','#b08d31','#ffffff'],
-  evo:['#2a7a4a','#d8b84a','#7fd4a8','#ffffff'],
-  calm:['#2f7fb8','#a8e2ff','#7fd8ff','#ffffff'],
-  focus:['#7c4fc4','#d3b8ff','#b78cff','#ffffff'],
-  happy:['#c9971c','#ffe9a8','#ffd75e','#ffffff'],
-  alert:['#b0483a','#ffb0a3','#b08d31','#ffffff']};
+const MOOD_PALETTES = {idle:['#125c34','#b08d31','#062213','#cfd8d2'],listening:['#125c34','#b08d31','#062213','#cfd8d2'],thinking:['#125c34','#b08d31','#062213','#cfd8d2'],working:['#125c34','#b08d31','#062213','#cfd8d2'],speaking:['#b08d31','#125c34','#062213','#cfd8d2'],done:['#125c34','#b08d31','#062213','#cfd8d2'],error:['#b0483a','#b08d31','#062213','#cfd8d2'],evo:['#125c34','#b08d31','#062213','#cfd8d2']};
 let moodState = 'idle', moodTimer = 0;
 function moodPalette() {
   if (moodState === 'error') return MOOD_PALETTES.error;
@@ -1511,8 +1475,8 @@ function applyMood() {
   document.body.dataset.mood = settings.mood || 'auto';
   document.body.dataset.state = moodState;
   if (settings.mood === 'custom' && moodState !== 'error') {
-    document.body.style.setProperty('--mood', settings.mood_color || '#2a7a4a');
-    document.body.style.setProperty('--mood2', settings.mood_color || '#2a7a4a');
+    document.body.style.setProperty('--mood', '#062213');
+    document.body.style.setProperty('--mood2', '#062213');
   } else {
     document.body.style.removeProperty('--mood');
     document.body.style.removeProperty('--mood2');
@@ -1559,43 +1523,10 @@ function hsl(hex) {
     h*=60; }
   return [h, Math.round(s*100), Math.round(l*100)];
 }
-function applyColourTheme(value, persist=true) {
-  const hex = resolveColour(value);
-  if (!hex) return false;
-  const [h, s] = hsl(hex);
-  const sat = Math.max(28, Math.min(72, s));
-  const C = (hh, ss, ll) => `hsl(${((hh%360)+360)%360} ${ss}% ${ll}%)`;
-  const root = document.documentElement.style;
-  const vars = {
-    '--bg': C(h, sat, 4), '--bg2': C(h, sat, 9),
-    '--panel': C(h, sat, 10), '--panel2': C(h, sat, 13),
-    '--raise': C(h, sat, 16), '--line': C(h, sat, 20),
-    '--line2': C(h, sat, 34), '--text': C(h, 32, 88),
-    '--muted': C(h, 26, 68), '--faint': C(h, 20, 52),
-    '--green': C(h, sat, 12), '--bright': C(h, sat, 38),
-    '--gold': C(h+42, 72, 52), '--gold2': C(h+42, 72, 52),
-    '--me': C(h, sat, 20), '--mood': hex, '--mood2': C(h+42, 80, 64),
-    '--accent': hex,
-  };
-  for (const [k, v] of Object.entries(vars)) root.setProperty(k, v);
-  document.body.style.backgroundColor = C(h, sat, 3);
-  document.body.dataset.colourTheme = String(value).toLowerCase();
-  if (persist) {
-    try { localStorage.setItem('evo_colour_theme', JSON.stringify(
-      {name: String(value).toLowerCase(), hex})); } catch(e) {}
-    api('/theme', {method:'POST',
-      body: JSON.stringify({colour: String(value).toLowerCase(), hex})})
-      .catch(() => {});
-  }
-  return true;
-}
-try {
-  const saved = JSON.parse(localStorage.getItem('evo_colour_theme') || 'null');
-  if (saved && saved.hex) applyColourTheme(saved.hex, false);
-} catch(e) {}
+function applyColourTheme(value, persist=true) { try{localStorage.removeItem('evo_colour_theme')}catch(e){} return false; }
 
 settings.mood = store.get('evo_mood', 'auto');
-settings.mood_color = store.get('evo_mood_color', '#2a7a4a');
+settings.mood_color = '#062213';
 applyMood();
 
 function base() {
@@ -1821,10 +1752,10 @@ $('logout').onclick = async () => {
 };
 
 /* ---------- views ---------- */
-const VIEW_META = {chat:'EVO',tasks:'Agent Tasks',workspace:'Workspace',library:'Library',emails:'Email',connectors:'Connectors',settings:'Settings'};
+const VIEW_META = {chat:'EVO',tasks:'Agent Tasks',emails:'Email',connectors:'Connectors'};
 function showView(name) {
   if (document.body.classList.contains('guest') &&
-      (name === 'settings' || name === 'tasks' || name === 'emails')) name = 'chat';
+      (name === 'tasks' || name === 'emails')) name = 'chat';
   if (name === 'emails') loadEmails();
   if (name === 'connectors' && userRole === 'owner') { loadEmailKeyStatus(); loadDonationsStatus(); }
   currentView = name;
@@ -3200,6 +3131,13 @@ let emailInbox = null;
 let emailFolder = 'inbox';
 let emailDraftId = null;
 let emailQuery = '';
+function mailBodyHtml(body){
+  return esc(body||'')
+    .replace(/\[([^\]]{1,80})\]\((https?:\/\/[^)\s]+)\)/g,
+      '<a class="mail-link" href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+    .replace(/(^|[^"'>=])(https?:\/\/[^\s<]+)/g,
+      '$1<a class="mail-link" href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
+}
 function mailTime(at){const d=new Date((at||0)*1000),now=new Date();return d.toDateString()===now.toDateString()?d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):d.toLocaleDateString([],{day:'numeric',month:'short'});}
 async function loadEmails(folder) {
   if (folder) emailFolder = folder;
@@ -3240,11 +3178,11 @@ function renderEmails() {
   const all = emailInbox.messages || [];
   $('mail-unread-count').textContent = all.filter(m=>m.direction==='in'&&!m.read_at).length;
   const q = emailQuery.trim().toLowerCase();
-  let msgs = q ? all.filter(m => [m.from,m.to,m.subject,m.preview].join(' ').toLowerCase().includes(q))
+  let msgs = q ? all.filter(m => [m.from,m.from_name,m.to,m.subject,m.preview].join(' ').toLowerCase().includes(q))
                : all.filter(m => emailFolder!=='inbox' || mailCat(m)===emailCat);
   const empty = q ? 'No mail matches that search.' : 'Nothing here.';
   $('email-list').innerHTML = msgs.length ? msgs.map(m => {
-    const who = m.direction === 'in' ? (m.from || '') : ('To ' + (m.to || ''));
+    const who = m.direction === 'in' ? (m.from_name || m.from || '') : ('To ' + (m.to || ''));
     const unread = m.direction === 'in' && !m.read_at;
     return '<div class="email-row' + (unread ? ' unread' : '') + '" data-email="' + esc(m.id) + '">' +
     '<div class="mail-avatar">' + esc((who.replace(/^To /,'')[0] || 'E').toUpperCase()) + '</div>' +
@@ -3279,9 +3217,9 @@ async function openEmail(id) {
   if (folder === 'inbox')
     actions += '<button class="btn" id="email-stop" type="button">Stop sender</button>';
   box.innerHTML = '<button class="mail-back" id="email-back" type="button">← Back</button><h3>' + esc(m.subject || '(no subject)') + '</h3><p>' +
-    esc(m.direction === 'in' ? 'From ' + m.from : 'To ' + m.to) +
+    esc(m.direction === 'in' ? 'From ' + (m.from_name ? m.from_name + ' <' + m.from + '>' : m.from) : 'To ' + m.to) +
     ' · ' + esc(m.state) + '</p><p class="mail-body-text">' +
-    esc(m.body || '') + '</p>' +
+    mailBodyHtml(m.body || '') + '</p>' +
     (folder !== 'trash' && folder !== 'drafts'
       ? '<textarea class="field" id="email-reply-body" rows="3" placeholder="Reply" style="width:100%;margin-top:12px"></textarea>' : '') +
     '<div class="mail-actions">' + actions + '</div>';
@@ -3590,49 +3528,12 @@ function renderBrowserVpn() {
   exits.appendChild(off);
 }
 
-/* ---------- guest code generator (owner; no invite list) ---------- */
-$('guest-create').onclick = async e => {
-  const btn = e.currentTarget; btn.disabled = true;
-  try {
-    const d = await api('/guest-invites', {method:'POST', body:JSON.stringify({
-      label:$('guest-label').value.trim(),
-      hours:Number($('guest-hours').value || 24),
-      max_messages:Number($('guest-max').value || 50)})});
-    $('guest-new-code').textContent = d.invite.code;
-    toast('One-time guest code created');
-  } catch (err) { toast(err.message); }
-  finally { btn.disabled = false; }
-};
-
-/* ---------- settings ---------- */
+/* No Settings page (Ra 2027-01-01). Code gen is in Email. */
 function applySettings() {
   document.body.dataset.theme = 'evo';
-  const q = $('set-quiet'); if (q) q.checked = !!settings.quiet;
   applyMood();
   renderThread('keep');
 }
-if ($('save-settings')) $('save-settings').onclick = async e => {
-  const btn = e.currentTarget; btn.disabled = true;
-  try {
-    const out = await api('/settings', {method:'POST', body:JSON.stringify({
-      voice:settings.voice, pitch:settings.pitch, speed:settings.speed, model:settings.model,
-      quiet:settings.quiet,
-      theme:settings.theme,
-      mood:settings.mood || 'auto',
-      mood_color:settings.mood_color || '#2a7a4a'
-    })});
-    settings = {...settings, ...out.settings};
-    applySettings();
-    $('settings-note').textContent = 'Saved';
-    toast('Saved');
-    refreshDashboard(false);
-  } catch (err) {
-    $('settings-note').textContent = err.message;
-    toast(err.message);
-  } finally { btn.disabled = false; }
-};
-
-
 /* ---------- live browser panel ---------- */
 let bpOpen = false, bpMin = false, bpShotUrl = '', bpShotBusy = false, bpIdle = true, bpWorking = false, bpAskStartedAt = 0, bpAskTopic = '';
 let bpPreview = false;
@@ -4432,10 +4333,10 @@ if ('serviceWorker' in navigator &&
 body{color:var(--text);transition:background-color .6s ease}
 #app{animation:appin .45s cubic-bezier(.2,.8,.25,1) both}
 @keyframes appin{from{opacity:0}to{opacity:1}}
-.msg{background:color-mix(in srgb,var(--accent,#062213) 22%,#062213)!important;
+.msg{background:color-mix(in srgb,#062213 22%,#062213)!important;
   backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
   box-shadow:0 10px 30px rgba(0,0,0,.45)!important;color:var(--text)!important}
-.msg.evo{border:1px solid var(--accent,#b08d31)!important}
+.msg.evo{border:1px solid #b08d31!important}
 .msg.me{background:#000!important;border:1px solid #b08d31!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:0 10px 30px rgba(0,0,0,.45)!important}
 .msg.me li::marker{color:#b08d31}.msg.me a{color:#e8cf7a}.msg.me a:hover{color:#b08d31}
 .msg-row{justify-content:flex-start}.msg-row.me{justify-content:flex-end}
@@ -4444,19 +4345,19 @@ body{color:var(--text);transition:background-color .6s ease}
 .msg strong{color:var(--text);font-weight:600}.msg em{color:var(--text)}
 .msg li::marker{color:var(--gold)}.msg a{color:var(--gold2)}.msg a:hover{color:var(--gold)}
 .msg th{background:color-mix(in srgb,var(--panel) 70%,black);color:var(--text)}
-.composer .plus-btn{border:1px solid var(--accent,#b08d31)!important}
-.mic-btn{background:color-mix(in srgb,var(--accent,#062213) 22%,#062213)!important;border:1px solid var(--accent,#b08d31)!important;border-radius:12px!important}
+.composer .plus-btn{border:1px solid #b08d31!important}
+.mic-btn{background:color-mix(in srgb,#062213 22%,#062213)!important;border:1px solid #b08d31!important;border-radius:12px!important}
 .brand-mark{border-color:var(--gold)!important;color:var(--gold)!important;
   background:color-mix(in srgb,var(--panel) 85%,black)!important}
 .nav-btn.active{border-color:var(--gold)!important}
-.composer:focus-within{border:1px solid var(--accent,#b08d31)!important;box-shadow:0 18px 44px rgba(0,0,0,.5)!important}
+.composer:focus-within{border:1px solid #b08d31!important;box-shadow:0 18px 44px rgba(0,0,0,.5)!important}
 #working{color:var(--gold)!important}.spinner{border-top-color:var(--gold)!important}
 .primary,.btn.green{background:color-mix(in srgb,var(--green) 80%,black)!important;
   border-color:var(--gold)!important;color:var(--text)!important}
 .plus-item{color:var(--text)!important}.plus-item:hover{color:var(--text)!important}.plus-item .ico{color:var(--gold)}
 .composer textarea{order:1}.composer .voice-cancel{order:2}.composer .voice-send{order:3}.composer .plus-btn{order:4}.composer .mic-btn{order:5}
 .composer{flex-direction:row!important;background:rgba(6,34,19,.85)!important;backdrop-filter:blur(8px)!important;-webkit-backdrop-filter:blur(8px)!important;
-  border:1px solid var(--accent,#b08d31)!important;box-shadow:0 18px 44px rgba(0,0,0,.5)!important}
+  border:1px solid #b08d31!important;box-shadow:0 18px 44px rgba(0,0,0,.5)!important}
 .composer{padding:5px!important;border-radius:15px!important;align-items:center!important;gap:5px!important}.composer textarea{min-height:38px!important;padding:5px 5px 2px!important}.composer .plus-btn,.composer .mic-btn{width:32px!important;height:32px!important}
 .card,.list-item,.modal-card,.attach-chip{background:color-mix(in srgb,var(--panel) 82%,black)!important;
   border-color:color-mix(in srgb,var(--gold) 45%,transparent)!important}
@@ -4588,7 +4489,6 @@ aside,.topbar,.card,.list-item,.modal-card,#browser-panel{border-color:#b08d31!i
 .composer{border:1px solid var(--evo-gold)!important}
 aside{border-right:1px solid var(--evo-gold)!important}
 .side-foot{border-top:1px solid var(--evo-gold)!important}
-#view-settings .card,.card,.list-item,.modal-card{border-color:var(--evo-gold)!important}
 /* ONE green everywhere: exact E badge green var(--evo-green) (badge, composer, bottom icons, bubbles, buttons, gate) */
 :root{--green:var(--evo-green);--bright:var(--evo-green);--line:var(--evo-green);--line2:var(--evo-green)}
 .composer,.msg.evo,.btn.green,.signin-bottom .primary,.signin-bottom .primary:hover,.signin-bottom .primary:focus,.signin-bottom .primary:active,.donate-toggle,.donate-card,.donate-setup,.conn-tile[data-conn=Evo] .conn-icon,.mail-avatar,#mic{background:var(--evo-dark)!important}
@@ -4630,17 +4530,13 @@ aside{border-right:1px solid var(--evo-gold)!important}
 .conn-icon svg,.conn-icon img{width:100%;height:100%;display:block;object-fit:contain}
 .conn-tile[data-conn=ChatGPT] .conn-icon,.conn-tile[data-conn=Evo] .conn-icon{padding:0}
 .drawer-folders{display:none!important}
-#view-settings .panel{max-width:640px}
-#view-settings .settings-grid{grid-template-columns:1fr!important;gap:14px}
-#view-settings .card.setting{width:100%;box-sizing:border-box;margin:0;padding:18px;border-radius:16px;background:#000!important}
-#view-settings .card.setting .field{width:100%;box-sizing:border-box}
 #view-connectors .panel{max-width:640px}
-.topbar .evo-settings-btn{margin-top:10px}.topbar .evo-settings-btn .evo-badge{width:38px!important;height:38px!important}.conn-tile[data-conn="Hugging Face"] .conn-icon{background:#ffd21e}.conn-title{text-align:center;color:#fff;margin:18px 0 6px;font-size:24px}.evo-badge img{width:100%;height:100%;display:block;object-fit:contain;border-radius:22%}
+.topbar .evo-settings-btn{margin:6px 0 0 4px;padding:0}.topbar .evo-settings-btn .evo-badge{width:38px!important;height:38px!important}.conn-tile[data-conn="Hugging Face"] .conn-icon{background:#ffd21e}.conn-title{text-align:center;color:#fff;margin:18px 0 6px;font-size:24px}.brand-mark{width:38px!important;height:38px!important}.brand-mark .evo-badge{width:38px!important;height:38px!important}.evo-badge{border:1.5px solid #b08d31;border-radius:8px;overflow:hidden;filter:none;background:#000;box-sizing:border-box}.evo-badge img{width:100%;height:100%;display:block;object-fit:cover;border-radius:0}
 /* shiny metallic gold (Ra 2026-12-31: not shiny, look at sign): gradient sampled
    from EVO-CODE sign outline/hyphen highlight, badge+wordmark+borders, no flat dull */
 :root{--evo-gold-shine:linear-gradient(135deg,#8a6d24 0%,#d2a62d 22%,#f7db78 38%,#fff0a0 46%,#e5c459 58%,#a3832e 78%,#8a6d24 100%)}
 .goldline,.gold2,.gold3{background:linear-gradient(90deg,#8a6d24,#d2a62d 22%,#f7db78 38%,#fff0a0 46%,#e5c459 58%,#a3832e 78%,#8a6d24)!important}
-.signin-bottom .field,.signin-bottom .field:focus,.signin-bottom .field:active,.add-connectors,.conn-icon,.email-row,.mail-search,#view-emails .card,#view-settings .card.setting,.card,.list-item,.modal-card,.connector-card{border:1px solid transparent!important;background:linear-gradient(#000,#000) padding-box,var(--evo-gold-shine) border-box!important}
+.signin-bottom .field,.signin-bottom .field:focus,.signin-bottom .field:active,.add-connectors,.conn-icon,.email-row,.mail-search,#view-emails .card,.card,.list-item,.modal-card,.connector-card{border:1px solid transparent!important;background:linear-gradient(#000,#000) padding-box,var(--evo-gold-shine) border-box!important}
 .composer,.msg.evo,.donate-toggle,.donate-card,.donate-setup,.mail-avatar,.mail-compose-btn,#email-refresh,.conn-tile[data-conn=Evo] .conn-icon{border:1px solid transparent!important;background:linear-gradient(var(--evo-dark),var(--evo-dark)) padding-box,var(--evo-gold-shine) border-box!important}
 .conn-tile[data-conn="Hugging Face"] .conn-icon{background:linear-gradient(#ffd21e,#ffd21e) padding-box,var(--evo-gold-shine) border-box!important}
 /* no drawer gold lines: right edge + above Sign out removed (Ra screenshot) */
@@ -4926,6 +4822,7 @@ aside{background:#000!important;backdrop-filter:none!important;-webkit-backdrop-
 .mail-new-folder{display:flex;gap:8px;padding:10px}
 .mail-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .mail-actions .btn{padding:10px 16px;border-radius:99px}
+.mail-link{color:#d9b64a;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
 .mail-body-text{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;margin-top:10px;color:#fff}
 #email-detail{overflow-wrap:anywhere}
 #email-code-card{margin:0 0 14px;padding:14px;border:1px solid #b08d31!important;border-radius:16px}
