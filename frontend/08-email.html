@@ -4,11 +4,12 @@
         <h2 id="mail-title">Inbox</h2>
         <span class="mail-addr" id="email-status">ra@evonation.net</span>
       </div>
+      <input class="mail-search" id="email-search" type="search" placeholder="Search mail" autocomplete="off">
       <div class="mail-cats" role="tablist" aria-label="Categories">
         <button class="mail-cat on" data-cat="primary" type="button">Primary</button>
         <button class="mail-cat" data-cat="social" type="button">Social</button>
         <button class="mail-cat" data-cat="promotions" type="button">Promotions</button>
-        <button class="mail-cat mail-code-pill" id="email-code-open" type="button">Code gen</button>
+        <button class="mail-cat mail-code-pill owner-only" id="email-code-open" type="button">Code gen</button>
       </div>
       <div class="card mail-small" id="email-code-card" hidden>
         <div class="row"><button class="btn green" id="email-code-generate" type="button">Generate code</button>
@@ -16,7 +17,6 @@
         <p id="email-code-shown" style="word-break:break-all;font-weight:800"></p>
         <div class="row"><input class="field" id="email-code-to" type="email" placeholder="person@example.com" autocomplete="off">
         <button class="btn green" id="email-code-send" type="button">Send code</button></div></div>
-      <input class="mail-search" id="email-search" type="search" placeholder="Search mail" autocomplete="off" hidden>
       <div id="email-list"></div>
       <div id="email-detail" hidden></div>
       <div class="mail-folders" id="mail-folders" hidden>
@@ -39,8 +39,11 @@
       </div>
       <div class="card mail-card" id="email-compose" hidden><h3 id="email-compose-title">New email</h3>
         <input class="field" id="email-to" type="email" placeholder="To" autocomplete="off" style="margin-bottom:8px">
+        <input class="field" id="email-cc" type="email" placeholder="Cc" autocomplete="off" style="margin-bottom:8px">
+        <input class="field" id="email-bcc" type="email" placeholder="Bcc" autocomplete="off" style="margin-bottom:8px">
         <input class="field" id="email-subject" placeholder="Subject" autocomplete="off" style="margin-bottom:8px">
         <textarea class="field" id="email-body" rows="5" placeholder="Message" style="width:100%"></textarea>
+        <div class="row" style="margin-top:8px"><label class="btn" for="email-attach">Attach</label><input id="email-attach" type="file" multiple hidden><span id="email-attach-names"></span></div>
         <div class="row" style="margin-top:8px"><button class="btn green" id="email-send" type="button">Send</button>
         <button class="btn" id="email-save-draft" type="button">Save draft</button>
         <button class="btn" id="email-compose-close" type="button">Close</button>

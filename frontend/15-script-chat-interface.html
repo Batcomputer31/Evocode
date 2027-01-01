@@ -2,7 +2,7 @@
 const VIEW_META = {chat:'EVO',tasks:'Agent Tasks',emails:'Email',connectors:'Connectors'};
 function showView(name) {
   if (document.body.classList.contains('guest') &&
-      (name === 'tasks' || name === 'emails')) name = 'chat';
+      name === 'tasks') name = 'chat';
   if (name === 'emails') loadEmails();
   if (name === 'connectors' && userRole === 'owner') { loadEmailKeyStatus(); loadDonationsStatus(); }
   currentView = name;

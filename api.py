@@ -2362,7 +2362,9 @@ def serve(agent_factory, port=8765, workspace=None):
                         out = _em.send(data.get('to'),
                                        data.get('subject'),
                                        data.get('body'),
-                                       draft_id=data.get('draft_id'))
+                                       draft_id=data.get('draft_id'),
+                                       attachments=data.get('attachments'),
+                                       cc=data.get('cc'), bcc=data.get('bcc'))
                 except ValueError as e:
                     return self._send(400, {'error': str(e)[:300]})
                 out['inbox'] = _em.list_messages(50, folder=data.get('folder'))

@@ -628,14 +628,21 @@ def _check_rails(data, to, kind):
                 'to ' + to)
 
 
-def _resend_send(to, subject, body, kind='mail'):
+def _resend_send(to, subject, body, kind='mail', attachments=None,
+                 cc=None, bcc=None):
     key = _vault('RESEND_API_KEY')
     if not key:
         return None
     addr, name = sender_for(kind)
-    payload = json.dumps({
-        'from': f'{name} <{addr}>', 'reply_to': addr,
-        'to': [to], 'subject': subject, 'text': body}).encode()
+    data = {'from': f'{name} <{addr}>', 'reply_to': addr,
+            'to': [to], 'subject': subject, 'text': body}
+    if attachments:
+        data['attachments'] = attachments
+    if cc:
+        data['cc'] = [cc]
+    if bcc:
+        data['bcc'] = [bcc]
+    payload = json.dumps(data).encode()
     req = urllib.request.Request(
         'https://api.resend.com/emails', data=payload,
         headers={'Authorization': 'Bearer ' + key,
@@ -646,14 +653,30 @@ def _resend_send(to, subject, body, kind='mail'):
     return str(out.get('id') or 'sent')
 
 
-def send(to, subject, body, kind='mail', draft_id=None, meta=None):
+def send(to, subject, body, kind='mail', draft_id=None, meta=None,
+         attachments=None, cc=None, bcc=None):
     to = str(to or '').strip().lower()
     if not ADDR.match(to):
         raise ValueError('invalid recipient address')
+    cc = str(cc or '').strip().lower() or None
+    bcc = str(bcc or '').strip().lower() or None
+    for addr in (cc, bcc):
+        if addr and not ADDR.match(addr):
+            raise ValueError('invalid Cc/Bcc address')
     subject = ' '.join(str(subject or '').split())[:200] or '(no subject)'
     body = str(body or '')[:20000]
     if not body.strip():
         raise ValueError('empty email body')
+    atts = []
+    for a in (attachments or [])[:5]:
+        if not isinstance(a, dict):
+            continue
+        fn = str(a.get('filename') or 'attachment')[:120]
+        content = str(a.get('content') or '')
+        if len(content) > 7_000_000:
+            raise ValueError('attachment too big (5 MB max)')
+        if content:
+            atts.append({'filename': fn, 'content': content})
     with _lock:
         data = _load()
         _check_rails(data, to, kind)
@@ -669,6 +692,7 @@ def send(to, subject, body, kind='mail', draft_id=None, meta=None):
                     'to': to, 'subject': subject, 'body': body,
                     'at': time.time(), 'kind': kind,
                     'state': 'queued', 'folder': 'drafts',
+                    'attachments': [a['filename'] for a in atts],
                     'provider_id': None})
         msg.pop('deleted_at', None)
         if isinstance(meta, dict) and meta:
@@ -676,7 +700,7 @@ def send(to, subject, body, kind='mail', draft_id=None, meta=None):
                            for k, v in meta.items() if v}
         _save(data)
     try:
-        provider_id = _resend_send(to, subject, body, kind)
+        provider_id = _resend_send(to, subject, body, kind, atts, cc, bcc)
     except Exception as exc:
         with _lock:
             data = _load()

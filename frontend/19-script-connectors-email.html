@@ -15,8 +15,24 @@ function mailBodyHtml(body){
       '$1<a class="mail-link" href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
 }
 function mailTime(at){const d=new Date((at||0)*1000),now=new Date();return d.toDateString()===now.toDateString()?d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):d.toLocaleDateString([],{day:'numeric',month:'short'});}
+function guestMail(){try{return JSON.parse(localStorage.getItem('evo_guest_mail')||'[]')}catch{return[]}}
+function saveGuestMail(m){try{localStorage.setItem('evo_guest_mail',JSON.stringify(m))}catch{}}
 async function loadEmails(folder) {
   if (folder) emailFolder = folder;
+  if (userRole === 'guest') {
+    const all = guestMail();
+    const inFolder = m => emailFolder==='all' || (m.folder||'drafts')===emailFolder ||
+      (emailFolder==='starred' && m.starred && m.folder!=='trash');
+    emailInbox = {status:{from:'Guest'}, folders:[],
+      counts:{drafts:all.filter(m=>m.folder==='drafts').length,
+        trash:all.filter(m=>m.folder==='trash').length,
+        starred:all.filter(m=>m.starred&&m.folder!=='trash').length,
+        all:all.length},
+      messages:all.filter(inFolder)};
+    $('email-send').hidden = true;
+    renderEmails(); return;
+  }
+  $('email-send').hidden = false;
   try {
     emailInbox = await api('/emails?folder=' +
       encodeURIComponent(emailFolder));
@@ -75,8 +91,11 @@ function renderEmails() {
     el.onclick = e => { e.stopPropagation(); emailAction({action:'star', id:el.dataset.star}); });
 }
 async function openEmail(id) {
-  const d = await api('/emails?id=' + encodeURIComponent(id));
-  const m = d.message, box = $('email-detail');
+  const m = userRole === 'guest'
+    ? guestMail().find(x=>x.id===id)
+    : (await api('/emails?id=' + encodeURIComponent(id))).message;
+  if (!m) return;
+  const box = $('email-detail');
   const folder = m.folder || emailFolder;
   box.hidden = false; $('email-list').hidden = true; $('mail-bottom').hidden=true; document.querySelector('.mail-cats').hidden=true;
   const opened=(emailInbox.messages||[]).find(x=>x.id===m.id); if(opened) opened.read_at=Date.now()/1000;
@@ -84,7 +103,8 @@ async function openEmail(id) {
   if (folder === 'drafts')
     actions += '<button class="btn green" id="email-edit-draft" type="button">Edit draft</button>';
   else if (folder !== 'trash')
-    actions += '<button class="btn green" id="email-reply" type="button">Reply</button>';
+    actions += '<button class="btn green" id="email-reply" type="button">Reply</button>' +
+      '<button class="btn" id="email-forward" type="button">Forward</button>';
   if (folder === 'trash')
     actions += '<button class="btn" id="email-restore" type="button">Restore</button>' +
       '<button class="btn danger" id="email-delete-forever" type="button">Delete forever</button>';
@@ -92,9 +112,14 @@ async function openEmail(id) {
     actions += '<button class="btn" id="email-archive" type="button">Archive</button><button class="btn danger" id="email-delete" type="button">Trash</button>';
   if (folder === 'inbox')
     actions += '<button class="btn" id="email-stop" type="button">Stop sender</button>';
-  box.innerHTML = '<button class="mail-back" id="email-back" type="button">← Back</button><h3>' + esc(m.subject || '(no subject)') + '</h3><p>' +
-    esc(m.direction === 'in' ? 'From ' + (m.from_name ? m.from_name + ' <' + m.from + '>' : m.from) : 'To ' + m.to) +
-    ' · ' + esc(m.state) + '</p><p class="mail-body-text">' +
+  const whoName = m.direction === 'in' ? (m.from_name || m.from || '') : ('To ' + (m.to || ''));
+  const whoAddr = m.direction === 'in' ? (m.from_name ? m.from : '') : '';
+  const when = m.at ? new Date(m.at*1000).toLocaleString([], {day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}) : '';
+  box.innerHTML = '<button class="mail-back" id="email-back" type="button">← Back</button><h3>' + esc(m.subject || '(no subject)') + '</h3>' +
+    '<div class="mail-meta"><div class="mail-avatar">' + esc((whoName.replace(/^To /,'')[0]||'E').toUpperCase()) + '</div>' +
+    '<div class="mail-meta-main"><div class="mail-who">' + esc(whoName) + '</div>' +
+    (whoAddr ? '<div class="mail-addr-line">' + esc(whoAddr) + '</div>' : '') + '</div>' +
+    '<span class="mail-time">' + esc(when) + '</span></div><p class="mail-body-text">' +
     mailBodyHtml(m.body || '') + '</p>' +
     (folder !== 'trash' && folder !== 'drafts'
       ? '<textarea class="field" id="email-reply-body" rows="3" placeholder="Reply" style="width:100%;margin-top:12px"></textarea>' : '') +
@@ -102,6 +127,16 @@ async function openEmail(id) {
   $('email-back').onclick = () => { box.hidden=true; $('email-list').hidden=false; $('mail-bottom').hidden=false; document.querySelector('.mail-cats').hidden=false; renderEmails(); };
   if ($('email-reply')) $('email-reply').onclick = () => emailAction(
     {action:'reply', id:m.id, body:$('email-reply-body').value}, 'sent');
+  if ($('email-forward')) $('email-forward').onclick = () => {
+    emailDraftId = null;
+    $('email-to').value=''; $('email-cc').value=''; $('email-bcc').value='';
+    $('email-subject').value = 'Fwd: ' + (m.subject||'');
+    $('email-body').value = '\n\n--- Forwarded ---\nFrom: ' + (m.from_name||m.from||'') +
+      '\nSubject: ' + (m.subject||'') + '\n\n' + (m.body||'');
+    $('email-compose-title').textContent='Forward';
+    $('email-compose').hidden=false; $('email-to').focus();
+    $('email-compose').scrollIntoView({behavior:'smooth'});
+  };
   if ($('email-edit-draft')) $('email-edit-draft').onclick = () => {
     emailDraftId = m.id;
     $('email-to').value = m.to || '';
@@ -127,11 +162,29 @@ async function openEmail(id) {
 function clearCompose() {
   $('email-compose').hidden = true;
   emailDraftId = null;
-  $('email-to').value = ''; $('email-subject').value = '';
+  $('email-to').value = ''; $('email-cc').value=''; $('email-bcc').value='';
+  $('email-subject').value = '';
   $('email-body').value = '';
   $('email-compose-title').textContent = 'New email';
+  emailAttachments=[]; const an=$('email-attach-names'); if(an)an.textContent='';
+  const af=$('email-attach'); if(af)af.value='';
 }
 async function emailAction(payload, gotoFolder) {
+  if (userRole === 'guest') {
+    let all = guestMail();
+    if (payload.action === 'save_draft') {
+      const now = Date.now()/1000;
+      if (payload.id) all = all.map(m=>m.id===payload.id?{...m,to:payload.to,subject:payload.subject,body:payload.body,preview:(payload.body||'').slice(0,90),at:now}:m);
+      else all.unshift({id:'g'+Date.now(),direction:'out',folder:'drafts',to:payload.to||'',subject:payload.subject||'',body:payload.body||'',preview:(payload.body||'').slice(0,90),at:now});
+      clearCompose();
+    } else if (payload.action === 'star') all = all.map(m=>m.id===payload.id?{...m,starred:!m.starred}:m);
+    else if (payload.action === 'move') all = all.map(m=>m.id===payload.id?{...m,folder:payload.folder==='restore'?'drafts':payload.folder}:m);
+    else if (payload.action === 'delete_forever') all = all.filter(m=>m.id!==payload.id);
+    saveGuestMail(all);
+    if (['move','delete_forever'].includes(payload.action)) $('email-detail').hidden = true;
+    if (gotoFolder) emailFolder = gotoFolder;
+    loadEmails(); return;
+  }
   try {
     payload.folder = gotoFolder || emailFolder;
     const d = await api('/emails', {method:'POST',
@@ -163,7 +216,18 @@ document.querySelectorAll('.mail-cat').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('.mail-cat').forEach(x=>x.classList.toggle('on',x===b));
   renderEmails(); });
 $('email-code-open').onclick=()=>{ const c=$('email-code-card'); c.hidden=!c.hidden; $('email-code-open').classList.toggle('on',!c.hidden); };
-$('mail-search-open').onclick=()=>{ const s=$('email-search'); s.hidden=!s.hidden; if(!s.hidden)s.focus(); };
+$('mail-search-open').onclick=()=>{ $('email-search').scrollIntoView({behavior:'smooth'}); $('email-search').focus(); };
+let emailAttachments=[];
+$('email-attach').onchange=async e=>{
+  emailAttachments=[];
+  for(const f of e.target.files){
+    if(f.size>5*1024*1024){ $('email-note').textContent='Attachment too big (5 MB max): '+f.name; continue; }
+    const buf=new Uint8Array(await f.arrayBuffer()); let bin='';
+    for(let i=0;i<buf.length;i+=8192) bin+=String.fromCharCode(...buf.subarray(i,i+8192));
+    emailAttachments.push({filename:f.name,content:btoa(bin)});
+  }
+  $('email-attach-names').textContent=emailAttachments.map(a=>a.filename).join(', ');
+};
 $('mail-unread').onclick=()=>{ emailFolder='inbox'; loadEmails('inbox'); };
 $('email-search').oninput = e => { emailQuery=e.target.value; renderEmails(); };
 $('email-compose-open').onclick = () => { $('email-compose').hidden=false; $('email-to').focus(); $('email-compose').scrollIntoView({behavior:'smooth'}); };
@@ -171,7 +235,9 @@ $('email-compose-close').onclick = () => { $('email-compose').hidden=true; };
 if($('email-refresh')) $('email-refresh').onclick = () => loadEmails();
 $('email-send').onclick = () => emailAction({action:'send',
   draft_id:emailDraftId, to:$('email-to').value,
-  subject:$('email-subject').value, body:$('email-body').value}, 'sent');
+  subject:$('email-subject').value, body:$('email-body').value,
+  cc:$('email-cc').value, bcc:$('email-bcc').value,
+  attachments:emailAttachments}, 'sent');
 $('email-save-draft').onclick = () => emailAction({action:'save_draft',
   id:emailDraftId, to:$('email-to').value,
   subject:$('email-subject').value, body:$('email-body').value}, 'drafts');

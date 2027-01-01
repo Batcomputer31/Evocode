@@ -63,7 +63,7 @@ async function enterApp(role='owner') {
   const guest = userRole === 'guest';
   document.body.classList.toggle('guest', guest);
   document.querySelectorAll('#side-nav .nav-btn').forEach(b => {
-    b.hidden = guest && !['chat','workspace','library','connectors'].includes(b.dataset.view);
+    b.hidden = guest && !['chat','workspace','library','connectors','emails'].includes(b.dataset.view);
   });
   document.querySelectorAll('.side-tools .action-btn').forEach(b => {
     b.hidden = guest && b.id !== 'browser-watch';
