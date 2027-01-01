@@ -51,6 +51,7 @@ function renderEmails() {
   if (!emailInbox) return;
   const st = emailInbox.status || {};
   $('email-status').textContent = st.from || 'ra@evonation.net';
+  const av=$('mail-account-avatar'); if(av) av.textContent=((st.from||'R').trim()[0]||'R').toUpperCase();
   const counts = emailInbox.counts || {};
   for (const f of ['inbox','drafts','sent','starred','spam','archive','trash','all']) {
     const el=$('count-'+f); if(el) el.textContent = counts[f] || '';
@@ -205,6 +206,7 @@ document.querySelectorAll('.mail-folder[data-folder]').forEach(el =>
     $('mail-bottom').hidden=false; document.querySelector('.mail-cats').hidden=false;
     loadEmails(el.dataset.folder); });
 $('mail-folders-open').onclick=()=>{ $('mail-folders').hidden=!$('mail-folders').hidden; };
+if($('mail-brand')) $('mail-brand').onclick=()=>document.body.classList.toggle('drawer-open');
 $('mail-folders').onclick=e=>{ if(e.target.id==='mail-folders') $('mail-folders').hidden=true; };
 $('mail-create-folder').onclick=()=>{ $('mail-new-folder').hidden=false; $('mail-new-folder-name').focus(); };
 $('mail-new-folder-go').onclick=async()=>{

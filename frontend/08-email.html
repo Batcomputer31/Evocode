@@ -1,14 +1,15 @@
     <section class="view" id="view-emails"><div class="panel-scroll"><div class="panel">
-      <div class="mail-head">
-        <button class="mail-burger" id="mail-folders-open" type="button" aria-label="Folders"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-        <h2 id="mail-title">Inbox</h2>
-        <span class="mail-addr" id="email-status">ra@evonation.net</span>
+      <div class="mail-brand-row">
+        <button class="mail-burger" id="mail-folders-open" type="button" aria-label="Folders"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+        <button class="mail-brand" id="mail-brand" type="button" aria-label="Evo menu"><span class="evo-badge" aria-hidden="true"><img src="evo-e-logo-512.png" alt=""></span><span class="mail-brand-name">Evo <b>Mail</b></span></button>
+        <span class="mail-account-avatar" id="mail-account-avatar" aria-hidden="true">R</span>
       </div>
-      <input class="mail-search" id="email-search" type="search" placeholder="Search mail" autocomplete="off">
+      <div class="mail-head"><h2 id="mail-title">Inbox</h2></div>
+      <label class="mail-search-wrap"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input class="mail-search" id="email-search" type="search" placeholder="Search mail" autocomplete="off"></label>
       <div class="mail-cats" role="tablist" aria-label="Categories">
-        <button class="mail-cat on" data-cat="primary" type="button">Primary</button>
-        <button class="mail-cat" data-cat="social" type="button">Social</button>
-        <button class="mail-cat" data-cat="promotions" type="button">Promotions</button>
+        <button class="mail-cat on" data-cat="primary" type="button"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 13h5l2 3h4l2-3h5"/><path d="M5 5h14l2 8v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4Z"/></svg>Primary</button>
+        <button class="mail-cat" data-cat="social" type="button"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.4 3.4-5 6.5-5s5.7 1.6 6.5 5"/><circle cx="17.5" cy="9" r="2.8"/><path d="M16.5 15.2c2.4.3 4.2 1.8 5 4.3"/></svg>Social</button>
+        <button class="mail-cat" data-cat="promotions" type="button"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 11v3l4 1 11 5V5L7 10H3Z"/><path d="M7 15v4a2 2 0 0 0 4 0v-3"/></svg>Promotions</button>
         <button class="mail-cat mail-code-pill owner-only" id="email-code-open" type="button">Code gen</button>
       </div>
       <div class="card mail-small" id="email-code-card" hidden>
@@ -21,6 +22,7 @@
       <div id="email-detail" hidden></div>
       <div class="mail-folders" id="mail-folders" hidden>
         <div class="mail-folders-box">
+          <div class="mail-drawer-brand"><span class="evo-badge" aria-hidden="true"><img src="evo-e-logo-512.png" alt=""></span><span><span class="mail-brand-name">Evo <b>Mail</b></span><span class="mail-addr" id="email-status">ra@evonation.net</span></span></div>
           <button class="mail-folder on" data-folder="inbox" type="button"><span>Inbox</span><b id="count-inbox">0</b></button>
           <button class="mail-folder" data-folder="drafts" type="button"><span>Drafts</span><b id="count-drafts"></b></button>
           <button class="mail-folder" data-folder="sent" type="button"><span>Sent</span><b id="count-sent"></b></button>
