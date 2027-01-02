@@ -18,7 +18,8 @@ from facts import expected_deliverables, remember_instruction
 from guards import (_acronym_expansion_retry, _cant_retry, _cap_plain_reply,
                     _invented_url127, _length_retry, _machinery_retry,
                     _no_tool_retry, _norm_url127, _plain_knowledge,
-                    _stale_topic_retry, _strip_cant, _unverified_date_retry)
+                    _stale_topic_retry, _strip_cant, _unverified_date_retry,
+                    _ordering_retry, _law_detail_retry)
 from tools_registry import _routed_tools
 
 
@@ -358,7 +359,8 @@ class TurnMixin:
         if (not getattr(self, 'guest', False) and _url_m
                 and re.search(r'\b(open|browse|visit|go to|show|'
                               r'look at|check)\b', str(prompt), re.I)
-                and not re.search(r'\b(facebook|type|click|fill|submit|sign ?up|create|log ?in|buy|book|send)\b', str(prompt), re.I)):
+                and not re.search(r'\b(facebook|type|click|fill|submit|sign ?up|create|build|make|save|write|log ?in|buy|book|send)\b', str(prompt), re.I)
+                and not re.search(r'\.(?:html?|py|js|css|md|txt|json|csv|pdf)\b', _url_m.group(0), re.I)):
             _u=_url_m.group(0).rstrip('.,)')
             if not _u.startswith('http'): _u='https://'+_u
             self.messages.append({'role':'user','content':str(prompt)})
@@ -392,11 +394,21 @@ class TurnMixin:
         self._reply_sources=[]
         try:
             out = self._run_turn(prompt)
+            if not out:
+                out = next((str(m.get('content') or '')
+                            for m in reversed(self.messages)
+                            if m.get('role') == 'assistant'
+                            and m.get('content')), '')
             _src=getattr(self,'_reply_sources',[])[:6]
-            if _src and '\nSources\n1. [' not in str(out):
+            if _src and not re.search(r'(?im)^\*{0,2}Sources:?\*{0,2}\s*$', str(out)):
                 out=str(out).rstrip()+'\n\nSources\n'+'\n'.join(
                     '%d. [%s](%s)'%(i+1,t,u)
                     for i,(t,u) in enumerate(_src))
+                for _m in reversed(self.messages):
+                    if (_m.get('role') == 'assistant'
+                            and _m.get('content')):
+                        _m['content'] = out
+                        break
         except Exception as e:
             if not getattr(self, 'guest', False):
                 trace_event(run_id, 'run-error', f'{type(e).__name__}: {e}')
@@ -652,7 +664,7 @@ class TurnMixin:
                 'exactly that, no proof line, no preamble). '
                 'Never invent facts; if you do not know, say '
                 'so plainly. This is a timeless knowledge '
-                'question: no tools, no current facts.')}
+                'question: no tools, no current facts. For logic, maths or riddles, work the chain or equation through carefully and check every part before answering; do not guess the intuitive answer. For ordering, always list the full order first (tallest to shortest, biggest to smallest, or as asked), then read the conclusion off the list ends, even if the list was not asked for.')}
             _ctx = ''
         else:
             system = self._system_message(prompt)
@@ -1104,6 +1116,27 @@ class TurnMixin:
                         self.messages.append({'role': 'user',
                                               'content': _retry})
                         continue
+                    _retry = (_ordering_retry(prompt, _text)
+                              or _law_detail_retry(
+                                  prompt, _text, _tools_used))
+                    if _retry and _missing_retries < 3 and not _past_deadline120():
+                        _missing_retries += 1
+                        if self.messages and self.messages[-1] is message:
+                            self.messages.pop()
+                        self.messages.append({'role': 'user',
+                                              'content': _retry})
+                        continue
+                    if _retry:
+                        _text = re.sub(
+                            r'\bRight \d+\b', 'the Code right', _text)
+                        _text = re.sub(
+                            r'\b(Privacy Act) (?:19|20)\d\d\b',
+                            r'\1', _text)
+                        _text = re.sub(
+                            r'\s*(?:within )?(?:\[e\.g\.,? )?\d+ working days\]?',
+                            ' promptly', _text, flags=re.I)
+                        message = {**message, 'content': _text}
+                        self.messages[-1] = message
                     _retry = _machinery_retry(prompt, _text)
                     if _retry and _missing_retries < 3 and not _past_deadline120():
                         _missing_retries += 1

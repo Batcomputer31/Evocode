@@ -453,7 +453,8 @@ function renderThread(mode='bottom') {
     // its name prompt, because that is a real input step.
     const greet = userRole === 'guest' &&
         !(guestOnboarding && guestOnboarding.needed === false)
-      ? "Hi, I'm Evo. What's your name?" : '';
+      ? ((guestOnboarding && guestOnboarding.intro_text) ||
+         "Hi, my name is Evo. Let's get to know each other — what's your name?") : '';
     if (!greet) { scrollLog(false, 'top'); return; }
     const wrap = document.createElement('div');
     wrap.className = 'welcome';

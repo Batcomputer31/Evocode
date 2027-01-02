@@ -1895,6 +1895,7 @@ def serve(agent_factory, port=8765, workspace=None):
                         _cname, _chex = _onb.theme(_ws)
                         out['guest']['onboarding'] = {
                             'needed': _onb.needs_onboarding(_ws),
+                            'intro_text': _onb.intro_text(_ws),
                             'agent_name': _agent, 'call_them': _call,
                             'theme_colour': _cname,
                             'theme_hex': _chex}

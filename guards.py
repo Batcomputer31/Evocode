@@ -264,6 +264,17 @@ def _plain_knowledge(prompt):
         r'^\[Web quiet mode:[^\]]*\]\s*', '',
         str(prompt or '')).split())
     low = text.lower()
+    # Logic/maths/riddles are answered by reasoning, not web
+    # search: searching a bat-and-ball took 128s and shipped
+    # stale sources (2027-01-02 conversation test).
+    if (len(text) <= 500 and re.search(
+            r'\b(reason it out|riddle|logic|taller than|shorter than|'
+            r'bat and ball|how much is the ball|next number|'
+            r'if .* then .* who|puzzle)\b', low)
+            and not re.search(
+                r'\b(search|browse|look up|current|latest|today|'
+                r'news|price|file|build|fix|run|code|website)\b', low)):
+        return True
     if not (8 <= len(text) <= 220):
         return False
     # 'Why is grass green? One sentence.' is plain too: the
@@ -296,6 +307,81 @@ def _plain_knowledge(prompt):
         r'write (?:a |an )?(?:short )?'
         r'(?:poem|haiku|limerick|verse)|'
         r'in (?:exactly |just )?(one|two|three|\d+) sentences?)\b', low))
+
+
+def _ordering_retry(prompt, text):
+    """Chain in the reply contradicts its own conclusion.
+
+    Conversation test 2027-01-02: 'Ana > Ben > Cara > Dan'
+    shipped with 'Cara is the shortest' three times. Code
+    checks the chain ends; prompt alone did not."""
+    t = str(text or '')
+    m = re.search(r'([A-Z][a-z]+(?:\s*>\s*[A-Z][a-z]+){2,})', t)
+    if m:
+        chain = [x.strip() for x in m.group(1).split('>')]
+    else:
+        # Build the chain from the prompt itself: the model
+        # omitted it and still shipped the wrong end.
+        pairs = []
+        for a, rel, b in re.findall(
+                r'\b([A-Z][a-z]+) is (taller|shorter|bigger|'
+                r'smaller) than ([A-Z][a-z]+)\b',
+                str(prompt or '')):
+            pairs.append((a, b) if rel in ('taller', 'bigger')
+                         else (b, a))
+        if len(pairs) < 2:
+            return None
+        chain = [pairs[0][0], pairs[0][1]]
+        for a, b in pairs[1:]:
+            if a == chain[-1] and b not in chain:
+                chain.append(b)
+            elif b == chain[0] and a not in chain:
+                chain.insert(0, a)
+        if len(chain) < 3:
+            return None
+    for label, want in (('shortest', chain[-1]),
+                        ('smallest', chain[-1]),
+                        ('tallest', chain[0]),
+                        ('biggest', chain[0]),
+                        ('largest', chain[0])):
+        claim = re.search(r'\b([A-Z][a-z]+) is the ' + label + r'\b', t)
+        if claim and claim.group(1) != want:
+            return ('That reply contradicts its own chain '
+                    + ' > '.join(chain) + ': the ' + label
+                    + ' is ' + want + ', not ' + claim.group(1)
+                    + '. Answer again, list the full order first, '
+                    'then read every conclusion off the list ends. '
+                    'Latest request: ' + str(prompt or '')[:500])
+    return None
+
+
+def _law_detail_retry(prompt, text, tools_used=None):
+    """General law answers must not invent rule numbers,
+    Act years or deadlines. Conversation test 2027-01-02
+    shipped Right 7/6, Privacy Act 1993 and 15/20 working
+    days from memory. Name law/code/route, omit details
+    unless a source was read this turn."""
+    if tools_used and ({'web_search', 'browser_search',
+                        'read_webpage', 'browser_text'}
+                       & set(tools_used)):
+        return None
+    if not re.search(r'\b(law|legal|rights|privacy|complaint|'
+                     r'complain|hospital|health information)\b',
+                     str(prompt or ''), re.I):
+        return None
+    bad = re.findall(
+        r'\bRight \d+\b|\bPrivacy Act (?:19|20)\d\d\b|'
+        r'\b\d+ working days\b|\bten Privacy Principles\b|'
+        r'\b13 Information Privacy Principles\b',
+        str(text or ''), re.I)
+    if not bad:
+        return None
+    return ('That general law reply stated unverified details ('
+            + ', '.join(sorted(set(bad))) + '). Rewrite it '
+            'without rule/right numbers, Act years, principle '
+            'counts or deadlines: name the law/code, the '
+            'general right, and who to complain to. Latest '
+            'request: ' + str(prompt or '')[:500])
 
 
 def _machinery_retry(prompt, text):
@@ -339,7 +425,7 @@ def _machinery_retry(prompt, text):
 def _technical_ask(prompt):
     return bool(re.search(
         r'\b(technical|line numbers?|file:line|show (?:me )?(?:the )?code|'
-        r'full detail|detailed|in detail|audit|report|write|build|fix|'
+        r'full detail|detailed|in detail|audit|report|write|build|fix|outline|draft|letter|template|complaint|'
         r'edit|debug|script|function|\.py\b|codebase)\b',
         str(prompt or ''), re.I))
 

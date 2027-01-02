@@ -603,7 +603,12 @@ def gate_offline():
             _r2 = _ob.handle_message(_d, 'Aroha')
             _r3 = _ob.handle_message(_d, 'Steve')
             _r4 = _ob.handle_message(_d, 'crimson')
-            checks.append((_r1 == "Hi, I'm Evo. What's your name?"
+            _intros = {_ob.intro_text(_tf.mkdtemp()) for _ in range(30)}
+            checks.append((_r1 in _ob.INTRO_VARIANTS
+                           and len(_ob.INTRO_VARIANTS) >= 10
+                           and all('Evo' in _t and ('name' in _t.lower() or 'call you' in _t.lower())
+                                   for _t in _ob.INTRO_VARIANTS)
+                           and len(_intros) > 1
                            and 'Nice to meet you, Aroha' in _r2
                            and "My name's Evo" in _r2
                            and 'Steve it is' in _r3
@@ -618,6 +623,22 @@ def gate_offline():
                            'theme, per-guest identity'))
     except Exception as _e:
         checks.append((False, f'onboarding smoke: {_e}'))
+    try:
+        import guards as _g
+        _rp = ("Ana is taller than Ben. Ben is taller than Cara. "
+               "Dan is shorter than Cara. Who is shortest?")
+        checks.append((_g._ordering_retry(_rp, "Cara is the shortest.") is not None
+                       and _g._ordering_retry(_rp, "Dan is the shortest.") is None
+                       and _g._plain_knowledge("Reason it out: " + _rp)
+                       and _g._law_detail_retry(
+                           "NZ hospital shared my health information, what rights?",
+                           "Right 7 and Privacy Act 1993, reply in 20 working days") is not None
+                       and _g._law_detail_retry(
+                           "NZ hospital shared my health information, what rights?",
+                           "Privacy Act and Health Information Privacy Code; complain to the Privacy Commissioner") is None,
+                       "conversation guards: ordering chain, plain reasoning, law details"))
+    except Exception as _e:
+        checks.append((False, f"conversation guards smoke: {_e}"))
     try:
         import selfmaintain as _sm2
         _r = _sm2.run(write=False, restart=False)

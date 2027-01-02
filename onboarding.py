@@ -11,6 +11,7 @@ Preview it in a terminal (uses a temp profile, touches nothing real):
     ~/evo_env/bin/python ~/evocode/onboarding.py
 """
 import json
+import random
 import re
 import tempfile
 import time
@@ -31,7 +32,39 @@ def portfolio_text(agent='Evo'):
 
 PORTFOLIO_TEXT = portfolio_text()
 
-INTRO_TEXT = "Hi, I'm Evo. What's your name?"
+INTRO_VARIANTS = (
+    "Hi, my name is Evo. Let's get to know each other — what's your name?",
+    "Kia ora, I'm Evo. Good to meet you — what should I call you?",
+    "Hey there, Evo here. Before we get going, what's your name?",
+    "Welcome in, I'm Evo. Let's start properly: what is your name?",
+    "Hi, I'm Evo, your local AI mate. What's your name?",
+    "Kia ora and welcome — my name's Evo. What name do you go by?",
+    "Hey, good to see you. I'm Evo — what's your name?",
+    "Hello, Evo here. Let's get acquainted first: what should I call you?",
+    "Hi there, I'm Evo. Tell me your name and we'll get started.",
+    "Welcome, I'm Evo. First things first — what's your name?",
+    "Kia ora, Evo's my name. What is your name?",
+    "Hey, I'm Evo. Let's put a name to the conversation — what's yours?",
+)
+INTRO_TEXT = INTRO_VARIANTS[0]
+
+
+def intro_text(workspace):
+    """One varied opening per guest, stable for that guest.
+
+    Stored in their own profile so the page bubble and a first
+    'hi' reply match, while different guests get different
+    natural phrasings instead of the same canned line.
+    """
+    profile = load_profile(workspace) or {}
+    text = str(profile.get('intro_text') or '')
+    if text in INTRO_VARIANTS:
+        return text
+    text = random.choice(INTRO_VARIANTS)
+    if not profile.get('onboarded_at'):
+        profile['intro_text'] = text
+        save_profile(workspace, profile)
+    return text
 
 def capabilities_text(agent='Evo'):
     # Guest-accurate only: no email/accounts/IRD/reminders/owner
@@ -618,7 +651,7 @@ def handle_message(workspace, text):
             return handle_message(workspace, _first)
         profile['step'] = 'name'
         save_profile(workspace, profile)
-        return INTRO_TEXT
+        return intro_text(workspace)
 
     if step == 'name':
         # A question/long sentence is not a name: reprompt
@@ -650,7 +683,7 @@ def handle_message(workspace, text):
         if not _call88 and not _full175 and not _extras.get('agent') and (
                 '?' in str(text or '') or len(
                     _clean_name(text).split()) > 3):
-            return INTRO_TEXT
+            return intro_text(workspace)
         if _full175:
             name = _full175.group(1).strip(' .!,')
             call88 = (_extras.get('call')
@@ -794,9 +827,10 @@ def handle_message(workspace, text):
         return opener + "\n\n" + capabilities_text(agent)
 
     # Unknown step (hand-edited profile): restart the intro cleanly.
-    profile = {'step': 'name'}
+    profile = {'step': 'name',
+               'intro_text': intro_text(workspace)}
     save_profile(workspace, profile)
-    return INTRO_TEXT
+    return intro_text(workspace)
 
 
 def _preview():
