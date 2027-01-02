@@ -301,7 +301,36 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
     scroll-behavior:auto!important}
 }
 
+
+/* email detail like normal Gmail: framed column, signature, bottom pills */
+#email-detail .mail-subject-row{display:flex;align-items:flex-start;gap:10px;margin:14px 0 4px}
+#email-detail .mail-subject-row h3{flex:1;min-width:0;font-size:22px;line-height:1.3;margin:0;color:#fff;overflow-wrap:anywhere}
+#email-detail .mail-detail-star{background:none;border:0;color:#8fa396;cursor:pointer;padding:2px;flex:0 0 auto}
+#email-detail .mail-detail-star.on{color:#b08d31}
+#email-detail .mail-to-line{color:#8fa396;font-size:13px;margin-top:1px}
+#email-detail .mail-frame{border:1px solid #223128;border-radius:16px;background:#020604;padding:18px 16px;margin-top:14px}
+#email-detail .mail-body-text{white-space:normal;margin:0;color:#fff;font-size:16px;line-height:1.55;overflow-wrap:anywhere}
+#email-detail .mail-body-text p{margin:0 0 14px}
+#email-detail .mail-body-text p:last-child{margin-bottom:0}
+#email-detail .mail-body-text h1,#email-detail .mail-body-text h2,#email-detail .mail-body-text h3,#email-detail .mail-body-text h4{color:#fff;margin:18px 0 8px;line-height:1.3}
+#email-detail .mail-body-text h1{font-size:22px}#email-detail .mail-body-text h2{font-size:19px}
+#email-detail .mail-body-text h3,#email-detail .mail-body-text h4{font-size:16px}
+#email-detail .mail-body-text ul,#email-detail .mail-body-text ol{margin:0 0 14px;padding-left:24px}
+#email-detail .mail-body-text li{margin:0 0 7px}
+#email-detail .mail-body-text blockquote{margin:0 0 14px;padding:2px 0 2px 14px;border-left:3px solid #125c34;color:#cfd8d2}
+#email-detail .mail-signature{border:1px solid #223128;border-radius:12px;background:#000;padding:14px 16px;margin-top:18px;color:#cfd8d2;line-height:1.5}
+#email-detail .mail-signature p{margin:0 0 6px}#email-detail .mail-signature strong{color:#fff}
+#email-detail .mail-reply-frame{border:1px solid #223128;border-radius:16px;background:#020604;padding:14px;margin-top:14px}
+#email-detail .mail-reply-frame textarea{width:100%;box-sizing:border-box;background:#000;border:1px solid #125c34;border-radius:12px;color:#fff;padding:13px;font:inherit;min-height:110px;resize:vertical;text-align:left}
+#email-detail .mail-reply-frame textarea:focus{border-color:#b08d31;outline:none}
+#email-detail .mail-reply-send{margin-top:10px;border:1px solid #125c34;background:#062213;color:#fff;border-radius:99px;padding:11px 22px;font:inherit;font-weight:800;cursor:pointer}
+#email-detail .mail-more-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+#email-detail .mail-more-actions .btn{padding:8px 14px;border-radius:99px;font-size:14px}
+#email-detail .mail-bottom-pills{position:sticky;bottom:calc(82px + env(safe-area-inset-bottom));display:flex;gap:12px;margin-top:18px;padding:10px 0 2px;background:linear-gradient(transparent,#000 28%);z-index:5}
+#email-detail .mail-pill{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:9px;border:1px solid #26332a;background:#141a16;color:#fff;border-radius:99px;padding:15px 18px;font:inherit;font-size:16px;font-weight:700;cursor:pointer}
+#email-detail .mail-pill:active{background:#062213;border-color:#125c34}
 </style>
 </head>
 <body data-theme="evo" data-mood="auto" data-state="idle">
+
 

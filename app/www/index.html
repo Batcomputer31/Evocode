@@ -994,9 +994,38 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
     scroll-behavior:auto!important}
 }
 
+
+/* email detail like normal Gmail: framed column, signature, bottom pills */
+#email-detail .mail-subject-row{display:flex;align-items:flex-start;gap:10px;margin:14px 0 4px}
+#email-detail .mail-subject-row h3{flex:1;min-width:0;font-size:22px;line-height:1.3;margin:0;color:#fff;overflow-wrap:anywhere}
+#email-detail .mail-detail-star{background:none;border:0;color:#8fa396;cursor:pointer;padding:2px;flex:0 0 auto}
+#email-detail .mail-detail-star.on{color:#b08d31}
+#email-detail .mail-to-line{color:#8fa396;font-size:13px;margin-top:1px}
+#email-detail .mail-frame{border:1px solid #223128;border-radius:16px;background:#020604;padding:18px 16px;margin-top:14px}
+#email-detail .mail-body-text{white-space:normal;margin:0;color:#fff;font-size:16px;line-height:1.55;overflow-wrap:anywhere}
+#email-detail .mail-body-text p{margin:0 0 14px}
+#email-detail .mail-body-text p:last-child{margin-bottom:0}
+#email-detail .mail-body-text h1,#email-detail .mail-body-text h2,#email-detail .mail-body-text h3,#email-detail .mail-body-text h4{color:#fff;margin:18px 0 8px;line-height:1.3}
+#email-detail .mail-body-text h1{font-size:22px}#email-detail .mail-body-text h2{font-size:19px}
+#email-detail .mail-body-text h3,#email-detail .mail-body-text h4{font-size:16px}
+#email-detail .mail-body-text ul,#email-detail .mail-body-text ol{margin:0 0 14px;padding-left:24px}
+#email-detail .mail-body-text li{margin:0 0 7px}
+#email-detail .mail-body-text blockquote{margin:0 0 14px;padding:2px 0 2px 14px;border-left:3px solid #125c34;color:#cfd8d2}
+#email-detail .mail-signature{border:1px solid #223128;border-radius:12px;background:#000;padding:14px 16px;margin-top:18px;color:#cfd8d2;line-height:1.5}
+#email-detail .mail-signature p{margin:0 0 6px}#email-detail .mail-signature strong{color:#fff}
+#email-detail .mail-reply-frame{border:1px solid #223128;border-radius:16px;background:#020604;padding:14px;margin-top:14px}
+#email-detail .mail-reply-frame textarea{width:100%;box-sizing:border-box;background:#000;border:1px solid #125c34;border-radius:12px;color:#fff;padding:13px;font:inherit;min-height:110px;resize:vertical;text-align:left}
+#email-detail .mail-reply-frame textarea:focus{border-color:#b08d31;outline:none}
+#email-detail .mail-reply-send{margin-top:10px;border:1px solid #125c34;background:#062213;color:#fff;border-radius:99px;padding:11px 22px;font:inherit;font-weight:800;cursor:pointer}
+#email-detail .mail-more-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+#email-detail .mail-more-actions .btn{padding:8px 14px;border-radius:99px;font-size:14px}
+#email-detail .mail-bottom-pills{position:sticky;bottom:calc(82px + env(safe-area-inset-bottom));display:flex;gap:12px;margin-top:18px;padding:10px 0 2px;background:linear-gradient(transparent,#000 28%);z-index:5}
+#email-detail .mail-pill{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:9px;border:1px solid #26332a;background:#141a16;color:#fff;border-radius:99px;padding:15px 18px;font:inherit;font-size:16px;font-weight:700;cursor:pointer}
+#email-detail .mail-pill:active{background:#062213;border-color:#125c34}
 </style>
 </head>
 <body data-theme="evo" data-mood="auto" data-state="idle">
+
 
 <!-- First screen: banner + password at the bottom, nothing else -->
 <div id="sign-splash" aria-hidden="true"><div class="signin-banner" id="splash-banner"></div></div>
@@ -3142,11 +3171,39 @@ let emailFolder = 'inbox';
 let emailDraftId = null;
 let emailQuery = '';
 function mailBodyHtml(body){
-  return esc(body||'')
+  const inline=t=>esc(t)
     .replace(/\[([^\]]{1,80})\]\((https?:\/\/[^)\s]+)\)/g,
       '<a class="mail-link" href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
-    .replace(/(^|[^"'>=])(https?:\/\/[^\s<]+)/g,
-      '$1<a class="mail-link" href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
+    .replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>');
+  let out='',para=[],lst=null;
+  const flush=()=>{ if(lst){out+='</'+lst+'>';lst=null;}
+    if(para.length){out+='<p>'+para.map(inline).join('<br>')+'</p>';para=[];} };
+  for(const raw of String(body||'').split('\n')){
+    const line=raw.trim();
+    if(!line){flush();continue;}
+    const m=line.match(/^(?:[-*\u2022])\s+(.*)$/), n=line.match(/^\d+[.)]\s+(.*)$/);
+    if(m||n){ const kind=m?'ul':'ol';
+      if(para.length){out+='<p>'+para.map(inline).join('<br>')+'</p>';para=[];}
+      if(lst!==kind){ if(lst)out+='</'+lst+'>'; out+='<'+kind+'>'; lst=kind; }
+      out+='<li>'+inline((m||n)[1])+'</li>'; continue; }
+    if(lst){out+='</'+lst+'>';lst=null;}
+    if(line.length<=70 && (line.endsWith(':') || (line===line.toUpperCase() && line.length>3))){
+      flush(); out+='<h3>'+inline(line)+'</h3>'; continue; }
+    para.push(line);
+  }
+  flush(); return out;
+}
+function frameMailSignature(root){
+  const blocks=[...root.querySelectorAll(':scope > p, :scope > div')];
+  const sig=/^(ng\u0101 mihi|nga mihi|kind regards|regards|best regards|thank you|thanks|cheers|yours sincerely|sincerely)\b/i;
+  const contact=/\b(tel:|phone:|po box|p\.o\. box|accident compensation|recovery partner)\b/i;
+  let start=-1;
+  blocks.forEach((b,i)=>{ const t=b.textContent.trim();
+    if(start<0 && i>0 && (sig.test(t) || contact.test(t))) start=i; });
+  if(start<0) return;
+  const box=document.createElement('section'); box.className='mail-signature';
+  blocks[start].before(box);
+  blocks.slice(start).forEach(b=>box.appendChild(b));
 }
 function mailTime(at){const d=new Date((at||0)*1000),now=new Date();return d.toDateString()===now.toDateString()?d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):d.toLocaleDateString([],{day:'numeric',month:'short'});}
 function guestMail(){try{return JSON.parse(localStorage.getItem('evo_guest_mail')||'[]')}catch{return[]}}
@@ -3234,34 +3291,57 @@ async function openEmail(id) {
   const folder = m.folder || emailFolder;
   box.hidden = false; $('email-list').hidden = true; $('mail-bottom').hidden=true; document.querySelector('.mail-cats').hidden=true;
   const opened=(emailInbox.messages||[]).find(x=>x.id===m.id); if(opened) opened.read_at=Date.now()/1000;
-  let actions = '';
+  const starSvg='<svg viewBox="0 0 24 24" width="26" height="26" fill="'+(m.starred?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8Z"/></svg>';
+  const replySvg='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 17l-5-5 5-5"/><path d="M4 12h9a7 7 0 0 1 7 7v1"/></svg>';
+  const fwdSvg='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 17l5-5-5-5"/><path d="M20 12h-9a7 7 0 0 0-7 7v1"/></svg>';
+  let more='';
   if (folder === 'drafts')
-    actions += '<button class="btn green" id="email-edit-draft" type="button">Edit draft</button>';
-  else if (folder !== 'trash')
-    actions += '<button class="btn green" id="email-reply" type="button">Reply</button>' +
-      '<button class="btn" id="email-forward" type="button">Forward</button>';
+    more += '<button class="btn green" id="email-edit-draft" type="button">Edit draft</button>';
   if (folder === 'trash')
-    actions += '<button class="btn" id="email-restore" type="button">Restore</button>' +
+    more += '<button class="btn" id="email-restore" type="button">Restore</button>' +
       '<button class="btn danger" id="email-delete-forever" type="button">Delete forever</button>';
-  else
-    actions += '<button class="btn" id="email-archive" type="button">Archive</button><button class="btn danger" id="email-delete" type="button">Trash</button>';
+  else if (folder !== 'drafts')
+    more += '<button class="btn" id="email-archive" type="button">Archive</button><button class="btn danger" id="email-delete" type="button">Trash</button>';
   if (folder === 'inbox')
-    actions += '<button class="btn" id="email-stop" type="button">Stop sender</button>';
+    more += '<button class="btn" id="email-stop" type="button">Stop sender</button>';
   const whoName = m.direction === 'in' ? (m.from_name || m.from || '') : ('To ' + (m.to || ''));
   const whoAddr = m.direction === 'in' ? (m.from_name ? m.from : '') : '';
+  const toLine = m.direction === 'in' ? 'to me' : ('to ' + (m.to || ''));
   const when = m.at ? new Date(m.at*1000).toLocaleString([], {day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}) : '';
-  box.innerHTML = '<button class="mail-back" id="email-back" type="button">← Back</button><h3>' + esc(m.subject || '(no subject)') + '</h3>' +
+  const canReply = folder !== 'trash' && folder !== 'drafts';
+  box.innerHTML = '<button class="mail-back" id="email-back" type="button">\u2190 Back</button>' +
+    '<div class="mail-subject-row"><h3>' + esc(m.subject || '(no subject)') + '</h3>' +
+    '<button class="mail-detail-star'+(m.starred?' on':'')+'" id="email-detail-star" type="button" aria-label="Star">'+starSvg+'</button></div>' +
     '<div class="mail-meta"><div class="mail-avatar">' + esc((whoName.replace(/^To /,'')[0]||'E').toUpperCase()) + '</div>' +
     '<div class="mail-meta-main"><div class="mail-who">' + esc(whoName) + '</div>' +
-    (whoAddr ? '<div class="mail-addr-line">' + esc(whoAddr) + '</div>' : '') + '</div>' +
-    '<span class="mail-time">' + esc(when) + '</span></div><p class="mail-body-text">' +
-    mailBodyHtml(m.body || '') + '</p>' +
-    (folder !== 'trash' && folder !== 'drafts'
-      ? '<textarea class="field" id="email-reply-body" rows="3" placeholder="Reply" style="width:100%;margin-top:12px"></textarea>' : '') +
-    '<div class="mail-actions">' + actions + '</div>';
+    '<div class="mail-to-line">' + esc(toLine) + (whoAddr ? ' \u00b7 ' + esc(whoAddr) : '') + '</div></div>' +
+    '<span class="mail-time">' + esc(when) + '</span></div>' +
+    '<div class="mail-frame"><div class="mail-body-text" id="mail-body-text">' +
+    (m.body_html || mailBodyHtml(m.body || '')) + '</div></div>' +
+    (canReply ? '<div class="mail-reply-frame" id="mail-reply-frame" hidden>' +
+      '<textarea id="email-reply-body" rows="4" placeholder="Reply"></textarea>' +
+      '<button class="mail-reply-send" id="email-reply-send" type="button">' +
+      (userRole==='guest' ? 'Save draft' : 'Send reply') + '</button></div>' : '') +
+    (more ? '<div class="mail-more-actions">' + more + '</div>' : '') +
+    (canReply ? '<div class="mail-bottom-pills">' +
+      '<button class="mail-pill" id="email-reply" type="button">'+replySvg+'Reply</button>' +
+      '<button class="mail-pill" id="email-forward" type="button">'+fwdSvg+'Forward</button></div>' : '');
+  frameMailSignature($('mail-body-text'));
+  $('email-detail-star').onclick = () => {
+    m.starred=!m.starred;
+    $('email-detail-star').classList.toggle('on',!!m.starred);
+    emailAction({action:'star', id:m.id}); };
   $('email-back').onclick = () => { box.hidden=true; $('email-list').hidden=false; $('mail-bottom').hidden=false; document.querySelector('.mail-cats').hidden=false; renderEmails(); };
-  if ($('email-reply')) $('email-reply').onclick = () => emailAction(
-    {action:'reply', id:m.id, body:$('email-reply-body').value}, 'sent');
+  if ($('email-reply')) $('email-reply').onclick = () => {
+    const f=$('mail-reply-frame'); f.hidden=false;
+    f.scrollIntoView({behavior:'smooth', block:'nearest'});
+    $('email-reply-body').focus(); };
+  if ($('email-reply-send')) $('email-reply-send').onclick = () => {
+    if (userRole==='guest') emailAction({action:'save_draft',
+      to:m.from||'', subject:'Re: '+(m.subject||''),
+      body:$('email-reply-body').value}, 'drafts');
+    else emailAction({action:'reply', id:m.id,
+      body:$('email-reply-body').value}, 'sent'); };
   if ($('email-forward')) $('email-forward').onclick = () => {
     emailDraftId = null;
     $('email-to').value=''; $('email-cc').value=''; $('email-bcc').value='';

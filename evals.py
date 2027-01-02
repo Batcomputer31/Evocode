@@ -924,7 +924,14 @@ def gate_offline():
                 "<p>Meta @media all and (max-width:480px){.a{display:block!important}}"
                 ".b h1{font-size:18px}</p><p>Done</p>"
                 "<p>Meta Platforms, Inc., Attention: Community Support</p>")
-            _clean_ok = ("We\u2019re ready" in _dirty
+            _fmt = _em._safe_body_html(
+                "<h2>Heading</h2><p>Hi <strong>there</strong></p>"
+                "<ol><li>One</li></ol><script>alert(1)</script>"
+                "<p onclick='x()'><a href='https://click.example.com/?qs=1'>Claim</a></p>")
+            _fmt_ok = ('<h2>Heading</h2>' in _fmt and '<strong>there</strong>' in _fmt
+                       and '<ol><li>One</li></ol>' in _fmt and 'script' not in _fmt
+                       and 'onclick' not in _fmt and '>Claim</a>' in _fmt)
+            _clean_ok = (_fmt_ok and "We\u2019re ready" in _dirty
                          and "[Claim offer](https://click.example.com/?qs=abc)" in _dirty
                          and "@media" not in _dirty and "font-size" not in _dirty
                          and "&rsquo;" not in _dirty and "<p>" not in _dirty
@@ -1182,7 +1189,7 @@ def gate_offline():
                        'Content-Disposition: attachment\n\nJVBERi'),
         }
         _harness = (_js + '\nconst cases=' + _json_audit.dumps(_cases)
-                    + ';const out={};for(const k in cases)out[k]=bodyText(cases[k]);'
+                    + ';const out={};for(const k in cases)out[k]=bodyText(cases[k]).body;'
                     + 'console.log(JSON.stringify(out));')
         _node = _sh_audit.which('node')
         _mime_ok = False

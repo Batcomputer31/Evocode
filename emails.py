@@ -429,6 +429,119 @@ def _clean_body(value):
     return text.strip()
 
 
+
+class _SafeMailHtml(HTMLParser):
+    """Keep normal email formatting, drop everything unsafe/tracking."""
+    SKIP = {'style','script','head','title','noscript','svg','img','form',
+            'input','button','iframe','object','embed','link','meta'}
+    KEEP = {'p','br','strong','b','em','i','u','h1','h2','h3','h4','h5',
+            'h6','ul','ol','li','blockquote'}
+    BLOCK = {'div','section','article','header','footer','table','tr','td',
+             'th','main','figure','figcaption'}
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out=[]; self.skip=0; self.link=None; self.open=[]
+    def _close(self, tag):
+        if tag in self.open:
+            while self.open:
+                t=self.open.pop(); self.out.append(f'</{t}>')
+                if t==tag: break
+    def handle_starttag(self, tag, attrs):
+        if tag in self.SKIP:
+            if tag not in ('img','input','link','meta'): self.skip+=1
+            return
+        if self.skip: return
+        if tag=='a':
+            href=dict(attrs).get('href') or ''
+            self.link=[href if href.startswith(('http://','https://')) else '',[]]
+        elif tag=='br': self.out.append('<br>')
+        elif tag in self.KEEP:
+            if tag in ('p','h1','h2','h3','h4','h5','h6','li','blockquote'):
+                for t in ('p','h1','h2','h3','h4','h5','h6'):
+                    if t in self.open: self._close(t)
+            self.out.append(f'<{tag}>'); self.open.append(tag)
+        elif tag in self.BLOCK:
+            if 'p' not in self.open and not any(t in self.open for t in ('li','h1','h2','h3','h4','h5','h6')):
+                self.out.append('<p>'); self.open.append('p')
+    def handle_endtag(self, tag):
+        if tag in self.SKIP:
+            if tag not in ('img','input','link','meta'): self.skip=max(0,self.skip-1)
+            return
+        if self.skip: return
+        if tag=='a' and self.link is not None:
+            href,words=self.link; self.link=None
+            label=' '.join(''.join(words).split())
+            if not label: return
+            if label.startswith(('http://','https://','www.')) and len(label)>42:
+                label='Open link'
+            if href:
+                self.out.append('<a class="mail-link" href="%s" target="_blank" '
+                                'rel="noopener noreferrer">%s</a>' %
+                                (html.escape(href,quote=True), html.escape(label)))
+            else: self.out.append(html.escape(label))
+        elif tag in self.KEEP and tag!='br': self._close(tag)
+        elif tag in self.BLOCK and 'p' in self.open: self._close('p')
+    def handle_data(self, data):
+        if self.skip: return
+        data=_fix_mojibake(data)
+        if self.link is not None: self.link[1].append(data)
+        else: self.out.append(html.escape(data))
+
+def _plain_body_html(text):
+    """Plain email -> framed paragraphs/lists, bold markers kept."""
+    out=[]; para=[]; lst=None
+    def inline(t):
+        t=html.escape(t)
+        t=re.sub(r'\[([^\]]{1,80})\]\((https?://[^)\s]+)\)',
+                 r'<a class="mail-link" href="\2" target="_blank" rel="noopener noreferrer">\1</a>', t)
+        t=re.sub(r'\*\*([^*]+)\*\*', r'<strong>\1</strong>', t)
+        t=re.sub(r'(^|[^"\'>=])(https?://[^\s<]{1,42})(?![^\s<])',
+                 r'\1<a class="mail-link" href="\2" target="_blank" rel="noopener noreferrer">\2</a>', t)
+        return t
+    def flush():
+        nonlocal para,lst
+        if lst: out.append(f'</{lst}>'); lst=None
+        if para: out.append('<p>'+'<br>'.join(inline(x) for x in para)+'</p>'); para=[]
+    for raw in str(text or '').splitlines():
+        line=raw.strip()
+        if not line: flush(); continue
+        m=re.match(r'^(?:[-*\u2022])\s+(.*)$', line)
+        n=re.match(r'^\d+[.)]\s+(.*)$', line)
+        if m or n:
+            kind='ul' if m else 'ol'
+            if para: out.append('<p>'+'<br>'.join(inline(x) for x in para)+'</p>'); para=[]
+            if lst!=kind:
+                if lst: out.append(f'</{lst}>')
+                out.append(f'<{kind}>'); lst=kind
+            out.append('<li>'+inline((m or n).group(1))+'</li>'); continue
+        if lst: out.append(f'</{lst}>'); lst=None
+        if len(line)<=70 and (line.endswith(':') or (line.isupper() and len(line)>3)):
+            flush(); out.append('<h3>'+inline(line)+'</h3>'); continue
+        para.append(line)
+    flush()
+    return ''.join(out)
+
+def _safe_body_html(value):
+    """Sanitized formatted body for reading; never raw HTML/tracking."""
+    text=str(value or '')
+    if re.search(r'<(?:html|body|div|p|a|table|style|br|h[1-6]|ul|ol|li|strong|b)\b', text, re.I):
+        # Footer/legal tail cut on plain text first, then format the rest
+        # only if it was plain; HTML keeps structure, footer blocks dropped below.
+        parser=_SafeMailHtml()
+        try: parser.feed(text); parser.close()
+        except Exception: return _plain_body_html(_clean_body(text))
+        while parser.open: parser.out.append(f'</{parser.open.pop()}>')
+        out=''.join(parser.out)
+        out=re.sub(r'<p>\s*</p>','',out)
+        out=re.sub(r'(<br>\s*){3,}','<br><br>',out)
+        # Drop footer blocks (unsubscribe/legal/tracking leftovers)
+        def drop(m):
+            plain=re.sub(r'<[^>]+>',' ',m.group(0))
+            return '' if _FOOTER.match(' '.join(plain.split())) else m.group(0)
+        out=re.sub(r'<p>.*?</p>', drop, out, flags=re.S)
+        return out.strip()
+    return _plain_body_html(_clean_body(text))
+
 def _preview(value):
     text = _clean_body(value)
     text = re.sub(r'\[([^\]]+)\]\([^)]*\)', r'\1', text)
@@ -589,7 +702,8 @@ def get_message(mid):
                             'from_name': m.get('from_name') or _sender_parts(m.get('from'))[0],
                             'to': _clean_header(m.get('to')),
                             'subject': _clean_header(m.get('subject')),
-                            'body': _clean_body(m.get('body'))}
+                            'body': _clean_body(m.get('body')),
+                            'body_html': _safe_body_html(m.get('body_html') or m.get('body'))}
     return None
 
 
@@ -966,13 +1080,15 @@ def receive(payload):
     from_name, sender = _sender_parts(payload.get('from'))
     if not ADDR.match(sender):
         raise ValueError('invalid sender')
-    body = _clean_body(str(payload.get('body') or payload.get('text')
-                           or payload.get('html') or '')[:60000])
+    raw = str(payload.get('html') or payload.get('body')
+              or payload.get('text') or '')[:60000]
+    body = _clean_body(raw)
+    body_html = _safe_body_html(raw)
     msg = {'id': secrets.token_hex(6), 'direction': 'in',
            'from': sender, 'from_name': from_name,
            'to': str(payload.get('to') or '')[:120],
            'subject': _clean_header(payload.get('subject')),
-           'body': body, 'at': time.time(), 'kind': 'mail',
+           'body': body, 'body_html': body_html, 'at': time.time(), 'kind': 'mail',
            'state': 'received', 'folder': 'inbox', 'read_at': None,
            'provider_id': None}
     with _lock:
@@ -1033,7 +1149,6 @@ function partText(chunk){
     for(let i=0;i<body.length;i++)b[i]=body.charCodeAt(i)&0xff;
     body=decodeBytes(b,charset);
   }
-  if(/text\/html/i.test(head)){body=body.replace(/<style[\s\S]*?<\/style>/gi,' ').replace(/<[^>]+>/g,' ')}
   return body.replace(/\r/g,'').trim();
 }
 function bodyText(raw){
@@ -1041,11 +1156,10 @@ function bodyText(raw){
   if(/multipart\//i.test(head)){
     const chunks=body.split(/--[^\r\n]+/);
     const plain=chunks.filter(c=>/text\/plain/i.test(c)).map(partText).find(t=>t);
-    if(plain)return plain.slice(0,19000);
     const html=chunks.filter(c=>/text\/html/i.test(c)).map(partText).find(t=>t);
-    return (html||'').slice(0,19000);
+    return {body:(plain||'').slice(0,19000), html:(html||'').slice(0,59000)};
   }
-  return partText(head+'\n\n'+body).slice(0,19000);
+  const t=partText(head+'\n\n'+body); const isHtml=/text\/html/i.test(head); return {body:isHtml?'':t.slice(0,19000), html:isHtml?t.slice(0,59000):''};
 }
 export default {
   async email(message, env, ctx) {
@@ -1056,7 +1170,7 @@ export default {
       raw += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
     const payload = {from: message.headers.get('from') || message.from, to: message.to,
       subject: message.headers.get('subject') || '',
-      body: bodyText(raw.slice(0,200000))};
+      ...bodyText(raw.slice(0,200000))};
     const r = await fetch('https://evonation.net/emails/inbound', {
       method:'POST', headers:{'Content-Type':'application/json',
       'X-Evo-Inbound-Secret': env.EVO_INBOUND_SECRET},
