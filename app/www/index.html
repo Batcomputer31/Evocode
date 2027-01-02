@@ -1022,9 +1022,23 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
 #email-detail .mail-bottom-pills{position:sticky;bottom:calc(82px + env(safe-area-inset-bottom));display:flex;gap:12px;margin-top:18px;padding:10px 0 2px;background:linear-gradient(transparent,#000 28%);z-index:5}
 #email-detail .mail-pill{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:9px;border:1px solid #26332a;background:#141a16;color:#fff;border-radius:99px;padding:15px 18px;font:inherit;font-size:16px;font-weight:700;cursor:pointer}
 #email-detail .mail-pill:active{background:#062213;border-color:#125c34}
+
+#email-detail .mail-subject-row{background:#062213;border:1px solid #1d3a28;border-radius:14px;padding:14px 16px}
+#email-detail .mail-meta{background:#0b120d;border:1px solid #223128;border-radius:14px;padding:12px 14px;margin-top:10px}
+#email-detail .mail-frame{border-color:#2a3d2f;background:#030805}
+#email-detail .mail-signature{border-color:#6d5620;background:#0a0d08}
+#email-detail .mail-pill{background:#062213;border-color:#1d5c38}
+#email-detail .mail-pill:last-child{border-color:#6d5620}
+#email-detail .mail-body-text table{width:100%;border-collapse:collapse;margin:0 0 14px;font-size:15px}
+#email-detail .mail-body-text th,#email-detail .mail-body-text td{border:1px solid #26352b;padding:9px 10px;text-align:left;vertical-align:top}
+#email-detail .mail-body-text th{background:#062213;color:#fff}
+#email-detail .mail-img{max-width:100%;height:auto;border-radius:10px;margin:8px 0}
+#email-detail .mail-attachments{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#email-detail .mail-attach-chip{color:#fff;text-decoration:none;background:#0b120d;border:1px solid #6d5620;border-radius:99px;padding:9px 14px;font-size:14px}
 </style>
 </head>
 <body data-theme="evo" data-mood="auto" data-state="idle">
+
 
 
 <!-- First screen: banner + password at the bottom, nothing else -->
@@ -1086,6 +1100,7 @@ body.voice-open.browser-open .voice-card{transform:translateY(44dvh) scale(.68);
   </aside>
 
   <main>
+    <button id="guest-install" type="button" hidden>Add to home screen</button>
     <header class="topbar">
       <button class="evo-settings-btn" id="topbar-settings" type="button" aria-label="Menu" title="Menu"><span class="evo-badge" aria-hidden="true"><img src="evo-e-logo-512.png" alt=""></span></button>
     </header>
@@ -1606,11 +1621,37 @@ function fmtSize(n) {
 
 /* ---------- sign in / out ---------- */
 let guestOnboarding = null;
+let deferredInstall = null;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault(); deferredInstall = e; maybeOfferInstall();
+});
+function maybeOfferInstall() {
+  const b = $('guest-install'); if (!b) return;
+  let offered = false;
+  try { offered = localStorage.getItem('evo_guest_install_offered') === '1'; } catch {}
+  b.hidden = !(window.guestBadge && window.guestEmail && deferredInstall && !offered);
+  b.onclick = async () => {
+    try { localStorage.setItem('evo_guest_install_offered','1'); } catch {}
+    b.hidden = true;
+    if (deferredInstall) { deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; }
+  };
+}
 function applyGuestIdentity(ob) {
   if (!ob) return;
   guestOnboarding = ob;
-  if (ob.theme_hex || ob.theme_colour)
-    applyColourTheme(ob.theme_hex || ob.theme_colour, false);
+  if (ob.scheme) {
+    document.documentElement.style.setProperty('--guest-accent', ob.scheme.accent);
+    document.documentElement.style.setProperty('--guest-bg', ob.scheme.bg);
+    document.documentElement.style.setProperty('--guest-fg', ob.scheme.fg);
+    document.documentElement.style.setProperty('--guest-border', ob.scheme.border);
+  }
+  window.guestBadge = ob.badge || null;
+  window.guestEmail = ob.email || '';
+  if (ob.email) {
+    const link = document.querySelector('link[rel="manifest"]');
+    if (link) link.href = '/guest-manifest.webmanifest';
+    maybeOfferInstall();
+  }
   const name = ob.agent_name || 'Evo';
   if ($('topbar-name')) $('topbar-name').textContent = name;
   document.title = name;
@@ -3199,7 +3240,7 @@ function frameMailSignature(root){
   const contact=/\b(tel:|phone:|po box|p\.o\. box|accident compensation|recovery partner)\b/i;
   let start=-1;
   blocks.forEach((b,i)=>{ const t=b.textContent.trim();
-    if(start<0 && i>0 && (sig.test(t) || contact.test(t))) start=i; });
+    if(start<0 && i>0 && (t.startsWith('--') || sig.test(t) || contact.test(t))) start=i; });
   if(start<0) return;
   const box=document.createElement('section'); box.className='mail-signature';
   blocks[start].before(box);
@@ -3210,25 +3251,12 @@ function guestMail(){try{return JSON.parse(localStorage.getItem('evo_guest_mail'
 function saveGuestMail(m){try{localStorage.setItem('evo_guest_mail',JSON.stringify(m))}catch{}}
 async function loadEmails(folder) {
   if (folder) emailFolder = folder;
-  if (userRole === 'guest') {
-    const all = guestMail();
-    const inFolder = m => emailFolder==='all' || (m.folder||'drafts')===emailFolder ||
-      (emailFolder==='starred' && m.starred && m.folder!=='trash');
-    emailInbox = {status:{from:'Guest'}, folders:[],
-      counts:{drafts:all.filter(m=>m.folder==='drafts').length,
-        trash:all.filter(m=>m.folder==='trash').length,
-        starred:all.filter(m=>m.starred&&m.folder!=='trash').length,
-        all:all.length},
-      messages:all.filter(inFolder)};
-    $('email-send').hidden = true;
-    renderEmails(); return;
-  }
   $('email-send').hidden = false;
   try {
     emailInbox = await api('/emails?folder=' +
       encodeURIComponent(emailFolder));
     renderEmails();
-  } catch (e) { $('email-status').textContent = 'ra@evonation.net'; }
+  } catch (e) { $('email-status').textContent = window.guestEmail || 'ra@evonation.net'; }
 }
 let emailCat='primary';
 function mailCat(m){
@@ -3242,7 +3270,11 @@ function renderEmails() {
   if (!emailInbox) return;
   const st = emailInbox.status || {};
   $('email-status').textContent = st.from || 'ra@evonation.net';
-  const av=$('mail-account-avatar'); if(av) av.textContent=((st.from||'R').trim()[0]||'R').toUpperCase();
+  const av=$('mail-account-avatar');
+  if(av){ const b=st.badge||window.guestBadge;
+    av.textContent=b?b.initials:((st.from||'R').trim()[0]||'R').toUpperCase();
+    if(b){av.style.background=b.bg;av.style.color=b.fg;av.style.borderColor=b.border;}
+    else {av.style.background='';av.style.color='';av.style.borderColor='';} }
   const counts = emailInbox.counts || {};
   for (const f of ['inbox','drafts','sent','starred','spam','archive','trash','all']) {
     const el=$('count-'+f); if(el) el.textContent = counts[f] || '';
@@ -3282,10 +3314,31 @@ function renderEmails() {
   document.querySelectorAll('[data-star]').forEach(el =>
     el.onclick = e => { e.stopPropagation(); emailAction({action:'star', id:el.dataset.star}); });
 }
+function clearCompose() {
+  $('email-compose').hidden = true; emailDraftId = null;
+  $('email-to').value = ''; $('email-cc').value=''; $('email-bcc').value='';
+  $('email-subject').value = ''; $('email-body').value = '';
+  $('email-compose-title').textContent = 'New email';
+  emailAttachments=[]; const an=$('email-attach-names'); if(an)an.textContent='';
+  const af=$('email-attach'); if(af)af.value='';
+}
+async function emailAction(payload, gotoFolder) {
+  try {
+    payload.folder = gotoFolder || emailFolder;
+    const d = await api('/emails', {method:'POST',
+      body:JSON.stringify(payload)});
+    $('email-note').textContent = d.note || (d.state || 'Done');
+    if (['send','save_draft','code'].includes(payload.action))
+      clearCompose();
+    if (['move','delete_forever'].includes(payload.action))
+      $('email-detail').hidden = true;
+    if (gotoFolder) emailFolder = gotoFolder;
+    if (d.inbox) { emailInbox = d.inbox; renderEmails(); }
+    else loadEmails();
+  } catch (e) { $('email-note').textContent = 'Error: ' + e.message; }
+}
 async function openEmail(id) {
-  const m = userRole === 'guest'
-    ? guestMail().find(x=>x.id===id)
-    : (await api('/emails?id=' + encodeURIComponent(id))).message;
+  const m = (await api('/emails?id=' + encodeURIComponent(id))).message;
   if (!m) return;
   const box = $('email-detail');
   const folder = m.folder || emailFolder;
@@ -3318,10 +3371,11 @@ async function openEmail(id) {
     '<span class="mail-time">' + esc(when) + '</span></div>' +
     '<div class="mail-frame"><div class="mail-body-text" id="mail-body-text">' +
     (m.body_html || mailBodyHtml(m.body || '')) + '</div></div>' +
+    ((m.attachments&&m.attachments.length)?'<div class="mail-attachments">'+m.attachments.map(a=>{const n=typeof a==='string'?a:a.filename;const z=typeof a==='object'&&a.size?' · '+Math.max(1,Math.round(a.size/1024))+' KB':'';return '<a class="mail-attach-chip" href="/emails?id='+encodeURIComponent(m.id)+'&attachment='+encodeURIComponent(n)+'" download>'+esc(n)+esc(z)+'</a>'}).join('')+'</div>':'') +
     (canReply ? '<div class="mail-reply-frame" id="mail-reply-frame" hidden>' +
       '<textarea id="email-reply-body" rows="4" placeholder="Reply"></textarea>' +
       '<button class="mail-reply-send" id="email-reply-send" type="button">' +
-      (userRole==='guest' ? 'Save draft' : 'Send reply') + '</button></div>' : '') +
+      'Send reply' + '</button></div>' : '') +
     (more ? '<div class="mail-more-actions">' + more + '</div>' : '') +
     (canReply ? '<div class="mail-bottom-pills">' +
       '<button class="mail-pill" id="email-reply" type="button">'+replySvg+'Reply</button>' +
@@ -3337,10 +3391,7 @@ async function openEmail(id) {
     f.scrollIntoView({behavior:'smooth', block:'nearest'});
     $('email-reply-body').focus(); };
   if ($('email-reply-send')) $('email-reply-send').onclick = () => {
-    if (userRole==='guest') emailAction({action:'save_draft',
-      to:m.from||'', subject:'Re: '+(m.subject||''),
-      body:$('email-reply-body').value}, 'drafts');
-    else emailAction({action:'reply', id:m.id,
+    emailAction({action:'reply', id:m.id,
       body:$('email-reply-body').value}, 'sent'); };
   if ($('email-forward')) $('email-forward').onclick = () => {
     emailDraftId = null;
@@ -3373,46 +3424,6 @@ async function openEmail(id) {
   if ($('email-stop')) $('email-stop').onclick = () => emailAction(
     {action:'stop', to:m.from});
   box.scrollIntoView({behavior:'smooth', block:'nearest'});
-}
-function clearCompose() {
-  $('email-compose').hidden = true;
-  emailDraftId = null;
-  $('email-to').value = ''; $('email-cc').value=''; $('email-bcc').value='';
-  $('email-subject').value = '';
-  $('email-body').value = '';
-  $('email-compose-title').textContent = 'New email';
-  emailAttachments=[]; const an=$('email-attach-names'); if(an)an.textContent='';
-  const af=$('email-attach'); if(af)af.value='';
-}
-async function emailAction(payload, gotoFolder) {
-  if (userRole === 'guest') {
-    let all = guestMail();
-    if (payload.action === 'save_draft') {
-      const now = Date.now()/1000;
-      if (payload.id) all = all.map(m=>m.id===payload.id?{...m,to:payload.to,subject:payload.subject,body:payload.body,preview:(payload.body||'').slice(0,90),at:now}:m);
-      else all.unshift({id:'g'+Date.now(),direction:'out',folder:'drafts',to:payload.to||'',subject:payload.subject||'',body:payload.body||'',preview:(payload.body||'').slice(0,90),at:now});
-      clearCompose();
-    } else if (payload.action === 'star') all = all.map(m=>m.id===payload.id?{...m,starred:!m.starred}:m);
-    else if (payload.action === 'move') all = all.map(m=>m.id===payload.id?{...m,folder:payload.folder==='restore'?'drafts':payload.folder}:m);
-    else if (payload.action === 'delete_forever') all = all.filter(m=>m.id!==payload.id);
-    saveGuestMail(all);
-    if (['move','delete_forever'].includes(payload.action)) $('email-detail').hidden = true;
-    if (gotoFolder) emailFolder = gotoFolder;
-    loadEmails(); return;
-  }
-  try {
-    payload.folder = gotoFolder || emailFolder;
-    const d = await api('/emails', {method:'POST',
-      body:JSON.stringify(payload)});
-    $('email-note').textContent = d.note || (d.state || 'Done');
-    if (['send','save_draft','code'].includes(payload.action))
-      clearCompose();
-    if (['move','delete_forever'].includes(payload.action))
-      $('email-detail').hidden = true;
-    if (gotoFolder) emailFolder = gotoFolder;
-    if (d.inbox) { emailInbox = d.inbox; renderEmails(); }
-    else loadEmails();
-  } catch (e) { $('email-note').textContent = 'Error: ' + e.message; }
 }
 document.querySelectorAll('.mail-folder[data-folder]').forEach(el =>
   el.onclick = () => { $('mail-folders').hidden=true;
@@ -5185,3 +5196,14 @@ window.restorePageState = async function() {
 };
 })();
 </script>
+
+<style>
+/* Guest colour theme: accents only, scoped to guest body. Owner locked palette untouched. */
+body.guest .mail-cat.on,body.guest .mail-folder.on{background:var(--guest-bg,#062213)!important;color:var(--guest-fg,#fff)!important;border-color:var(--guest-border,#b08d31)!important}
+body.guest .msg.evo{border-color:var(--guest-border,#b08d31)!important}
+body.guest .mail-avatar{border-color:var(--guest-border,#b08d31)!important}
+body.guest .mail-pill,body.guest .mail-compose-btn{border-color:var(--guest-border,#b08d31)!important;color:var(--guest-accent,#fff)!important}
+body.guest .bottom-nav button{color:var(--guest-accent,#125c34)}
+</style>
+
+<style>#guest-install{position:fixed;right:16px;bottom:86px;z-index:60;background:var(--guest-bg,#062213);color:var(--guest-fg,#fff);border:1px solid var(--guest-border,#b08d31);border-radius:999px;padding:10px 16px;font-weight:700}</style>

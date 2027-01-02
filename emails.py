@@ -28,6 +28,7 @@ suppression list honoured before every send, every code email
 carries a stop line, and a reply containing stop/unsubscribe
 suppresses that sender automatically.
 """
+import base64
 import html
 import json
 from html.parser import HTMLParser
@@ -49,6 +50,9 @@ ADDR = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
 HOURLY_CAP = 20
 DAILY_CAP = 90
 CODE_PER_RECIPIENT_DAY = 1
+GUEST_DAILY_CAP = 20
+GUEST_HOURLY_CAP = 5
+OWNER_LOCALS = {'ra','evo','codes','hello','info','contact'}
 
 
 ENV_FILE = Path.home() / ".config" / "evocode" / "env"
@@ -84,9 +88,16 @@ def _vault(name):
     return os.environ.get(name) or None
 
 
-def _load():
+def _store_for(mailbox=None):
+    if mailbox and mailbox.get('invite'):
+        invite = re.sub(r'[^0-9a-f]', '', str(mailbox['invite']))[:8]
+        return BASE / 'data' / 'guest-mail' / (invite + '.json')
+    return STORE
+
+def _load(mailbox=None):
+    store = _store_for(mailbox)
     try:
-        data = json.loads(STORE.read_text(encoding='utf-8'))
+        data = json.loads(store.read_text(encoding='utf-8'))
         if isinstance(data, dict):
             data.setdefault('messages', [])
             data.setdefault('suppressed', {})
@@ -97,13 +108,14 @@ def _load():
     return {'messages': [], 'suppressed': {}, 'folders': []}
 
 
-def _save(data):
-    STORE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = STORE.with_suffix('.tmp')
+def _save(data, mailbox=None):
+    store = _store_for(mailbox)
+    store.parent.mkdir(parents=True, exist_ok=True)
+    tmp = store.with_suffix('.tmp')
     tmp.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
     tmp.chmod(0o600)
-    tmp.replace(STORE)
-    STORE.chmod(0o600)
+    tmp.replace(store)
+    store.chmod(0o600)
 
 
 def sender_for(kind='mail'):
@@ -117,8 +129,17 @@ def sender_for(kind='mail'):
             _vault('EVO_EMAIL_FROM_NAME') or 'Ra')
 
 
-def status():
+def status(mailbox=None):
     key = bool(_vault('RESEND_API_KEY'))
+    if mailbox:
+        return {'sending_configured': key, 'resend_key_configured': key,
+                'sending': 'Resend ready' if key else 'not configured',
+                'from': mailbox['email'], 'from_name': mailbox.get('name') or mailbox.get('username') or 'Guest',
+                'agent_from': mailbox['email'], 'agent_from_name': mailbox.get('username') or 'Guest',
+                'code_from': mailbox['email'], 'code_from_name': mailbox.get('username') or 'Guest',
+                'receiving': 'inbound hook ready',
+                'badge': mailbox.get('badge'),
+                'caps': {'per_hour': GUEST_HOURLY_CAP, 'per_day': GUEST_DAILY_CAP}}
     return {
         'sending_configured': key,
         'resend_key_configured': key,
@@ -432,12 +453,11 @@ def _clean_body(value):
 
 class _SafeMailHtml(HTMLParser):
     """Keep normal email formatting, drop everything unsafe/tracking."""
-    SKIP = {'style','script','head','title','noscript','svg','img','form',
+    SKIP = {'style','script','head','title','noscript','svg','form',
             'input','button','iframe','object','embed','link','meta'}
     KEEP = {'p','br','strong','b','em','i','u','h1','h2','h3','h4','h5',
-            'h6','ul','ol','li','blockquote'}
-    BLOCK = {'div','section','article','header','footer','table','tr','td',
-             'th','main','figure','figcaption'}
+            'h6','ul','ol','li','blockquote','table','thead','tbody','tr','td','th'}
+    BLOCK = {'div','section','article','header','footer','main','figure','figcaption'}
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.out=[]; self.skip=0; self.link=None; self.open=[]
@@ -448,9 +468,17 @@ class _SafeMailHtml(HTMLParser):
                 if t==tag: break
     def handle_starttag(self, tag, attrs):
         if tag in self.SKIP:
-            if tag not in ('img','input','link','meta'): self.skip+=1
+            if tag not in ('input','link','meta'): self.skip+=1
             return
         if self.skip: return
+        if tag=='img':
+            at=dict(attrs); src=at.get('src') or ''
+            try: w=int(at.get('width') or 0); h=int(at.get('height') or 0)
+            except Exception: w=h=0
+            if src.startswith('https://') and not (0<w<=2 or 0<h<=2):
+                alt=' '.join(str(at.get('alt') or '').split())[:120]
+                self.out.append('<img class="mail-img" src="%s" alt="%s" loading="lazy">' % (html.escape(src,quote=True), html.escape(alt,quote=True)))
+            return
         if tag=='a':
             href=dict(attrs).get('href') or ''
             self.link=[href if href.startswith(('http://','https://')) else '',[]]
@@ -465,7 +493,7 @@ class _SafeMailHtml(HTMLParser):
                 self.out.append('<p>'); self.open.append('p')
     def handle_endtag(self, tag):
         if tag in self.SKIP:
-            if tag not in ('img','input','link','meta'): self.skip=max(0,self.skip-1)
+            if tag not in ('input','link','meta'): self.skip=max(0,self.skip-1)
             return
         if self.skip: return
         if tag=='a' and self.link is not None:
@@ -562,8 +590,8 @@ def folder_of(m):
     return 'sent'
 
 
-def list_messages(limit=100, folder=None):
-    data = _load()
+def list_messages(limit=100, folder=None, mailbox=None):
+    data = _load(mailbox)
     msgs = sorted(data['messages'],
                   key=lambda m: m.get('at', 0), reverse=True)
     custom = [f for f in data.get('folders', []) if isinstance(f, dict)]
@@ -579,7 +607,7 @@ def list_messages(limit=100, folder=None):
         msgs = [m for m in msgs if folder_of(m) != 'trash']
     elif folder in FOLDERS or str(folder or '').startswith('custom:'):
         msgs = [m for m in msgs if folder_of(m) == folder]
-    return {'status': status(), 'folder': folder or 'all',
+    return {'status': status(mailbox), 'folder': folder or 'all',
             'counts': counts,
             'messages': [{k: m.get(k) for k in (
                 'id', 'direction', 'at',
@@ -594,58 +622,58 @@ def list_messages(limit=100, folder=None):
             'suppressed': sorted(data['suppressed'])}
 
 
-def save_draft(to='', subject='', body='', mid=None):
+def save_draft(to='', subject='', body='', mid=None, mailbox=None):
     to = str(to or '').strip().lower()[:200]
     subject = ' '.join(str(subject or '').split())[:200]
     body = str(body or '')[:20000]
     if not (to or subject or body.strip()):
         raise ValueError('empty draft — nothing to save')
     with _lock:
-        data = _load()
+        data = _load(mailbox)
         msg = next((m for m in data['messages']
                     if mid and m.get('id') == str(mid)), None)
         if msg is not None and folder_of(msg) != 'drafts':
             raise ValueError('only a draft can be edited as a draft')
         if msg is None:
             msg = {'id': secrets.token_hex(6), 'direction': 'out',
-                   'from': status()['from'], 'kind': 'mail',
+                   'from': status(mailbox)['from'], 'kind': 'mail',
                    'provider_id': None}
             data['messages'].append(msg)
         msg.update({'to': to, 'subject': subject or '(no subject)',
                     'body': body, 'at': time.time(),
                     'state': 'draft', 'folder': 'drafts'})
         msg.pop('deleted_at', None)
-        _save(data)
+        _save(data, mailbox)
     return {'ok': True, 'id': msg['id'], 'state': 'draft',
             'note': 'Draft saved'}
 
 
-def create_folder(name):
+def create_folder(name, mailbox=None):
     name = ' '.join(str(name or '').split())[:40]
     if not name: raise ValueError('folder name needed')
     slug = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')[:32] or 'folder'
     with _lock:
-        data = _load(); data.setdefault('folders', [])
+        data = _load(mailbox); data.setdefault('folders', [])
         if not any(f.get('id') == slug for f in data['folders']):
-            data['folders'].append({'id': slug, 'name': name}); _save(data)
+            data['folders'].append({'id': slug, 'name': name}); _save(data, mailbox)
     return {'ok': True, 'folder': {'id': slug, 'name': name}}
 
 
-def toggle_star(mid):
+def toggle_star(mid, mailbox=None):
     with _lock:
-        data = _load()
+        data = _load(mailbox)
         msg = next((m for m in data['messages'] if m.get('id') == str(mid)), None)
         if not msg: raise ValueError('no such email')
-        msg['starred'] = not msg.get('starred'); _save(data)
+        msg['starred'] = not msg.get('starred'); _save(data, mailbox)
         return {'ok': True, 'id': msg['id'], 'starred': bool(msg['starred'])}
 
 
-def move_message(mid, folder):
-    if folder == 'starred': return toggle_star(mid)
+def move_message(mid, folder, mailbox=None):
+    if folder == 'starred': return toggle_star(mid, mailbox)
     if folder not in FOLDERS + ('restore',) and not str(folder or '').startswith('custom:'):
         raise ValueError('unknown folder')
     with _lock:
-        data = _load()
+        data = _load(mailbox)
         msg = next((m for m in data['messages']
                     if m.get('id') == str(mid)), None)
         if not msg:
@@ -669,14 +697,14 @@ def move_message(mid, folder):
         else:
             msg['folder'] = folder
             note = 'Moved to ' + folder.title()
-        _save(data)
+        _save(data, mailbox)
     return {'ok': True, 'id': msg['id'], 'folder': folder,
             'note': note}
 
 
-def delete_forever(mid):
+def delete_forever(mid, mailbox=None):
     with _lock:
-        data = _load()
+        data = _load(mailbox)
         msg = next((m for m in data['messages']
                     if m.get('id') == str(mid)), None)
         if not msg:
@@ -685,18 +713,18 @@ def delete_forever(mid):
             raise ValueError('move it to Trash first')
         data['messages'] = [m for m in data['messages']
                             if m.get('id') != str(mid)]
-        _save(data)
+        _save(data, mailbox)
     return {'ok': True, 'note': 'Deleted forever'}
 
 
-def get_message(mid):
+def get_message(mid, mailbox=None):
     with _lock:
-        data = _load()
+        data = _load(mailbox)
         for m in data['messages']:
             if m.get('id') == str(mid):
                 if m.get('direction') == 'in' and not m.get('read_at'):
                     m['read_at'] = time.time()
-                    _save(data)
+                    _save(data, mailbox)
                 return m | {'folder': folder_of(m),
                             'from': _sender_parts(m.get('from'))[1] or _clean_header(m.get('from')),
                             'from_name': m.get('from_name') or _sender_parts(m.get('from'))[0],
@@ -707,31 +735,31 @@ def get_message(mid):
     return None
 
 
-def suppress(address, reason='stop'):
+def suppress(address, reason='stop', mailbox=None):
     address = str(address or '').strip().lower()
     if not ADDR.match(address):
         raise ValueError('invalid email address')
     with _lock:
-        data = _load()
+        data = _load(mailbox)
         data['suppressed'][address] = {'at': time.time(),
                                        'reason': str(reason)[:80]}
-        _save(data)
+        _save(data, mailbox)
     return {'ok': True, 'suppressed': address}
 
 
-def _check_rails(data, to, kind):
+def _check_rails(data, to, kind, mailbox=None):
     now = time.time()
     if to in data['suppressed']:
         raise ValueError(to + ' is on the stop list — not sending')
     sent = [m for m in data['messages']
             if m.get('direction') == 'out'
             and m.get('state') in ('sent', 'queued')]
-    if sum(1 for m in sent if now - m.get('at', 0) < 3600) \
-            >= HOURLY_CAP:
-        raise ValueError('rate limit: 20 sends an hour')
-    if sum(1 for m in sent if now - m.get('at', 0) < 86400) \
-            >= DAILY_CAP:
-        raise ValueError('rate limit: 90 sends a day')
+    hourly = GUEST_HOURLY_CAP if mailbox else HOURLY_CAP
+    daily = GUEST_DAILY_CAP if mailbox else DAILY_CAP
+    if sum(1 for m in sent if now - m.get('at', 0) < 3600) >= hourly:
+        raise ValueError(f'rate limit: {hourly} sends an hour')
+    if sum(1 for m in sent if now - m.get('at', 0) < 86400) >= daily:
+        raise ValueError(f'daily sending limit reached: {daily} a day')
     if kind == 'code':
         same = [m for m in sent if m.get('kind') == 'code'
                 and str(m.get('to', '')).lower() == to
@@ -742,14 +770,94 @@ def _check_rails(data, to, kind):
                 'to ' + to)
 
 
+def signature_for(kind='mail', mailbox=None):
+    """Clean signature lines for outgoing mail. Phone only when
+    the profile/vault actually has one set; never invented."""
+    if mailbox:
+        name = ' '.join(str(mailbox.get('name') or
+                            mailbox.get('username') or 'Guest').split())
+        lines = [name, str(mailbox.get('email') or '').strip()]
+        phone = str(mailbox.get('phone') or
+                    mailbox.get('signature_phone') or '').strip()
+    elif kind in ('agent', 'auto_reply'):
+        lines = ['Evo', 'Evo Nation', sender_for('agent')[0],
+                 'evonation.net']
+        phone = str(_vault('EVO_SIGNATURE_PHONE') or '').strip()
+    elif kind == 'code':
+        lines = ['Evo Nation', sender_for('code')[0], 'evonation.net']
+        phone = str(_vault('EVO_SIGNATURE_PHONE') or '').strip()
+    else:
+        lines = ['Ra', 'Evo Nation', sender_for('mail')[0],
+                 'evonation.net']
+        phone = str(_vault('EVO_SIGNATURE_PHONE') or '').strip()
+    if phone:
+        lines.append(phone)
+    return [line for line in lines if line]
+
+
+def _strip_trailing_signoff(body, lines):
+    """Drop a bare trailing sign-off the signature replaces, so
+    mail never ends 'Evo' then the full Evo signature block."""
+    text = str(body or '').rstrip()
+    tails = {'evo', 'ra', 'evo nation', 'https://evonation.net',
+             'evonation.net'} | {line.lower() for line in lines}
+    parts = text.split('\n')
+    while parts and parts[-1].strip().lower() in tails:
+        parts.pop()
+    return '\n'.join(parts).rstrip()
+
+
+def _signed_body(body, kind='mail', mailbox=None):
+    lines = signature_for(kind, mailbox)
+    text = _strip_trailing_signoff(body, lines)
+    if lines and lines[-1].lower() in text.lower().splitlines()[-6:]:
+        return text, lines
+    return text + '\n\n--\n' + '\n'.join(lines), lines
+
+
+def _signature_html(lines):
+    if not lines:
+        return ''
+    rows = []
+    for i, line in enumerate(lines):
+        esc = html.escape(line)
+        if '@' in line:
+            rows.append("<a href='mailto:%s' style='color:#125c34;"
+                        "text-decoration:none'>%s</a>" % (esc, esc))
+        elif line == 'evonation.net':
+            rows.append("<a href='https://evonation.net' "
+                        "style='color:#125c34;text-decoration:none'>"
+                        "evonation.net</a>")
+        elif i == 0:
+            rows.append("<strong>%s</strong>" % esc)
+        else:
+            rows.append(esc)
+    return ("<div style='margin-top:26px;padding-top:16px;"
+            "border-top:1px solid #d8d2c2;color:#3c4741;"
+            "font-size:14px;line-height:1.5'>" +
+            '<br>'.join(rows) + '</div>')
+
+
+def _html_email(body, lines=None):
+    inner = _plain_body_html(body)
+    return ("<!doctype html><html><body style='margin:0;background:#f4f4f0;'>"
+      "<div style='max-width:640px;margin:0 auto;padding:28px 20px;font-family:Arial,Helvetica,sans-serif;color:#1c2420;font-size:16px;line-height:1.55'>"
+      "<div style='border-top:4px solid #b08d31;background:#ffffff;border-radius:10px;padding:26px 28px'>" + inner +
+      _signature_html(lines or []) +
+      "</div></div></body></html>")
+
+
 def _resend_send(to, subject, body, kind='mail', attachments=None,
-                 cc=None, bcc=None):
+                 cc=None, bcc=None, mailbox=None):
     key = _vault('RESEND_API_KEY')
     if not key:
         return None
-    addr, name = sender_for(kind)
+    addr, name = ((mailbox['email'], mailbox.get('name') or mailbox.get('username') or 'Guest') if mailbox else sender_for(kind))
+    signed, lines = _signed_body(body, kind, mailbox)
+    unsigned = _strip_trailing_signoff(body, lines)
     data = {'from': f'{name} <{addr}>', 'reply_to': addr,
-            'to': [to], 'subject': subject, 'text': body}
+            'to': [to], 'subject': subject, 'text': signed,
+            'html': _html_email(unsigned, lines)}
     if attachments:
         data['attachments'] = attachments
     if cc:
@@ -768,7 +876,7 @@ def _resend_send(to, subject, body, kind='mail', attachments=None,
 
 
 def send(to, subject, body, kind='mail', draft_id=None, meta=None,
-         attachments=None, cc=None, bcc=None):
+         attachments=None, cc=None, bcc=None, mailbox=None):
     to = str(to or '').strip().lower()
     if not ADDR.match(to):
         raise ValueError('invalid recipient address')
@@ -792,8 +900,8 @@ def send(to, subject, body, kind='mail', draft_id=None, meta=None,
         if content:
             atts.append({'filename': fn, 'content': content})
     with _lock:
-        data = _load()
-        _check_rails(data, to, kind)
+        data = _load(mailbox)
+        _check_rails(data, to, kind, mailbox)
         msg = next((m for m in data['messages']
                     if draft_id and m.get('id') == str(draft_id)),
                    None)
@@ -802,8 +910,9 @@ def send(to, subject, body, kind='mail', draft_id=None, meta=None,
         if msg is None:
             msg = {'id': secrets.token_hex(6)}
             data['messages'].append(msg)
-        msg.update({'direction': 'out', 'from': sender_for(kind)[0],
-                    'to': to, 'subject': subject, 'body': body,
+        msg.update({'direction': 'out', 'from': (mailbox['email'] if mailbox else sender_for(kind)[0]),
+                    'to': to, 'subject': subject,
+                    'body': _signed_body(body, kind, mailbox)[0],
                     'at': time.time(), 'kind': kind,
                     'state': 'queued', 'folder': 'drafts',
                     'attachments': [a['filename'] for a in atts],
@@ -812,40 +921,40 @@ def send(to, subject, body, kind='mail', draft_id=None, meta=None,
         if isinstance(meta, dict) and meta:
             msg['meta'] = {str(k)[:40]: str(v)[:80]
                            for k, v in meta.items() if v}
-        _save(data)
+        _save(data, mailbox)
     try:
-        provider_id = _resend_send(to, subject, body, kind, atts, cc, bcc)
+        provider_id = _resend_send(to, subject, body, kind, atts, cc, bcc, mailbox)
     except Exception as exc:
         with _lock:
-            data = _load()
+            data = _load(mailbox)
             for m in data['messages']:
                 if m['id'] == msg['id']:
                     m['state'] = 'failed'
                     m['error'] = type(exc).__name__
-            _save(data)
+            _save(data, mailbox)
         raise ValueError('Resend send failed (' +
                          type(exc).__name__ + ') — kept as failed, '
                          'not claimed sent')
     if provider_id:
         with _lock:
-            data = _load()
+            data = _load(mailbox)
             for m in data['messages']:
                 if m['id'] == msg['id']:
                     m['state'] = 'sent'
                     m['folder'] = 'sent'
                     m['provider_id'] = provider_id
-            _save(data)
+            _save(data, mailbox)
         msg['state'] = 'sent'
     return {'ok': True, 'id': msg['id'], 'state': msg['state'],
-            'from': sender_for(kind)[0],
-            'from_name': sender_for(kind)[1],
+            'from': (mailbox['email'] if mailbox else sender_for(kind)[0]),
+            'from_name': ((mailbox.get('name') or mailbox.get('username')) if mailbox else sender_for(kind)[1]),
             'note': ('sent via Resend' if msg['state'] == 'sent'
                      else 'queued draft — Resend not configured, '
                           'nothing sent')}
 
 
-def reply(mid, body, kind='reply'):
-    orig = get_message(mid)
+def reply(mid, body, kind='reply', mailbox=None):
+    orig = get_message(mid, mailbox)
     if not orig:
         raise ValueError('no such email')
     to = orig.get('from') if orig.get('direction') == 'in' \
@@ -858,7 +967,7 @@ def reply(mid, body, kind='reply'):
     if kind == 'reply' and 'evo@evonation.net' in str(
             orig.get('to') or '').lower():
         kind = 'agent'
-    return send(to, subject, body, kind=kind)
+    return send(to, subject, body, kind=kind, mailbox=mailbox)
 
 
 SITE = 'https://evonation.net'
@@ -1075,37 +1184,76 @@ def auto_reply(mid, generate=None):
     return {'ok': True, 'auto_reply': True, **out}
 
 
+
+def _store_attachments(mid, items):
+    out=[]
+    for a in (items or [])[:5]:
+        if not isinstance(a,dict): continue
+        name=re.sub(r'[^A-Za-z0-9._ -]+','_',str(a.get('filename') or 'attachment'))[:120].strip() or 'attachment'
+        try: raw=base64.b64decode(str(a.get('content') or ''),validate=False)
+        except Exception: continue
+        if not raw or len(raw)>5_000_000: continue
+        folder=BASE/'data'/'email-attachments'/re.sub(r'[^0-9a-f]','',mid)
+        folder.mkdir(parents=True,exist_ok=True)
+        path=folder/name; path.write_bytes(raw); path.chmod(0o600)
+        out.append({'filename':name,'size':len(raw),'content_type':str(a.get('content_type') or 'application/octet-stream')[:80]})
+    return out
+
+def attachment_bytes(mid, filename, mailbox=None):
+    msg=get_message(mid,mailbox)
+    if not msg: return None
+    name=re.sub(r'[^A-Za-z0-9._ -]+','_',str(filename or ''))[:120]
+    meta=next((a for a in msg.get('attachments') or [] if isinstance(a,dict) and a.get('filename')==name),None)
+    if not meta: return None
+    path=BASE/'data'/'email-attachments'/re.sub(r'[^0-9a-f]','',str(mid))/name
+    if not path.is_file(): return None
+    return path.read_bytes(), meta.get('content_type') or 'application/octet-stream', name
+
 def receive(payload):
-    """Inbound hook body. Caller (api.py) checks the shared secret."""
+    """Inbound hook. Route exact guest username to own mailbox only."""
     from_name, sender = _sender_parts(payload.get('from'))
     if not ADDR.match(sender):
         raise ValueError('invalid sender')
+    to_addr = str(payload.get('to') or '').strip().lower()
+    to_name, to_parsed = _sender_parts(to_addr)
+    to_addr = to_parsed or to_addr
+    mailbox = None
+    if to_addr.endswith('@evonation.net'):
+        local = to_addr.split('@', 1)[0]
+        if local not in OWNER_LOCALS:
+            import onboarding as _onb
+            acct = _onb.account_for_local(local, BASE)
+            if not acct:
+                raise ValueError('unknown mailbox')
+            mailbox = {'invite': acct['invite'], 'email': acct['email'],
+                       'name': acct.get('name'), 'username': acct.get('username')}
     raw = str(payload.get('html') or payload.get('body')
               or payload.get('text') or '')[:60000]
     body = _clean_body(raw)
     body_html = _safe_body_html(raw)
     msg = {'id': secrets.token_hex(6), 'direction': 'in',
            'from': sender, 'from_name': from_name,
-           'to': str(payload.get('to') or '')[:120],
+           'to': to_addr[:120],
            'subject': _clean_header(payload.get('subject')),
            'body': body, 'body_html': body_html, 'at': time.time(), 'kind': 'mail',
            'state': 'received', 'folder': 'inbox', 'read_at': None,
-           'provider_id': None}
+           'provider_id': None, 'attachments': []}
+    msg['attachments']=_store_attachments(msg['id'], payload.get('attachments'))
     with _lock:
-        data = _load()
+        data = _load(mailbox)
         data['messages'].append(msg)
-        _save(data)
+        _save(data, mailbox)
     if re.search(r'\b(stop|unsubscribe)\b', body, re.I):
-        suppress(sender, 'replied stop/unsubscribe')
+        suppress(sender, 'replied stop/unsubscribe', mailbox)
         msg['suppressed_sender'] = True
     queued = False
-    if not msg.get('suppressed_sender') and _auto_reply_ok(msg):
+    if not mailbox and not msg.get('suppressed_sender') and _auto_reply_ok(msg):
         queued = True
         threading.Thread(target=lambda: _auto_reply_quiet(msg['id']),
                          daemon=True).start()
-    return {'ok': True, 'id': msg['id'], 'auto_reply_queued': queued,
+    return {'ok': True, 'id': msg['id'], 'mailbox': to_addr if mailbox else 'owner',
+            'auto_reply_queued': queued,
             'suppressed_sender': bool(msg.get('suppressed_sender'))}
-
 
 def _auto_reply_quiet(mid):
     try:
@@ -1151,6 +1299,22 @@ function partText(chunk){
   }
   return body.replace(/\r/g,'').trim();
 }
+function attachmentsOf(raw){
+  const out=[]; const chunks=raw.split(/--[^\r\n]+/);
+  for(const c of chunks){
+    if(out.length>=5)break;
+    const pp=c.split(/\r?\n\r?\n/); const head=pp.shift()||'';
+    if(!/content-disposition:\s*attachment/i.test(head))continue;
+    const nm=/filename\*?=(?:UTF-8''|")?([^";\r\n]+)/i.exec(head);
+    const ct=/content-type:\s*([^;\r\n]+)/i.exec(head);
+    let body=pp.join('\n\n').trim();
+    if(!/content-transfer-encoding:\s*base64/i.test(head))continue;
+    body=body.replace(/\s/g,'');
+    if(body.length>7000000)continue;
+    out.push({filename:(nm?decodeURIComponent(nm[1].trim()):'attachment'),content_type:ct?ct[1].trim():'application/octet-stream',content:body});
+  }
+  return out;
+}
 function bodyText(raw){
   const parts=raw.split(/\r?\n\r?\n/);const head=parts.shift()||'';const body=parts.join('\n\n');
   if(/multipart\//i.test(head)){
@@ -1170,7 +1334,7 @@ export default {
       raw += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
     const payload = {from: message.headers.get('from') || message.from, to: message.to,
       subject: message.headers.get('subject') || '',
-      ...bodyText(raw.slice(0,200000))};
+      ...bodyText(raw.slice(0,200000)), attachments: attachmentsOf(raw.slice(0,9000000))};
     const r = await fetch('https://evonation.net/emails/inbound', {
       method:'POST', headers:{'Content-Type':'application/json',
       'X-Evo-Inbound-Secret': env.EVO_INBOUND_SECRET},

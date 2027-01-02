@@ -14,6 +14,9 @@ import json
 import random
 import re
 import tempfile
+import os
+import fcntl
+import difflib
 import time
 from pathlib import Path
 
@@ -67,8 +70,7 @@ def intro_text(workspace):
     return text
 
 def capabilities_text(agent='Evo'):
-    # Guest-accurate only: no email/accounts/IRD/reminders/owner
-    # connectors are offered to guests, so none are claimed here.
+    # Guest-accurate: own mailbox only, no owner mail/connectors.
     return (
     "Here's what I can do in your guest sandbox:\n"
     "- Research the web and bring back the short version with "
@@ -81,6 +83,7 @@ def capabilities_text(agent='Evo'):
     "audio you give me.\n"
     "- Remember what matters in your own guest memory, and run "
     "Task Agents inside your sandbox for bigger jobs.\n"
+    "- Use your own Evo Nation mailbox, linked only to you.\n"
     "- Talk with you here in chat, in the colour you picked.\n\n"
     + portfolio_text(agent) +
     "\n\nYou're in your own guest sandbox here, so feel free to "
@@ -548,7 +551,211 @@ def identity(workspace):
             profile.get('call_them') or 'there')
 
 
-def handle_message(workspace, text):
+# --- Guest signup: casual yarn, prewritten variants, no model call ---
+SIGNUP_QUESTIONS = {
+ 'name': INTRO_VARIANTS,
+ 'username': (
+  "What would you like to be called here? That'll be your username.",
+  "And what name do you want to go by? Pick your username.",
+  "What should I call you day to day? That's your username.",
+  "Choose a username for yourself — what would you like?",
+  "What do you want your username to be?",
+  "Give me a username you'd like to use here.",
+ ),
+ 'taken': (
+  "That one's taken, sorry. What else would you like to be called?",
+  "Someone's already got that username. Try another one?",
+  "That username's gone. Pick another?",
+  "Can't use that one, it's taken or reserved. What else?",
+  "That name's already in use here. Another username?",
+  "No good, that one's spoken for. What would you like instead?",
+ ),
+ 'help': (
+  "What do you want help with? You can skip this if you like.",
+  "What are you hoping to get done here? Skip is fine too.",
+  "Tell me what you need a hand with, or just say skip.",
+  "What's the main thing you want help with? No pressure, skip works.",
+  "What should we work on together? You can skip for now.",
+  "Anything in particular you need help with? Skip if not.",
+ ),
+ 'colours': (
+  "Last one: what colours do you like? I'll recolour your badge and theme. Skip is fine.",
+  "Pick a colour theme — black, pink, turquoise, anything. Or skip.",
+  "What colour scheme feels like you? I can match your badge to it. Skip works.",
+  "Favourite colours? I'll set your badge and accents to match, or say skip.",
+  "Want a colour theme? Name a colour, any colour, or skip.",
+  "What colours should your badge wear? Skip if you're happy as is.",
+ ),
+}
+RESERVED_USERNAMES = {'ra','evo','evonation','codes','code','admin','administrator','support','help','postmaster','abuse','root','system','owner','guest','mail','email','info','hello','contact','security','noreply','no-reply','webmaster','hostmaster','billing','sales','team','official','moderator','mod','staff','api','www','login','signup','register','account','settings','dashboard','inbox','sent','drafts','trash','spam','archive','starred','all','primary','social','promotions','donate','donations','payments','stripe','resend','cloudflare','github','facebook','youtube','chatgpt','claude','muse','bat','batcomputer','batcomputer31','tane','rawiri','wihongi'}
+# Large hidden named-colour list: any colour a guest says maps instantly.
+_NAMED_COLOURS = {
+'aliceblue':'#f0f8ff','antiquewhite':'#faebd7','aqua':'#00ffff','aquamarine':'#7fffd4','azure':'#f0ffff','beige':'#f5f5dc','bisque':'#ffe4c4','black':'#000000','blanchedalmond':'#ffebcd','blue':'#0000ff','blueviolet':'#8a2be2','brown':'#a52a2a','burlywood':'#deb887','cadetblue':'#5f9ea0','chartreuse':'#7fff00','chocolate':'#d2691e','coral':'#ff7f50','cornflowerblue':'#6495ed','cornsilk':'#fff8dc','crimson':'#dc143c','cyan':'#00ffff','darkblue':'#00008b','darkcyan':'#008b8b','darkgoldenrod':'#b8860b','darkgray':'#a9a9a9','darkgrey':'#a9a9a9','darkgreen':'#006400','darkkhaki':'#bdb76b','darkmagenta':'#8b008b','darkolivegreen':'#556b2f','darkorange':'#ff8c00','darkorchid':'#9932cc','darkred':'#8b0000','darksalmon':'#e9967a','darkseagreen':'#8fbc8f','darkslateblue':'#483d8b','darkslategray':'#2f4f4f','darkslategrey':'#2f4f4f','darkturquoise':'#00ced1','darkviolet':'#9400d3','deeppink':'#ff1493','deepskyblue':'#00bfff','dimgray':'#696969','dimgrey':'#696969','dodgerblue':'#1e90ff','firebrick':'#b22222','floralwhite':'#fffaf0','forestgreen':'#228b22','fuchsia':'#ff00ff','gainsboro':'#dcdcdc','ghostwhite':'#f8f8ff','gold':'#ffd700','goldenrod':'#daa520','gray':'#808080','grey':'#808080','green':'#008000','greenyellow':'#adff2f','honeydew':'#f0fff0','hotpink':'#ff69b4','indianred':'#cd5c5c','indigo':'#4b0082','ivory':'#fffff0','khaki':'#f0e68c','lavender':'#e6e6fa','lavenderblush':'#fff0f5','lawngreen':'#7cfc00','lemonchiffon':'#fffacd','lightblue':'#add8e6','lightcoral':'#f08080','lightcyan':'#e0ffff','lightgoldenrodyellow':'#fafad2','lightgray':'#d3d3d3','lightgrey':'#d3d3d3','lightgreen':'#90ee90','lightpink':'#ffb6c1','lightsalmon':'#ffa07a','lightseagreen':'#20b2aa','lightskyblue':'#87cefa','lightslategray':'#778899','lightslategrey':'#778899','lightsteelblue':'#b0c4de','lightyellow':'#ffffe0','lime':'#00ff00','limegreen':'#32cd32','linen':'#faf0e6','magenta':'#ff00ff','maroon':'#800000','mediumaquamarine':'#66cdaa','mediumblue':'#0000cd','mediumorchid':'#ba55d3','mediumpurple':'#9370db','mediumseagreen':'#3cb371','mediumslateblue':'#7b68ee','mediumspringgreen':'#00fa9a','mediumturquoise':'#48d1cc','mediumvioletred':'#c71585','midnightblue':'#191970','mintcream':'#f5fffa','mistyrose':'#ffe4e1','moccasin':'#ffe4b5','navajowhite':'#ffdead','navy':'#000080','oldlace':'#fdf5e6','olive':'#808000','olivedrab':'#6b8e23','orange':'#ffa500','orangered':'#ff4500','orchid':'#da70d6','palegoldenrod':'#eee8aa','palegreen':'#98fb98','paleturquoise':'#afeeee','palevioletred':'#db7093','papayawhip':'#ffefd5','peachpuff':'#ffdab9','peru':'#cd853f','pink':'#ffc0cb','plum':'#dda0dd','powderblue':'#b0e0e6','purple':'#800080','rebeccapurple':'#663399','red':'#ff0000','rosybrown':'#bc8f8f','royalblue':'#4169e1','saddlebrown':'#8b4513','salmon':'#fa8072','sandybrown':'#f4a460','seagreen':'#2e8b57','seashell':'#fff5ee','sienna':'#a0522d','silver':'#c0c0c0','skyblue':'#87ceeb','slateblue':'#6a5acd','slategray':'#708090','slategrey':'#708090','snow':'#fffafa','springgreen':'#00ff7f','steelblue':'#4682b4','tan':'#d2b48c','teal':'#008080','thistle':'#d8bfd8','tomato':'#ff6347','turquoise':'#40e0d0','violet':'#ee82ee','wheat':'#f5deb3','white':'#ffffff','whitesmoke':'#f5f5f5','yellow':'#ffff00','yellowgreen':'#9acd32',
+'rose':'#ff007f','ruby':'#e0115f','emerald':'#50c878','sapphire':'#0f52ba','jade':'#00a86b','mint':'#3eb489','peach':'#ffe5b4','lilac':'#c8a2c8','mauve':'#e0b0ff','burgundy':'#800020','charcoal':'#36454f','cream':'#fffdd0','rust':'#b7410e','sage':'#bcb88a','copper':'#b87333','bronze':'#cd7f32','slate':'#708090','denim':'#1560bd','mustard':'#ffdb58','terracotta':'#e2725b','ochre':'#cc7722','scarlet':'#ff2400','amber':'#ffbf00','topaz':'#ffc87c','lavender purple':'#967bb6','hot pink':'#ff69b4','baby pink':'#f4c2c2','baby blue':'#89cff0','sky blue':'#87ceeb','navy blue':'#000080','forest green':'#228b22','dark green':'#006400','light green':'#90ee90','mint green':'#98ff98','sea green':'#2e8b57','olive green':'#808000','lime green':'#32cd32','deep purple':'#673ab7','royal purple':'#7851a9','rose gold':'#b76e79','burnt orange':'#cc5500','electric blue':'#7df9ff','powder pink':'#f2c6d8','dusty pink':'#d4a0a7','sage green':'#8aa87a','bottle green':'#006a4e','sunset':'#fd5e53','ocean':'#006994','sky':'#87ceeb','grass':'#7cfc00','lemon':'#fff700','grape':'#6f2da8','berry':'#8e4585','cherry':'#de3163','coffee':'#6f4e37','chocolate brown':'#7b3f00','sand':'#c2b280','stone':'#928e85','smoke':'#738276','pearl':'#eae0c8','opal':'#a8c3bc','onyx':'#353839','jet':'#343434','snow white':'#ffffff','pitch black':'#000000','pure white':'#ffffff','pure black':'#000000',
+}
+_COLOUR_ALIASES = {'aqua':'cyan','fuchsia':'magenta','grey':'gray','darkgrey':'darkgray','lightgrey':'lightgray','dimgrey':'dimgray','slategrey':'slategray','darkslategrey':'darkslategray','lightslategrey':'lightslategray','aqua blue':'turquoise','teal blue':'turquoise','pinkish':'pink','purplish':'purple','greenish':'green','bluish':'blue','reddish':'red','yellowish':'yellow','orangey':'orange','blackish':'black','whitish':'white','golden':'gold','silvery':'silver','bronze gold':'bronze','neon green':'lime','neon pink':'hotpink','neon blue':'deepskyblue','pastel pink':'lightpink','pastel blue':'lightblue','pastel green':'lightgreen','pastel purple':'lavender','pastel yellow':'lightyellow'}
+def _rgb(hexv):
+    h=hexv.lstrip('#'); return tuple(int(h[i:i+2],16) for i in (0,2,4))
+def _hex(rgb): return '#%02x%02x%02x' % tuple(max(0,min(255,round(x))) for x in rgb)
+def _lum(rgb):
+    def f(c):
+        c=c/255; return c/12.92 if c<=0.03928 else ((c+0.055)/1.055)**2.4
+    r,g,b=[f(x) for x in rgb]; return 0.2126*r+0.7152*g+0.0722*b
+def colour_scheme(text):
+    """Named colour -> readable badge/theme scheme, hidden list."""
+    raw=' '.join(str(text or '').lower().replace('-',' ').split()).strip(' .!,')
+    raw=re.sub(r'^(?:i like|i love|my favou?rite colou?rs? (?:is|are)|colou?rs?|theme|make it|go with|please)\s+','',raw)
+    hexm=re.search(r'#([0-9a-f]{6})\b',raw)
+    name=None; hexv=None
+    if hexm: name,hexv='#'+hexm.group(1),'#'+hexm.group(1)
+    else:
+        compact=raw.replace(' ','')
+        for cand in sorted(list(_NAMED_COLOURS)+list(_COLOUR_ALIASES),key=len,reverse=True):
+            if cand==raw or cand.replace(' ','')==compact or re.search(r'\b'+re.escape(cand)+r'\b',raw):
+                name=_COLOUR_ALIASES.get(cand,cand); hexv=_NAMED_COLOURS.get(name); break
+        if not hexv:
+            words=[w for w in raw.split() if w not in ('and','with','theme','colour','color','please')]
+            for w in words:
+                close=difflib.get_close_matches(w,list(_NAMED_COLOURS),n=1,cutoff=0.78)
+                if close: name=close[0]; hexv=_NAMED_COLOURS[name]; break
+    if not hexv: return None
+    rgb=_rgb(hexv); lum=_lum(rgb)
+    # Badge bg: deep tint of the colour (white/pale colours get dark
+    # tint so badge reads on black); border/accent is the colour.
+    if lum>0.75: bg=_hex(tuple(c*0.22 for c in rgb))
+    elif lum<0.02: bg='#000000'
+    else: bg=_hex(tuple(c*0.30 for c in rgb))
+    fg='#ffffff' if _lum(_rgb(bg))<0.35 else '#111111'
+    border=hexv if lum>0.03 else '#b08d31'
+    accent=hexv if lum>0.08 else '#b08d31'
+    return {'name':name,'hex':hexv,'bg':bg,'fg':fg,'border':border,'accent':accent}
+def normalize_username(text):
+    return re.sub(r'[^a-z0-9]+','',str(text or '').lower())
+def _accounts_path(workspace):
+    env=os.environ.get('EVO_GUEST_ACCOUNTS')
+    if env: return Path(env)
+    ws=Path(workspace).resolve()
+    return ws.parent.parent/'guest-accounts.json'
+def _load_accounts(path):
+    try:
+        d=json.loads(Path(path).read_text(encoding='utf-8'))
+        return d if isinstance(d,dict) else {}
+    except Exception: return {}
+def claim_username(workspace, username, name):
+    """Atomically claim normalized username. Returns account or None."""
+    local=normalize_username(username)
+    if len(local)<2 or len(local)>30 or local in RESERVED_USERNAMES: return None
+    path=_accounts_path(workspace); path.parent.mkdir(parents=True,exist_ok=True)
+    invite=Path(workspace).resolve().name
+    with open(path,'a+',encoding='utf-8') as fh:
+        fcntl.flock(fh,fcntl.LOCK_EX)
+        fh.seek(0)
+        try: data=json.loads(fh.read() or '{}')
+        except Exception: data={}
+        existing=data.get(local)
+        if existing and existing.get('invite')!=invite and existing.get('active',True): return None
+        acct={'username':str(username).strip()[:40],'local':local,'email':local+'@evonation.net','name':str(name)[:60],'invite':invite,'active':True,'created_at':time.time()}
+        data[local]=acct
+        fh.seek(0); fh.truncate(); fh.write(json.dumps(data,indent=2)+'\n'); fh.flush()
+        os.chmod(path,0o600)
+        return acct
+def account_for_workspace(workspace):
+    invite=Path(workspace).resolve().name
+    for acct in _load_accounts(_accounts_path(workspace)).values():
+        if acct.get('invite')==invite and acct.get('active',True): return acct
+    return None
+def account_for_local(local, base=None):
+    local=normalize_username(local)
+    path=Path(os.environ.get('EVO_GUEST_ACCOUNTS') or (Path(base)/'data'/'guest-accounts.json' if base else Path(__file__).resolve().parent/'data'/'guest-accounts.json'))
+    acct=_load_accounts(path).get(local)
+    return acct if acct and acct.get('active',True) else None
+def set_account_active(invite, active, base=None):
+    path=Path(os.environ.get('EVO_GUEST_ACCOUNTS') or (Path(base)/'data'/'guest-accounts.json' if base else Path(__file__).resolve().parent/'data'/'guest-accounts.json'))
+    if not path.exists(): return False
+    with open(path,'r+',encoding='utf-8') as fh:
+        fcntl.flock(fh,fcntl.LOCK_EX)
+        data=json.loads(fh.read() or '{}'); changed=False
+        for acct in data.values():
+            if acct.get('invite')==str(invite): acct['active']=bool(active); changed=True
+        if changed:
+            fh.seek(0); fh.truncate(); fh.write(json.dumps(data,indent=2)+'\n')
+    return changed
+def make_badge(username, scheme=None):
+    words=re.findall(r'[A-Za-z0-9]+',str(username or ''))
+    initials=''.join(w[0] for w in words[:2]).upper() or 'E'
+    if len(initials)==1 and words and len(words[0])>1: initials=words[0][:2].upper()
+    sch=scheme or {'name':'green','hex':'#125c34','bg':'#062213','fg':'#ffffff','border':'#b08d31','accent':'#125c34'}
+    return {'initials':initials,'bg':sch['bg'],'fg':sch['fg'],'border':sch['border'],'accent':sch['accent'],'scheme':sch['name']}
+def badge_png(profile, size=512):
+    """Guest badge PNG bytes at exact size, theme colours."""
+    from PIL import Image, ImageDraw, ImageFont
+    import io
+    badge=(profile or {}).get('badge') or make_badge((profile or {}).get('username') or 'Evo')
+    size=int(size)
+    img=Image.new('RGB',(size,size),(0,0,0)); d=ImageDraw.Draw(img)
+    m=max(4,size//24); r=max(8,size//8); w=max(3,size//64)
+    d.rounded_rectangle([m,m,size-m-1,size-m-1],radius=r,fill=badge['bg'],outline=badge['border'],width=w)
+    initials=str(badge.get('initials') or 'E')[:2]
+    font=None
+    for fp in ('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf','/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf'):
+        try: font=ImageFont.truetype(fp,int(size*0.42)); break
+        except Exception: pass
+    if font is None: font=ImageFont.load_default()
+    box=d.textbbox((0,0),initials,font=font)
+    d.text(((size-(box[2]-box[0]))/2-box[0],(size-(box[3]-box[1]))/2-box[1]),initials,font=font,fill=badge['fg'])
+    out=io.BytesIO(); img.save(out,'PNG'); return out.getvalue()
+
+def _ask(kind): return random.choice(SIGNUP_QUESTIONS[kind])
+def _is_skip(text): return ' '.join(str(text or '').lower().split()).strip(' .!,') in _SKIP_WORDS | {'skip it','no thanks','not now','later','none','nothing','dunno',"don't know",'dont know','idk'}
+def handle_signup(workspace, text):
+    profile=load_profile(workspace) or {}
+    step=profile.get('step') or 'signup_name'
+    text=str(text or '').replace('\u2019',"'").replace('\u2018',"'")
+    if step in ('intro','signup_name'):
+        m=re.search(r"(?:i'?m|i am|my name is|my name'?s|name'?s|call me|this is)\s+("+_NAME_CAPTURE+r")",text,re.I)
+        candidate=m.group(1) if m else _clean_name(text)
+        if _is_skip(text) or not candidate or '?' in text or len(candidate.split())>4 or re.fullmatch(r'(?:hi|hello|hey|kia ora|yo|morning|afternoon|evening|test|testing)(?: there| evo)?',candidate,re.I):
+            profile['step']='signup_name'; save_profile(workspace,profile)
+            return _ask('name')
+        profile['user_name']=candidate; profile['step']='signup_username'; save_profile(workspace,profile)
+        return f"Nice to meet you, {candidate.split()[0]}. " + _ask('username')
+    if step=='signup_username':
+        username=_clean_name(text,40)
+        # Strip call-me phrasing, keep display username as chosen.
+        username=re.sub(r'^(?:call me|username is|i want|make it)\s+','',username,flags=re.I).strip()
+        acct=claim_username(workspace,username,profile.get('user_name') or '') if username and not _is_skip(text) else None
+        if not acct:
+            profile['step']='signup_username'; save_profile(workspace,profile)
+            return _ask('taken')
+        badge=make_badge(username)
+        profile.update({'username':username,'call_them':username,'email':acct['email'],'badge':badge,'agent_name':'Evo','step':'signup_help'})
+        save_profile(workspace,profile)
+        return (f"[{badge['initials']}] That's your badge, {username}. "
+                f"Your AI agent email is {acct['email']}. " + _ask('help'))
+    if step=='signup_help':
+        profile['help_topic']='' if _is_skip(text) else ' '.join(text.split())[:300]
+        profile['step']='signup_colours'; save_profile(workspace,profile)
+        return _ask('colours')
+    if step=='signup_colours':
+        scheme=None if _is_skip(text) else colour_scheme(text)
+        if not _is_skip(text) and scheme is None:
+            return _ask('colours')
+        if scheme:
+            profile['theme_colour']=scheme['name']; profile['theme_hex']=scheme['accent']; profile['scheme']=scheme
+            profile['badge']=make_badge(profile.get('username') or profile.get('call_them') or 'Evo',scheme)
+        else:
+            profile.setdefault('theme_colour','green'); profile.setdefault('theme_hex','#125c34')
+        profile.pop('step',None); profile['onboarded_at']=time.strftime('%Y-%m-%dT%H:%M:%S%z')
+        save_profile(workspace,profile)
+        badge=profile.get('badge') or make_badge(profile.get('username') or 'Evo')
+        call=profile.get('username') or profile.get('call_them') or 'there'
+        opener=(f"{str(profile.get('theme_colour') or 'green').capitalize()} theme it is, {call}. "
+                f"[{badge['initials']}] {profile.get('email','')}")
+        return opener+"\n\n"+capabilities_text('Evo')
+    return None
+
+
+def _legacy_handle_message(workspace, text):
     """One onboarding step. Returns the reply to show the guest.
 
     State lives in the guest profile file itself ('step' until
@@ -831,6 +1038,15 @@ def handle_message(workspace, text):
                'intro_text': intro_text(workspace)}
     save_profile(workspace, profile)
     return intro_text(workspace)
+
+
+def handle_message(workspace, text):
+    profile=load_profile(workspace) or {}
+    if profile.get('onboarded_at'):
+        return _legacy_handle_message(workspace,text)
+    if profile.get('step') in ('agent_name','colour','call_them'):
+        return _legacy_handle_message(workspace,text)
+    return handle_signup(workspace,text)
 
 
 def _preview():

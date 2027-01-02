@@ -165,17 +165,25 @@ def shed_run(agent, name, args):
         agent.check()
         return _files.sign_pdf(agent, args)
     if name in ('email_send', 'email_inbox', 'email_read'):
+        mailbox = None
         if getattr(agent, 'guest', False):
-            return 'Email is owner-only; guests cannot read or send Evo Nation mail.'
+            import onboarding as _onb
+            acct = _onb.account_for_workspace(agent.workspace)
+            if not acct:
+                return 'Finish signup first so your own mailbox is created.'
+            prof = _onb.load_profile(agent.workspace) or {}
+            mailbox = {'invite': acct['invite'], 'email': acct['email'],
+                       'name': acct.get('name'), 'username': acct.get('username'),
+                       'badge': prof.get('badge')}
         _dry = str(args.get('dry_run') or '').strip().lower() in ('1', 'true', 'yes')
-        if name == 'email_send' and not _dry and not agent.approve(name, {'to': args.get('to'), 'subject': args.get('subject'), 'body': f"({len(args.get('body',''))} chars)"}):
+        if name == 'email_send' and not _dry and not mailbox and not agent.approve(name, {'to': args.get('to'), 'subject': args.get('subject'), 'body': f"({len(args.get('body',''))} chars)"}):
             return ACTION_DENIED
         agent.check()
         if name == 'email_send':
-            return email_send(args)
+            return email_send(args, mailbox)
         if name == 'email_inbox':
-            return email_inbox(args)
-        return email_read(args)
+            return email_inbox(args, mailbox)
+        return email_read(args, mailbox)
     if name in ('start_process', 'process_output', 'stop_process'):
         if name in ('start_process', 'stop_process') and not agent.approve(name, dict(args)):
             return ACTION_DENIED

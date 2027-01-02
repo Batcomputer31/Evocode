@@ -432,6 +432,21 @@ def guest_workspace(invite_id):
 def _guest_invite(invite_id):
     return _load_invites().get(str(invite_id or ''))
 
+def _guest_mailbox(invite):
+    """Own mailbox descriptor for a signed-up guest, else None."""
+    try:
+        import onboarding as _onb
+        ws = guest_workspace(invite)
+        acct = _onb.account_for_workspace(ws)
+        if not acct: return None
+        prof = _onb.load_profile(ws) or {}
+        return {'invite': invite, 'email': acct['email'],
+                'name': acct.get('name'), 'username': acct.get('username'),
+                'badge': prof.get('badge')}
+    except Exception:
+        return None
+
+
 def create_guest_invite(label='', hours=24, max_messages=50, one_time=True):
     try: hours = min(720, max(1, int(hours)))
     except Exception: hours = 24
@@ -1835,6 +1850,34 @@ def serve(agent_factory, port=8765, workspace=None):
                     self.wfile.write(body)
                     return
                 return self._send(404, {'error': 'website/face.html missing'})
+            if path in ('/guest-manifest.webmanifest','/guest-badge-192.png','/guest-badge-512.png'):
+                role, invite = self._role()
+                mailbox = _guest_mailbox(invite) if role == 'guest' else None
+                if not mailbox:
+                    return self._send(403, {'error': 'guest account only'})
+                import onboarding as _onb
+                prof = _onb.load_profile(guest_workspace(invite)) or {}
+                if path.endswith('.webmanifest'):
+                    badge = prof.get('badge') or {}
+                    manifest = {'name': mailbox['username'], 'short_name': mailbox['username'],
+                        'start_url': '/', 'scope': '/', 'id': '/guest/' + mailbox['email'],
+                        'display': 'standalone', 'background_color': badge.get('bg','#000000'),
+                        'theme_color': badge.get('bg','#000000'),
+                        'icons': [
+                          {'src':'/guest-badge-192.png','sizes':'192x192','type':'image/png','purpose':'any maskable'},
+                          {'src':'/guest-badge-512.png','sizes':'512x512','type':'image/png','purpose':'any maskable'}],
+                        'description': 'Your Evo agent.', 'lang': 'en-NZ'}
+                    body = json.dumps(manifest).encode()
+                    ctype = 'application/manifest+json'
+                else:
+                    body = _onb.badge_png(prof, 192 if '192' in path else 512)
+                    ctype = 'image/png'
+                self.send_response(200)
+                self.send_header('Content-Type', ctype)
+                self.send_header('Content-Length', str(len(body)))
+                self._security_headers()
+                self.send_header('Cache-Control', 'private, no-cache')
+                self.end_headers(); self.wfile.write(body); return
             if path in ('/favicon-32.png', '/evo-icon-192.png',
                         '/evo-icon-512.png', '/evo-e-logo-512.png',
                         '/apple-touch-icon.png',
@@ -1924,7 +1967,12 @@ def serve(agent_factory, port=8765, workspace=None):
                             'intro_text': _onb.intro_text(_ws),
                             'agent_name': _agent, 'call_them': _call,
                             'theme_colour': _cname,
-                            'theme_hex': _chex}
+                            'theme_hex': _chex,
+                            'username': (_onb.load_profile(_ws) or {}).get('username'),
+                            'email': (_onb.load_profile(_ws) or {}).get('email'),
+                            'badge': (_onb.load_profile(_ws) or {}).get('badge'),
+                            'scheme': (_onb.load_profile(_ws) or {}).get('scheme'),
+                            'help_topic': (_onb.load_profile(_ws) or {}).get('help_topic')}
                     except Exception:
                         pass
                 sid = self._session()
@@ -1950,17 +1998,27 @@ def serve(agent_factory, port=8765, workspace=None):
                     return self._send(403, {'error': 'owner only'})
                 return self._send(200, {'invites': list_guest_invites()})
             if path == '/emails':
-                if role != 'owner':
-                    return self._send(403, {'error': 'owner only'})
                 import emails as _em
+                mailbox = None
+                if role == 'guest':
+                    mailbox = _guest_mailbox(invite)
+                    if not mailbox:
+                        return self._send(403, {'error': 'finish signup first'})
+                elif role != 'owner':
+                    return self._send(403, {'error': 'owner only'})
+                if query.get('id') and query.get('attachment'):
+                    got=_em.attachment_bytes(query['id'],query['attachment'],mailbox)
+                    if not got: return self._send(404,{'error':'no such attachment'})
+                    raw,ctype,name=got
+                    return self._send_bytes(200,raw,ctype,{'Content-Disposition':'attachment; filename="'+name.replace('"','')+'"'})
                 if query.get('id'):
-                    msg = _em.get_message(query['id'])
+                    msg = _em.get_message(query['id'], mailbox)
                     if not msg:
                         return self._send(404, {'error': 'no such email'})
                     return self._send(200, {'message': msg})
                 return self._send(200, _em.list_messages(
                     query.get('limit') or 100,
-                    folder=query.get('folder')))
+                    folder=query.get('folder'), mailbox=mailbox))
             if path == '/payments':
                 if role != 'owner':
                     return self._send(403, {'error': 'owner only'})
@@ -2345,33 +2403,36 @@ def serve(agent_factory, port=8765, workspace=None):
                 return self._send(201, {'ok': True, 'invite': made,
                                         'invites': list_guest_invites()})
             if self.path == '/emails':
-                if role != 'owner':
-                    return self._send(403, {'error': 'owner only'})
                 import emails as _em
+                mailbox = None
+                if role == 'guest':
+                    mailbox = _guest_mailbox(invite)
+                    if not mailbox:
+                        return self._send(403, {'error': 'finish signup first'})
+                elif role != 'owner':
+                    return self._send(403, {'error': 'owner only'})
                 action = str(data.get('action') or 'send')
+                if mailbox and action in ('save_key','test_key','code'):
+                    return self._send(403, {'error': 'owner only'})
                 try:
                     if action == 'save_key':
                         out = _em.save_resend_key(data.get('key'))
                     elif action == 'test_key':
                         out = _em.test_resend_key()
                     elif action == 'save_draft':
-                        out = _em.save_draft(data.get('to'),
-                                             data.get('subject'),
-                                             data.get('body'),
-                                             data.get('id'))
+                        out = _em.save_draft(data.get('to'), data.get('subject'), data.get('body'), data.get('id'), mailbox=mailbox)
                     elif action == 'star':
-                        out = _em.toggle_star(data.get('id'))
+                        out = _em.toggle_star(data.get('id'), mailbox)
                     elif action == 'create_folder':
-                        out = _em.create_folder(data.get('name'))
+                        out = _em.create_folder(data.get('name'), mailbox)
                     elif action == 'move':
-                        out = _em.move_message(data.get('id'),
-                                               data.get('folder'))
+                        out = _em.move_message(data.get('id'), data.get('folder'), mailbox)
                     elif action == 'delete_forever':
-                        out = _em.delete_forever(data.get('id'))
+                        out = _em.delete_forever(data.get('id'), mailbox)
                     elif action == 'reply':
-                        out = _em.reply(data.get('id'), data.get('body'))
+                        out = _em.reply(data.get('id'), data.get('body'), mailbox=mailbox)
                     elif action == 'stop':
-                        out = _em.suppress(data.get('to'))
+                        out = _em.suppress(data.get('to'), mailbox=mailbox)
                     elif action == 'code':
                         # One code, one email: create invite then send.
                         # If send rails refuse, revoke the fresh code
@@ -2397,13 +2458,13 @@ def serve(agent_factory, port=8765, workspace=None):
                                        data.get('body'),
                                        draft_id=data.get('draft_id'),
                                        attachments=data.get('attachments'),
-                                       cc=data.get('cc'), bcc=data.get('bcc'))
+                                       cc=data.get('cc'), bcc=data.get('bcc'), mailbox=mailbox)
                 except ValueError as e:
                     return self._send(400, {'error': str(e)[:300]})
-                out['inbox'] = _em.list_messages(50, folder=data.get('folder'))
+                out['inbox'] = _em.list_messages(50, folder=data.get('folder'), mailbox=mailbox)
                 return self._send(200, out)
             if role == 'guest' and self.path not in (
-                    '/chat', '/approve', '/upload', '/action', '/theme',
+                    '/chat', '/approve', '/upload', '/action', '/theme', '/emails',
                     '/connector-token', '/connector-disconnect',
                     '/connector-pair', '/browser-connect',
                     '/browser-input'):

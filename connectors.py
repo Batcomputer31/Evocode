@@ -1192,24 +1192,24 @@ _b_jobs, _b_lock, _b_thread = queue.Queue(), threading.Lock(), None
 # Live path only: Resend sending + owner inbox store (emails.py
 # rails: suppression, rate caps, queued-not-sent honesty).
 # Old SMTP/IMAP app-password path removed 2026-12-30.
-def email_send(args):
+def email_send(args, mailbox=None):
     import emails as _emails
     to = str(args.get('to') or '').strip()
     subject = str(args.get('subject') or '')
     body = str(args.get('body') or '')
     if str(args.get('dry_run') or '').strip().lower() in ('1', 'true', 'yes'):
-        st = _emails.status()
+        st = _emails.status(mailbox)
         return ('DRY RUN ok: would send from %s via Resend to %s '
                 'subject=%r (%d chars). Sending: %s. Receiving: %s. '
                 'Nothing sent or queued.'
                 % (st['from'], to, ' '.join(subject.split())[:200],
                    len(body), st['sending'], st['receiving']))
-    out = _emails.send(to, subject, body, kind='mail')
+    out = _emails.send(to, subject, body, kind='mail', mailbox=mailbox)
     return ('Email %s: %s (id %s, from %s to %s).'
             % (out['state'], out['note'], out['id'],
-               _emails.status()['from'], to.lower()))
+               _emails.status(mailbox)['from'], to.lower()))
 
-def email_inbox(args):
+def email_inbox(args, mailbox=None):
     import datetime as _dt
     import emails as _emails
     try:
@@ -1221,7 +1221,7 @@ def email_inbox(args):
         folder = None
     elif folder not in ('inbox', 'sent', 'drafts', 'trash'):
         raise ValueError('folder must be inbox, sent, drafts, trash or all.')
-    data = _emails.list_messages(limit=limit, folder=folder)
+    data = _emails.list_messages(limit=limit, folder=folder, mailbox=mailbox)
     st = data['status']
     lines = ['Evo Nation %s: %s counts=%s sending=%s receiving=%s'
              % (data['folder'], st['from'], data['counts'],
@@ -1239,11 +1239,11 @@ def email_inbox(args):
         lines.append('(no messages)')
     return '\n'.join(lines)
 
-def email_read(args):
+def email_read(args, mailbox=None):
     import datetime as _dt
     import emails as _emails
     mid = str(args.get('id') or '').strip()
-    m = _emails.get_message(mid)
+    m = _emails.get_message(mid, mailbox)
     if not m:
         raise ValueError('No message with id ' + mid)
     when = _dt.datetime.fromtimestamp(

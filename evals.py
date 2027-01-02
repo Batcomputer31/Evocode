@@ -599,28 +599,43 @@ def gate_offline():
         import tempfile as _tf
         import onboarding as _ob
         with _tf.TemporaryDirectory() as _d:
-            _r1 = _ob.handle_message(_d, 'hi')
-            _r2 = _ob.handle_message(_d, 'Aroha')
-            _r3 = _ob.handle_message(_d, 'Steve')
-            _r4 = _ob.handle_message(_d, 'crimson')
-            _intros = {_ob.intro_text(_tf.mkdtemp()) for _ in range(30)}
-            checks.append((_r1 in _ob.INTRO_VARIANTS
-                           and len(_ob.INTRO_VARIANTS) >= 10
-                           and all('Evo' in _t and ('name' in _t.lower() or 'call you' in _t.lower())
-                                   for _t in _ob.INTRO_VARIANTS)
-                           and len(_intros) > 1
-                           and 'Nice to meet you, Aroha' in _r2
-                           and "My name's Evo" in _r2
-                           and 'Steve it is' in _r3
-                           and "Don't like green" in _r3
-                           and _r4.startswith('Crimson it is')
-                           and 'IRD' not in _r4 and 'guest sandbox' in _r4 and 'Linux and Python' in _r4
-                           and _ob.identity(_d) == ('Steve', 'Aroha')
-                           and _ob.theme(_d) == ('crimson', '#dc143c')
-                           and "I'm Steve" in _r4
-                           and 'Proof:' not in _r4,
-                           'onboarding: Bat script, dynamic colour '
-                           'theme, per-guest identity'))
+            import os as _os
+        _os.environ['EVO_GUEST_ACCOUNTS'] = str(Path(_d) / 'accounts.json')
+        _ws1 = Path(_d) / 'guest-workspaces' / 'aaaa1111'; _ws1.mkdir(parents=True)
+        _ws2 = Path(_d) / 'guest-workspaces' / 'bbbb2222'; _ws2.mkdir(parents=True)
+        _r1 = _ob.handle_message(_ws1, 'hi')
+        _r2 = _ob.handle_message(_ws1, 'Aroha Ngata')
+        _r3 = _ob.handle_message(_ws1, 'Fina!')
+        _r4 = _ob.handle_message(_ws1, 'letters and forms')
+        _r5 = _ob.handle_message(_ws1, 'turquoise')
+        _t1 = _ob.handle_message(_ws2, 'Wiremu')
+        _t2 = _ob.handle_message(_ws2, 'fina')
+        _t3 = _ob.handle_message(_ws2, 'Wi')
+        _t4 = _ob.handle_message(_ws2, 'skip')
+        _t5 = _ob.handle_message(_ws2, 'skip')
+        _intros = {_ob.intro_text(Path(_tf.mkdtemp()) / 'guest-workspaces' / 'cccc3333') for _ in range(30)}
+        _prof = _ob.load_profile(_ws1)
+        checks.append((_r1 in _ob.INTRO_VARIANTS
+                       and len(_ob.INTRO_VARIANTS) >= 10
+                       and all(len(v) >= 5 for v in _ob.SIGNUP_QUESTIONS.values())
+                       and len(_intros) > 1
+                       and 'Nice to meet you, Aroha' in _r2
+                       and 'username' in _r2.lower()
+                       and '[FI]' in _r3 and 'fina@evonation.net' in _r3
+                       and 'colour' in _r4.lower()
+                       and _r5.startswith('Turquoise theme it is')
+                       and 'own Evo Nation mailbox' in _r5
+                       and 'taken' in _t2.lower() or 'already' in _t2.lower() or 'spoken' in _t2.lower() or 'gone' in _t2.lower()
+                       and _ob.identity(_ws1) == ('Evo', 'Fina')
+                       and _ob.theme(_ws1)[0] == 'turquoise'
+                       and _prof['badge']['border'] == '#40e0d0'
+                       and _ob.colour_scheme('pink')['name'] == 'pink'
+                       and _ob.colour_scheme('white')['fg'] == '#ffffff'
+                       and _ob.colour_scheme('black')['bg'] == '#000000'
+                       and _ob.colour_scheme('turquise')['name'] == 'turquoise'
+                       and len(_ob._NAMED_COLOURS) > 140,
+                       'guest signup: name/username/badge/email/help/colours, taken, schemes'))
+        _os.environ.pop('EVO_GUEST_ACCOUNTS', None)
     except Exception as _e:
         checks.append((False, f'onboarding smoke: {_e}'))
     try:
@@ -883,7 +898,7 @@ def gate_offline():
                 'body': 'What is Evo and how does it work please?'})
             _ar_body = str((_em.get_message(_ar['id']) or {}).get('body') or '')
             _auto_ok = (_ar['auto_reply'] and _ar['from'] == 'evo@evonation.net'
-                        and _ar_body.endswith('\n\nEvo')
+                        and '--\nEvo\nEvo Nation\nevo@evonation.net' in _ar_body
                         and 'for Ra' not in _ar_body
                         and not _em.auto_reply(_unsafe['id'],
                             generate=lambda m: 'x' * 20)['auto_reply']
@@ -914,7 +929,9 @@ def gate_offline():
                        and _try_ar['from'] == 'evo@evonation.net'
                        and 'codes@evonation.net' in _try_body
                        and 'EVO-' not in _try_body
-                       and _try_body.rstrip().endswith('Evo')
+                       and '--\nEvo\nEvo Nation\nevo@evonation.net\nevonation.net' in _try_body
+                       and _em.signature_for('mail') == ['Ra','Evo Nation','ra@evonation.net','evonation.net']
+                       and _em.signature_for('mail', {'name':'Guest One','email':'guestone@evonation.net'}) == ['Guest One','guestone@evonation.net']
                        and (_linked_msg.get('meta') or {})
                            .get('invite_id') == 'inv12345'
                        and 'within 7 days' in _linked_msg['body'])

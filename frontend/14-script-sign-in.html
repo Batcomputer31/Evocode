@@ -1,10 +1,36 @@
 /* ---------- sign in / out ---------- */
 let guestOnboarding = null;
+let deferredInstall = null;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault(); deferredInstall = e; maybeOfferInstall();
+});
+function maybeOfferInstall() {
+  const b = $('guest-install'); if (!b) return;
+  let offered = false;
+  try { offered = localStorage.getItem('evo_guest_install_offered') === '1'; } catch {}
+  b.hidden = !(window.guestBadge && window.guestEmail && deferredInstall && !offered);
+  b.onclick = async () => {
+    try { localStorage.setItem('evo_guest_install_offered','1'); } catch {}
+    b.hidden = true;
+    if (deferredInstall) { deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; }
+  };
+}
 function applyGuestIdentity(ob) {
   if (!ob) return;
   guestOnboarding = ob;
-  if (ob.theme_hex || ob.theme_colour)
-    applyColourTheme(ob.theme_hex || ob.theme_colour, false);
+  if (ob.scheme) {
+    document.documentElement.style.setProperty('--guest-accent', ob.scheme.accent);
+    document.documentElement.style.setProperty('--guest-bg', ob.scheme.bg);
+    document.documentElement.style.setProperty('--guest-fg', ob.scheme.fg);
+    document.documentElement.style.setProperty('--guest-border', ob.scheme.border);
+  }
+  window.guestBadge = ob.badge || null;
+  window.guestEmail = ob.email || '';
+  if (ob.email) {
+    const link = document.querySelector('link[rel="manifest"]');
+    if (link) link.href = '/guest-manifest.webmanifest';
+    maybeOfferInstall();
+  }
   const name = ob.agent_name || 'Evo';
   if ($('topbar-name')) $('topbar-name').textContent = name;
   document.title = name;
