@@ -391,6 +391,44 @@ class TurnMixin:
                             'facebook connect code route')
                 checkpoint_clear()
             return out
+        # Fast search route (2027-01-02): current-fact/search asks
+        # looped model->search->read->model for 72-165s. One
+        # parallel search+skim+answer call, sources underneath;
+        # empty result falls through to the normal turn.
+        _p=str(prompt or '')
+        if (re.search(r'\b(search|look up|latest|current|today|news|price|rate|wage|weather|score|who won)\b',_p,re.I)
+                and not re.search(r'\b(build|make|create|write|fix|send|email|code|file|open|browse|facebook|connect|book|buy)\b',_p,re.I)
+                and len(_p)<300):
+            try:
+                from web import evo_answer as _ea
+                _r=_ea(_p)
+                if _r.get('answer') and _r.get('results'):
+                    out=_r['answer'].rstrip()+'\n\nSources\n'+'\n'.join(
+                        '%d. [%s](%s)'%(i+1,x['title'],x['url'])
+                        for i,x in enumerate(_r['results'][:6]))
+                    self.messages.append({'role':'user','content':_p})
+                    self.messages.append({'role':'assistant','content':out})
+                    try: self.emit('final',out)
+                    except Exception: pass
+                    if not getattr(self,'guest',False):
+                        trace_event(run_id,'run-done','fast search route')
+                        checkpoint_clear()
+                    return out
+                # Providers empty (wifi cut): honest fast fail
+                # instead of the 72-165s model/search loop.
+                out=('I searched but the search providers returned '
+                     'nothing just now, so I cannot verify that '
+                     'yet. Ask me again in a bit.')
+                self.messages.append({'role':'user','content':_p})
+                self.messages.append({'role':'assistant','content':out})
+                try: self.emit('final',out)
+                except Exception: pass
+                if not getattr(self,'guest',False):
+                    trace_event(run_id,'run-done','fast search empty')
+                    checkpoint_clear()
+                return out
+            except Exception:
+                pass
         self._reply_sources=[]
         try:
             out = self._run_turn(prompt)

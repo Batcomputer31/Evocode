@@ -286,7 +286,7 @@ def _ddg_results(q):
     # returned homepages for Stats NZ / RBNZ current-fact queries
     # (21 Dec 2026), so DDG leads and Bing fills gaps.
     raw, _ = _fetch('https://lite.duckduckgo.com/lite/?q='
-                    + urllib.parse.quote_plus(q), timeout=3)
+                    + urllib.parse.quote_plus(q), timeout=8)
     links = re.findall(
         r'href=[\'"]([^\'"]+)[\'"] class=[\'"]result-link[\'"]>'
         r'(.*?)</a>', raw, re.S)
@@ -311,7 +311,7 @@ def _mwmbl_results(q):
     # merges with the others and relevance/date scoring in
     # web_search + figure extraction still decides.
     raw, _ = _fetch('https://api.mwmbl.org/search/?s='
-                    + urllib.parse.quote_plus(q), timeout=6)
+                    + urllib.parse.quote_plus(q), timeout=8)
     out = []
     for r in json.loads(raw)[:10]:
         def _join(parts):
@@ -330,7 +330,7 @@ def _bing_html_results(q):
     # DDG lite intermittently bot-challenges. Merge both.
     import base64 as _b64
     raw, _ = _fetch('https://www.bing.com/search?q='
-                    + urllib.parse.quote_plus(q), timeout=5)
+                    + urllib.parse.quote_plus(q), timeout=8)
     out = []
     for m in re.finditer(
             r'<h2[^>]*><a[^>]+href=[\'"]([^\'"]+)[\'"][^>]*>'
@@ -500,12 +500,22 @@ def web_search(query, _depth=0, _fast=False):
             q += ' Reserve Bank official cash rate decision'
     if not q or len(q) > 300:
         raise ValueError('Query must be 1 to 300 characters.')
+    # Fast path: fresh cached set (<30min) returns instantly;
+    # providers rate-limit and wifi cuts made repeat searches
+    # burn 6-18s for identical evidence (2027-01-02).
+    try:
+        import json as _j
+        _ent=_j.loads(_SEARCH_CACHE.read_text()).get(q.lower())
+        if _ent and time.time()-float(_ent['ts'])<1800:
+            return _ent['text']
+    except Exception:
+        pass
     items, errors = [], []
     # Providers in parallel: sequential DDG+Bing+RSS (+pinned
     # re-search) made one web_search take tens of seconds.
     def _rss(qq):
         raw, _ = _fetch('https://www.bing.com/search?format=rss&q='
-                        + urllib.parse.quote_plus(qq), timeout=5)
+                        + urllib.parse.quote_plus(qq), timeout=8)
         return [(_clean(i.findtext('title') or ''),
                  (i.findtext('link') or '').strip(),
                  _clean(i.findtext('description') or ''))
@@ -523,7 +533,7 @@ def web_search(query, _depth=0, _fast=False):
         # One shared 10s deadline, not 25s per provider: a slow
         # provider must not hold the whole search hostage
         _started = time.time()
-        _deadline = _started + 6
+        _deadline = _started + 9
         # Distinctive query names (Hamilton, Kestrelmere): early
         # exit only once a result actually mentions one, else a
         # fast generic provider fills the quota before the real
@@ -541,7 +551,7 @@ def web_search(query, _depth=0, _fast=False):
                 break
             # Enough results already: do not wait on a hanging
             # provider (DDG timed out at 8s while Bing HTML
-            if len(out) >= 10 and time.time() - _started >= 2.5 \
+            if len(out) >= 6 and time.time() - _started >= 1.2 \
                     and (not _names or any(
                         n.split('-')[0] in
                         (a + ' ' + b + ' ' + c).lower()
@@ -563,7 +573,7 @@ def web_search(query, _depth=0, _fast=False):
     _months = ('january','february','march','april','may','june',
                'july','august','september','october','november',
                'december')
-    if (not _fast and re.search(
+    if (not _fast and len(items) < 5 and re.search(
             r'\b(latest|current|now|today|estimate|rate|'
             r'population|unemployment)\b', q, re.I)
             and not any(m in q.lower() for m in _months)):
@@ -849,7 +859,7 @@ def page_links(url):
 
 def _rss_results(q):
     raw,_=_fetch('https://www.bing.com/search?format=rss&q='
-                 +urllib.parse.quote_plus(q),timeout=3)
+                 +urllib.parse.quote_plus(q),timeout=8)
     return [(_clean(i.findtext('title') or ''),
              (i.findtext('link') or '').strip(),
              _clean(i.findtext('description') or ''))
@@ -857,7 +867,7 @@ def _rss_results(q):
 
 def _mojeek_results(q):
     raw,_=_fetch('https://www.mojeek.com/search?q='
-                 +urllib.parse.quote_plus(q),timeout=3)
+                 +urllib.parse.quote_plus(q),timeout=8)
     out=[]
     for href,title,snip in re.findall(
             r'<a[^>]+class="title"[^>]+href="([^"]+)"[^>]*>(.*?)</a>'
@@ -872,19 +882,31 @@ def evo_search(q):
     q=str(q or '').strip()[:200]
     if not q: return []
     hit=_EVO_SEARCH_CACHE.get(q.lower())
-    if hit and time.time()-hit[0]<600: return hit[1]
+    if hit and time.time()-hit[0]<1800: return hit[1]
+    # Disk cache: wifi cuts kill every provider; fresh hits are
+    # instant and stale hits beat an empty answer (2027-01-02).
+    _dc=Path(__file__).resolve().parent/'data'/'evo-search-cache.json'
+    _stale=[]
+    try:
+        _ent=json.loads(_dc.read_text()).get(q.lower())
+        if _ent:
+            _stale=_ent.get('rows') or []
+            if _stale and time.time()-float(_ent['ts'])<1800:
+                return _stale
+    except Exception:
+        pass
     from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
     ex=ThreadPoolExecutor(4)
     futs={ex.submit(fn,q) for fn in
           (_rss_results,_mwmbl_results,_mojeek_results,_ddg_results)}
-    rows=[]; deadline=time.time()+5.5
+    rows=[]; deadline=time.time()+9
     while futs and time.time()<deadline:
         done,futs=wait(futs,timeout=max(0,deadline-time.time()),
                        return_when=FIRST_COMPLETED)
         for f in done:
             try: rows+=f.result() or []
             except Exception: pass
-        if len(rows)>=8: break
+        if len(rows)>=6: break
     ex.shutdown(wait=False,cancel_futures=True)
     terms=[t for t in re.findall(r"[a-z0-9]+",q.lower()) if len(t)>2]
     rows.sort(key=lambda r:-sum((r[0]+" "+r[1]+" "+r[2]).lower().count(t) for t in terms))
@@ -894,8 +916,20 @@ def evo_search(q):
         seen.add(link)
         out.append({'title':title or link,'url':link,'snippet':snip or ''})
         if len(out)>=12: break
-    if out: _EVO_SEARCH_CACHE[q.lower()]=(time.time(),out)
-    return out
+    if out:
+        _EVO_SEARCH_CACHE[q.lower()]=(time.time(),out)
+        try:
+            _dc.parent.mkdir(parents=True,exist_ok=True)
+            try: _all=json.loads(_dc.read_text())
+            except Exception: _all={}
+            _all[q.lower()]={'ts':time.time(),'rows':out}
+            if len(_all)>200:
+                for _k in sorted(_all,key=lambda k:_all[k]['ts'])[:-200]:
+                    del _all[_k]
+            _tmp=str(_dc)+'.tmp'; Path(_tmp).write_text(json.dumps(_all)); os.replace(_tmp,_dc)
+        except Exception:
+            pass
+    return out or _stale
 
 def evo_answer(q):
     """AI search: fast results, skim top pages in parallel,
@@ -906,11 +940,11 @@ def evo_answer(q):
         return {'answer':'','results':[],'seconds':round(time.time()-t0,2)}
     from concurrent.futures import ThreadPoolExecutor, wait
     def skim(r):
-        try: return read_webpage(r['url'],timeout=4)[:2500]
+        try: return read_webpage(r['url'],timeout=3)[:2000]
         except Exception: return ''
     ex=ThreadPoolExecutor(3)
     futs=[ex.submit(skim,r) for r in rows[:3]]
-    wait(futs,timeout=4.5)
+    wait(futs,timeout=3.5)
     texts=[]
     for f in futs:
         try: texts.append(f.result(timeout=0) if f.done() else '')
@@ -923,7 +957,7 @@ def evo_answer(q):
     try:
         from facts import model_config
         base,model,key=model_config()
-        body=json.dumps({'model':model,'max_tokens':700,'chat_template_kwargs':{'enable_thinking':False},
+        body=json.dumps({'model':model,'max_tokens':400,'chat_template_kwargs':{'enable_thinking':False},
           'temperature':0.2,'messages':[
           {'role':'system','content':'You are Evo Search. Answer '
            'directly and briefly from the sources only. Cite every '
