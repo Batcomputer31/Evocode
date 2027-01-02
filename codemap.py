@@ -118,31 +118,33 @@ def _facts(root: Path, modules: dict) -> list[dict]:
             break
     # Central approval gate: computed from the actual definitions,
     # so "where is the approval gate" never lands on eval gate.
-    _exec = next((i for i, line in enumerate(brain, 1)
+    _exec_lines = lines_of('execution.py')
+    _exec = next((i for i, line in enumerate(_exec_lines, 1)
                   if line.strip().startswith('def execute(')), None)
     _sec = lines_of('security.py')
     _na = next((i for i, line in enumerate(_sec, 1)
                 if line.startswith('def needs_approval(')), None)
     if _exec and _na:
-        facts.append({'fact': 'central approval gate: brain.py '
-                              f'execute() at brain.py:{_exec} blocks '
+        facts.append({'fact': 'central approval gate: execution.py '
+                              f'execute() at execution.py:{_exec} blocks '
                               'gated tools until approval; '
                               'classification in security.py '
                               f'needs_approval() at security.py:{_na} '
                               '(read-only/action-safe run, everything '
                               'else gated by default)',
-                      'cite': f'brain.py:{_exec}, security.py:{_na}'})
-    _ga = next((i for i, line in enumerate(brain, 1)
+                      'cite': f'execution.py:{_exec}, security.py:{_na}'})
+    _ga_lines = lines_of('tools_registry.py')
+    _ga = next((i for i, line in enumerate(_ga_lines, 1)
                 if line.startswith('_GUEST_ALLOWED_TOOLS')), None)
     if _ga:
-        _block = '\n'.join(brain[_ga - 1:_ga + 12])
+        _block = '\n'.join(_ga_lines[_ga - 1:_ga + 12])
         _count = len(re.findall(r"'[a-z][a-z0-9_]+'",
                                 _block.split('}')[0]))
-        facts.append({'fact': 'guest tool allowlist: brain.py '
-                              f'_GUEST_ALLOWED_TOOLS at brain.py:{_ga}, '
+        facts.append({'fact': 'guest tool allowlist: tools_registry.py '
+                              f'_GUEST_ALLOWED_TOOLS at tools_registry.py:{_ga}, '
                               f'{_count} allowlisted tools, default-deny '
                               'for everything else',
-                      'cite': f'brain.py:{_ga}'})
+                      'cite': f'tools_registry.py:{_ga}'})
     tools = sum(len(m.get('tools', [])) for m in modules.values())
     facts.append({'fact': f'{len(modules)} root Python modules, '
                           f'{tools} tool() schemas declared in code',

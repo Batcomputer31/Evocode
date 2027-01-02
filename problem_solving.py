@@ -346,7 +346,8 @@ def system_scan(include_evals=True, include_health=True, check_git=True):
         area('composer', False, f'composer check error: {type(e).__name__}')
     try:
         api_src = (_BASE / 'api.py').read_text(encoding='utf-8')
-        brain_src = (_BASE / 'brain.py').read_text(encoding='utf-8')
+        brain_src = ((_BASE / 'brain.py').read_text(encoding='utf-8')
+                     + (_BASE / 'prompt.py').read_text(encoding='utf-8'))
         guest_ok = all(x in api_src for x in
                        ('create_guest_invite', 'verify_guest_code',
                         'revoke_guest_invite', 'guest_workspace'))
@@ -359,8 +360,8 @@ def system_scan(include_evals=True, include_health=True, check_git=True):
                    and 'system_scan' in brain_src)
         area('character', soul_ok,
              'core values, Bat principles, soul, whole-system scan wired'
-             if soul_ok else 'character/soul/scan text missing in brain.py',
-             'restore character text in brain.py stable prefix')
+             if soul_ok else 'character/soul/scan text missing in prompt.py',
+             'restore character text in prompt.py stable prefix')
     except Exception as e:
         area('guest', False, f'guest/character check error: {type(e).__name__}')
 

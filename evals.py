@@ -459,7 +459,8 @@ def gate_offline():
                              'assert total(2, 3) == 5')
         _fix2 = _ps2.self_fix('def greet(nme):\n    return "hi " + name\n',
                               'assert greet("Bat") == "hi Bat"')
-        _brain_src2 = (BASE / 'brain.py').read_text(encoding='utf-8')
+        _brain_src2 = ((BASE / 'brain.py').read_text(encoding='utf-8')
+                       + (BASE / 'prompt.py').read_text(encoding='utf-8'))
         checks.append(('Fault spotted' in _fix and 'Proof:' in _fix
                        and 'return a + b' in _fix
                        and 'Fault spotted' in _fix2
