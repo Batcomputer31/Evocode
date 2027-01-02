@@ -580,3 +580,120 @@ body[data-view="emails"] .topbar{display:none!important}
 </style>
 </body>
 </html>
+
+<script>/* page memory: come back where you left off (Ra 2027-01-02) */
+(function(){
+let pageState = {}, restoring = false, postTimer = 0, scrollTimer = 0;
+const stateKey = () => 'evo_page_state' + (userRole === 'guest' ? '_guest' : '');
+function collect(patch) {
+  pageState = {...pageState, view: currentView, chatId: activeId || '',
+    emailFolder: (typeof emailFolder !== 'undefined' ? emailFolder : 'inbox'),
+    emailCat: (typeof emailCat !== 'undefined' ? emailCat : 'primary'),
+    browserOpen: !!document.getElementById('evo-browser')?.classList.contains('open'),
+    ...(patch || {}), ts: Date.now()};
+  return pageState;
+}
+function savePageState(patch, now) {
+  if (!appEntered || restoring) return;
+  collect(patch);
+  try { localStorage.setItem(stateKey(), JSON.stringify(pageState)); } catch {}
+  clearTimeout(postTimer);
+  const send = () => api('/page-state', {method:'POST', keepalive:true,
+    body: JSON.stringify({state: pageState})}).catch(()=>{});
+  if (now) send(); else postTimer = setTimeout(send, 600);
+}
+window.savePageState = savePageState;
+const origShowView = window.showView;
+window.showView = function(name) {
+  const r = origShowView(name);
+  if (name === 'connectors' && !restoring) pageState.connDetail = '';
+  savePageState({view: currentView});
+  return r;
+};
+const origOpenChat = window.openChat;
+if (origOpenChat) window.openChat = function(id) {
+  const r = origOpenChat(id); savePageState({chatId: id, chatScroll: 0}); return r;
+};
+const origLoadEmails = window.loadEmails;
+if (origLoadEmails) window.loadEmails = function(folder) {
+  if (folder) savePageState({emailFolder: folder});
+  return origLoadEmails(folder);
+};
+const origOpenEmail = window.openEmail;
+if (origOpenEmail) window.openEmail = async function(id) {
+  const r = await origOpenEmail(id);
+  if (!$('email-detail').hidden) savePageState({emailId: id});
+  return r;
+};
+if (window.openConnDetail) {
+  const origDetail = window.openConnDetail;
+  window.openConnDetail = function(name) { origDetail(name); savePageState({connDetail: name}); };
+  const origClose = window.closeConnDetail;
+  window.closeConnDetail = function() { origClose(); savePageState({connDetail: ''}); };
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('#email-back')) savePageState({emailId: ''});
+  const cat = e.target.closest('.mail-cat');
+  if (cat) savePageState({emailCat: cat.dataset.cat});
+  if (e.target.closest('#eb-close')) setTimeout(() => savePageState({browserOpen:false}), 0);
+  const row = e.target.closest('[data-email]');
+  if (row) savePageState({emailId: row.dataset.email});
+  const fold = e.target.closest('.mail-folder[data-folder]');
+  if (fold) savePageState({emailFolder: fold.dataset.folder, emailId: ''});
+  const tile = e.target.closest('.conn-tile');
+  if (tile && tile.dataset.conn && !['Evo','Email'].includes(tile.dataset.conn))
+    savePageState({connDetail: tile.dataset.conn});
+}, true);
+const log = $('log');
+if (log) log.addEventListener('scroll', () => {
+  if (currentView !== 'chat' || restoring) return;
+  clearTimeout(scrollTimer);
+  scrollTimer = setTimeout(() => savePageState({chatScroll: Math.round(log.scrollTop)}), 300);
+}, {passive:true});
+const browserEl = document.getElementById('evo-browser');
+if (browserEl && window.MutationObserver)
+  new MutationObserver(() => savePageState({})).observe(browserEl,
+    {attributes:true, attributeFilter:['class']});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) savePageState({}, true);
+});
+addEventListener('beforeunload', () => savePageState({}, true));
+window.restorePageState = async function() {
+  restoring = true;
+  try {
+    let local = {};
+    try { local = JSON.parse(localStorage.getItem(stateKey()) || '{}'); } catch {}
+    let server = {};
+    try { server = (await api('/page-state')).state || {}; } catch {}
+    pageState = (server.ts || 0) > (local.ts || 0) ? server : local;
+    const st = pageState;
+    document.body.classList.remove('drawer-open');
+    if (st.chatId && chats.some(c => c.id === st.chatId) && st.chatId !== activeId) {
+      activeId = st.chatId; saveChats(); renderChats(); renderThread();
+    }
+    if (st.emailFolder) emailFolder = st.emailFolder;
+    if (st.emailCat) {
+      emailCat = st.emailCat;
+      document.querySelectorAll('.mail-cat').forEach(x =>
+        x.classList.toggle('on', x.dataset.cat === emailCat));
+    }
+    const view = ['chat','tasks','emails','connectors','workspace','library']
+      .includes(st.view) ? st.view : 'chat';
+    origShowView(view);
+    if (view === 'emails') {
+      try { await origLoadEmails(emailFolder); } catch {}
+      if (st.emailId) { try { await origOpenEmail(st.emailId); }
+        catch { pageState.emailId = ''; } }
+    }
+    if (view === 'chat' && st.chatScroll)
+      for (const wait of [0, 300, 900])
+        setTimeout(() => { const l = $('log');
+          if (l) l.scrollTop = Math.min(st.chatScroll, l.scrollHeight); }, wait);
+    if (view === 'connectors' && st.connDetail && window.openConnDetail)
+      window.openConnDetail(st.connDetail);
+    if (st.browserOpen && window.openEvoBrowser) window.openEvoBrowser();
+  } catch { origShowView('chat'); }
+  setTimeout(() => { restoring = false; savePageState({}); }, 1000);
+};
+})();
+</script>

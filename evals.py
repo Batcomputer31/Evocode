@@ -1237,6 +1237,32 @@ def gate_offline():
                           ' BAD: ' + ','.join(_bad305))))
     except Exception as _e305:
         checks.append((False, f'round305 compile: {_e305}'))
+    try:
+        import api as _api_ps, tempfile as _tf_ps, pathlib as _pl_ps
+        with _tf_ps.TemporaryDirectory() as _d_ps:
+            _old_ps = _api_ps._PAGE_STATE
+            _api_ps._PAGE_STATE = _pl_ps.Path(_d_ps) / 'page-state.json'
+            try:
+                _api_ps._page_state('owner', {'view':'emails','emailId':'m1',
+                    'chatScroll':-5,'evil':'x','browserOpen':1,'ts':9})
+                _own_ps = _api_ps._page_state('owner')
+                _gst_ps = _api_ps._page_state('guest:abc')
+                _api_ps._page_state('guest:abc', {'view':'bogus','ts':3})
+                _gst2_ps = _api_ps._page_state('guest:abc')
+            finally:
+                _api_ps._PAGE_STATE = _old_ps
+        _tiles_ps = (BASE / 'website/index.html').read_text(encoding='utf-8')
+        checks.append((_own_ps.get('view') == 'emails'
+                       and _own_ps.get('emailId') == 'm1'
+                       and _own_ps.get('chatScroll') == 0
+                       and 'evil' not in _own_ps
+                       and _gst_ps.get('emailId') is None
+                       and 'view' not in _gst2_ps
+                       and 'restorePageState' in _tiles_ps
+                       and '/page-state' in _tiles_ps,
+                       'page memory smoke: per-account state, sanitized, isolated'))
+    except Exception as _e_ps:
+        checks.append((False, f'page memory smoke: {_e_ps}'))
     ok=all(c for c,_ in checks)
     report='Evals gate: '+('PASS' if ok else 'FAIL')+'\n'+'\n'.join(
         ('✓ ' if c else '✗ ')+label for c,label in checks)

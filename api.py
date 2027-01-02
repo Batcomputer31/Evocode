@@ -235,6 +235,32 @@ def _deleted_chats(key, add=None):
             tmp = _DELETED_CHATS.with_suffix('.tmp')
             tmp.write_text(json.dumps(data)); tmp.chmod(0o600); tmp.replace(_DELETED_CHATS)
         return ids
+_PAGE_STATE = BASE / 'data' / 'page-state.json'
+_page_lock = threading.Lock()
+_PAGE_VIEWS = {'chat', 'tasks', 'emails', 'connectors', 'workspace', 'library'}
+def _clean_page_state(raw):
+    raw = raw if isinstance(raw, dict) else {}
+    out = {}
+    if raw.get('view') in _PAGE_VIEWS: out['view'] = raw['view']
+    for k in ('chatId', 'emailFolder', 'emailCat', 'emailId', 'connDetail'):
+        v = str(raw.get(k) or '')[:120]
+        if v: out[k] = v
+    try: out['chatScroll'] = max(0, min(10_000_000, int(raw.get('chatScroll') or 0)))
+    except Exception: out['chatScroll'] = 0
+    out['browserOpen'] = bool(raw.get('browserOpen'))
+    try: out['ts'] = int(raw.get('ts') or 0)
+    except Exception: out['ts'] = 0
+    return out
+def _page_state(key, save=None):
+    with _page_lock:
+        try: data = json.loads(_PAGE_STATE.read_text())
+        except Exception: data = {}
+        if save is not None:
+            data[key] = _clean_page_state(save)
+            _PAGE_STATE.parent.mkdir(parents=True, exist_ok=True)
+            tmp = _PAGE_STATE.with_suffix('.tmp')
+            tmp.write_text(json.dumps(data)); tmp.chmod(0o600); tmp.replace(_PAGE_STATE)
+        return _clean_page_state(data.get(key) or {})
 _guest_lock = threading.Lock()
 WORKSPACE = Path(os.environ.get('EVO_WEB_WORKSPACE') or BASE / 'workspace')
 SESSION_TTL = 90 * 24 * 3600  # stay signed in (Ra): 90 days, sliding
@@ -1916,6 +1942,9 @@ def serve(agent_factory, port=8765, workspace=None):
             if path == '/deleted-chats':
                 key = 'guest:' + str(invite) if role == 'guest' else 'owner'
                 return self._send(200, {'deleted': _deleted_chats(key)})
+            if path == '/page-state':
+                key = 'guest:' + str(invite) if role == 'guest' else 'owner'
+                return self._send(200, {'state': _page_state(key)})
             if path == '/guest-invites':
                 if role != 'owner':
                     return self._send(403, {'error': 'owner only'})
@@ -2283,6 +2312,9 @@ def serve(agent_factory, port=8765, workspace=None):
                 if not cid: return self._send(400, {'error': 'id required'})
                 key = 'guest:' + str(invite) if role == 'guest' else 'owner'
                 return self._send(200, {'deleted': _deleted_chats(key, cid)})
+            if self.path == '/page-state':
+                key = 'guest:' + str(invite) if role == 'guest' else 'owner'
+                return self._send(200, {'state': _page_state(key, data.get('state') or {})})
             if self.path == '/guest-invites':
                 if role != 'owner':
                     return self._send(403, {'error': 'owner only'})

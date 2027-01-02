@@ -79,8 +79,10 @@ async function enterApp(role='owner') {
   // No seeded greeting: onboarding opens the conversation itself,
   // so the guest is never greeted twice or re-asked their name.
   renderChats(); renderAgents(); renderThread();
-  if (!openDonationsSetup() && !openDonationsSettings())
-    showView('chat');
+  if (!openDonationsSetup() && !openDonationsSettings()) {
+    if (window.restorePageState) restorePageState();
+    else showView('chat');
+  }
   if (guest) refreshGuestIdentity();
   await refreshDashboard();
   resumePendingJob();
@@ -175,6 +177,7 @@ $('save-connection').onclick = () => {
 $('logout').onclick = async () => {
   try { await api('/logout', {method:'POST', body:'{}'}); } catch {}
   try{localStorage.removeItem('evo_session_token')}catch{}
+  try{localStorage.removeItem('evo_page_state' + (userRole==='guest'?'_guest':''))}catch{}
   appEntered=false; document.body.classList.remove('app-in');
   showSignin('');
 };
